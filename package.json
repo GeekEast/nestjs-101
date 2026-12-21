@@ -16,6 +16,9 @@
   "scripts": {
     "setup": "node scripts/setup.cjs",
     "lab": "pnpm run setup && docker compose up -d --wait postgres && pnpm migrate && pnpm start postgres",
+    "cloud:doctor": "node scripts/platform/preflight.mjs doctor",
+    "cloud:estimate": "node scripts/platform/estimate.mjs",
+    "cloud:inventory": "node scripts/platform/preflight.mjs inventory",
     "cloud:rehearse": "docker build -t careflow:preflight . && node scripts/platform/kind.mjs all",
     "cloud:gitops": "docker build -t careflow:preflight . && node scripts/platform/kind.mjs gitops",
     "cloud:observe": "docker build -t careflow:preflight . && node scripts/platform/kind.mjs observe",
@@ -43,7 +46,7 @@
     "test:context": "node --test \"scripts/context/*.test.mjs\"",
     "lint": "eslint apps packages test scripts eslint.config.mjs --max-warnings=0",
     "language:check": "node scripts/context/language.mjs",
-    "check": "node --test scripts/platform/platform.test.mjs && pnpm language:check && pnpm context:check && pnpm test:context && pnpm lint && pnpm format:check",
+    "check": "node --test \"scripts/platform/*.test.mjs\" && pnpm language:check && pnpm context:check && pnpm test:context && pnpm lint && pnpm format:check",
     "model:check": "docker build -t careflow-tlc formal && docker run --rm --network none careflow-tlc",
     "proof:check": "docker build --platform linux/amd64 -t careflow-lean formal/lean && docker run --platform linux/amd64 --rm --network none careflow-lean",
     "verify": "pnpm check && pnpm model:check && pnpm proof:check && pnpm build && pnpm -r test",

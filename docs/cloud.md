@@ -45,6 +45,8 @@ Use [AWS Emulator in Docker](https://docs.aws.amazon.com/emulator/latest/usergui
 
 Continue with [labs 10-15](rehearsal.md) for live Argo CD reconciliation, telemetry, failure injection, security gates, load and the sandbox checklist.
 
+Run `pnpm cloud:estimate` for an offline comparison of a short session and an overnight run. The [operator checklist](runbooks/sandbox.md#read-only-project-checks) covers the separate, read-only `pnpm cloud:doctor` and `pnpm cloud:inventory` commands. Keep live credentials out of local drills and offline CI.
+
 ## Account boundary
 
 Stop here until a disposable AWS account, a budget alert and a teardown window are approved. EKS, Auto Mode nodes, RDS, NAT, IPv4, network transfer and storage can incur charges. The [Terraform root](../infra/aws/main.tf) targets Sydney by default, two private subnets, one NAT, single-instance encrypted PostgreSQL, one ECR repository, SQS plus DLQ and EKS Pod Identity. The API is ClusterIP only. One NAT and a single database are lab compromises. No public app ingress, production monitoring, multi-region recovery or compliance controls are implied.
