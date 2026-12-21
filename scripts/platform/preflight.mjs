@@ -179,15 +179,34 @@ export function doctor(account, aws, github, env, backend) {
     },
     'Actual cost thresholds 50% and 90%': () => {
       const notes = aws('budgets', 'describe-notifications-for-budget', ...args).Notifications;
-      return [50, 90].every((t) =>
-        notes.some(
+      return [50, 90].every((threshold) => {
+        const matches = notes.filter(
           (n) =>
-            n.Threshold === t &&
+            n.Threshold === threshold &&
             n.NotificationType === 'ACTUAL' &&
-            n.ThresholdType === 'PERCENTAGE' &&
             n.ComparisonOperator === 'GREATER_THAN',
-        ),
-      );
+        );
+        if (matches.some((n) => n.ThresholdType === 'PERCENTAGE')) return true;
+        if (!matches.some((n) => n.ThresholdType === undefined)) return false;
+        // Budgets can omit ThresholdType. Look up the precise rule rather
+        // than accepting an absolute dollar threshold with the same number.
+        const rule = {
+          NotificationType: 'ACTUAL',
+          ComparisonOperator: 'GREATER_THAN',
+          Threshold: threshold,
+          ThresholdType: 'PERCENTAGE',
+        };
+        const types = aws(
+          'budgets',
+          'describe-subscribers-for-notification',
+          ...args,
+          '--notification',
+          JSON.stringify(rule),
+          '--query',
+          'Subscribers[].SubscriptionType',
+        );
+        return types.includes('EMAIL');
+      });
     },
     'State versioning': () =>
       aws('s3api', 'get-bucket-versioning', ...state).Status === 'Enabled',

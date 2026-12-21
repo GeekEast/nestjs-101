@@ -55,6 +55,8 @@ Set `AWS_PROFILE` to a signed-in named profile and `TF_VAR_account_id` to the in
 
 Both commands stop on a project mismatch. Failed or incomplete reads produce a nonzero exit. `UNKNOWN` can indicate an absent resource, denied access or a transport error. Compare inventory counts before investigating permissions. Neither command repairs anything. The checks cannot prove quota headroom, actual write access, notification delivery, backend initialization or successful workload startup.
 
+AWS Budgets sometimes omits the threshold type from its notification list. In that case the doctor queries each ambiguous rule explicitly as a percentage and checks for an email subscription. The CLI returns only channel types. A denied lookup leaves the check unknown. A matching dollar amount alone cannot satisfy a percentage alert.
+
 For the doctor, sign in to GitHub CLI with read access to this repository's Actions settings. Set `TF_VAR_github_subject` privately to the immutable `sub_claim_prefix` from `gh api repos/GeekEast/nestjs-101/actions/oidc/customization/sub --jq .sub_claim_prefix` followed by `:ref:refs/heads/main`. The budget and state checks depend on bootstrap. Publish checks depend on the [sandbox stack and repository variables](../cloud.md#promote-a-release). Review the results by phase. A passing check never authorizes an apply.
 
 ## After account approval only
