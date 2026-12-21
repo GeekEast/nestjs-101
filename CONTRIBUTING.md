@@ -2,6 +2,8 @@
 
 Use the pinned pnpm version and Docker Compose. Run `pnpm install --frozen-lockfile` from the root to install the workspace Node.js runtime. Use `pnpm exec node` for one-off scripts so they use the same runtime as CI. See [README](README.md) for the lab modes. GitHub Actions checks shared context on every pull request. No Git hook setup is required.
 
+Codex and Claude Code users can review the [optional agent hooks](docs/engineering/context.md#level-0-local-agent-hooks) for rule hints at prompt time and a local policy check after edits.
+
 ## Updating runtime pins
 
 [Renovate](renovate.json) checks Node.js, pnpm and pinned Compose and Dockerfile images every Monday at 03:23 UTC. To retry, run [Update runtime pins](.github/workflows/renovate.yml) on `main`. It uses the repository token, opens up to four concurrent PRs and never merges them. Approve the verification run when prompted. Review release notes and the diff before merging. The two Node.js declarations travel in one PR.

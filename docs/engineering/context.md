@@ -13,6 +13,19 @@ Keep each fact in the smallest source that owns it. Review generated changes wit
 
 **Manual refresh.** Run `pnpm context:sync` after changing the inputs. Only the four generated files are written and only when different. Review with `git diff`. `pnpm context:check` performs a read-only comparison and checks inline local Markdown links and heading references. No Docker services are needed.
 
+## Level 0 local agent hooks
+
+These optional hooks run inside an agent session. They need Git, Node 24 on PATH and `pnpm install --frozen-lockfile`. Review the [runner](../../scripts/agent-hooks/run.mjs) and the project configuration before trusting a checkout. Keep `origin/main` fresh with `git fetch origin main`.
+
+- **Codex** loads `.codex/hooks.json` in a trusted project. Use `/hooks` in the CLI to review and trust each new or changed definition. See [Codex hooks](https://learn.chatgpt.com/docs/hooks).
+- **Claude Code** uses `.claude/settings.json` and passes the script path as a single argument. Inspect the project hooks in a trusted session. See [Claude Code hooks](https://code.claude.com/docs/en/hooks).
+
+**UserPromptSubmit** matches rule IDs and [English or Chinese aliases](../../scripts/agent-hooks/guidance.mjs). Try `允许部分退款` or `worker crash after inbox write`. The hook supplies up to four current rule excerpts with source paths and pointers to relevant tests, decisions or formal checks. Exact IDs take priority. Unmatched prompts receive no guidance. Review aliases and evidence pointers when rules or models move.
+
+**Stop** compares HEAD and Git status metadata with the start of the turn. After a change it runs the read-only context policy against the local merge base with `origin/main`. Without that base it runs only the static check and reports the limitation. A failure requests one more pass. For example, changing BIL-002 and refreshing the catalogue still requires a changed tagged test. A missing checkpoint, unchanged turn or active continuation cannot trigger another pass.
+
+Only a metadata digest is stored in a per-session temporary file, removed at Stop. An interrupted turn may leave a digest behind. The scripts never log prompts, call a model, fetch, stage or edit project files. Concurrent edits can trigger a check, and preserved timestamps can hide a change. The policy checks the whole checkout and may surface earlier failures. Review ownership before fixing them. Follow the usual test workflow and required CI even when local hooks pass. Run `pnpm test:context` to exercise both events in disposable Git repositories without a live agent.
+
 ## Level 1 generated context
 
 [Verify CareFlow](../../.github/workflows/verify.yml) runs on pull requests, pushes to `main` and manual dispatch. The verification job has read-only repository access. It regenerates the four pages in a disposable checkout and compares them with the commit. Pull request summaries also identify guidance that merits human review.
