@@ -4,5 +4,10 @@ export const dependencies = {
   '@careflow/activity': ['@careflow/contracts'],
   '@careflow/api': ['@careflow/activity', '@careflow/contracts'],
   '@careflow/worker': ['@careflow/activity', '@careflow/contracts'],
-  '@careflow/integration': ['@careflow/api', '@careflow/worker', '@careflow/contracts'],
+  '@careflow/integration': [
+    '@careflow/api',
+    '@careflow/worker',
+    '@careflow/contracts',
+    '@careflow/activity',
+  ],
 };

@@ -6,9 +6,12 @@
     "build": "tsc -b",
     "test": "tsc -b && node --test \"dist/*.test.js\"",
     "test:db": "tsc -b && node --test dist/postgres.test.js",
+    "test:property": "tsc -b && node --test dist/delivery.property.test.js",
     "test:system": "tsc -b && node --test dist/system.test.js"
   },
   "devDependencies": {
+    "fast-check": "catalog:",
+    "@careflow/activity": "workspace:*",
     "@careflow/api": "workspace:*",
     "@careflow/worker": "workspace:*",
     "@careflow/contracts": "workspace:*",

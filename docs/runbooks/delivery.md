@@ -20,3 +20,5 @@ docker compose --profile distributed exec mongo mongosh --quiet careflow --eval 
 ```
 
 Counts can differ during delivery. A broker confirm may precede the worker write. Invalid messages are rejected without a parking queue in this lab. Avoid bulk replay and queue purges. Reproduce a suspected duplicate with `pnpm test:system` in the [isolated harness](../../test/system.test.ts). See the [failure drills](../labs.md#8-isolate-failures).
+
+For a crash between the Mongo write and ACK, compare RabbitMQ's message ID with the activity document's `_id`. The worker can receive the same ID again. Use `pnpm model:check delivery` to walk the [failure traces](../../formal/delivery/README.md). Persistent redelivery can leave a queue busy even with one document per event.

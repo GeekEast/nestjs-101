@@ -74,7 +74,14 @@ jobs:
         run: |
           echo '::error::Generated documentation is stale. Run pnpm context:sync and commit the changes.'
           exit 1
+      - name: Enforce context policy against the PR base
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: pnpm context:policy "$BASE"
       - run: pnpm check
+      - run: pnpm model:check
+      - run: pnpm proof:check
       - run: pnpm infra
       - run: pnpm build && pnpm -r test
       - if: always()

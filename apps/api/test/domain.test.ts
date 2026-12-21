@@ -63,6 +63,33 @@ test('breaker admits one half-open probe, extends on failure and recovers', asyn
   assert.equal(await probe, 1);
   assert.equal(await b.run(ok), 1);
 });
+test('late success from an earlier call cannot end a breaker cooldown', async () => {
+  let now = 0;
+  const breaker = new Breaker(1, 10, () => now);
+  let finish!: () => void;
+  const pending = breaker.run(
+    () =>
+      new Promise<void>((resolve) => {
+        finish = resolve;
+      }),
+  );
+  await assert.rejects(
+    breaker.run(async () => {
+      throw new Error('down');
+    }),
+    /down/,
+  );
+  finish();
+  await pending;
+  now = 9;
+  await assert.rejects(
+    breaker.run(async () => 1),
+    CircuitOpen,
+  );
+  now = 10;
+  assert.equal(await breaker.run(async () => 1), 1);
+});
+
 test('bad mode never falls back to anonymous access', () => {
   assert.throws(() => settings('secur', {}), /Select/);
   assert.throws(() => settings('secure', {}), /JWT_SECRET/);

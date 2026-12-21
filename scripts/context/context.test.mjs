@@ -52,7 +52,14 @@ test('rule references follow moved source and test lines', () => {
 });
 
 test('unknown rules, missing checks, skipped checks and ambiguous locators fail', () => {
-  assert.throws(() => rules(fixture("test('[BAD-999] typo', () => {});")), /unknown rule/);
+  assert.throws(
+    () => rules(fixture("test('[BAD-999] typo', () => assert.fail());")),
+    /unknown rule/,
+  );
+  assert.throws(
+    () => rules(fixture("test('[SCH-001] empty', () => {});")),
+    /empty tagged test/,
+  );
   assert.throws(() => rules(fixture('')), /needs a tagged test/);
   assert.throws(
     () => rules(fixture("test.skip('[SCH-001] skipped', () => {});")),
@@ -62,7 +69,7 @@ test('unknown rules, missing checks, skipped checks and ambiguous locators fail'
     () =>
       rules(
         fixture(
-          "test('[SCH-001] race', () => {});",
+          "test('[SCH-001] race', () => assert.fail());",
           'function admit() {}\nfunction admit() {}',
         ),
       ),

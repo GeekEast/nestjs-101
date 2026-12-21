@@ -1,0 +1,71 @@
+import 'reflect-metadata';
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { ForbiddenException, UnauthorizedException } from '@nestjs/common';
+import { ExecutionContextHost } from '@nestjs/core/helpers/execution-context-host';
+import { Reflector } from '@nestjs/core';
+import { JwtService } from '@nestjs/jwt';
+import { plainToInstance } from 'class-transformer';
+import { validateSync } from 'class-validator';
+import { DataSource } from 'typeorm';
+import { AccessGuard, Identity, Needs, Roles } from '../src/access/access';
+import { Page, SlotInput } from '../src/dto';
+import { settings } from '../src/settings';
+
+test('page DTO transforms decimal digits and enforces bounds, slots use the UTC grid', () => {
+  const page = plainToInstance(Page, { limit: '100', offset: '0' });
+  assert.equal(page.limit, 100);
+  assert.equal(page.offset, 0);
+  assert.deepEqual(validateSync(page), []);
+  for (const limit of ['0', '101', '1.5', '1e1', ' 2', '']) {
+    assert.ok(validateSync(plainToInstance(Page, { limit })).length);
+  }
+  for (const [startsAt, valid] of [
+    ['2035-01-01T09:30:00Z', true],
+    ['2035-01-01T09:15:00Z', false],
+    ['2035-02-30T09:00:00Z', false],
+    ['2035-01-01T09:00:00+00:00', false],
+  ] as const) {
+    assert.equal(
+      validateSync(plainToInstance(SlotInput, { doctorId: randomUUID(), startsAt })).length ===
+        0,
+      valid,
+    );
+  }
+});
+
+test('[IAM-001] JWT guard requires a valid token, matching clinic, role and claim together', () => {
+  class Route {
+    @Roles('admin')
+    @Needs('finance')
+    pay() {}
+  }
+  const config = settings('clinics', {
+    DATABASE_URL: 'unused',
+    JWT_SECRET: randomUUID(),
+    DOCTOR_PASSWORD: 'd',
+    SECOND_PASSWORD: 's',
+    DESK_PASSWORD: 'r',
+    ADMIN_PASSWORD: 'a',
+  });
+  const jwt = new JwtService({ secret: config.jwtSecret });
+  const identity = new Identity(new DataSource({ type: 'postgres' }), jwt, config);
+  const actor = { id: randomUUID(), clinic: 'north', role: 'admin', claims: ['finance'] };
+  function check(token: string, site = 'north') {
+    const headers: Record<string, string> = {
+      authorization: 'Bearer ' + token,
+      'x-clinic': site,
+    };
+    const request = { header: (key: string) => headers[key] } as ConstructorParameters<
+      typeof AccessGuard
+    >[0];
+    const context = new ExecutionContextHost([request], Route, Route.prototype.pay);
+    return new AccessGuard(request, config, identity, new Reflector()).canActivate(context);
+  }
+  assert.equal(check(jwt.sign(actor)), true);
+  assert.throws(() => check(jwt.sign(actor, { expiresIn: -1 })), UnauthorizedException);
+  assert.throws(() => check(jwt.sign(actor), 'south'), ForbiddenException);
+  assert.throws(() => check(jwt.sign({ ...actor, claims: [] })), ForbiddenException);
+  assert.throws(() => check(jwt.sign({ ...actor, role: 'patient' })), ForbiddenException);
+});
