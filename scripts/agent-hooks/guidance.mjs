@@ -1,41 +1,40 @@
 // Aliases route a prompt to existing evidence. The registry owns the rule text.
 const topics = [
   {
-    match: /refund|invoice|billing|payment|退款|退费|发票|账单|支付|付款/i,
+    match: /refund|invoice|billing|payment/i,
     ids: ['BIL-002', 'BIL-001'],
     evidence:
       'test/postgres.test.ts (payment and refund races), formal/lean/CareFlow.lean (refund_bound, conservation)',
   },
   {
-    match:
-      /outbox|inbox|redeliver|sqs|delivery|worker crash|重复投递|消息重试|消息投递|消息去重|消息丢失/i,
+    match: /outbox|inbox|redeliver|sqs|delivery|worker crash/i,
     ids: ['EVT-003', 'EVT-002', 'EVT-004'],
     evidence:
       'ADR 0009, test/cloud.test.ts, test/system.test.ts, test/delivery.property.test.ts, formal/delivery/Delivery.tla, formal/lean/CareFlow.lean (inbox_unique)',
   },
   {
-    match: /booking|appointment|schedul|slot|预约|排班|挂号|改期/i,
+    match: /booking|appointment|schedul|slot/i,
     ids: ['SCH-001', 'SCH-002', 'SCH-003', 'SCH-004'],
     evidence: 'ADR 0003, test/postgres.test.ts, formal/scheduling/Scheduling.tla',
   },
   {
-    match: /chart|tenant|authoriz|rbac|access control|病历|租户|权限|鉴权|授权/i,
+    match: /chart|tenant|authoriz|rbac|access control/i,
     ids: ['IAM-002', 'IAM-001'],
     evidence:
       'ADR 0002, apps/api/test/domain.property.test.ts, formal/lean/CareFlow.lean (chart_policy)',
   },
   {
-    match: /consultation|prescription|问诊|处方|就诊/i,
+    match: /consultation|prescription/i,
     ids: ['CLN-001', 'CLN-002'],
     evidence: 'ADR 0009, test/postgres.test.ts (assignment and completion)',
   },
   {
-    match: /waiting[ -]?room|ticket|候诊|排队/i,
+    match: /waiting[ -]?room|ticket/i,
     ids: ['WRM-001'],
     evidence: 'ADR 0009, test/cloud.test.ts, formal/waiting/Waiting.tla',
   },
   {
-    match: /replay|event sourc|事件溯源|回放|重放/i,
+    match: /replay|event sourc/i,
     ids: ['EVT-001'],
     evidence:
       'ADR 0004, apps/api/test/domain.property.test.ts, formal/lean/CareFlow.lean (replay_append)',

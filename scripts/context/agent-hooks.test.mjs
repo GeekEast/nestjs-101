@@ -28,17 +28,17 @@ test('Codex registers only the prompt and stop events with the project runner', 
   }
 });
 
-test('route Chinese, English and explicit IDs without echoing a prompt or flooding context', () => {
-  const problem = guidance('允许部分退款 SYNTHETIC_INPUT', registry);
+test('route English phrases and explicit IDs without echoing a prompt or flooding context', () => {
+  const problem = guidance('allow partial refunds SYNTHETIC_INPUT', registry);
   assert.ok(problem.includes(registry['BIL-002'].rule));
   assert.match(problem, /refund_bound/);
   assert.doesNotMatch(problem, /SYNTHETIC_INPUT|EVT-/);
   assert.match(guidance('worker crash after inbox write', registry), /Delivery\.tla/);
-  assert.match(guidance('重复投递', registry), /inbox_unique/);
+  assert.match(guidance('redelivery', registry), /inbox_unique/);
   assert.equal(guidance('Explain a provider', registry), '');
   for (const [id, { rule }] of Object.entries(registry))
     assert.ok(guidance(id.toLowerCase(), registry).includes(rule));
-  const broad = guidance('SCH-004 退款 权限 预约 候诊 outbox', registry);
+  const broad = guidance('SCH-004 refund rbac booking waiting room outbox', registry);
   assert.match(broad, /SCH-004/);
   assert.equal(broad.match(/\w{3}-\d{3}/g).length, 4);
 });
@@ -89,7 +89,7 @@ function checkout(t) {
         }),
       ),
     );
-  const prompt = () => event('UserPromptSubmit', { prompt: '部分退款' });
+  const prompt = () => event('UserPromptSubmit', { prompt: 'partial refund' });
   const stop = (active = false) => event('Stop', { stop_hook_active: active });
   return { root, git, node, prompt, stop };
 }

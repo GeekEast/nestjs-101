@@ -2,7 +2,6 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fork } from 'node:child_process';
 import { once } from 'node:events';
-import { createConnection } from 'mongoose';
 import { PDFDocument } from 'pdf-lib';
 import {
   CreateQueueCommand,
@@ -13,15 +12,11 @@ import {
 } from '@aws-sdk/client-sqs';
 import { publishNext, consumeActivity } from '@careflow/api';
 import { eventually, endpoint, localQueue } from './delivery';
+import { api } from './support';
 import { clinic } from './clinic';
 
-test('[EVT-003] direct projector uses one Mongo document per event and PDF renders off-thread', async (t) => {
+test('[EVT-003] local delivery records one SQL receipt per event and PDF renders off-thread', async (t) => {
   const { http, staff, patient, slot, db, config, cleanups } = await clinic(t, 'timeline');
-  const mongo = await createConnection(config.mongo).asPromise();
-  cleanups.unshift(async () => {
-    await mongo.dropDatabase();
-    await mongo.close();
-  });
   const doctor = await staff('doctor');
   const p = await patient(),
     stranger = await patient();
@@ -57,8 +52,23 @@ test('[EVT-003] direct projector uses one Mongo document per event and PDF rende
   await eventually(allSent);
   await db.query('UPDATE outbox SET sent_at=NULL');
   await eventually(allSent);
-  assert.equal((await http.get('/me/timeline').set(p.headers).expect(200)).body.length, 2);
+  const receipts = await db.query('SELECT event_id FROM activity_inbox ORDER BY event_id');
+  const events = (await http.get('/me/timeline').set(p.headers).expect(200)).body;
+  assert.equal(events.length, 2);
+  assert.deepEqual(
+    events.map((e: { _id: string }) => e._id).sort(),
+    receipts.map((r: { event_id: string }) => r.event_id),
+  );
+  assert.ok(events.every((e: { appointmentId: string }) => e.appointmentId === body.id));
   await http.get('/me/timeline').set(stranger.headers).expect(200, []);
+  // Simulate a local upgrade with sent rows but no SQL receipts.
+  await db.query('DELETE FROM activity_inbox');
+  const restarted = await api(config);
+  cleanups.push(() => restarted.close());
+  assert.deepEqual(
+    await db.query('SELECT event_id FROM activity_inbox ORDER BY event_id'),
+    receipts,
+  );
 });
 
 test('[EVT-003] worker exits before and after SQL commit, visibility timeout redelivers one activity', async (t) => {

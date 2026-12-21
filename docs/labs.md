@@ -51,7 +51,7 @@ Try a valid actor with another patient's ID, a forged bearer value, and an old c
 
 Start `pnpm start clinics`. Run `pnpm demo clinics south`. Select `x-clinic` on both login and subsequent requests. The default is north. Demo staff use the same passwords in both clinics but distinct member IDs. A north token plus a south header should fail with 403. A south token using a north appointment ID should see 404.
 
-Read [the context strategy](../apps/api/src/access/clinic.ts) and [guard](../apps/api/src/access/access.ts). The strategy runs before authorization. Two preallocated subtree IDs prevent arbitrary headers from growing a cache. Only policy belongs there. Later in the care lab compare north and south fees of 8000 and 6500 synthetic cents. The database tests alternate north → south → north. Repeat a conflicting booking with `Accept-Language: es-MX`. The error code stays `occupied`.
+Read [the context strategy](../apps/api/src/access/clinic.ts) and [guard](../apps/api/src/access/access.ts). The strategy runs before authorization. Two preallocated subtree IDs prevent arbitrary headers from growing a cache. Only policy belongs there. Later in the care lab compare north and south fees of 8000 and 6500 synthetic cents. The database tests alternate north → south → north. Repeat a conflicting booking with `Accept-Language: en-AU` and then omit the header. The English wording changes and the error code stays `occupied`.
 
 **Design exercise.** Add policy revisioning. Change the fee while a consultation is in progress. Decide whether booking, start or completion fixes the price. Persist the chosen revision and verify existing invoices remain stable.
 
@@ -77,13 +77,13 @@ Admin can simulate `POST /invoices/{id}/pay` with `{"channel":"card"}` or `{"cha
 
 ## 6. Extract a read model
 
-Start MongoDB, run `pnpm start timeline` and `pnpm demo timeline`. Inspect the output of `pnpm reconcile`. The relay also drains earlier outbox rows. A patient can read the latest 50 activities via `GET /me/timeline`. The worker thread behind `GET /appointments/{id}/documents.pdf` takes only a visit ID and document kinds.
+With the migrated PostgreSQL database running, start `pnpm start timeline` and `pnpm demo timeline`. Inspect the output of `pnpm reconcile`. The relay also drains earlier outbox rows. A patient can read the latest 50 activities via `GET /me/timeline`. The worker thread behind `GET /appointments/{id}/documents.pdf` takes only a visit ID and document kinds.
 
 ```sh
-docker compose --profile labs exec mongo mongosh --quiet careflow --eval "db.activity.find().sort({at:-1}).limit(3).toArray()"
+docker compose exec postgres psql -U careflow -d careflow -c "SELECT event_id, received_at FROM activity_inbox ORDER BY received_at DESC LIMIT 3"
 ```
 
-**Design exercise.** Rebuild activity into a second collection while new writes continue. Deliver a duplicate and reverse the order of two events. Assert the same event-ID set and prove why a monotonically allocated sequence may differ from commit order. A timestamp alone cannot establish per-visit order.
+**Design exercise.** Build a second SQL view from the same receipts while new writes continue. Deliver a duplicate and reverse the order of two events. Assert the same event-ID set and prove why a monotonically allocated sequence may differ from commit order. A timestamp alone cannot establish per-visit order.
 
 ## 7. Match the next patient
 
@@ -93,9 +93,9 @@ Run `pnpm infra` and `pnpm test:db`. In [the cloud test](../test/cloud.test.ts),
 
 ## 8. Isolate failures
 
-Run `pnpm test:system`. Observe the same UUID after two worker exits. Inspect visibility timeout and deletion in the [test](../test/system.test.ts). Compare with `pnpm test:property` and `pnpm model:check delivery` using the [verification walkthrough](labs/verification.zh-CN.md).
+Run `pnpm test:system`. Observe the same UUID after two worker exits. Inspect visibility timeout and deletion in the [test](../test/system.test.ts). Compare with `pnpm test:property` and `pnpm model:check delivery` using the [verification walkthrough](labs/verification.md).
 
-**Exercise**. In the isolated test, let the old relay finish after a second claim. Remove the token predicate and explain the failing assertion. Restore it before committing. Compare with a Mongo timeline read outage. Which operations can still commit while the projection lags?
+**Exercise**. In the isolated test, let the old relay finish after a second claim. Remove the token predicate and explain the failing assertion. Restore it before committing. Compare a queue outage with a PostgreSQL outage. Which operations can still commit while the projection lags?
 
 ## 9. Deploy a modular monolith locally
 

@@ -5,11 +5,10 @@
     "outDir": "dist",
     "tsBuildInfoFile": "dist/tsconfig.tsbuildinfo"
   },
-  "include": ["*.ts"],
+  "include": [
+    "*.ts"
+  ],
   "references": [
-    {
-      "path": "../packages/activity"
-    },
     {
       "path": "../apps/api"
     },

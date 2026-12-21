@@ -110,7 +110,7 @@ function events({ read }) {
   const lines = [
     '# Event catalogue',
     '',
-    'The [SQL adapter](../../apps/api/src/db/appointments.ts) appends one fact per accepted change. The [cloud relay](../../apps/api/src/cloud/delivery.ts) sends only its UUID to SQS. The [timeline lab](../../apps/api/src/delivery/relay.ts) projects facts directly to MongoDB.',
+    'The [SQL adapter](../../apps/api/src/db/appointments.ts) appends one fact per accepted change. The [cloud relay](../../apps/api/src/cloud/delivery.ts) sends only its UUID to SQS. The [timeline lab](../../apps/api/src/delivery/relay.ts) commits SQL receipts and marks the batch sent in one statement.',
     '',
     '## Appointment lifecycle',
     '',

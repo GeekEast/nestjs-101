@@ -15,7 +15,6 @@ export function fixture(lab: Lab = 'postgres') {
       DESK_PASSWORD: randomUUID(),
       SECOND_PASSWORD: randomUUID(),
       ADMIN_PASSWORD: randomUUID(),
-      MONGO_URL: 'mongodb://127.0.0.1:37017/' + namespace,
     }),
     namespace,
   };

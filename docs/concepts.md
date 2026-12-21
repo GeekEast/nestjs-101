@@ -47,14 +47,14 @@ Read [identity and guard](../apps/api/src/access/access.ts), [auth endpoints](..
 | Multi-tenancy | Clinics share infrastructure but own independent data | Verified clinic, scoped queries, composite keys and scoped activity reads | Guessing a foreign ID could expose records | Query discipline is fragile. Consider database policies or dedicated databases at stronger isolation levels |
 | Provider scopes | Shared infrastructure and request identity have different lifetimes | Singleton stores and identity service, per-request guard | Caching one user on a shared object can mix callers | Request scope propagates and increases allocations |
 | Durable providers | Reuse bounded tenant policy across requests | ContextIdStrategy selects one subtree per known clinic. ClinicPolicy retains only a fee | Repeated policy creation for every request | A static map is cheaper for two fees. Avoid unbounded keys or retaining request data |
-| Advanced DI | Interfaces vanish at runtime and integrations vary by lab | Abstract class token, SETTINGS symbol, options token and injected local projector | Conditional construction leaks into handlers | Prefer type injection for a single concrete dependency. Optional injection needs wiring tests |
+| Advanced DI | Interfaces vanish at runtime and integrations vary by lab | Abstract class token, SETTINGS symbol, relay options token and injected SQL data source | Conditional construction leaks into handlers | Prefer type injection for a single concrete dependency. Optional injection needs wiring tests |
 | Dynamic modules | Enable a feature without loading unrelated infrastructure | AppModule.register chooses controllers and storage integrations | Every milestone would require all dependencies | Static module metadata is easier to reason about when wiring never varies |
 | Configurable modules | Tune relay batches and idle polling per host | ConfigurableModuleBuilder generates DeliveryModule.register and its token | Hardcoded pacing couples tests and deployments | A simple module factory is enough for one-off settings |
-| Internationalization | Localize messages without breaking clients | Spanish-leading Accept-Language selects Spanish domain errors. Codes stay stable | Clients parse changing human text | Narrow dictionary omits full negotiation, plural forms and translated validator messages |
+| Internationalization | Localize messages without breaking clients | Accept-Language selects Australian English wording or the default English message. Codes stay stable | Clients parse changing human text | Only selected domain messages vary. Plural forms and validator messages need separate handling |
 
 ## 5–6 · Lifecycle and projections
 
-Read [domain rules](../apps/api/src/appointments/domain.ts), [port](../apps/api/src/appointments/port.ts), [handlers](../apps/api/src/appointments/handlers.ts), [adapter](../apps/api/src/db/appointments.ts) and [projection](../packages/activity/src/index.ts).
+Read [domain rules](../apps/api/src/appointments/domain.ts), [port](../apps/api/src/appointments/port.ts), [handlers](../apps/api/src/appointments/handlers.ts), [adapter](../apps/api/src/db/appointments.ts) and [projection](../apps/api/src/delivery/delivery.module.ts).
 
 | Concept | Pressure and timing | Implementation | Failure without it | Cost or alternative |
 |---|---|---|---|---|
@@ -64,13 +64,12 @@ Read [domain rules](../apps/api/src/appointments/domain.ts), [port](../apps/api/
 | DDD | Visits, charts, availability and invoices have different invariants | Appointment identity and transitions, separate chart record, shared visit lock | A generic update allows invalid completion or late edits | Rich modeling is unnecessary for a display name |
 | CQRS | Intent, history and list reads differ | ChangeAppointment command, AppointmentHistory query, direct list read | Generic status mutations obscure business intent | Extra handlers and dispatch cost. A direct service is fine for simple reads |
 | Event sourcing | Reconstruct historical moves independently of current status | Appointment facts replay in version order. Synchronous snapshot supports constraints | Overwriting the slot destroys the move history | Requires event compatibility, replay and retention policy. Charts and invoices use current state |
-| MongoDB | Patient activity needs a denormalized document view | One immutable activity document per event | Every activity request would join the write model or require another projection | Another store adds operational load. PostgreSQL JSONB is viable at smaller scale |
-| Mongoose | Timeline needs explicit document shapes and indexes | Injected schemas declare clinic, patient, and time | Persistence conventions drift between consumer and reader | Mapping adds overhead. Native queries may suffice for a small collection |
+| SQL read model | A patient needs a timeline of processed events | Join inbox receipts to immutable facts by ID with clinic and patient filters | Reading all facts directly would imply delivery before the worker commits | Reads share capacity with writes. Measure latency before adding a separate store |
 | Worker threads | CPU-bound PDF generation can block the event loop | A bounded [render job](../apps/api/src/care/pdf.worker.ts) receives an ID and document kinds | Heavy inline exports increase unrelated tail latency | Startup and cloning dominate tiny exports. Benchmark a pool before adopting one |
 
 ## 7–8 · Communication and partial failure
 
-Read [SQL matching](../apps/api/src/cloud/http.ts), [SQS delivery](../apps/api/src/cloud/delivery.ts) and [Mongo read breaker](../apps/api/src/delivery/breaker.ts).
+Read [SQL matching](../apps/api/src/cloud/http.ts), [SQS delivery](../apps/api/src/cloud/delivery.ts) and [timeline read breaker](../apps/api/src/delivery/breaker.ts).
 
 | Concept | Pressure and timing | Implementation | Failure without it | Cost or alternative |
 |---|---|---|---|---|
@@ -79,5 +78,5 @@ Read [SQL matching](../apps/api/src/cloud/http.ts), [SQS delivery](../apps/api/s
 | SQS Standard | Buffer work across restarts | Send an event ID, load the authoritative fact, delete only after commit | An unavailable worker would block publication | Retention, duplicate delivery and a DLQ cost operational effort. Use a SQL poller at small scale |
 | Outbox | SQL commit and publish can fail independently | Transaction records event ID. Relay marks sent after confirmation | Crash after commit can silently lose a notification | Polling adds latency and duplicate publication. Skip for disposable telemetry |
 | Inbox | Redelivery can repeat a side effect | One event-ID receipt makes the activity and simulated notification visible together | A retry duplicates the notification | Requires retention and stable IDs. External email needs independent deduplication |
-| Circuit breaker | Slow or offline MongoDB consumes repeated deadlines | Three failures open the local breaker. One recovery probe after 5 s | Every call incurs failure latency | Temporarily rejects healthy calls and shares fate across operations. Separate by dependency when needed |
+| Circuit breaker | A failing timeline query consumes database capacity | Three failures open the local breaker. One recovery probe after 5 s | Every call incurs failure latency | Temporarily rejects healthy calls and shares fate across operations. Separate by dependency when needed |
 | CAP theorem | A partition may separate a writer from the scheduling authority | No offline booking promise. Reachable activity can return stale data | Treating a stale copy as authoritative can double-book | CAP concerns partition behavior. It cannot size queues or explain every latency spike |

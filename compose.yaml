@@ -13,20 +13,9 @@ services:
       interval: 2s
       timeout: 3s
       retries: 30
-  mongo:
-    image: mongo:7@sha256:2e7d41a1f44c2298ee549ab9be485f1e09fc80864b39d55b2a738d7bd8651208
-    profiles: [labs]
-    ports: ["127.0.0.1:37017:27017"]
-    volumes: [mongo:/data/db]
-    healthcheck:
-      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
-      interval: 5s
-      timeout: 4s
-      retries: 30
   sqs:
     image: softwaremill/elasticmq-native:1.6.16@sha256:8383f29ad746c12981ca2128f689a4b4a93815235f1a7851d2f165316503d132
     profiles: [labs]
     ports: ["127.0.0.1:9324:9324"]
 volumes:
   pg:
-  mongo:

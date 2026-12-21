@@ -2,7 +2,6 @@ import { DynamicModule, Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { CqrsModule } from '@nestjs/cqrs';
 import { JwtModule } from '@nestjs/jwt';
-import { MongooseModule } from '@nestjs/mongoose';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AccessGuard, Identity } from './access/access';
 import { AuthController } from './access/auth.controller';
@@ -15,10 +14,11 @@ import { Charts, ConsultationsController } from './care/consultations';
 import { DocumentsController } from './care/documents';
 import { SqlAppointments } from './db/appointments';
 import { databaseOptions } from './db/schema';
-import { DeliveryModule } from './delivery/delivery.module';
+import { DeliveryModule, TimelineController } from './delivery/delivery.module';
+import { Breaker } from './delivery/breaker';
 import { Directory, DirectoryController, PrivacyController } from './directory';
 import { SETTINGS, Settings } from './settings';
-import { CloudTimeline, CloudWaiting, DrainState, Health } from './cloud/http';
+import { CloudWaiting, DrainState, Health } from './cloud/http';
 
 @Module({ controllers: [DirectoryController], providers: [Directory], exports: [Directory] })
 class DirectoryModule {}
@@ -55,21 +55,17 @@ export class AppModule {
         CqrsModule.forRoot(),
         SchedulingModule,
         ...(care ? [CareModule] : []),
-        ...(timeline
-          ? [
-              MongooseModule.forRoot(config.mongo, { serverSelectionTimeoutMS: 1000 }),
-              DeliveryModule.register({ batchSize: 25, pollMs: 500 }),
-            ]
-          : []),
+        ...(timeline ? [DeliveryModule.register({ batchSize: 25, pollMs: 500 })] : []),
       ],
       controllers: [
-        ...(config.lab === 'cloud' ? [Health, CloudTimeline, CloudWaiting] : []),
+        ...(cloud ? [Health, CloudWaiting] : []),
         ...(secure ? [AuthController, PrivacyController] : []),
-        ...(timeline || cloud ? [DocumentsController] : []),
+        ...(timeline || cloud ? [DocumentsController, TimelineController] : []),
       ],
       providers: [
         { provide: SETTINGS, useValue: config },
-        ...(config.lab === 'cloud' ? [DrainState] : []),
+        ...(cloud ? [DrainState] : []),
+        ...(timeline || cloud ? [{ provide: Breaker, useFactory: () => new Breaker() }] : []),
         Identity,
         { provide: APP_GUARD, useClass: AccessGuard },
       ],

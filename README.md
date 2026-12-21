@@ -39,7 +39,6 @@ The [pnpm workspace](pnpm-workspace.yaml) has two runnable apps, two shared pack
 |---|---|
 | [@careflow/api](apps/api) | HTTP, authentication, scheduling, charts, billing, PostgreSQL migrations and outbox relay |
 | [@careflow/contracts](packages/contracts/src/index.ts) | Shared event envelope and lifecycle kinds. No runtime dependencies |
-| [@careflow/activity](packages/activity/src/index.ts) | MongoDB projection for the local timeline lab |
 | [@careflow/integration](test) | Tests using the exported application entry point and real infrastructure |
 
 Run from the root. TypeScript project references compile each target's dependencies first, including on a clean checkout.
@@ -63,12 +62,12 @@ Stop the API with Ctrl+C before switching modes. Each command builds TypeScript.
 | 3 | `pnpm start secure` | `pnpm demo secure` | JWT, revocable sessions, ownership, audit |
 | 4 | `pnpm start clinics` | `pnpm demo clinics south` | Tenant context, bounded provider reuse, internationalization |
 | 5 | `pnpm start care` | `pnpm demo care` | Consultation invariants, CQRS, mock prescribing and billing |
-| 6 | Start MongoDB, then `pnpm start timeline` | `pnpm demo timeline` | Local outbox projection, MongoDB and PDF worker thread |
+| 6 | `pnpm start timeline` | `pnpm demo timeline` | Local SQL inbox and PDF worker thread |
 | 7 | `pnpm infra` | `pnpm test:db` | Atomic waiting-room matching and shared sessions |
 | 8 | Same stack | `pnpm test:system` and [outage drills](docs/labs.md#8-isolate-failures) | Breaker, retries, reconciliation and CAP |
 | 9 | [Cloud lab](docs/cloud.md) | `pnpm cloud:check` | One image, SQS, private Kubernetes rollout and GitOps |
 
-For step 6 run `docker compose --profile labs up -d --wait mongo`. Steps 7–9 create isolated data. The optional `pnpm intro` + `pnpm demo intro` comparison is a two-module in-memory implementation. It loses all state on restart.
+Step 6 needs only the migrated PostgreSQL database. Steps 7–9 create isolated data. The optional `pnpm intro` + `pnpm demo intro` comparison is a two-module in-memory implementation. It loses all state on restart.
 
 ## Reading order
 
@@ -80,10 +79,11 @@ For step 6 run `docker compose --profile labs up -d --wait mongo`. Steps 7–9 c
 
 | Command | Dependencies | Coverage |
 |---|---|---|
-| `pnpm check` | Node | Context freshness, links, generator tests, workspace boundaries, ESLint and formatting |
+| `pnpm language:check` | Node and Git | English-only script checks on tracked paths and text |
+| `pnpm check` | Node | Language policy, context freshness, links, generator tests, workspace boundaries, ESLint and formatting |
 | `pnpm test` | Node | Domain, breaker, config, in-process HTTP and validation |
 | `pnpm test:db` | Compose PostgreSQL | Races, rollback, tenant boundaries, state transitions and drift |
-| `pnpm test:system` | Full Compose stack | MongoDB, PDF page count, SQS emulator, worker exit and recovery windows |
+| `pnpm test:system` | Full Compose stack | SQL timeline, PDF page count, SQS emulator, worker exit and recovery windows |
 | `pnpm test:property` | Compose PostgreSQL | Generated delivery schedules and a shrinking demo using real Outbox events |
 | `pnpm model:check` | Docker | TLA+ checks for scheduling, delivery, waiting-room matching and circuit breaking |
 | `pnpm proof:check` | Docker with Linux AMD64 support | Lean 4 proofs for the inbox, replay, billing and chart authorization |
@@ -92,10 +92,10 @@ For step 6 run `docker compose --profile labs up -d --wait mongo`. Steps 7–9 c
 
 Tests use randomly named disposable databases and queues against the fixed Compose loopback ports. They ignore application connection overrides. `pnpm reconcile` uses the application's `DATABASE_URL`. No foreground API is required to run tests.
 
-See the [verification map](docs/engineering/testing.md) and [中文演示：同一条消息，三种验证方法](docs/labs/verification.zh-CN.md).
+See the [verification map](docs/engineering/testing.md) and [one event, three verification methods](docs/labs/verification.md).
 
 ## Local boundaries
 
-- Default HTTP port 3100. PostgreSQL 15432, MongoDB 37017, SQS emulator 9324. `docker compose --profile labs down` removes containers and preserves named volumes.
+- Default HTTP port 3100. PostgreSQL 15432, SQS emulator 9324. `docker compose --profile labs down` removes containers and preserves named volumes.
 - `pnpm run setup` keeps an existing `.env`. Local staff credentials are shared across the two demo sites. Use [the account matrix](docs/labs.md#3-test-identity-and-object-access) to log in. Local host labs listen on loopback. The cloud profile binds on all interfaces inside its pod. Do not expose the stack.
 - Fixed half-hour slots, simplified identity, no clinical integrations, no admission checks against wall clock and no compliance claim. See [design limits](docs/architecture.md#production-gaps).

@@ -48,7 +48,7 @@ The [runner](../check.sh) also requires four counterexamples. Follow the action 
 
 ## Connect the model to the application
 
-Compare `pnpm model:check delivery` with `pnpm test:property` after starting `pnpm infra`. The [fast-check property](../../test/delivery.property.test.ts) captures two real outbox messages, then schedules duplicates with an in-memory queue and the real SQL inbox. A negative control acknowledges a message lost before the write. Shrinking reduces the failure to one pre-write interruption. See the [team demo](../../docs/labs/verification.zh-CN.md).
+Compare `pnpm model:check delivery` with `pnpm test:property` after starting `pnpm infra`. The [fast-check property](../../test/delivery.property.test.ts) captures two real outbox messages, then schedules duplicates with an in-memory queue and the real SQL inbox. A negative control acknowledges a message lost before the write. Shrinking reduces the failure to one pre-write interruption. See the [team demo](../../docs/labs/verification.md).
 
 Run `pnpm infra` then `pnpm test:system`. The [system test](../../test/system.test.ts) starts two [disposable worker processes](../../test/crash-worker.ts) in turn against one isolated queue. They exit before and after a real SQL commit. ElasticMQ makes the message visible again. The test checks the original ID, deletes the duplicate and verifies the timeline.
 

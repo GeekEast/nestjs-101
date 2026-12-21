@@ -8,20 +8,15 @@ Each arrow points from a consumer to a declared internal dependency. Includes te
 flowchart TD
   P0["@careflow/api"]
   P0 --> P1
-  P0 --> P2
-  P1["@careflow/activity"]
-  P1 --> P2
-  P2["@careflow/contracts"]
-  P3["@careflow/integration"]
-  P3 --> P1
-  P3 --> P0
-  P3 --> P2
+  P1["@careflow/contracts"]
+  P2["@careflow/integration"]
+  P2 --> P0
+  P2 --> P1
 ```
 
 | Workspace | Entry | Scripts |
 |---|---|---|
 | [@careflow/api](../../apps/api/package.json) | `./dist/src/index.js` | `build`, `start`, `intro`, `migrate`, `reconcile`, `test` |
-| [@careflow/activity](../../packages/activity/package.json) | `./dist/src/index.js` | `build` |
 | [@careflow/contracts](../../packages/contracts/package.json) | `./dist/src/index.js` | `build` |
 | [@careflow/integration](../../test/package.json) | Test suite | `build`, `test`, `test:db`, `test:property`, `test:system` |
 

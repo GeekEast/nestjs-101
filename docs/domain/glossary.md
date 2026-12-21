@@ -19,7 +19,7 @@ Use these terms in discussions, DTOs and reviews. [The ontology](ontology.md) re
 | Payment or refund | A conditional change to one invoice's status. No payment ledger or insurer claim is submitted. | `pending → paid → refunded` |
 | Ticket | Server-issued waiting-room identity reused as appointment ID on successful matching. | `waiting_tickets.id` |
 | Fact | One accepted appointment lifecycle event in a versioned stream. | `Fact`, SQL `facts` |
-| Activity | A patient's projected event with a simulated notification. It may arrive later than the SQL commit. | SQL `activity_inbox` or lab MongoDB `activity` |
+| Activity | A patient's projected event with a simulated notification. It may arrive later than the SQL commit. | SQL `activity_inbox` joined to `facts` |
 | Audit entry | Actor, action, target and time for selected reads and changes. The source of appointment replay is the fact stream. | SQL `audit` |
 
 A role answers which responsibilities an account has. A claim grants a named action. Assignment and ownership determine which record that actor may act on.

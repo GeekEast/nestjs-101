@@ -6,8 +6,6 @@ import {
   OnModuleDestroy,
 } from '@nestjs/common';
 import { DataSource } from 'typeorm';
-import type { Fact } from '@careflow/contracts';
-import { Projection } from '@careflow/activity';
 import { MODULE_OPTIONS_TOKEN, RelayOptions } from './options';
 
 @Injectable()
@@ -20,10 +18,14 @@ export class OutboxRelay implements OnApplicationBootstrap, OnModuleDestroy {
   constructor(
     private readonly db: DataSource,
     @Inject(MODULE_OPTIONS_TOKEN) private readonly config: RelayOptions,
-    private readonly local: Projection,
   ) {}
 
-  onApplicationBootstrap() {
+  async onApplicationBootstrap() {
+    // Older local databases already published these facts to the retired projection.
+    // Only the local lab can rebuild receipts this way. Cloud delivery requires SQS.
+    await this.db.query(`INSERT INTO activity_inbox(event_id)
+      SELECT event_id FROM outbox WHERE sent_at IS NOT NULL
+      ON CONFLICT DO NOTHING`);
     this.schedule(0);
   }
 
@@ -40,20 +42,20 @@ export class OutboxRelay implements OnApplicationBootstrap, OnModuleDestroy {
   }
 
   private async tick() {
-    const rows: { payload: Fact }[] = await this.db.query(
+    // Local delivery has one transaction boundary and no network handoff.
+    const [, count] = await this.db.query(
       `
-      SELECT e.payload FROM outbox o JOIN facts e ON e.id = o.event_id
-      WHERE o.sent_at IS NULL ORDER BY o.seq LIMIT $1
-    `,
+      WITH batch AS (
+        SELECT event_id FROM outbox WHERE sent_at IS NULL
+        ORDER BY seq LIMIT $1 FOR UPDATE SKIP LOCKED
+      ), receipts AS (
+        INSERT INTO activity_inbox(event_id) SELECT event_id FROM batch
+        ON CONFLICT DO NOTHING
+      )
+      UPDATE outbox SET sent_at=now() FROM batch WHERE outbox.event_id=batch.event_id`,
       [this.config.batchSize],
     );
-    if (!rows.length) return 0;
-    for (const { payload: event } of rows) {
-      await this.local.deliver(event);
-      // A crash here causes a duplicate. The inbox owns deduplication.
-      await this.db.query('UPDATE outbox SET sent_at=now() WHERE event_id=$1', [event.eventId]);
-    }
-    return rows.length;
+    return count as number;
   }
 
   async onModuleDestroy() {

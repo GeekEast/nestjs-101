@@ -5,7 +5,7 @@ Use synthetic IDs. Keep connection strings, credentials, payloads and medical te
 | Symptom | Check | Safe action |
 |---|---|---|
 | Early lab has pending rows | `pnpm reconcile` against the lab database | Expected until the timeline projector runs |
-| Timeline lab returns 503 | `docker compose --profile labs ps` and Mongo availability | Restore Mongo, wait five seconds, try one read |
+| Timeline lab returns 503 | Check PostgreSQL connectivity, migration history and timeline read permissions | Restore the query, wait five seconds, try one read |
 | Cloud outbox growing | Relay warnings, pod restarts, SQS send permission and expired claims | Restore connectivity. Leases expire after 30 seconds. Do not mark rows sent manually |
 | Sent but absent | Worker pod, receive and delete permissions, visible and in-flight counts, oldest age, DLQ and SQL inbox | Restore worker. Wait through the visibility timeout. Check the event UUID once in the inbox |
 | DLQ growing | Distinguish malformed or unknown IDs from a prolonged SQL outage | Preserve evidence, fix cause and verify recovery with synthetic data. An authorized operator can redrive valid IDs under supervision. Stop on recurrent failures |

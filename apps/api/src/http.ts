@@ -19,17 +19,18 @@ import { Problem, RuleViolation } from './appointments/domain';
 
 import { QueryFailedError } from 'typeorm';
 
-const errors: Record<Problem, [number, string, string]> = {
-  missing: [404, 'Record not found', 'Registro no encontrado'],
-  occupied: [409, 'Time already booked', 'Horario ocupado'],
-  transition: [409, 'Invalid transition', 'Transición no válida'],
-  incomplete: [
-    422,
-    'Notes required and requests must be resolved',
-    'Faltan notas o solicitudes pendientes',
-  ],
-  past: [422, 'Select a future time', 'Elija una hora futura'],
-  stale: [409, 'Inconsistent stream version', 'Versión inconsistente'],
+const errors: Record<Problem, [number, string]> = {
+  missing: [404, 'Record not found'],
+  occupied: [409, 'Time already booked'],
+  transition: [409, 'Invalid transition'],
+  incomplete: [422, 'Notes required and requests must be resolved'],
+  past: [422, 'Select a future time'],
+  stale: [409, 'Inconsistent stream version'],
+};
+
+const regionalMessages: Partial<Record<Problem, string>> = {
+  occupied: 'This time slot is already booked',
+  past: 'Choose a later appointment time',
 };
 
 @Catch(QueryFailedError)
@@ -54,15 +55,16 @@ class SqlErrors implements ExceptionFilter {
 class ClinicalErrors implements ExceptionFilter {
   catch(error: RuleViolation, host: ArgumentsHost) {
     const http = host.switchToHttp();
-    const es = /^es\b/i.test(http.getRequest<Request>().header('accept-language') ?? '');
-    const [status, enText, esText] = errors[error.code];
+    const request = http.getRequest<Request>();
+    const australian = request.acceptsLanguages('en', 'en-AU') === 'en-AU';
+    const [status, message] = errors[error.code];
     const res = http.getResponse<Response>();
     res
       .status(status)
-      .set('Content-Language', es ? 'es' : 'en')
+      .set('Content-Language', australian ? 'en-AU' : 'en')
       .json({
         code: error.code,
-        message: es ? esText : enText,
+        message: australian ? (regionalMessages[error.code] ?? message) : message,
         requestId: res.getHeader('X-Request-Id'),
       });
   }

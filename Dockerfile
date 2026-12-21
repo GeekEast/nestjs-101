@@ -4,7 +4,6 @@ WORKDIR /app
 FROM base AS build
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/api/package.json apps/api/
-COPY packages/activity/package.json packages/activity/
 COPY packages/contracts/package.json packages/contracts/
 COPY test/package.json test/
 RUN npm install -g --ignore-scripts "$(node -p 'require("./package.json").packageManager')" \
@@ -12,7 +11,7 @@ RUN npm install -g --ignore-scripts "$(node -p 'require("./package.json").packag
 COPY . .
 RUN pnpm --filter @careflow/api build \
     && pnpm --filter @careflow/api --prod deploy /runtime \
-    && cd /runtime && node -e "require('@careflow/activity');require('@careflow/contracts')"
+    && cd /runtime && node -e "require('@careflow/contracts')"
 
 FROM base
 ENV NODE_ENV=production

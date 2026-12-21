@@ -25,7 +25,6 @@ export function settings(mode = process.argv[2] ?? 'postgres', env = process.env
     care,
     timeline,
     database: value('DATABASE_URL'),
-    mongo: value('MONGO_URL', timeline),
     jwtSecret,
     passwords: {
       doctor: value('DOCTOR_PASSWORD', secure),

@@ -1,6 +1,6 @@
 # Testing strategy
 
-See the [team demo in Chinese](../labs/verification.zh-CN.md) for a side-by-side example of a real failure, shrinking, model checking and proof.
+See the [team demo](../labs/verification.md) for a side-by-side example of a real failure, shrinking, model checking and proof.
 
 ## Choosing verification
 
@@ -35,7 +35,7 @@ In review, link the rule, failure case and evidence. If the implementation chang
 | Crash windows and duplicate delivery | [TLA+ delivery model](../../formal/delivery/README.md) with safety, recovery and counterexample checks | `pnpm model:check delivery` |
 | Different retry histories on a real database | Seeded fast-check plans with a queue model and PostgreSQL | `pnpm test:property` |
 | Inbox membership, replay, amounts and access | Lean proofs, offline after the first Docker build | `pnpm proof:check` |
-| Queue routing, projection lag, PDF generation or lost acknowledgements | Disposable MongoDB, PostgreSQL and ElasticMQ with the AWS SDK | `pnpm test:system` |
+| Queue routing, projection lag, PDF generation or lost acknowledgements | Disposable PostgreSQL and ElasticMQ with the AWS SDK | `pnpm test:system` |
 | Documentation drift and package boundaries | Generator fixtures, static import checks and lint | `pnpm check` |
 | All of the above | Start Compose and run the application suite | `pnpm infra` then `pnpm verify` |
 | Image, role grants, migrations, replica rollout and queue wiring | Disposable kind cluster, Helm, PostgreSQL and ElasticMQ | `pnpm cloud:check` and [mock Terraform plans](../cloud.md) |

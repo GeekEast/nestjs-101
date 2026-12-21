@@ -6,7 +6,7 @@
 
 The [generated workspace graph](generated/workspaces.md) shows internal package dependencies. The integration suite uses the public app entry point. See the [decision log](decisions/README.md) for alternatives and review triggers.
 
-The [contract](../packages/contracts/src/index.ts) describes persisted facts. The cloud queue carries a UUID. The [consumer](../apps/api/src/cloud/delivery.ts) checks its format and existence before accepting it. The Mongo projector is isolated to the timeline lab.
+The [contract](../packages/contracts/src/index.ts) describes persisted facts. The cloud queue carries a UUID. The [consumer](../apps/api/src/cloud/delivery.ts) checks its format and existence before accepting it. Both profiles read activity from the same SQL schema, scoped to the patient and clinic.
 
 Use `workspace:*` for internal dependencies and add the corresponding TypeScript project reference. Dependencies shared across projects take versions from the [pnpm catalog](../pnpm-workspace.yaml). The root [solution](../tsconfig.json) builds all projects with `tsc -b`. Package exports resolve to compiled JavaScript and declarations, so Node and the compiler use the same boundaries.
 
@@ -78,7 +78,7 @@ The lifecycle is `booked → rescheduled* → started → completed`, with cance
 ```mermaid
 flowchart LR
  A[Nest API] -->|commit| P[(PostgreSQL)]
- P -->|timeline lab| M[Local relay] --> D[(MongoDB)]
+ P -->|timeline lab| M[Local relay] -->|commit receipt and sent marker| P
  P -->|cloud lease| R[Relay] -->|event ID| Q[SQS Standard]
  Q --> W[Worker] -->|insert receipt| P
  Q -->|failed attempts| F[Dead-letter queue]
@@ -93,17 +93,17 @@ Cloud uses one schema, repository, release and image. The relay and worker run t
 | Worker dies before commit | No timeline entry | Visibility timeout permits retry |
 | Worker dies after commit | Lost delete | Unique SQL receipt absorbs duplicates |
 | Bad ID or sustained failure | Message reaches DLQ | Inspect before controlled redrive. See [runbook](runbooks/delivery.md) |
-| Mongo read outage in timeline lab | Requests fail with 503 | After three failures the breaker waits five seconds before allowing one probe |
+| Timeline query failure | Requests fail with 503 | After three failures the breaker waits five seconds before allowing one probe |
 
 A patient can join once per clinic. Practitioners may select the same earliest visible ticket by sequence. The booking transaction must delete exactly that ticket and insert a visit with its UUID. Conflicts roll everything back. A lost HTTP response is ambiguous. Check visit history before retrying a match, since a new request can select the next patient. An incompatible head can block the queue.
 
 ### CAP reasoning
 
-During a partition, linearizable operations and successful responses from every reachable replica can conflict. A disconnected API cannot promise the last slot without the inventory authority. The system fails that write. A reachable timeline may still return previously projected facts and omit recent visits. Normal projection lag also happens without a partition. A 503 from an unavailable responder is different from a successful stale read. These single-node containers demonstrate application choices, not replicated consensus.
+During a partition, linearizable operations and successful responses from every reachable replica can conflict. A disconnected API cannot promise the last slot without the inventory authority. The system fails that write. If PostgreSQL is unreachable, both booking and timeline reads fail. If only SQS is unreachable, booking can continue and the timeline can omit recent visits. Normal projection lag also happens without a partition. A 503 from an unavailable responder is different from a successful stale read. These single-node containers demonstrate application choices, not replicated consensus.
 
 ## Production gaps
 
 - No real clinical, financial or messaging providers. The notification is simulated. Real external side effects need a provider idempotency strategy and reconciliation. Both billing channels simulate a state transition only.
 - Application-scoped tenancy, shared demo staff secrets, local HTTP, SQL sessions and limited audit coverage. Activity includes pseudonymous IDs and times. Audit includes successful chart/profile reads and workflow changes. Neither is a comprehensive access log.
-- Generic HTTP retries lack an idempotency key. The queue token covers only waiting-room assignment. No automatic repair, stream upcasting or guaranteed message order. Queue retention is finite. The Mongo lab expects one relay.
+- Generic HTTP retries lack an idempotency key. The queue token covers only waiting-room assignment. No automatic repair, stream upcasting or guaranteed message order. Queue retention is finite.
 - A doctor may start a future slot immediately for the exercises. Past completed relationships retain profile access in this model. Review both policies before expanding the domain.
