@@ -1,6 +1,6 @@
 # Contributing to CareFlow
 
-Use Node 24, the pinned pnpm version and Docker Compose. Install from the root with `pnpm install --frozen-lockfile`. See [README](README.md) for the lab modes. Run `pnpm context:install` once per clone to enable the [pre-commit hook](.githooks/pre-commit). Installation is local and refuses to replace existing hooks. CI also verifies contributions from clones without the hook.
+Use Node 24, the pinned pnpm version and Docker Compose. Install from the root with `pnpm install --frozen-lockfile`. See [README](README.md) for the lab modes. GitHub Actions checks shared context on every pull request. No Git hook setup is required.
 
 ## Find the right context
 

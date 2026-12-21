@@ -8,7 +8,7 @@ A virtual clinic offers scheduled consultations and a shared waiting room. The h
 
 Start with [CONTRIBUTING](CONTRIBUTING.md) or [AGENTS.md](AGENTS.md). Look up the [domain model](docs/domain/ontology.md), [rules and tests](docs/domain/business-rules.md), [event catalogue](docs/domain/event-catalog.md), [team conventions](docs/engineering/conventions.md) and [decision log](docs/decisions/README.md).
 
-After installation, run `pnpm context:install` once per clone for automatic pre-commit refresh. Use `pnpm context:sync` for a manual refresh or `pnpm context:check` to detect drift. [Context maintenance](docs/engineering/context.md) explains generated content and human review.
+GitHub Actions provides a patch when generated documentation is stale on a pull request and opens a docs PR for drift on `main` after verification passes. Use `pnpm context:sync` for a local refresh or `pnpm context:check` to detect drift. [Context maintenance](docs/engineering/context.md) explains the workflow and what needs human review.
 
 ## Start with PostgreSQL
 

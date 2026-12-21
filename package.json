@@ -24,7 +24,6 @@
     "context:sync": "node scripts/context.mjs --write",
     "context:check": "node scripts/context.mjs --check",
     "context:review": "node scripts/context/review.mjs",
-    "context:install": "node scripts/context/install.mjs",
     "test:context": "node --test scripts/context/context.test.mjs",
     "lint": "eslint apps packages test scripts eslint.config.mjs --max-warnings=0",
     "check": "pnpm context:check && pnpm test:context && pnpm lint && pnpm format:check",

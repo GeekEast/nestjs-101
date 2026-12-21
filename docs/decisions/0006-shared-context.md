@@ -2,6 +2,8 @@
 
 Status · Accepted
 
+[ADR 0007](0007-context-actions.md) replaces the hook and CI delivery mechanism. The ownership and generation decisions below still apply.
+
 ## Context
 
 The API and worker share an event contract, and examples evolve across labs. Copying contracts into prose can silently leave contributors and agents reasoning from stale documentation.

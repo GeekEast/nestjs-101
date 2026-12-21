@@ -1,7 +1,16 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { ESLint } from 'eslint';
-import { rules } from './render.mjs';
+import { parse } from 'yaml';
+import { generators, rules } from './render.mjs';
+
+test('the Actions publication list matches exactly the generated pages', () => {
+  const workflow = parse(readFileSync('.github/workflows/verify.yml', 'utf8'));
+  const pages = workflow.env.CONTEXT_PAGES.split('\n');
+  assert.deepEqual(pages.sort(), Object.keys(generators).sort());
+  for (const page of pages) assert.match(page, /^docs\/[a-z-]+\/[\w-]+\.md$/);
+});
 
 function fixture(testSource, implementation = 'function admit() {}') {
   const sources = {

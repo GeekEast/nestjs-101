@@ -1,6 +1,6 @@
 # Keeping context current
 
-Keep each fact in the smallest source that owns it. Review the generated changes with the implementation. There is no background agent rewriting policy and no CI credential with permission to push commits.
+Keep each fact in the smallest source that owns it. Review generated changes with the implementation. People own policy, terminology and design decisions.
 
 ## What updates automatically
 
@@ -13,9 +13,18 @@ Keep each fact in the smallest source that owns it. Review the generated changes
 
 **Manual refresh.** Run `pnpm context:sync` after changing the inputs. Only the four generated files are written and only when different. Review with `git diff`. `pnpm context:check` performs a read-only comparison and checks inline local Markdown links and heading references. No Docker services are needed.
 
-**Local automation.** Run `pnpm context:install` once. It sets `core.hooksPath` to `.githooks` for this repository only. The hook computes the documents from the Git index, stages only changed generated files and stops on conflicting unstaged edits to those files. Source files can be partially staged. Check the commit diff when using the hook. With an existing hook manager call `node scripts/context.mjs --staged` from the repository root. To remove this installation run `git config --local --unset core.hooksPath` if it still points to `.githooks`.
+## How GitHub Actions handles drift
 
-**CI.** [Verify CareFlow](../../.github/workflows/verify.yml) checks pull requests and pushes to main. It verifies committed output before building and runs the Docker-backed suites. On pull requests, changed paths prompt a human review in the job summary. Failed checks are reported by GitHub. Enforcing them as a merge requirement is a separate repository setting.
+[Verify CareFlow](../../.github/workflows/verify.yml) runs on pull requests, pushes to `main` and manual dispatch. The verification job has read-only repository access. It regenerates the four pages in a disposable checkout and compares them with the commit. Pull request summaries also identify guidance that merits human review.
+
+- **Stale pull request** — The check fails and lists affected pages. Run `pnpm context:sync`, inspect the diff and commit it. Alternatively download the `context-patch` artifact from the Actions run within seven days. Extract it outside the checkout, inspect it and run `git apply --check /path/to/context.patch` then `git apply /path/to/context.patch` from the repository root. If the base changed, regenerate locally.
+- **Stale main** — After the regenerated checkout passes all checks and tests, a separate job opens or updates a single PR from `automation/sync-context`. Review the diff, [approve the workflow run if prompted](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow#triggering-a-workflow-from-a-workflow) and merge the PR when satisfied. Keep manual edits off this bot branch. To retry, run **Verify CareFlow** from the Actions tab on `main`. A run against an outdated commit skips publication.
+- **Invalid input** — Fix the source error shown in the log, such as a broken Markdown link or a rule without a test. Generation stops before writing a patch.
+- **Current pages** — Verification continues through tooling, build and Docker-backed tests. A failed check blocks merging only if required by a branch rule.
+
+**Permissions** — Keep the default workflow permissions read-only. Automatic PR creation needs the repository setting **Allow GitHub Actions to create and approve pull requests**. Only the publication job requests write access. It applies the four allowed paths from the same run and never executes the generator, approves a PR or merges changes. If publication fails, the artifact remains available for manual recovery.
+
+**Migrating an older clone** — No local hook is needed. If `git config --local --get core.hooksPath` prints exactly `.githooks` from the former installer, run `git config --local --unset core.hooksPath`. Leave other hook managers intact. Local generation reads the whole working tree, so review partial commits carefully.
 
 ## What needs judgment
 

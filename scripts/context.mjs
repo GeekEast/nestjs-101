@@ -1,27 +1,18 @@
-import { execFileSync } from 'node:child_process';
 import { existsSync, globSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path/posix';
 import { render } from './context/render.mjs';
 
 const mode = process.argv[2] ?? '--check';
-if (!['--staged', '--write', '--check'].includes(mode))
-  throw new Error('Use --staged, --write or --check');
-const staged = mode === '--staged';
-const git = (...args) => execFileSync('git', args, { encoding: 'utf8' });
-const disk = (file) =>
-  existsSync(file) ? readFileSync(file, 'utf8').replaceAll('\r\n', '\n') : undefined;
-const files = staged
-  ? git('ls-files', '--cached', '-z').split('\0').filter(Boolean)
-  : globSync(['**/*', '.github/**/*', '.githooks/*', '.env.example'], {
-      exclude: ['**/node_modules/**', '**/dist/**', '**/.git/**', '**/coverage/**'],
-    }).map((file) => file.replaceAll('\\', '/'));
+if (!['--write', '--check'].includes(mode)) throw new Error('Use --write or --check');
+const files = globSync(['**/*', '.github/**/*', '.env.example'], {
+  exclude: ['**/node_modules/**', '**/dist/**', '**/.git/**', '**/coverage/**'],
+}).map((file) => file.replaceAll('\\', '/'));
 files.sort();
 const cache = new Map();
 function read(file) {
   if (!cache.has(file)) {
-    const text = staged ? git('show', ':' + file).replaceAll('\r\n', '\n') : disk(file);
-    if (text === undefined) throw new Error('Missing file ' + file);
-    cache.set(file, text);
+    if (!existsSync(file)) throw new Error('Missing file ' + file);
+    cache.set(file, readFileSync(file, 'utf8').replaceAll('\r\n', '\n'));
   }
   return cache.get(file);
 }
@@ -57,8 +48,6 @@ for (const [file, body] of Object.entries(outputs)) {
   const current = files.includes(file) ? read(file) : undefined;
   if (current === body) continue;
   if (mode === '--check') failures.push('Stale context: ' + file + ' (run pnpm context:sync)');
-  if (staged && disk(file) !== current && disk(file) !== body)
-    failures.push('Unstaged edits to ' + file + '. Review them before syncing.');
   changed.push(file);
 }
 if (failures.length) throw new Error(failures.join('\n'));
@@ -67,6 +56,4 @@ for (const file of changed) {
   writeFileSync(file, outputs[file]);
   console.log('Updated ' + file);
 }
-// Generate from the Git index so unrelated or partially staged source edits stay private.
-if (staged && changed.length) git('add', '--', ...changed);
 console.log('Context verified (' + Object.keys(outputs).length + ' generated documents).');

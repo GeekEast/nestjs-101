@@ -9,6 +9,13 @@ on:
 permissions:
   contents: read
 
+env:
+  CONTEXT_PAGES: |-
+    docs/generated/workspaces.md
+    docs/domain/business-rules.md
+    docs/domain/event-catalog.md
+    docs/decisions/README.md
+
 concurrency:
   group: verify-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -17,6 +24,8 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    outputs:
+      context_changed: ${{ steps.context.outputs.changed }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -32,8 +41,89 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: node scripts/context/review.mjs "$BASE" >> "$GITHUB_STEP_SUMMARY"
+      - name: Regenerate shared context
+        id: context
+        run: |
+          pnpm context:sync
+          mapfile -t pages <<< "$CONTEXT_PAGES"
+          git add -- "${pages[@]}"
+          git diff --cached --binary -- "${pages[@]}" > "$RUNNER_TEMP/context.patch"
+          if [[ -s "$RUNNER_TEMP/context.patch" ]]; then
+            echo 'changed=true' >> "$GITHUB_OUTPUT"
+            {
+              echo '## Generated documentation is out of date'
+              git diff --cached --name-only -- "${pages[@]}" | sed 's/^/- /'
+              echo
+              if [[ "$GITHUB_REF" == refs/heads/main ]]; then
+                echo 'After verification succeeds, automation will propose a documentation PR.'
+              else
+                echo 'Run **pnpm context:sync** or extract the **context-patch** artifact and run **git apply context.patch**. Review and commit the changes.'
+              fi
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Share the suggested changes
+        if: steps.context.outputs.changed == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: context-patch
+          path: ${{ runner.temp }}/context.patch
+          if-no-files-found: error
+          retention-days: 7
+      - name: Require current documentation
+        if: steps.context.outputs.changed == 'true' && github.ref != 'refs/heads/main'
+        run: |
+          echo '::error::Generated documentation is stale. Run pnpm context:sync and commit the changes.'
+          exit 1
       - run: pnpm check
       - run: pnpm infra
       - run: pnpm build && pnpm -r test
       - if: always()
         run: docker compose --profile distributed down
+
+  propose-context:
+    needs: verify
+    if: >-
+      github.event_name != 'pull_request' && github.ref == 'refs/heads/main' &&
+      needs.verify.outputs.context_changed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      # No package install or repository scripts in this job.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Discard obsolete runs
+        id: base
+        run: |
+          if [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]; then
+            echo 'current=true' >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: steps.base.outputs.current == 'true'
+        with:
+          name: context-patch
+          path: ${{ runner.temp }}/context
+      - name: Apply only generated pages
+        if: steps.base.outputs.current == 'true'
+        run: |
+          mapfile -t pages <<< "$CONTEXT_PAGES"
+          git apply "${pages[@]/#/--include=}" "$RUNNER_TEMP/context/context.patch"
+      - name: Open or update the documentation PR
+        if: steps.base.outputs.current == 'true'
+        uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8.1.4
+        with:
+          base: main
+          branch: automation/sync-context
+          author: github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>
+          add-paths: ${{ env.CONTEXT_PAGES }}
+          commit-message: 'docs: refresh generated CareFlow context'
+          title: 'docs: refresh generated CareFlow context'
+          body: |
+            Regenerated from ${{ github.sha }} by [Verify CareFlow](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}).
+
+            Review the derived pages against their sources. Approve the CI run if prompted.
+            Make corrections in the source files on main. This automation branch is refreshed on subsequent drift.

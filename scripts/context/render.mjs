@@ -257,14 +257,18 @@ function decisions({ files, read }) {
   return rows.join('\n');
 }
 
+export const generators = {
+  'docs/generated/workspaces.md': workspaces,
+  'docs/domain/business-rules.md': rules,
+  'docs/domain/event-catalog.md': events,
+  'docs/decisions/README.md': decisions,
+};
+
 export function render(repo) {
-  const outputs = {
-    'docs/generated/workspaces.md': workspaces(repo),
-    'docs/domain/business-rules.md': rules(repo),
-    'docs/domain/event-catalog.md': events(repo),
-    'docs/decisions/README.md': decisions(repo),
-  };
   return Object.fromEntries(
-    Object.entries(outputs).map(([file, body]) => [file, header + body + '\n']),
+    Object.entries(generators).map(([file, generate]) => [
+      file,
+      header + generate(repo) + '\n',
+    ]),
   );
 }
