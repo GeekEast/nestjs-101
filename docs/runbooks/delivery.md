@@ -5,6 +5,7 @@ Use synthetic IDs. Keep connection strings, credentials, payloads and medical te
 | Symptom | Check | Safe action |
 |---|---|---|
 | Early lab has pending rows | `pnpm reconcile` against the lab database | Expected until the timeline projector runs |
+| Local queue tests fail before delivery | Check `docker compose --profile labs ps` for emulator health and Docker CLI access | Run `pnpm infra` and start a fresh test. Credentials and CA rotate on restart. Keep TLS verification enabled |
 | Timeline lab returns 503 | Check PostgreSQL connectivity, migration history and timeline read permissions | Restore the query, wait five seconds, try one read |
 | Cloud outbox growing | Relay warnings, pod restarts, SQS send permission and expired claims | Restore connectivity. Leases expire after 30 seconds. Do not mark rows sent manually |
 | Sent but absent | Worker pod, receive and delete permissions, visible and in-flight counts, oldest age, DLQ and SQL inbox | Restore worker. Wait through the visibility timeout. Check the event UUID once in the inbox |

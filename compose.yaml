@@ -14,8 +14,17 @@ services:
       timeout: 3s
       retries: 30
   sqs:
-    image: softwaremill/elasticmq-native:1.6.16@sha256:8383f29ad746c12981ca2128f689a4b4a93815235f1a7851d2f165316503d132
+    build: ./infra/local/emulator
+    image: careflow-aws:local
+    pull_policy: build
+    platform: linux/amd64
+    mem_limit: 2g
     profiles: [labs]
-    ports: ["127.0.0.1:9324:9324"]
+    ports: ["127.0.0.1:9297:9297"]
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "--cacert", "/home/emulator/.aws/emulator/9297/ca.pem", "https://127.0.0.1:9297/__admin/health"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
 volumes:
   pg:

@@ -11,7 +11,8 @@ const create = (kube, kind, name, fields) =>
 
 // One-time bootstrap for a fresh, disposable database. SQL and generated
 // passwords travel on stdin. Never pass them as process arguments or echo them.
-export function provision(kube, host, owner, password, local = false) {
+export function provision(kube, host, owner, password, emulator) {
+  const local = Boolean(emulator);
   const db = local ? 'postgres' : 'careflow';
   const secret = (name, stringData) =>
     create(kube, 'Secret', 'careflow-' + name, { stringData });
@@ -90,12 +91,7 @@ export function provision(kube, host, owner, password, local = false) {
           'DESK_PASSWORD',
         ])
           vars[name] = key();
-      else if (local)
-        Object.assign(vars, {
-          AWS_ACCESS_KEY_ID: 'synthetic',
-          AWS_SECRET_ACCESS_KEY: 'synthetic',
-          AWS_ENDPOINT_URL_SQS: 'http://sqs:9324',
-        });
+      else if (local) Object.assign(vars, emulator);
       secret(role, vars);
     }
   } finally {

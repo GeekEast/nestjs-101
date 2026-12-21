@@ -28,23 +28,7 @@ metadata:
   name: sqs
 spec:
   selector: {app: sqs}
-  ports: [{port: 9324}]
----
-apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: queue
-data:
-  elasticmq.conf: |
-    include classpath("application.conf")
-    node-address.host = "sqs"
-    queues {
-      activity {
-        defaultVisibilityTimeout = 3 seconds
-        deadLettersQueue { name = "failed", maxReceiveCount = 3 }
-      }
-      failed {}
-    }
+  ports: [{port: 9297}]
 ---
 apiVersion: v1
 kind: Pod
@@ -52,17 +36,15 @@ metadata:
   name: sqs
   labels: {app: sqs}
 spec:
+  automountServiceAccountToken: false
+  restartPolicy: Never
   containers:
-    - name: elasticmq
+    - name: emulator
       image: SQS_IMAGE_FROM_COMPOSE
-      volumeMounts:
-        - name: queue
-          mountPath: /opt/elasticmq.conf
-          subPath: elasticmq.conf
+      imagePullPolicy: Never
+      resources:
+        limits: { memory: 2Gi }
       readinessProbe:
-        tcpSocket: {port: 9324}
+        exec:
+          command: ['curl', '-fsS', '--cacert', '/home/emulator/.aws/emulator/9297/ca.pem', 'https://127.0.0.1:9297/__admin/health']
         periodSeconds: 2
-  volumes:
-    - name: queue
-      configMap:
-        name: queue

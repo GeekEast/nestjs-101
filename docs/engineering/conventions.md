@@ -13,6 +13,7 @@ Use these defaults in new work. The [baseline review](baseline.md) separates cur
 | Money | Use integer minor units. Keep existing lab charges in demo cents. Specify currency and rounding explicitly before handling multiple currencies. | Invoice tests |
 | Security | Synthetic data only. Scope queries to the actor's verified clinic. Check resource ownership after grants. Exclude credentials, notes and profiles from integration events. | Negative access tests and payload assertions |
 | Verification | Choose checks by failure mode. Pair protocol models and proofs with executable tests at the implementation boundary. | [Selection guide](testing.md#choosing-verification) and [verification map](testing.md#verification-map) |
+| Local AWS | Use the pinned AWS Emulator with per-run credentials for AWS API tests. Exercise the actual operation and failure cases. Verify cloud permissions separately. | [Local AWS testing](../cloud.md#local-aws-testing) |
 | Changes | Prefer focused Conventional Commits such as `feat(scheduling): enforce slot ownership`. Link changed rule IDs and decisions in review. | [PR template](../../.github/pull_request_template.md) |
 
 Start with [architecture principles](architecture-principles.md), [API design](api-design.md), [database rules](database.md), [testing](testing.md) and [observability](observability.md) as relevant. Run `pnpm check` before the full Docker suite.

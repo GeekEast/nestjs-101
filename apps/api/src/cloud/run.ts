@@ -15,7 +15,13 @@ async function run() {
   const { DATABASE_URL, QUEUE_URL: QueueUrl, AWS_REGION: region } = process.env;
   if (!DATABASE_URL || !QueueUrl || !region || (role !== 'relay' && role !== 'worker'))
     throw new Error('Invalid background configuration');
-  const sqs = new SQSClient({ region, maxAttempts: 2 });
+  // In kind the Service DNS name differs from the emulator certificate's localhost SAN.
+  const ca = process.env.CAREFLOW_EMULATOR_CA;
+  const sqs = new SQSClient({
+    region,
+    maxAttempts: 2,
+    ...(ca ? { requestHandler: { httpsAgent: { ca, servername: 'localhost' } } } : {}),
+  });
   const db = await new DataSource(databaseOptions(DATABASE_URL)).initialize();
   let stopping = false;
   const stop = () => {

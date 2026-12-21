@@ -30,6 +30,12 @@
       "pinDigests": true
     },
     {
+      "description": "The local emulator image is built from a pinned Dockerfile",
+      "matchManagers": ["docker-compose"],
+      "matchDepNames": ["careflow-aws"],
+      "enabled": false
+    },
+    {
       "description": "Major upgrades need a compatibility and data migration plan",
       "matchUpdateTypes": ["major"],
       "enabled": false

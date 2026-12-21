@@ -28,9 +28,20 @@ terraform -chdir=infra/aws validate
 terraform -chdir=infra/aws test
 ```
 
-The [harness](../scripts/platform/kind.mjs) uses a temporary kubeconfig and cluster. It starts PostgreSQL and ElasticMQ, creates four restricted SQL logins, loads the non-root image and runs the [chart](../infra/chart/Chart.yaml). Two replicas per role exercise shared credentials and relay claims. A synthetic booking must reach its patient's timeline. The harness upgrades the chart, reruns migrations, restarts API pods and removes the test cluster. The [preflight workflow](../.github/workflows/cloud.yml) runs these checks without AWS credentials. Mock plans verify configuration only.
+The [harness](../scripts/platform/kind.mjs) uses a temporary kubeconfig and cluster. It starts PostgreSQL and AWS Emulator, creates four restricted SQL logins, loads the non-root image and runs the [chart](../infra/chart/Chart.yaml). Two replicas per role exercise shared credentials and relay claims. A synthetic booking must reach its patient's timeline. The harness upgrades the chart, reruns migrations, restarts API pods and removes the test cluster. The [preflight workflow](../.github/workflows/cloud.yml) runs these checks without AWS credentials. Mock plans verify configuration only.
 
 **Exercise**. Compare [the lease test](../test/cloud.test.ts) to [the worker crash](../test/system.test.ts). Predict which relays can set `sent_at` after a stalled send, then explain why the worker still deduplicates. Run `pnpm model:check delivery`. For the API compare `/health/live` with `/health/ready` during a missing schema and SIGTERM. Queue availability must never gate bookings.
+
+## Local AWS testing
+
+Use [AWS Emulator in Docker](https://docs.aws.amazon.com/emulator/latest/userguide/getting-started-docker.html) for AWS SDK calls in local development and CI. Today the application calls only SQS. Keep real PostgreSQL for SQL transactions, kind for Kubernetes and mock plans for Terraform. Add another emulated service only when an application path needs it. Check [service fidelity](https://docs.aws.amazon.com/emulator/latest/userguide/fidelity.html) with a focused integration test before relying on a new operation.
+
+- Run `pnpm infra` and `pnpm test:system`. The [client](../test/delivery.ts) uses the Docker CLI to read the current emulator credentials and certificate into memory. Requests are signed and pinned to the loopback HTTPS endpoint. No host AWS profile, real credentials or global TLS overrides are required.
+- The [image](../infra/local/emulator/Dockerfile) pins its base and RPM checksum, runs as a non-root user and disables telemetry. Compose exposes only `127.0.0.1:9297`. The emulator keeps resources in memory and issues new credentials on restart. Each test creates and removes its own queues.
+- The disposable kind cluster loads its own image, creates source and dead-letter queues with signed requests and gives only the two background roles the local keys and CA. The emulator certificate covers `localhost`, so the local SDK uses that TLS server name when connecting to the internal `sqs` Service. Cloud deployments use normal AWS endpoints, trust and Pod Identity.
+- The system test gives an unknown fact two attempts before redrive. The kind smoke test uses three and the AWS sandbox uses five. The shorter local visibility timeouts keep failure exercises fast.
+
+[Emulator limitations](https://docs.aws.amazon.com/emulator/latest/userguide/what-is-service.html) include incomplete IAM enforcement. Verify IAM, Pod Identity, real SQS behavior, private networking and RDS TLS in the approved AWS sandbox.
 
 ## Account boundary
 

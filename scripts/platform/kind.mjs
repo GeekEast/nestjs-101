@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { URL } from 'node:url';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { provision } from './database.mjs';
@@ -25,6 +26,67 @@ function secret(name, stringData) {
   );
 }
 
+// Keep the emulator's per-run keys in memory. curl reads credentials on
+// stdin, so neither kubectl arguments nor the command log contain secrets.
+function provisionQueues() {
+  const dir = '/home/emulator/.aws/emulator/9297/';
+  const file = (filename) =>
+    execFileSync(
+      'kubectl',
+      ['--context', 'kind-' + name, 'exec', 'sqs', '--', 'cat', dir + filename],
+      { env, encoding: 'utf8' },
+    );
+  const creds = file('emulator_credentials');
+  const accessKeyId = creds.match(/aws_access_key_id\s*=\s*(\S+)/)?.[1];
+  const secretAccessKey = creds.match(/aws_secret_access_key\s*=\s*(\S+)/)?.[1];
+  if (!accessKeyId || !secretAccessKey) throw new Error('Missing AWS Emulator credentials');
+  const { region, queueURL } = parse(read('infra/local/values.yaml'));
+  const queue = new URL(queueURL);
+  const [, account, source] = queue.pathname.split('/');
+  function create(QueueName, Attributes) {
+    kube(
+      [
+        'exec',
+        '-i',
+        'sqs',
+        '--',
+        'curl',
+        '-fsS',
+        '--output',
+        '/dev/null',
+        '--config',
+        '-',
+        '--cacert',
+        dir + 'ca.pem',
+        '--aws-sigv4',
+        'aws:amz:' + region + ':sqs',
+        '-H',
+        'Content-Type: application/x-amz-json-1.0',
+        '-H',
+        'X-Amz-Target: AmazonSQS.CreateQueue',
+        '-d',
+        JSON.stringify({ QueueName, Attributes }),
+        'https://127.0.0.1:9297/',
+      ],
+      'user = "' + accessKeyId + ':' + secretAccessKey + '"\n',
+    );
+  }
+  create('failed');
+  create(source, {
+    VisibilityTimeout: '3',
+    RedrivePolicy: JSON.stringify({
+      deadLetterTargetArn: 'arn:aws:sqs:' + region + ':' + account + ':failed',
+      maxReceiveCount: '3',
+    }),
+  });
+  return {
+    AWS_ACCESS_KEY_ID: accessKeyId,
+    AWS_SECRET_ACCESS_KEY: secretAccessKey,
+    AWS_ENDPOINT_URL_SQS: queue.origin,
+    CAREFLOW_EMULATOR_CA: file('ca.pem'),
+  };
+}
+
 helm('lint', 'infra/chart');
 const sandbox = {
   region: 'ap-southeast-2',
@@ -43,6 +105,7 @@ run(
   JSON.stringify(application.spec.source.helm.valuesObject),
 );
 try {
+  run('docker', ['compose', '--profile', 'labs', 'build', 'sqs']);
   run('kind', [
     'create',
     'cluster',
@@ -56,6 +119,7 @@ try {
     'kindest/node:v1.35.0@sha256:4613778f3cfcd10e615029370f5786704559103cf27bef934597ba562b269661',
   ]);
   const { postgres, sqs } = parse(read('compose.yaml')).services;
+  run('kind', ['load', 'docker-image', sqs.image, '--name', name]);
   const password = randomUUID();
   secret('lab-database', { POSTGRES_PASSWORD: password });
   kube(
@@ -66,7 +130,7 @@ try {
   );
   run('kind', ['load', 'docker-image', 'careflow:preflight', '--name', name]);
   kube(['wait', '--for=condition=Ready', 'pod/db', 'pod/sqs', '--timeout=180s']);
-  provision(kube, 'db', 'postgres', password, true);
+  provision(kube, 'db', 'postgres', password, provisionQueues());
   helm('install', 'careflow', 'infra/chart', '--wait', '--timeout', '4m');
   kube(
     ['exec', '-i', 'deploy/careflow-api', '--', 'node', '--input-type=module'],

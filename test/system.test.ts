@@ -1,18 +1,20 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { fork } from 'node:child_process';
 import { once } from 'node:events';
 import { PDFDocument } from 'pdf-lib';
 import {
   CreateQueueCommand,
+  GetQueueAttributesCommand,
   DeleteQueueCommand,
   SendMessageCommand,
   ReceiveMessageCommand,
   DeleteMessageCommand,
 } from '@aws-sdk/client-sqs';
 import { publishNext, consumeActivity } from '@careflow/api';
-import { eventually, endpoint, localQueue } from './delivery';
-import { api } from './support';
+import { eventually, localQueue } from './delivery';
+import { api, isolatedDatabase } from './support';
 import { clinic } from './clinic';
 
 test('[EVT-003] local delivery records one SQL receipt per event and PDF renders off-thread', async (t) => {
@@ -73,9 +75,9 @@ test('[EVT-003] local delivery records one SQL receipt per event and PDF renders
 
 test('[EVT-003] worker exits before and after SQL commit, visibility timeout redelivers one activity', async (t) => {
   const { http, staff, patient, slot, config, db, cleanups } = await clinic(t, 'cloud');
-  const sqs = localQueue(),
-    QueueUrl = endpoint + '/000000000000/' + config.namespace;
-  await sqs.send(new CreateQueueCommand({ QueueName: config.namespace }));
+  const sqs = localQueue();
+  const { QueueUrl } = await sqs.send(new CreateQueueCommand({ QueueName: config.namespace }));
+  assert.ok(QueueUrl);
   cleanups.push(async () => {
     try {
       await sqs.send(new DeleteQueueCommand({ QueueUrl }));
@@ -121,4 +123,66 @@ test('[EVT-003] worker exits before and after SQL commit, visibility timeout red
       ?.length ?? 0,
     0,
   );
+});
+
+test('AWS Emulator hides an unacknowledged unknown ID, then moves it to the dead-letter queue', async (t) => {
+  const { db, config, cleanups } = await isolatedDatabase(t, 'cloud');
+  const sqs = localQueue();
+  const queues: string[] = [];
+  cleanups.push(async () => {
+    try {
+      for (const QueueUrl of queues.reverse())
+        await sqs.send(new DeleteQueueCommand({ QueueUrl }));
+    } finally {
+      sqs.destroy();
+    }
+  });
+  async function create(suffix: string, Attributes?: Record<string, string>) {
+    const { QueueUrl } = await sqs.send(
+      new CreateQueueCommand({ QueueName: config.namespace + suffix, Attributes }),
+    );
+    assert.ok(QueueUrl);
+    queues.push(QueueUrl);
+    return QueueUrl;
+  }
+  const failed = await create('_failed');
+  const { Attributes } = await sqs.send(
+    new GetQueueAttributesCommand({ QueueUrl: failed, AttributeNames: ['QueueArn'] }),
+  );
+  assert.ok(Attributes?.QueueArn);
+  const source = await create('_activity', {
+    VisibilityTimeout: '2',
+    RedrivePolicy: JSON.stringify({
+      deadLetterTargetArn: Attributes.QueueArn,
+      maxReceiveCount: '2',
+    }),
+  });
+  const unknown = randomUUID();
+  await sqs.send(new SendMessageCommand({ QueueUrl: source, MessageBody: unknown }));
+  async function receive(QueueUrl: string, WaitTimeSeconds: number) {
+    const { Messages } = await sqs.send(
+      new ReceiveMessageCommand({
+        QueueUrl,
+        WaitTimeSeconds,
+        MessageSystemAttributeNames: ['ApproximateReceiveCount'],
+      }),
+    );
+    return Messages?.[0];
+  }
+  for (const count of ['1', '2']) {
+    const message = await receive(source, 5);
+    assert.equal(message?.Attributes?.ApproximateReceiveCount, count);
+    assert.equal(message?.Body, unknown);
+    if (count === '1') assert.equal(await receive(source, 0), undefined);
+    assert.equal(
+      await consumeActivity(db, message.Body, async () =>
+        assert.fail('Unknown ID acknowledged'),
+      ),
+      false,
+    );
+  }
+  // SQS checks the receive count on the next delivery attempt.
+  assert.equal(await receive(source, 4), undefined);
+  assert.equal((await receive(failed, 3))?.Body, unknown);
+  assert.deepEqual(await db.query('SELECT * FROM activity_inbox'), []);
 });

@@ -35,10 +35,10 @@ In review, link the rule, failure case and evidence. If the implementation chang
 | Crash windows and duplicate delivery | [TLA+ delivery model](../../formal/delivery/README.md) with safety, recovery and counterexample checks | `pnpm model:check delivery` |
 | Different retry histories on a real database | Seeded fast-check plans with a queue model and PostgreSQL | `pnpm test:property` |
 | Inbox membership, replay, amounts and access | Lean proofs, offline after the first Docker build | `pnpm proof:check` |
-| Queue routing, projection lag, PDF generation or lost acknowledgements | Disposable PostgreSQL and ElasticMQ with the AWS SDK | `pnpm test:system` |
+| Queue visibility, redrive, projection lag, PDF generation or lost acknowledgements | Disposable PostgreSQL and AWS Emulator with the AWS SDK | `pnpm test:system` |
 | Documentation drift and package boundaries | Generator fixtures, static import checks and lint | `pnpm check` |
 | All of the above | Start Compose and run the application suite | `pnpm infra` then `pnpm verify` |
-| Image, role grants, migrations, replica rollout and queue wiring | Disposable kind cluster, Helm, PostgreSQL and ElasticMQ | `pnpm cloud:check` and [mock Terraform plans](../cloud.md) |
+| Image, role grants, migrations, replica rollout and queue wiring | Disposable kind cluster, Helm, PostgreSQL and AWS Emulator | `pnpm cloud:check` and [mock Terraform plans](../cloud.md) |
 
 Tag tests for registered invariants with literal titles such as `test('[SCH-001 SCH-003] release the slot once', async (t) => { … })`. Keep tagged tests at file scope. Assert both the observable outcome and persisted side effects. An ID identifies intent. The reviewer checks whether the assertions prove the rule.
 

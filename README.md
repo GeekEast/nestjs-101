@@ -83,12 +83,14 @@ Step 6 needs only the migrated PostgreSQL database. Steps 7–9 create isolated 
 | `pnpm check` | Node | Language policy, context freshness, links, generator tests, workspace boundaries, ESLint and formatting |
 | `pnpm test` | Node | Domain, breaker, config, in-process HTTP and validation |
 | `pnpm test:db` | Compose PostgreSQL | Races, rollback, tenant boundaries, state transitions and drift |
-| `pnpm test:system` | Full Compose stack | SQL timeline, PDF page count, SQS emulator, worker exit and recovery windows |
+| `pnpm test:system` | Full Compose stack | SQL timeline, PDF page count, AWS Emulator, visibility timeout, worker exits and dead-letter handling |
 | `pnpm test:property` | Compose PostgreSQL | Generated delivery schedules and a shrinking demo using real Outbox events |
 | `pnpm model:check` | Docker | TLA+ checks for scheduling, delivery, waiting-room matching and circuit breaking |
 | `pnpm proof:check` | Docker with Linux AMD64 support | Lean 4 proofs for the inbox, replay, billing and chart authorization |
 | `pnpm infra` then `pnpm verify` | Docker with Linux AMD64 support | App suites, model checking, proofs and strict TypeScript build |
 | `pnpm reconcile` | Migrated PostgreSQL | Read-only snapshot comparison. Exits nonzero on inconsistencies |
+
+`pnpm infra` builds the [AWS Emulator image](infra/local/emulator/Dockerfile) locally. Docker must support Linux AMD64. The first build downloads a large package. The PostgreSQL-only labs skip that build. See [local AWS testing](docs/cloud.md#local-aws-testing).
 
 Tests use randomly named disposable databases and queues against the fixed Compose loopback ports. They ignore application connection overrides. `pnpm reconcile` uses the application's `DATABASE_URL`. No foreground API is required to run tests.
 
@@ -96,6 +98,6 @@ See the [verification map](docs/engineering/testing.md) and [one event, three ve
 
 ## Local boundaries
 
-- Default HTTP port 3100. PostgreSQL 15432, SQS emulator 9324. `docker compose --profile labs down` removes containers and preserves named volumes.
+- Default HTTP port 3100. PostgreSQL 15432, AWS Emulator HTTPS 9297. `docker compose --profile labs down` removes containers and preserves named volumes.
 - `pnpm run setup` keeps an existing `.env`. Local staff credentials are shared across the two demo sites. Use [the account matrix](docs/labs.md#3-test-identity-and-object-access) to log in. Local host labs listen on loopback. The cloud profile binds on all interfaces inside its pod. Do not expose the stack.
 - Fixed half-hour slots, simplified identity, no clinical integrations, no admission checks against wall clock and no compliance claim. See [design limits](docs/architecture.md#production-gaps).

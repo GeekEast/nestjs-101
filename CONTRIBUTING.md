@@ -16,6 +16,7 @@ For a manual update or recovery from a failed lockfile refresh, follow these ste
 
 - **Node.js** — Set `engines.node` and `devEngines.runtime.version` in [package.json](package.json) to the same exact release. GitHub Actions reads this file. Run `pnpm install`, review the lockfile and check `pnpm -r exec node --version`.
 - **Docker** — Use `docker buildx imagetools inspect <image>:<tag>` to find the top-level multi-platform digest. Update the matching `tag@sha256:…` in [compose.yaml](compose.yaml). Review release notes and data compatibility before upgrading a database or broker. A pinned digest stays fixed when the publisher updates the tag.
+- **AWS Emulator** — The local Compose image is built from the [emulator Dockerfile](infra/local/emulator/Dockerfile). Review the [release](https://github.com/aws/aws-emulator/releases), pin the corresponding LTS RPM URL and SHA-256 together, then run `pnpm infra`, `pnpm test:system` and `pnpm cloud:check`. Renovate tracks the base image. Update the RPM manually.
 - **Verification** — Run `pnpm install --frozen-lockfile`, `pnpm infra` and `pnpm verify`. Compose may recreate containers. Keep named volumes intact.
 
 ## Find the right context
