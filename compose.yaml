@@ -1,7 +1,7 @@
 name: careflow
 services:
   postgres:
-    image: postgres:16-alpine
+    image: postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
     environment:
       POSTGRES_USER: careflow
       POSTGRES_PASSWORD: local
@@ -14,7 +14,7 @@ services:
       timeout: 3s
       retries: 30
   mongo:
-    image: mongo:7
+    image: mongo:7@sha256:2e7d41a1f44c2298ee549ab9be485f1e09fc80864b39d55b2a738d7bd8651208
     profiles: [distributed]
     ports: ["127.0.0.1:37017:27017"]
     volumes: [mongo:/data/db]
@@ -24,7 +24,7 @@ services:
       timeout: 4s
       retries: 30
   rabbit:
-    image: rabbitmq:4-alpine
+    image: rabbitmq:4-alpine@sha256:7238c0fb55d0f18f338b675113e8d09222a2bf9749cd3bccc74e88a8fae99151
     profiles: [distributed]
     environment:
       RABBITMQ_DEFAULT_USER: careflow
@@ -38,7 +38,7 @@ services:
       timeout: 5s
       retries: 30
   nats:
-    image: nats:2-alpine
+    image: nats:2-alpine@sha256:fa092d225d8f01cf6a2e8dd0cb51f2dc9457a4cabc47996c18eb1c0bd79aa523
     profiles: [distributed]
     ports: ["127.0.0.1:14222:4222"]
 volumes:

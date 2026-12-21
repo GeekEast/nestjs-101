@@ -5,6 +5,27 @@ import { ESLint } from 'eslint';
 import { parse } from 'yaml';
 import { generators, rules } from './render.mjs';
 
+test('workspace scripts and CI use the same exact Node.js release', () => {
+  const manifest = JSON.parse(readFileSync('package.json', 'utf8'));
+  const version = manifest.engines.node;
+  assert.match(version, /^\d+\.\d+\.\d+$/);
+  assert.equal(manifest.devEngines.runtime.version, version);
+  assert.equal(process.versions.node, version);
+  const workflow = parse(readFileSync('.github/workflows/verify.yml', 'utf8'));
+  const setup = workflow.jobs.verify.steps.find((s) =>
+    s.uses?.startsWith('actions/setup-node@'),
+  );
+  assert.equal(setup.with['node-version-file'], 'package.json');
+  assert.equal(setup.with['node-version'], undefined);
+});
+
+test('every Compose service uses an image pinned by digest', () => {
+  const { services } = parse(readFileSync('compose.yaml', 'utf8'));
+  for (const [name, service] of Object.entries(services)) {
+    assert.match(service.image, /@sha256:[a-f0-9]{64}$/, name);
+  }
+});
+
 test('the Actions publication list matches exactly the generated pages', () => {
   const workflow = parse(readFileSync('.github/workflows/verify.yml', 'utf8'));
   const pages = workflow.env.CONTEXT_PAGES.split('\n');

@@ -4,7 +4,14 @@
   "version": "1.0.0",
   "packageManager": "pnpm@12.18.0",
   "engines": {
-    "node": ">=22.13"
+    "node": "24.24.0"
+  },
+  "devEngines": {
+    "runtime": {
+      "name": "node",
+      "version": "24.24.0",
+      "onFail": "download"
+    }
   },
   "scripts": {
     "setup": "node scripts/setup.cjs",

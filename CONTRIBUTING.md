@@ -1,6 +1,12 @@
 # Contributing to CareFlow
 
-Use Node 24, the pinned pnpm version and Docker Compose. Install from the root with `pnpm install --frozen-lockfile`. See [README](README.md) for the lab modes. GitHub Actions checks shared context on every pull request. No Git hook setup is required.
+Use the pinned pnpm version and Docker Compose. Run `pnpm install --frozen-lockfile` from the root to install the workspace Node.js runtime. Use `pnpm exec node` for one-off scripts so they use the same runtime as CI. See [README](README.md) for the lab modes. GitHub Actions checks shared context on every pull request. No Git hook setup is required.
+
+## Updating runtime pins
+
+- **Node.js** — Set `engines.node` and `devEngines.runtime.version` in [package.json](package.json) to the same exact release. GitHub Actions reads this file. Run `pnpm install`, review the lockfile and check `pnpm -r exec node --version`.
+- **Docker** — Use `docker buildx imagetools inspect <image>:<tag>` to find the top-level multi-platform digest. Update the matching `tag@sha256:…` in [compose.yaml](compose.yaml). Review release notes and data compatibility before upgrading a database or broker. A pinned digest stays fixed when the publisher updates the tag.
+- **Verification** — Run `pnpm install --frozen-lockfile`, `pnpm infra` and `pnpm verify`. Compose may recreate containers. Keep named volumes intact.
 
 ## Find the right context
 
