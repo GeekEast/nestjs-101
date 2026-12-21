@@ -7,18 +7,23 @@ This lab uses one disposable account, one operator, synthetic data and a propose
 Run the following checks from the repository root. Use a clean checkout without a local backend override. The providers are mocked for tests. Initialization needs a public provider download.
 
 ```sh
-for root in bootstrap aws; do
-  terraform -chdir="infra/$root" fmt -check
+terraform fmt -check -recursive infra
+for root in bootstrap environments/dev environments/prod; do
+  echo "$root"
   terraform -chdir="infra/$root" init -backend=false -lockfile=readonly
   terraform -chdir="infra/$root" validate
-  terraform -chdir="infra/$root" test
+  if [ "$root" = bootstrap ]; then
+    terraform -chdir="infra/$root" test
+  else
+    terraform -chdir="infra/$root" test -json -verbose | node scripts/platform/terraform-plan.mjs "${root##*/}"
+  fi
 done
 pnpm cloud:security
 pnpm cloud:check
 pnpm cloud:rehearse
 ```
 
-On Windows, put the verified tools on the user PATH. If Git for Windows provides OpenSSL, add its directory to this PowerShell session with `$env:Path += ";C:\Program Files\Git\mingw64\bin"`. Compare the versions with the [cloud workflow](../../.github/workflows/cloud.yml) and the [Terraform constraint](../../infra/aws/versions.tf). A full rehearsal creates a temporary kind cluster, local registry and private Git fixture. It never publishes to AWS.
+On Windows, put the verified tools on the user PATH. If Git for Windows provides OpenSSL, add its directory to this PowerShell session with `$env:Path += ";C:\Program Files\Git\mingw64\bin"`. Compare the versions with the [cloud workflow](../../.github/workflows/cloud.yml) and the [Terraform constraint](../../infra/environments/dev/main.tf). A full rehearsal creates a temporary kind cluster, local registry and private Git fixture. It never publishes to AWS.
 
 ### Estimate before allocating
 
@@ -53,7 +58,7 @@ Set `AWS_PROFILE` to a signed-in named profile and `TF_VAR_account_id` to the in
 | `pnpm cloud:inventory` | Compare named and tagged CareFlow resources before and after the session. Shared GitHub OIDC and project-wide log group and WAF counts can include unrelated resources. Zero counts cannot rule out untagged resources or charges. Keep using the saved-VPC residue check below. |
 | `pnpm cloud:doctor` | Checks local tools first. With a verified target it checks the plan, Region, service versions, quota ceilings, budget thresholds, state protections, OIDC trust and publish variables. Expect a blocked result on a fresh project. |
 
-Both commands stop on a project mismatch. Failed or incomplete reads produce a nonzero exit. `UNKNOWN` can indicate an absent resource, denied access or a transport error. Compare inventory counts before investigating permissions. Neither command repairs anything. The checks cannot prove quota headroom, actual write access, notification delivery, backend initialization or successful workload startup.
+Both commands stop on a project mismatch. Failed or incomplete reads produce a nonzero exit. `UNKNOWN` can indicate an absent resource, denied access or a transport error. Compare inventory counts before investigating permissions. Neither command repairs anything. The checks cannot prove quota headroom, actual write access, notification delivery, live backend access or successful workload startup.
 
 AWS Budgets sometimes omits the threshold type from its notification list. In that case the doctor queries each ambiguous rule explicitly as a percentage and checks for an email subscription. The CLI returns only channel types. A denied lookup leaves the check unknown. A matching dollar amount alone cannot satisfy a percentage alert.
 
@@ -63,9 +68,11 @@ For the doctor, sign in to GitHub CLI with read access to this repository's Acti
 
 1. Verify the caller, account, Sydney region, quotas, versions and administrator egress /32. Use temporary credentials. Store plans, state, email and account-specific inputs outside version control on encrypted storage. The bootstrap root has local state. Protect it separately. Do not initialize it against the bucket it creates.
 2. Export `TF_VAR_account_id`, `TF_VAR_contact` and `TF_VAR_budget_usd` privately. The [bootstrap root](../../infra/bootstrap/main.tf) accepts a whole-dollar monthly budget in the lab range of USD 1-100. Review its plan before applying. It provisions account-wide actual cost alerts at 50% and 90%, plus a private versioned SSE-S3 state bucket protected against Terraform deletion. Verify alert delivery and bucket settings. Follow [S3 guidance](https://docs.aws.amazon.com/AmazonS3/latest/userguide/manage-versioning-examples.html) before the first write to a newly versioned bucket.
-3. For a fresh sandbox copy [the backend template](../../infra/aws/backend.tf.example) to `infra/aws/backend.local.tf`. Get the bucket name with `terraform -chdir=infra/bootstrap output -raw bucket`. Run `terraform -chdir=infra/aws init -reconfigure -lockfile=readonly -backend-config="bucket=$BUCKET"` with that output. Verify the state path and [native lockfile permissions](https://developer.hashicorp.com/terraform/language/backend/s3). If existing sandbox state is present, stop and plan an explicit migration before changing backends.
+3. Use the [Dev initialization commands](../cloud.md#account-boundary) with the independently verified project ID and bootstrap bucket. The [root](../../infra/environments/dev/main.tf) already declares S3. Use the default workspace and verify `sandbox/terraform.tfstate`, encryption and [native lockfile permissions](https://developer.hashicorp.com/terraform/language/backend/s3). The doctor checks cached metadata in the default local Terraform data directory. Never copy a backend override or cached credentials into a new root.
 4. Follow [the account procedure](../cloud.md#account-boundary). Check the plan for unexpected replacements. Save the VPC ID from the sandbox output for the inventory check. Verify GitHub OIDC, pod permissions, RDS TLS and real SQS redrive. Keep all access private. No public application endpoint is needed.
 5. If database initialization fails, inspect the setup pod and temporary Secret by name only. Check role names and which runtime Secrets exist. A failed SQL transaction rolls back role creation. If SQL committed and only some Secrets were created, preserve existing credentials, stop workloads and reconcile grants and missing credentials explicitly. Do not rerun blind or overwrite working Secrets. The local drill covers the pre-commit failure only. The CA ConfigMap must also be reconciled before retrying the one-shot cloud bootstrap.
+
+**Upgrading an existing checkout.** Preserve the original bucket and key. Leave old local metadata in place and initialize the new Dev directory with `-reconfigure`. If the prior backend was local, the state is missing unexpectedly or the project differs, stop and reconcile it first. Review the [address moves](../../infra/environments/dev/moved.tf) in a fresh plan. Never reuse a saved plan from before the refactor or move Dev state into Prod. Stop on unexpected replacement or deletion.
 
 If setup loses the post-commit acknowledgement, the database outcome is unknown. Inspect role names and grants first. Never assume that missing Kubernetes Secrets imply a rolled-back transaction.
 

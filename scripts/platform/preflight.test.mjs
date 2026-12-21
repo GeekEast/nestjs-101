@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { estimate } from './estimate.mjs';
-import { scan, doctor, target, localTools, readers } from './preflight.mjs';
+import { parse } from 'yaml';
+import { scan, doctor, target, localTools, readers, devBackend } from './preflight.mjs';
 
 const account = '123456789012';
 const env = { AWS_PROFILE: 'synthetic', TF_VAR_account_id: account };
@@ -113,7 +114,7 @@ test('the doctor rejects a mixed project, missing thresholds and old cluster sup
     'Actual cost thresholds 50% and 90%',
     'Publish CAREFLOW_ACCOUNT_ID',
     'GitHub trusted main subject',
-    'Local backend file present',
+    'Dev S3 backend metadata matches the project',
   ])
     assert.equal(bad[label](), false);
 });
@@ -150,8 +151,56 @@ test('a missing budget threshold type requires a confirmed percentage subscripti
   assert.equal(check(), false);
 });
 
+test('the doctor rejects drift in the initialized Dev backend', () => {
+  const expected = {
+    bucket: 'careflow-state-' + account + '-' + region,
+    region,
+    key: 'sandbox/terraform.tfstate',
+    encrypt: true,
+    use_lockfile: true,
+    allowed_account_ids: [account],
+  };
+  const matches = (changes) =>
+    devBackend(account, { backend: { type: 's3', config: { ...expected, ...changes } } });
+  assert.ok(matches({}));
+  for (const change of [
+    { key: 'prod/terraform.tfstate' },
+    { bucket: 'other' },
+    { use_lockfile: false },
+    { encrypt: false },
+    { allowed_account_ids: [account, '987654321012'] },
+  ])
+    assert.equal(matches(change), false);
+});
+
+test('environment roots share the platform, isolate state and vary only chart scale', () => {
+  for (const [environment, key] of [
+    ['dev', 'sandbox'],
+    ['prod', 'prod'],
+  ]) {
+    const root = readFileSync('infra/environments/' + environment + '/main.tf', 'utf8');
+    assert.match(root, /source\s+= "\.\.\/\.\.\/modules\/platform"/);
+    assert.ok(root.includes('"' + key + '/terraform.tfstate"'));
+    assert.match(root, /use_lockfile\s+= true/);
+    assert.match(root, /encrypt\s+= true/);
+  }
+  assert.equal(
+    readFileSync('infra/environments/dev/.terraform.lock.hcl', 'utf8'),
+    readFileSync('infra/environments/prod/.terraform.lock.hcl', 'utf8'),
+  );
+  const base = parse(readFileSync('infra/chart/values.yaml', 'utf8'));
+  assert.deepEqual([base.apiReplicas, base.relayReplicas, base.workerReplicas], [2, 1, 1]);
+  assert.deepEqual(parse(readFileSync('infra/environments/prod/values.yaml', 'utf8')), {
+    apiReplicas: 3,
+    relayReplicas: 2,
+    workerReplicas: 2,
+  });
+});
+
 test('doctor validates the exact release, catches a Terraform target change and reads no secrets', () => {
-  const tf = readFileSync('infra/aws/main.tf', 'utf8');
+  const tf = ['platform', 'database', 'eks']
+    .map((moduleName) => readFileSync('infra/modules/' + moduleName + '/main.tf', 'utf8'))
+    .join('\n');
   assert.match(tf, /version\s+= "1\.36"/);
   assert.match(tf, /instance_class\s+= "db\.t4g\.micro"/);
   assert.match(tf, /engine_version\s+= "16"/);

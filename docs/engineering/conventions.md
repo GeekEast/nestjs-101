@@ -14,6 +14,13 @@ Use these defaults in new work. The [baseline review](baseline.md) separates cur
 | Security | Synthetic data only. Scope queries to the actor's verified clinic. Check resource ownership after grants. Exclude credentials, notes and profiles from integration events. | Negative access tests and payload assertions |
 | Verification | Choose checks by failure mode. Pair protocol models and proofs with executable tests at the implementation boundary. | [Selection guide](testing.md#choosing-verification) and [verification map](testing.md#verification-map) |
 | Local AWS | Use the pinned AWS Emulator with per-run credentials for AWS API tests. Exercise the actual operation and failure cases. Verify cloud permissions separately. | [Local AWS testing](../cloud.md#local-aws-testing) |
+| Environment parity | Share infrastructure modules, service choices, permissions and release mechanics across Dev and Prod. Scale capacity and redundancy through reviewed profiles. | [ADR 0010](../decisions/0010-environment-parity.md) and [plan checks](../../scripts/platform/terraform-plan.mjs) |
 | Changes | Prefer focused Conventional Commits such as `feat(scheduling): enforce slot ownership`. Link changed rule IDs and decisions in review. | [PR template](../../.github/pull_request_template.md) |
 
 Start with [architecture principles](architecture-principles.md), [API design](api-design.md), [database rules](database.md), [testing](testing.md) and [observability](observability.md) as relevant. Run `pnpm check` before the full Docker suite.
+
+## Environment parity
+
+- Put service wiring in [shared modules](../../infra/modules/platform/main.tf). Keep project identity, state and credentials isolated in each root. Keep both provider lockfiles aligned.
+- Adjust AZ counts, instance sizes, storage and replicas through the shared profile or chart overrides. Preserve managed NAT, private database access, encryption, queue semantics and workload identity. Document any service or protection exception, its failure mode and compensating verification in an ADR.
+- Review both mock plans and render the same chart. Before a live change, inspect the target environment's own plan. Promote the same image digest. Exercise failover at the intended redundancy level before claiming resilience.

@@ -15,3 +15,4 @@ Keep accepted history. Record a replacement in a new [decision](template.md) and
 | 0007 | [Check generated context in GitHub Actions](0007-context-actions.md) | Accepted |
 | 0008 | [Require deterministic context checks and keep AI review advisory](0008-context-policy.md) | Accepted |
 | 0009 | [Keep one release and move waiting-room matching into SQL](0009-cloud-monolith.md) | Accepted |
+| 0010 | [Preserve environment parity across Dev and Prod](0010-environment-parity.md) | Accepted |
