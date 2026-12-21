@@ -214,7 +214,12 @@ export async function rehearse(lab, mode) {
       },
     });
     const deployment = () => JSON.parse(get('get', 'deploy/careflow-api', '-o', 'json')).spec;
+    const migration = () => {
+      const json = get('get', 'job/careflow-migrate', '--ignore-not-found', '-o', 'json');
+      return json ? JSON.parse(json) : undefined;
+    };
     const sync = async (revision, image, fail = false) => {
+      const previous = migration()?.metadata.uid;
       target.source.targetRevision = revision;
       target.source.helm.valuesObject = { ...values, image };
       apply(application);
@@ -226,16 +231,30 @@ export async function rehearse(lab, mode) {
           ).status;
           const op = status?.operationState;
           if (op?.syncResult?.revision !== revision) return false;
-          const migrated = op.syncResult.resources?.some(
-            (r) =>
-              r.name === 'careflow-migrate' &&
-              r.syncPhase === 'PreSync' &&
-              r.hookPhase === (fail ? 'Failed' : 'Succeeded'),
-          );
-          if (fail) return migrated && op.phase === 'Failed';
+          // Self-healing can replace operationState with a partial sync containing
+          // only Deployments. Verify the new Job itself, including its exact digest.
+          if (op.phase !== (fail ? 'Failed' : 'Succeeded')) return false;
+          const job = migration();
+          if (
+            !job ||
+            job.metadata.uid === previous ||
+            job.spec.template.spec.containers[0].image !== image ||
+            !job.metadata.annotations?.['helm.sh/hook']?.includes('pre-upgrade')
+          )
+            return false;
+          if (fail)
+            return (
+              job.status.conditions?.some((c) => c.type === 'Failed' && c.status === 'True') &&
+              op.syncResult.resources?.some(
+                (r) =>
+                  r.name === 'careflow-migrate' &&
+                  r.syncPhase === 'PreSync' &&
+                  r.hookPhase === 'Failed',
+              )
+            );
           return (
-            migrated &&
-            op.phase === 'Succeeded' &&
+            job.status.succeeded === 1 &&
+            status.sync?.revision === revision &&
             status.sync?.status === 'Synced' &&
             status.health?.status === 'Healthy' &&
             deployment().template.spec.containers[0].image === image
