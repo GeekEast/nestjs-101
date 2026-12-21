@@ -13,18 +13,40 @@ Keep each fact in the smallest source that owns it. Review generated changes wit
 
 **Manual refresh.** Run `pnpm context:sync` after changing the inputs. Only the four generated files are written and only when different. Review with `git diff`. `pnpm context:check` performs a read-only comparison and checks inline local Markdown links and heading references. No Docker services are needed.
 
-## How GitHub Actions handles drift
+## Level 1 generated context
 
 [Verify CareFlow](../../.github/workflows/verify.yml) runs on pull requests, pushes to `main` and manual dispatch. The verification job has read-only repository access. It regenerates the four pages in a disposable checkout and compares them with the commit. Pull request summaries also identify guidance that merits human review.
 
 - **Stale pull request** — The check fails and lists affected pages. Run `pnpm context:sync`, inspect the diff and commit it. Alternatively download the `context-patch` artifact from the Actions run within seven days. Extract it outside the checkout, inspect it and run `git apply --check /path/to/context.patch` then `git apply /path/to/context.patch` from the repository root. If the base changed, regenerate locally.
 - **Stale main** — After the regenerated checkout passes all checks and tests, a separate job opens or updates a single PR from `automation/sync-context`. Review the diff, [approve the workflow run if prompted](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow#triggering-a-workflow-from-a-workflow) and merge the PR when satisfied. Keep manual edits off this bot branch. To retry, run **Verify CareFlow** from the Actions tab on `main`. A run against an outdated commit skips publication.
 - **Invalid input** — Fix the source error shown in the log, such as a broken Markdown link or a rule without a test. Generation stops before writing a patch.
-- **Current pages** — Verification continues through tooling, build and Docker-backed tests. A failed check blocks merging only if required by a branch rule.
+- **Current pages** — Verification continues through PR policy, tooling, formal checks, build and Docker-backed tests.
 
 **Permissions** — Keep the default workflow permissions read-only. Automatic PR creation needs the repository setting **Allow GitHub Actions to create and approve pull requests**. Only the publication job requests write access. It applies the four allowed paths from the same run and never executes the generator, approves a PR or merges changes. If publication fails, the artifact remains available for manual recovery.
 
 **Migrating an older clone** — No local hook is needed. If `git config --local --get core.hooksPath` prints exactly `.githooks` from the former installer, run `git config --local --unset core.hooksPath`. Leave other hook managers intact. Local generation reads the whole working tree, so review partial commits carefully.
+
+## Level 2 required policy
+
+The [main ruleset](https://github.com/GeekEast/nestjs-101/settings/rules/30096724) requires a PR, an up-to-date branch and a passing GitHub Actions `verify` check. It requires no additional approver. There is no direct push path. Fork maintainers must configure this setting separately.
+
+On every PR, [policy](../../scripts/context/policy.mjs) compares the checkout with the merge base of the PR target and HEAD. To reproduce it locally, fetch the target, run `pnpm context:sync`, then `pnpm context:policy origin/main`. This includes working tree changes. Pushes to main and manual verification still run the static checks.
+
+| Change | Required evidence |
+|---|---|
+| Business rule | Retain IDs and point to an app or package source file. A new rule needs a tagged test. Changing the statement of an existing rule requires a new or changed callback tagged with its ID. Moving its source anchor alone is fine. |
+| Wire contract entry point | A change beyond comments or formatting needs a new or changed API, worker or integration test callback. Review backward compatibility explicitly. |
+| Accepted decision | Preserve its path and Decision section. To replace it, add an accepted ADR, mark the old one Superseded and link both ways with relative filenames. |
+
+Use a top-level `test('literal title', callback)` with an inline function. Renaming, moving or commenting a test cannot stand in for changing the callback. An unrelated callback can satisfy the wire check, and neither check measures assertion quality. Reviewers still check the behavior.
+
+## Level 3 advisory review
+
+[Review context with AI](../../.github/workflows/context-ai.yml) runs separately when a PR opens, reopens or receives commits touching selected code, tests, tooling, guidance or formal files. Generated-only changes are excluded. Open the run **Summary** or download **context-review** within seven days. The workflow can also run manually against a base commit or ref. The default `HEAD^` compares the selected commit to its first parent.
+
+The [sampler](../../scripts/context/semantic.mjs) takes up to six changed files, prioritizes source and selects up to twelve matching lines from current guidance, rules, ADRs and formal models by word overlap. Each of up to two suggestions must quote text from an added line alongside a guidance excerpt. This omits deletion-only conflicts. Check the actual diff and surrounding text. For example, partial refunds would challenge BIL-002 and the Lean assumptions, but would not by themselves prove that invoice amounts were mutated. Empty results, skipped runs and failures give no assurance. Only people edit policy. AI cannot approve, merge, commit or block a PR.
+
+For an optional local run, commit the branch changes and run `pnpm context:ai origin/main` with Docker and curl. Only committed changes are sampled. The [runner](../../scripts/context/inference.mjs) downloads a pinned llama.cpp image and roughly 2.5 GB of Qwen3-4B-Instruct-2507 weights. It checks the model SHA-256 on every use and caches the file in `~/.cache/careflow-context` (override with `CAREFLOW_MODEL_DIR`). Review the image digest, model revision and checksum together when upgrading. Inference runs offline with only the weights mounted. Use synthetic data even in comments. Treat input and output as untrusted.
 
 ## What needs judgment
 

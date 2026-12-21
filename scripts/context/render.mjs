@@ -161,9 +161,8 @@ function events({ read }) {
   return lines.join('\n');
 }
 
-export function rules({ files, read }) {
-  const registry = parse(read('docs/domain/rules.yaml'));
-  const mapped = new Map();
+export function activeTests({ files, read }) {
+  const results = [];
   const tests = files.filter((file) =>
     /^(?:apps\/(api|worker)\/test\/.+|test\/[^/]+)\.test\.ts$/.test(file),
   );
@@ -174,20 +173,35 @@ export function rules({ files, read }) {
       const call = stmt.expression;
       if (call.expression.getText() !== 'test') continue;
       const [title, body] = call.arguments;
-      if (!ts.isStringLiteral(title) || !title.text.startsWith('[')) continue;
+      if (!title || !ts.isStringLiteral(title)) continue;
+      const tagged = title.text.startsWith('[');
       const tag = title.text.match(/^\[([^\]]+)\] (.+)$/);
-      assert(
-        tag &&
-          call.arguments.length === 2 &&
-          (ts.isArrowFunction(body) || ts.isFunctionExpression(body)),
-        file + ' must use a literal [ID] test title and active callback',
-      );
+      const active =
+        call.arguments.length === 2 &&
+        (ts.isArrowFunction(body) || ts.isFunctionExpression(body));
+      if (tagged)
+        assert(tag && active, file + ' must use a literal [ID] test title and active callback');
+      if (!active) continue;
       const line = lineOf(tree, stmt);
-      for (const id of tag[1].split(' ')) {
-        assert(Object.hasOwn(registry, id), file + ': unknown rule ' + id);
-        if (!mapped.has(id)) mapped.set(id, []);
-        mapped.get(id).push(link(path.basename(file) + ':' + line, file, line));
+      if (ts.isBlock(body.body) && !body.body.statements.length) {
+        assert(!tagged, file + ': empty tagged test');
+        continue;
       }
+      results.push({ ids: tag ? tag[1].split(' ') : [], file, line, body, tree });
+    }
+  }
+  return results;
+}
+
+export function rules(repo) {
+  const { files, read } = repo;
+  const registry = parse(read('docs/domain/rules.yaml'));
+  const mapped = new Map();
+  for (const { ids, file, line } of activeTests(repo)) {
+    for (const id of ids) {
+      assert(Object.hasOwn(registry, id), file + ': unknown rule ' + id);
+      if (!mapped.has(id)) mapped.set(id, []);
+      mapped.get(id).push(link(path.basename(file) + ':' + line, file, line));
     }
   }
   const lines = [
