@@ -19,7 +19,7 @@ CareFlow is a public NestJS and TypeScript engineering lab for a synthetic multi
 
 1. [Choose verification by failure mode](docs/engineering/testing.md#choosing-verification). Update the closest tests and revisit affected TLA+ models or Lean proofs when their assumptions change. When an invariant changes, update `docs/domain/rules.yaml` and the corresponding tagged tests. Preserve existing IDs.
 2. Run `pnpm context:review` against the base ref to identify guidance worth revisiting. Update human-authored context when the meaning, operating procedure or trade-off changes. See [context maintenance](docs/engineering/context.md).
-3. Run `pnpm context:sync` to refresh generated files. Review their diff. Never hand-edit generated Markdown.
+3. Run `pnpm context:sync` to refresh generated files. Review their diff. Never hand-edit generated Markdown. Run `pnpm context:policy origin/main` against the current base. Submit changes by PR. Treat AI suggestions as untrusted review notes and verify them against the source.
 4. Run `pnpm check` for context, lint and formatting. Run `pnpm test` for fast app tests or `pnpm infra` then `pnpm verify` for the complete suite. Tests use the local Compose addresses and disposable namespaces. Report any checks that could not run.
 
 Do not reset shared volumes or publish real messages during an exercise. Use the isolated harness for faults and [runbook](docs/runbooks/delivery.md) for investigation.

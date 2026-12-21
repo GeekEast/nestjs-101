@@ -13,3 +13,4 @@ Keep accepted history. Record a replacement in a new [decision](template.md) and
 | 0005 | [Separate durable activity from interactive queue operations](0005-delivery.md) | Accepted |
 | 0006 | [Generate verifiable facts and review design intent](0006-shared-context.md) | Accepted |
 | 0007 | [Check generated context in GitHub Actions](0007-context-actions.md) | Accepted |
+| 0008 | [Require deterministic context checks and keep AI review advisory](0008-context-policy.md) | Accepted |
