@@ -1,0 +1,47 @@
+name: careflow
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: careflow
+      POSTGRES_PASSWORD: local
+      POSTGRES_DB: careflow
+    ports: ["127.0.0.1:15432:5432"]
+    volumes: [pg:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U careflow -d careflow"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  mongo:
+    image: mongo:7
+    profiles: [distributed]
+    ports: ["127.0.0.1:37017:27017"]
+    volumes: [mongo:/data/db]
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 5s
+      timeout: 4s
+      retries: 30
+  rabbit:
+    image: rabbitmq:4-alpine
+    profiles: [distributed]
+    environment:
+      RABBITMQ_DEFAULT_USER: careflow
+      RABBITMQ_DEFAULT_PASS: local
+    hostname: careflow-rabbit
+    ports: ["127.0.0.1:15673:5672"]
+    volumes: [rabbit:/var/lib/rabbitmq]
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+  nats:
+    image: nats:2-alpine
+    profiles: [distributed]
+    ports: ["127.0.0.1:14222:4222"]
+volumes:
+  pg:
+  mongo:
+  rabbit:

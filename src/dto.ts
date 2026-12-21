@@ -1,0 +1,67 @@
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import {
+  IsDateString,
+  IsIn,
+  IsInt,
+  IsString,
+  IsUUID,
+  Length,
+  Matches,
+  Max,
+  MaxLength,
+  Min,
+  ValidateIf,
+} from 'class-validator';
+import { Transform } from 'class-transformer';
+
+class Registration {
+  @ApiProperty({ example: 'Alex Demo' })
+  @IsString()
+  @Matches(/\S/)
+  @MaxLength(80)
+  name!: string;
+  @ApiProperty({ format: 'password', minLength: 12 })
+  @IsString()
+  @Length(12, 128)
+  password!: string;
+}
+export class PatientInput extends Registration {
+  @ApiProperty({ example: 'p_alex' }) @Matches(/^p_[a-z0-9_]{2,40}$/) handle!: string;
+  @ApiPropertyOptional() @IsString() @MaxLength(300) allergies = '';
+  @ApiPropertyOptional() @IsString() @MaxLength(500) history = '';
+}
+export class DoctorInput extends Registration {
+  @ApiProperty({ example: 'dr_lee' }) @Matches(/^dr_[a-z0-9_]{2,40}$/) handle!: string;
+  @ApiProperty() @IsString() @Length(1, 60) specialty!: string;
+  @ApiProperty() @IsString() @Length(1, 60) qualification!: string;
+}
+export class SlotInput {
+  @ApiProperty({ format: 'uuid' }) @IsUUID() doctorId!: string;
+  @ApiProperty({ example: '2035-02-01T09:30:00Z' })
+  @IsDateString({ strict: true })
+  @Matches(/T\d\d:(00|30):00Z$/)
+  startsAt!: string;
+}
+export class MoveInput {
+  @ApiProperty({ format: 'uuid' }) @IsUUID() slotId!: string;
+}
+export class BookInput extends MoveInput {
+  @ApiProperty({ format: 'uuid' }) @IsUUID() patientId!: string;
+}
+const IntegerText = () =>
+  Transform(({ value }) =>
+    typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value,
+  );
+export class Page {
+  @ApiPropertyOptional({ default: 20 }) @IntegerText() @IsInt() @Min(1) @Max(100) limit = 20;
+  @ApiPropertyOptional({ default: 0 }) @IntegerText() @IsInt() @Min(0) @Max(10000) offset = 0;
+}
+export class SlotFilter extends Page {
+  @ApiPropertyOptional() @ValidateIf((_, v) => v !== undefined) @IsUUID() doctorId?: string;
+}
+export class AppointmentFilter extends Page {
+  @ApiPropertyOptional()
+  @ValidateIf((_, v) => v !== undefined)
+  @IsIn(['scheduled', 'cancelled', 'in_progress', 'completed'])
+  status?: string;
+}

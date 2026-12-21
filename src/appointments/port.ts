@@ -1,0 +1,16 @@
+import type { Actor, Appointment, Fact } from './domain';
+
+export type Change =
+  | { kind: 'booked'; patientId: string; slotId: string; ticketId?: string }
+  | { kind: 'rescheduled'; id: string; slotId: string }
+  | { kind: 'cancelled' | 'started'; id: string }
+  | { kind: 'completed'; id: string; cents: number };
+
+export abstract class Appointments {
+  abstract commit(actor: Actor, change: Change): Promise<Appointment>;
+  abstract stream(actor: Actor, id: string): Promise<Fact[]>;
+  abstract list(
+    actor: Actor,
+    filter: { status?: string; limit: number; offset: number },
+  ): Promise<Appointment[]>;
+}

@@ -1,0 +1,211 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import request from 'supertest';
+import { clinic } from './clinic';
+import { api } from './support';
+import { reconcile } from '../src/db/reconcile';
+
+test('reconciliation detects drift without repairing it or classifying backlog as corruption', async (t) => {
+  const { db, register, http, slot } = await clinic(t, 'postgres');
+  const doctor = (await http.get('/practitioners')).body[0];
+  const slotId = await slot({ id: doctor.id, headers: {} });
+  const { body } = await http
+    .post('/appointments')
+    .send({ patientId: (await register()).id, slotId })
+    .expect(201);
+  assert.deepEqual(await reconcile(db), { appointments: 1, events: 1, pending: 1, issues: [] });
+  await db.query('UPDATE appointments SET version=2');
+  for (let i = 0; i < 2; i++)
+    assert.deepEqual((await reconcile(db)).issues, [{ id: body.id, issue: 'snapshot drift' }]);
+});
+
+test('two API instances race eight patients, cancel twice and roll back an outbox failure', async (t) => {
+  const { db, config, cleanups, http, register, slot } = await clinic(t, 'postgres');
+  assert.deepEqual(await db.runMigrations(), []);
+  const other = await api(config);
+  cleanups.push(() => other.close());
+  const peer = request(other.getHttpServer());
+  const docs = await http.get('/docs-json').expect(200);
+  assert.ok(docs.body.paths['/appointments']);
+  assert.ok(!docs.body.paths['/auth/token']);
+  const docsList = await http.get('/practitioners?limit=1').expect(200);
+  assert.equal(docsList.body.length, 1);
+  assert.ok(!('password' in docsList.body[0]));
+  await http.get('/slots?limit=101').expect(400);
+  const doctor = { id: docsList.body[0].id, headers: {} };
+  const slotId = await slot(doctor);
+  const people = await Promise.all(Array.from({ length: 8 }, () => register()));
+  const attempts = await Promise.all(
+    people.map((p, i) =>
+      (i % 2 ? http : peer)
+        .post('/appointments')
+        .set('accept-language', 'es-MX')
+        .send({ patientId: p.id, slotId }),
+    ),
+  );
+  assert.deepEqual(
+    attempts.map((x) => x.status).sort(),
+    [201, 409, 409, 409, 409, 409, 409, 409],
+  );
+  const lost = attempts.find((x) => x.status === 409)!;
+  assert.equal(lost.body.message, 'Horario ocupado');
+  assert.equal(lost.body.requestId, lost.headers['x-request-id']);
+  const booked = attempts.find((x) => x.status === 201)!;
+  assert.match(booked.headers['server-timing'], /handler/);
+  const path = '/appointments/' + booked.body.id;
+  assert.deepEqual((await http.get('/slots')).body, []);
+  const cancel = await Promise.all([http.post(path + '/cancel'), peer.post(path + '/cancel')]);
+  assert.deepEqual(cancel.map((r) => r.status).sort(), [201, 409]);
+  assert.equal((await http.get('/slots')).body.length, 1);
+  await db.query('ALTER TABLE outbox ADD CONSTRAINT fault CHECK(false) NOT VALID');
+  await http.post('/appointments').send({ patientId: people[0].id, slotId }).expect(500);
+  for (const [table, count] of [
+    ['facts', 2],
+    ['outbox', 2],
+    ['appointments', 1],
+    ['charts', 1],
+    ['audit', 2],
+  ]) {
+    assert.equal((await db.query('SELECT * FROM ' + table)).length, count);
+  }
+});
+
+test('patient time conflicts across practitioners, moves preserve history and free the old slot', async (t) => {
+  const { http, patient, staff, slot } = await clinic(t, 'secure');
+  const p = await patient();
+  const a = await staff('doctor'),
+    b = await staff('second');
+  const s1 = await slot(a),
+    s2 = await slot(b),
+    s3 = await slot(a, '2099-01-01T09:30:00Z');
+  const book = (slotId: string) =>
+    http.post('/appointments').set(p.headers).send({ patientId: p.id, slotId });
+  const first = await book(s1).expect(201);
+  await book(s2).expect(409);
+  const path = '/appointments/' + first.body.id;
+  await http
+    .post(path + '/reschedule')
+    .set(p.headers)
+    .send({ slotId: s2 })
+    .expect(409);
+  await http
+    .post(path + '/reschedule')
+    .set(p.headers)
+    .send({ slotId: s3 })
+    .expect(201);
+  const { body } = await http.get(path).set(p.headers).expect(200);
+  assert.equal(body.state.slotId, s3);
+  assert.equal(body.events.length, 2);
+  await book(s2).expect(201);
+});
+
+test('sessions revoke, clinic headers cannot elevate and receptionist permissions exclude charts', async (t) => {
+  const { app, http, staff, patient, config, slot } = await clinic(t, 'clinics');
+  await http.get('/slots').expect(401);
+  await http.get('/slots').set('Authorization', 'Bearer bad').expect(401);
+  const desk = request.agent(app.getHttpServer());
+  const login = await desk
+    .post('/auth/session')
+    .send({ handle: 'desk', password: config.passwords.desk })
+    .expect(201);
+  const cookie = login.headers['set-cookie'][0].split(';')[0];
+  const p = await patient(),
+    south = await patient('south');
+  const d = await staff('doctor');
+  const slotId = await slot(d);
+  await http.get('/slots').set(p.headers).set('x-clinic', 'south').expect(403);
+  await http
+    .post('/appointments')
+    .set(south.headers)
+    .send({ patientId: south.id, slotId })
+    .expect(404);
+  await http
+    .post('/appointments')
+    .set(p.headers)
+    .send({ patientId: south.id, slotId })
+    .expect(403);
+  const path = '/patients/' + p.id + '/profile';
+  await desk.get(path).expect(403);
+  await desk.get('/audit').expect(403);
+  await desk.get('/practitioners').expect(200);
+  await desk.delete('/auth/session').expect(204);
+  await http.get('/slots').set('Cookie', cookie).expect(401);
+  assert.equal(
+    (await http.get(path).set(p.headers).expect(200)).body.profile.history,
+    'private',
+  );
+});
+
+test('only assigned practitioner can complete, only one invoice and one payment, chart text stays local', async (t) => {
+  const { http, db, patient, staff, slot } = await clinic(t, 'care');
+  for (const [site, cents] of [
+    ['north', 8000],
+    ['south', 6500],
+    ['north', 8000],
+  ] as const) {
+    const p = await patient(site);
+    const doctor = await staff('doctor', site);
+    const second = await staff('second', site);
+    const admin = await staff('admin', site);
+    const slotId = await slot(
+      doctor,
+      site === 'north' && (await db.query("SELECT * FROM slots WHERE clinic='north'")).length
+        ? '2099-01-02T09:00:00Z'
+        : undefined,
+    );
+    const { body } = await http
+      .post('/appointments')
+      .set(p.headers)
+      .send({ slotId, patientId: p.id })
+      .expect(201);
+    const path = '/appointments/' + body.id;
+    const post = (suffix: string, headers = doctor.headers) =>
+      http.post(path + '/' + suffix).set(headers);
+    const profile = '/patients/' + p.id + '/profile';
+    await http.get(profile).set(doctor.headers).expect(403);
+    await post('start', second.headers).expect(404);
+    await post('start', p.headers).expect(403);
+    await post('start').expect(201);
+    await http.get(profile).set(doctor.headers).expect(200);
+    await http
+      .get(path + '/chart')
+      .set(admin.headers)
+      .expect(403);
+    await http
+      .get(path + '/chart')
+      .set(second.headers)
+      .expect(404);
+    await post('complete').expect(422);
+    await post('notes').send({ notes: 'confidential' }).expect(201);
+    await post('prescription', p.headers).expect(201);
+    await post('complete').expect(422);
+    await post('prescription/decision').send({ decision: 'declined' }).expect(201);
+    await post('documents').send({ type: 'referral' }).expect(201);
+    assert.deepEqual(
+      (await Promise.all([post('complete'), post('complete')])).map((r) => r.status).sort(),
+      [201, 409],
+    );
+    await post('notes').send({ notes: 'late' }).expect(409);
+    const invoice = '/invoices/' + body.id;
+    assert.equal((await http.get(invoice).set(p.headers).expect(200)).body.cents, cents);
+    const pay = () =>
+      http
+        .post(invoice + '/pay')
+        .set(admin.headers)
+        .send({ channel: 'medicare' });
+    assert.deepEqual(
+      (await Promise.all([pay(), pay()])).map((r) => r.status).sort(),
+      [201, 409],
+    );
+    await http
+      .post(invoice + '/refund')
+      .set(admin.headers)
+      .expect(201);
+    assert.equal((await http.get(invoice).set(p.headers)).body.status, 'refunded');
+    const entries = await http.get('/audit?limit=100').set(admin.headers).expect(200);
+    assert.ok(entries.body.every((e: any) => e.clinic === site));
+    assert.ok(!JSON.stringify(entries.body).includes('confidential'));
+  }
+  assert.equal((await db.query('SELECT * FROM invoices')).length, 3);
+  assert.ok(!JSON.stringify(await db.query('SELECT * FROM facts')).includes('confidential'));
+});
