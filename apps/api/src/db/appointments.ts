@@ -1,0 +1,114 @@
+import { ForbiddenException, Injectable } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
+import { DataSource, EntityManager } from 'typeorm';
+import type { Fact } from '@careflow/contracts';
+import { Actor, apply, canSee, requireComplete, RuleViolation } from '../appointments/domain';
+import { Appointments, Change } from '../appointments/port';
+import { ChartRow, Member, Slot, Visit } from './schema';
+import { audit } from './audit';
+
+export async function visit(tx: EntityManager, actor: Actor, id: string, lock = false) {
+  const row = await tx.findOne(Visit, {
+    where: { clinic: actor.clinic, id },
+    lock: lock ? { mode: 'pessimistic_write' } : undefined,
+  });
+  if (!row || !canSee(actor, row)) throw new RuleViolation('missing');
+  return row;
+}
+
+@Injectable()
+export class SqlAppointments implements Appointments {
+  constructor(private readonly db: DataSource) {}
+  async stream(actor: Actor, id: string) {
+    await visit(this.db.manager, actor, id);
+    const rows: { payload: Fact }[] = await this.db.query(
+      'SELECT payload FROM facts WHERE clinic=$1 AND appointment_id=$2 ORDER BY version',
+      [actor.clinic, id],
+    );
+    return rows.map((row) => row.payload);
+  }
+  list(actor: Actor, filter: { status?: string; limit: number; offset: number }) {
+    const q = this.db
+      .getRepository(Visit)
+      .createQueryBuilder('a')
+      .where('a.clinic=:clinic', { clinic: actor.clinic });
+    if (actor.role === 'patient') q.andWhere('a.patientId=:id', { id: actor.id });
+    if (actor.role === 'practitioner') q.andWhere('a.doctorId=:id', { id: actor.id });
+    if (filter.status) q.andWhere('a.status=:status', { status: filter.status });
+    return q
+      .orderBy('a.startsAt', 'ASC')
+      .addOrderBy('a.id', 'ASC')
+      .take(filter.limit)
+      .skip(filter.offset)
+      .getMany();
+  }
+  commit(actor: Actor, change: Change) {
+    return this.db.transaction(async (tx) => {
+      const { clinic } = actor;
+      const previous =
+        change.kind === 'booked' ? undefined : await visit(tx, actor, change.id, true);
+      const patientId = change.kind === 'booked' ? change.patientId : previous!.patientId;
+      if (actor.role === 'patient' && actor.id !== patientId) throw new ForbiddenException();
+      if (
+        change.kind === 'booked' &&
+        !(await tx.existsBy(Member, { clinic, id: patientId, role: 'patient' }))
+      )
+        throw new RuleViolation('missing');
+
+      const slotId = 'slotId' in change ? change.slotId : previous!.slotId;
+      const slot = await tx.findOneBy(Slot, { clinic, id: slotId });
+      if (!slot || (actor.role === 'practitioner' && slot.doctorId !== actor.id))
+        throw new RuleViolation('missing');
+      if ('slotId' in change && +slot.startsAt <= Date.now()) throw new RuleViolation('past');
+      if (
+        change.kind === 'rescheduled' &&
+        (slot.id === previous!.slotId || slot.doctorId !== previous!.doctorId)
+      )
+        throw new RuleViolation('transition');
+
+      // Exhausted retries of a waiting-room acknowledgement can repeat a ticket.
+      // The worker generates the ticket UUID. HTTP clients cannot supply it.
+      const id = change.kind === 'booked' ? (change.ticketId ?? randomUUID()) : change.id;
+      const event: Fact = {
+        eventId: randomUUID(),
+        appointmentId: id,
+        clinic,
+        patientId,
+        slotId,
+        doctorId: slot.doctorId,
+        startsAt: slot.startsAt.toISOString(),
+        at: new Date().toISOString(),
+        version: (previous?.version ?? 0) + 1,
+        kind: change.kind,
+      };
+      const next = apply(previous, event);
+      // Unique indexes arbitrate concurrent writers. A prior availability query is only a hint.
+      if (!previous) {
+        await tx.insert(Visit, next);
+        await tx.insert(ChartRow, {
+          clinic,
+          appointmentId: id,
+          chart: { notes: '', documents: [], prescription: 'none' },
+        });
+      } else {
+        await tx.update(Visit, { clinic, id }, next);
+      }
+      if (change.kind === 'completed') {
+        const { chart } = await tx.findOneByOrFail(ChartRow, { clinic, appointmentId: id });
+        requireComplete(chart);
+        await tx.query('INSERT INTO invoices(appointment_id,clinic,cents) VALUES ($1,$2,$3)', [
+          id,
+          clinic,
+          change.cents,
+        ]);
+      }
+      await tx.query(
+        'INSERT INTO facts(id,clinic,appointment_id,version,payload) VALUES ($1,$2,$3,$4,$5)',
+        [event.eventId, clinic, id, event.version, event],
+      );
+      await tx.query('INSERT INTO outbox(event_id) VALUES ($1)', [event.eventId]);
+      await audit(tx, actor, event.kind, id);
+      return next;
+    });
+  }
+}

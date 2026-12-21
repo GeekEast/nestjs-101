@@ -1,0 +1,16 @@
+import 'reflect-metadata';
+import type { NestApplicationOptions } from '@nestjs/common';
+import { NestFactory } from '@nestjs/core';
+import { AppModule } from './app.module';
+import { configureHttp } from './http';
+import type { Settings } from './settings';
+
+export { settings, type Lab, type Settings } from './settings';
+export { databaseOptions } from './db/schema';
+export { reconcile } from './db/reconcile';
+
+export async function createApi(config: Settings, options?: NestApplicationOptions) {
+  const app = await NestFactory.create(AppModule.register(config), options);
+  configureHttp(app, config.secure);
+  return app;
+}

@@ -1,6 +1,26 @@
 # Architecture · where correctness lives
 
-[Composition root](../src/app.module.ts) · [Schema](../src/db/schema.ts) · [Transaction](../src/db/appointments.ts) · [Tests](../test/postgres.test.ts)
+[Composition root](../apps/api/src/app.module.ts) · [Schema](../apps/api/src/db/schema.ts) · [Transaction](../apps/api/src/db/appointments.ts) · [Tests](../test/postgres.test.ts)
+
+## Workspace boundaries
+
+Arrows indicate package imports. Each app builds without the other. The integration workspace is the only consumer of both app entry points.
+
+```mermaid
+flowchart TD
+  Tests["@careflow/integration"] --> API["@careflow/api"]
+  Tests --> Worker["@careflow/worker"]
+  API --> Activity["@careflow/activity"]
+  Worker --> Activity
+  Tests --> Contracts["@careflow/contracts"]
+  Activity --> Contracts
+  API --> Contracts
+  Worker --> Contracts
+```
+
+The [contract package](../packages/contracts/src/index.ts) contains the wire format. The [worker](../apps/worker/src/validate.ts) validates incoming messages at runtime. Appointment transitions, database entities and authorization policy remain private to the API. The activity module has two hosts across the learning path. The timeline lab loads it in the API and the distributed lab loads it in the worker.
+
+Use `workspace:*` for internal dependencies and add the corresponding TypeScript project reference. Dependencies shared across projects take versions from the [pnpm catalog](../pnpm-workspace.yaml). The root [solution](../tsconfig.json) builds all projects with `tsc -b`. Package exports resolve to compiled JavaScript and declarations, so Node and the compiler use the same boundaries.
 
 ## Keep scheduling in one consistency boundary
 
@@ -28,7 +48,7 @@ A directory read is a conventional controller → service → repository path. S
 | A practitioner has one slot per half-hour | Unique clinic, practitioner and start time plus UTC grid check | Duplicate publication returns 409 |
 | A non-cancelled visit owns its slot | Partial unique index `one_per_slot` | The competing insert waits on the unique key and loses if the winner commits |
 | A patient has one visit per start time per clinic | Partial unique index `one_per_patient` | A different practitioner does not bypass it |
-| Rescheduling preserves identity | Locked visit and immutable practitioner in [apply](../src/appointments/domain.ts) | The old slot is freed only when the update commits |
+| Rescheduling preserves identity | Locked visit and immutable practitioner in [apply](../apps/api/src/appointments/domain.ts) | The old slot is freed only when the update commits |
 | Late edits cannot cross completion | All chart writers and lifecycle commands take the visit row lock first | Completion requires notes and no pending request. A later edit gets 409 |
 | Completion creates one invoice | Same transaction and invoice primary key | Failed completion rolls back. Payment and refund use conditional updates |
 | An actor cannot choose a tenant by header alone | Guard compares requested clinic to verified identity, then scoped lookups and composite foreign keys | Wrong tenant header gives 403. Out-of-scope appointment ID gives 404 |
@@ -81,7 +101,7 @@ flowchart LR
  W -->|waiting entries| M
 ```
 
-In `timeline` the [relay](../src/delivery/relay.ts) calls the projector directly. In `distributed` the API has no Mongo connection. The worker hosts a Rabbit consumer, a simulated notification inbox, and a NATS responder for activity and waiting-room operations. These share a deployment because they are lightweight and use the same store. If independent scaling or failure isolation becomes necessary, split the handlers. A PDF worker **thread** is a separate CPU boundary inside the API.
+In `timeline` the [relay](../apps/api/src/delivery/relay.ts) calls the projector directly. In `distributed` the API has no Mongo connection. The worker hosts a Rabbit consumer, a simulated notification inbox, and a NATS responder for activity and waiting-room operations. These share a deployment because they are lightweight and use the same store. If independent scaling or failure isolation becomes necessary, split the handlers. A PDF worker **thread** is a separate CPU boundary inside the API.
 
 | Failure window | Observable outcome | Recovery |
 |---|---|---|

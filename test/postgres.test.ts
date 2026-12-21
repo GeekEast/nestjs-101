@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import request from 'supertest';
 import { clinic } from './clinic';
 import { api } from './support';
-import { reconcile } from '../src/db/reconcile';
+import { reconcile } from '@careflow/api';
 
 test('reconciliation detects drift without repairing it or classifying backlog as corruption', async (t) => {
   const { db, register, http, slot } = await clinic(t, 'postgres');

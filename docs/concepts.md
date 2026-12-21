@@ -4,7 +4,7 @@ Use the [labs](labs.md) for execution and [architecture](architecture.md) for th
 
 ## 1–2 · A modular clinic under contention
 
-Read [the module graph](../src/app.module.ts), [directory](../src/directory.ts), [DTOs](../src/dto.ts), [HTTP setup](../src/http.ts), [settings](../src/settings.ts) and [schema](../src/db/schema.ts).
+Read [the module graph](../apps/api/src/app.module.ts), [directory](../apps/api/src/directory.ts), [DTOs](../apps/api/src/dto.ts), [HTTP setup](../apps/api/src/http.ts), [settings](../apps/api/src/settings.ts) and [schema](../apps/api/src/db/schema.ts).
 
 | Concept | Pressure and timing | Implementation | Failure without it | Cost or alternative |
 |---|---|---|---|---|
@@ -31,12 +31,12 @@ Read [the module graph](../src/app.module.ts), [directory](../src/directory.ts),
 | TypeORM | Repetitive mapping and transaction context obscure intent | Entities and manager operations plus explicit SQL for facts and reports | Handwritten mapping spreads through services | Inspect generated SQL and use explicit queries where clarity wins |
 | Transactions | Snapshots, facts, invoices, audit and delivery intent must agree | Writes share one transaction manager and row lock order | A failed operation can strand partial state | Long-held locks hurt throughput. No remote calls during commit |
 | Migrations | Developers need reproducible schema and constraints | Two versioned migrations, automatic schema sync disabled | Local schemas diverge and races behave differently | Deployment order matters. Real upgrades need compatibility and backfill plans |
-| Unit tests | Explore all terminal transitions and cooldown boundaries cheaply | [Domain tests](../test/domain.test.ts) use pure functions and a fake clock | Rare edge cases depend on slow manual trials | Cannot validate provider wiring or SQL isolation |
+| Unit tests | Explore all terminal transitions and cooldown boundaries cheaply | [Domain tests](../apps/api/test/domain.test.ts) use pure functions and a fake clock | Rare edge cases depend on slow manual trials | Cannot validate provider wiring or SQL isolation |
 | E2E tests | Infrastructure semantics decide correctness | [PostgreSQL](../test/postgres.test.ts) and [system](../test/system.test.ts) tests drive HTTP plus real stores and brokers | Correct mocks can hide broken constraints, cookies or acknowledgements | Higher setup cost. Reserve large matrices for smaller tests |
 
 ## 3–4 · Identity, scope and tenancy
 
-Read [identity and guard](../src/access/access.ts), [auth endpoints](../src/access/auth.controller.ts), [clinic contexts](../src/access/clinic.ts) and [configurable delivery](../src/delivery/options.ts).
+Read [identity and guard](../apps/api/src/access/access.ts), [auth endpoints](../apps/api/src/access/auth.controller.ts), [clinic contexts](../apps/api/src/access/clinic.ts) and [configurable delivery](../apps/api/src/delivery/options.ts).
 
 | Concept | Pressure and timing | Implementation | Failure without it | Cost or alternative |
 |---|---|---|---|---|
@@ -54,7 +54,7 @@ Read [identity and guard](../src/access/access.ts), [auth endpoints](../src/acce
 
 ## 5–6 · Lifecycle and projections
 
-Read [domain rules](../src/appointments/domain.ts), [port](../src/appointments/port.ts), [handlers](../src/appointments/handlers.ts), [adapter](../src/db/appointments.ts) and [projection](../src/worker/projection.ts).
+Read [domain rules](../apps/api/src/appointments/domain.ts), [port](../apps/api/src/appointments/port.ts), [handlers](../apps/api/src/appointments/handlers.ts), [adapter](../apps/api/src/db/appointments.ts) and [projection](../packages/activity/src/index.ts).
 
 | Concept | Pressure and timing | Implementation | Failure without it | Cost or alternative |
 |---|---|---|---|---|
@@ -66,11 +66,11 @@ Read [domain rules](../src/appointments/domain.ts), [port](../src/appointments/p
 | Event sourcing | Reconstruct historical moves independently of current status | Appointment facts replay in version order. Synchronous snapshot supports constraints | Overwriting the slot destroys the move history | Requires event compatibility, replay and retention policy. Charts and invoices use current state |
 | MongoDB | Patient activity needs a denormalized document view | One immutable activity document per event plus separate waiting entries | Every activity request would join the write model or require another projection | Another store adds operational load. PostgreSQL JSONB is viable at smaller scale |
 | Mongoose | Worker needs explicit document shapes and indexes | Injected schemas declare clinic, patient, time and queue ordering | Persistence conventions drift between consumer and reader | Mapping adds overhead. Native queries may suffice for a small collection |
-| Worker threads | CPU-bound PDF generation can block the event loop | A bounded [render job](../src/care/pdf.worker.ts) receives an ID and document kinds | Heavy inline exports increase unrelated tail latency | Startup and cloning dominate tiny exports. Benchmark a pool before adopting one |
+| Worker threads | CPU-bound PDF generation can block the event loop | A bounded [render job](../apps/api/src/care/pdf.worker.ts) receives an ID and document kinds | Heavy inline exports increase unrelated tail latency | Startup and cloning dominate tiny exports. Benchmark a pool before adopting one |
 
 ## 7–8 · Communication and partial failure
 
-Read [relay](../src/delivery/relay.ts), [RPC and matching](../src/delivery/delivery.module.ts), [worker](../src/worker/worker.module.ts), [waiting room](../src/worker/waiting.ts) and [breaker](../src/delivery/breaker.ts).
+Read [relay](../apps/api/src/delivery/relay.ts), [RPC and matching](../apps/api/src/delivery/delivery.module.ts), [worker](../apps/worker/src/worker.module.ts), [waiting room](../apps/worker/src/waiting.ts) and [breaker](../apps/api/src/delivery/breaker.ts).
 
 | Concept | Pressure and timing | Implementation | Failure without it | Cost or alternative |
 |---|---|---|---|---|

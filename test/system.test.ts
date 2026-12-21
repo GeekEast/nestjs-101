@@ -5,8 +5,8 @@ import { connect } from 'amqplib';
 import { createConnection } from 'mongoose';
 import { NestFactory } from '@nestjs/core';
 import { PDFDocument } from 'pdf-lib';
-import { queue } from '../src/delivery/contracts';
-import { WorkerModule } from '../src/worker/worker.module';
+import { queue } from '@careflow/contracts';
+import { WorkerModule } from '@careflow/worker';
 import { clinic } from './clinic';
 
 async function eventually(check: () => Promise<boolean>) {

@@ -1,0 +1,36 @@
+{
+  "name": "@careflow/worker",
+  "version": "1.0.0",
+  "private": true,
+  "main": "./dist/src/worker.module.js",
+  "types": "./dist/src/worker.module.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/src/worker.module.d.ts",
+      "default": "./dist/src/worker.module.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -b",
+    "start": "tsc -b && node --env-file-if-exists=../../.env dist/src/main.js",
+    "test": "tsc -b && node --test dist/test/contracts.test.js"
+  },
+  "dependencies": {
+    "@careflow/contracts": "workspace:*",
+    "@careflow/activity": "workspace:*",
+    "@nats-io/transport-node": "catalog:",
+    "@nestjs/common": "catalog:",
+    "@nestjs/core": "catalog:",
+    "@nestjs/mongoose": "catalog:",
+    "amqplib": "catalog:",
+    "class-validator": "catalog:",
+    "mongoose": "catalog:",
+    "reflect-metadata": "catalog:",
+    "rxjs": "catalog:"
+  },
+  "devDependencies": {
+    "@types/amqplib": "catalog:",
+    "@types/node": "catalog:",
+    "typescript": "catalog:"
+  }
+}

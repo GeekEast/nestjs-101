@@ -162,88 +162,315 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+catalogs:
+  default:
+    '@nats-io/transport-node':
+      specifier: ^3.5.0
+      version: 3.5.0
+    '@nestjs/common':
+      specifier: ^11.2.14
+      version: 11.2.14
+    '@nestjs/core':
+      specifier: ^11.2.14
+      version: 11.2.14
+    '@nestjs/cqrs':
+      specifier: ^11.0.3
+      version: 11.0.3
+    '@nestjs/jwt':
+      specifier: ^11.0.2
+      version: 11.0.2
+    '@nestjs/mongoose':
+      specifier: ^11.0.4
+      version: 11.0.4
+    '@nestjs/platform-express':
+      specifier: ^11.2.14
+      version: 11.2.14
+    '@nestjs/swagger':
+      specifier: ^11.4.8
+      version: 11.4.8
+    '@nestjs/typeorm':
+      specifier: ^11.0.3
+      version: 11.0.3
+    '@types/amqplib':
+      specifier: ^0.10.7
+      version: 0.10.8
+    '@types/express':
+      specifier: ^5.0.3
+      version: 5.0.6
+    '@types/node':
+      specifier: ^22.18.0
+      version: 22.20.8
+    '@types/supertest':
+      specifier: ^6.0.3
+      version: 6.0.3
+    amqplib:
+      specifier: ^0.10.9
+      version: 0.10.9
+    class-transformer:
+      specifier: ^0.5.1
+      version: 0.5.1
+    class-validator:
+      specifier: ^0.14.2
+      version: 0.14.4
+    mongoose:
+      specifier: ^8.24.15
+      version: 8.24.15
+    pdf-lib:
+      specifier: ^1.17.1
+      version: 1.17.1
+    pg:
+      specifier: ^8.16.3
+      version: 8.23.1
+    reflect-metadata:
+      specifier: ^0.2.2
+      version: 0.2.2
+    rxjs:
+      specifier: ^7.8.2
+      version: 7.8.2
+    supertest:
+      specifier: ^7.1.4
+      version: 7.3.2
+    typeorm:
+      specifier: ~0.3.31
+      version: 0.3.31
+    typescript:
+      specifier: ~5.9.3
+      version: 5.9.3
+
 importers:
 
   .:
-    dependencies:
-      '@nats-io/transport-node':
-        specifier: ^3.5.0
-        version: 3.5.0
-      '@nestjs/common':
-        specifier: ^11.2.14
-        version: 11.2.14(class-transformer@0.5.1)(class-validator@0.14.4)(reflect-metadata@0.2.2)(rxjs@7.8.2)
-      '@nestjs/core':
-        specifier: ^11.2.14
-        version: 11.2.14(@nestjs/common@11.2.14(class-transformer@0.5.1)(class-validator@0.14.4)(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/platform-express@11.2.14)(reflect-metadata@0.2.2)(rxjs@7.8.2)
-      '@nestjs/cqrs':
-        specifier: ^11.0.3
-        version: 11.0.3(@nestjs/common@11.2.14(class-transformer@0.5.1)(class-validator@0.14.4)(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@11.2.14)(reflect-metadata@0.2.2)(rxjs@7.8.2)
-      '@nestjs/jwt':
-        specifier: ^11.0.2
-        version: 11.0.2(@nestjs/common@11.2.14(class-transformer@0.5.1)(class-validator@0.14.4)(reflect-metadata@0.2.2)(rxjs@7.8.2))
-      '@nestjs/mongoose':
-        specifier: ^11.0.4
-        version: 11.0.4(@nestjs/common@11.2.14(class-transformer@0.5.1)(class-validator@0.14.4)(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@11.2.14)(mongoose@8.24.15)(rxjs@7.8.2)
-      '@nestjs/platform-express':
-        specifier: ^11.2.14
-        version: 11.2.14(@nestjs/common@11.2.14(class-transformer@0.5.1)(class-validator@0.14.4)(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@11.2.14)
-      '@nestjs/swagger':
-        specifier: ^11.4.8
-        version: 11.4.8(@nestjs/common@11.2.14(class-transformer@0.5.1)(class-validator@0.14.4)(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@11.2.14)(class-transformer@0.5.1)(class-validator@0.14.4)(reflect-metadata@0.2.2)
-      '@nestjs/typeorm':
-        specifier: ^11.0.3
-        version: 11.0.3(@nestjs/common@11.2.14(class-transformer@0.5.1)(class-validator@0.14.4)(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@11.2.14)(reflect-metadata@0.2.2)(rxjs@7.8.2)(typeorm@0.3.31(mongodb@6.20.0)(pg@8.23.1))
-      amqplib:
-        specifier: ^0.10.9
-        version: 0.10.9
-      class-transformer:
-        specifier: ^0.5.1
-        version: 0.5.1
-      class-validator:
-        specifier: ^0.14.2
-        version: 0.14.4
+    devDependencies:
       dotenv:
         specifier: ^16.6.1
         version: 16.6.1
-      mongoose:
-        specifier: ^8.24.15
-        version: 8.24.15
-      pdf-lib:
-        specifier: ^1.17.1
-        version: 1.17.1
-      pg:
-        specifier: ^8.16.3
-        version: 8.23.1
-      reflect-metadata:
-        specifier: ^0.2.2
-        version: 0.2.2
-      rxjs:
-        specifier: ^7.8.2
-        version: 7.8.2
-      typeorm:
-        specifier: ~0.3.31
-        version: 0.3.31(mongodb@6.20.0)(pg@8.23.1)
-    devDependencies:
-      '@types/amqplib':
-        specifier: ^0.10.7
-        version: 0.10.8
-      '@types/express':
-        specifier: ^5.0.3
-        version: 5.0.6
-      '@types/node':
-        specifier: ^22.18.0
-        version: 22.20.8
-      '@types/supertest':
-        specifier: ^6.0.3
-        version: 6.0.3
       prettier:
         specifier: ^3.6.2
         version: 3.10.3
+      typescript:
+        specifier: 'catalog:'
+        version: 5.9.3
+
+  apps/api:
+    dependencies:
+      '@careflow/activity':
+        specifier: workspace:*
+        version: link:../../packages/activity
+      '@careflow/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      '@nats-io/transport-node':
+        specifier: 'catalog:'
+        version: 3.5.0
+      '@nestjs/common':
+        specifier: 'catalog:'
+        version: 11.2.14(class-transformer@0.5.1)(class-validator@0.14.4)(reflect-metadata@0.2.2)(rxjs@7.8.2)
+      '@nestjs/core':
+        specifier: 'catalog:'
+        version: 11.2.14(@nestjs/common@11.2.14(class-transformer@0.5.1)(class-validator@0.14.4)(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/platform-express@11.2.14)(reflect-metadata@0.2.2)(rxjs@7.8.2)
+      '@nestjs/cqrs':
+        specifier: 'catalog:'
+        version: 11.0.3(@nestjs/common@11.2.14(class-transformer@0.5.1)(class-validator@0.14.4)(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@11.2.14)(reflect-metadata@0.2.2)(rxjs@7.8.2)
+      '@nestjs/jwt':
+        specifier: 'catalog:'
+        version: 11.0.2(@nestjs/common@11.2.14(class-transformer@0.5.1)(class-validator@0.14.4)(reflect-metadata@0.2.2)(rxjs@7.8.2))
+      '@nestjs/mongoose':
+        specifier: 'catalog:'
+        version: 11.0.4(@nestjs/common@11.2.14(class-transformer@0.5.1)(class-validator@0.14.4)(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@11.2.14)(mongoose@8.24.15)(rxjs@7.8.2)
+      '@nestjs/platform-express':
+        specifier: 'catalog:'
+        version: 11.2.14(@nestjs/common@11.2.14(class-transformer@0.5.1)(class-validator@0.14.4)(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@11.2.14)
+      '@nestjs/swagger':
+        specifier: 'catalog:'
+        version: 11.4.8(@nestjs/common@11.2.14(class-transformer@0.5.1)(class-validator@0.14.4)(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@11.2.14)(class-transformer@0.5.1)(class-validator@0.14.4)(reflect-metadata@0.2.2)
+      '@nestjs/typeorm':
+        specifier: 'catalog:'
+        version: 11.0.3(@nestjs/common@11.2.14(class-transformer@0.5.1)(class-validator@0.14.4)(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@11.2.14)(reflect-metadata@0.2.2)(rxjs@7.8.2)(typeorm@0.3.31(mongodb@6.20.0)(pg@8.23.1))
+      amqplib:
+        specifier: 'catalog:'
+        version: 0.10.9
+      class-transformer:
+        specifier: 'catalog:'
+        version: 0.5.1
+      class-validator:
+        specifier: 'catalog:'
+        version: 0.14.4
+      mongoose:
+        specifier: 'catalog:'
+        version: 8.24.15
+      pdf-lib:
+        specifier: 'catalog:'
+        version: 1.17.1
+      pg:
+        specifier: 'catalog:'
+        version: 8.23.1
+      reflect-metadata:
+        specifier: 'catalog:'
+        version: 0.2.2
+      rxjs:
+        specifier: 'catalog:'
+        version: 7.8.2
+      typeorm:
+        specifier: 'catalog:'
+        version: 0.3.31(mongodb@6.20.0)(pg@8.23.1)
+    devDependencies:
+      '@types/amqplib':
+        specifier: 'catalog:'
+        version: 0.10.8
+      '@types/express':
+        specifier: 'catalog:'
+        version: 5.0.6
+      '@types/node':
+        specifier: 'catalog:'
+        version: 22.20.8
+      '@types/supertest':
+        specifier: 'catalog:'
+        version: 6.0.3
       supertest:
-        specifier: ^7.1.4
+        specifier: 'catalog:'
         version: 7.3.2
       typescript:
-        specifier: ~5.9.3
+        specifier: 'catalog:'
+        version: 5.9.3
+
+  apps/worker:
+    dependencies:
+      '@careflow/activity':
+        specifier: workspace:*
+        version: link:../../packages/activity
+      '@careflow/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      '@nats-io/transport-node':
+        specifier: 'catalog:'
+        version: 3.5.0
+      '@nestjs/common':
+        specifier: 'catalog:'
+        version: 11.2.14(class-transformer@0.5.1)(class-validator@0.14.4)(reflect-metadata@0.2.2)(rxjs@7.8.2)
+      '@nestjs/core':
+        specifier: 'catalog:'
+        version: 11.2.14(@nestjs/common@11.2.14(class-transformer@0.5.1)(class-validator@0.14.4)(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/platform-express@11.2.14)(reflect-metadata@0.2.2)(rxjs@7.8.2)
+      '@nestjs/mongoose':
+        specifier: 'catalog:'
+        version: 11.0.4(@nestjs/common@11.2.14(class-transformer@0.5.1)(class-validator@0.14.4)(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@11.2.14)(mongoose@8.24.15)(rxjs@7.8.2)
+      amqplib:
+        specifier: 'catalog:'
+        version: 0.10.9
+      class-validator:
+        specifier: 'catalog:'
+        version: 0.14.4
+      mongoose:
+        specifier: 'catalog:'
+        version: 8.24.15
+      reflect-metadata:
+        specifier: 'catalog:'
+        version: 0.2.2
+      rxjs:
+        specifier: 'catalog:'
+        version: 7.8.2
+    devDependencies:
+      '@types/amqplib':
+        specifier: 'catalog:'
+        version: 0.10.8
+      '@types/node':
+        specifier: 'catalog:'
+        version: 22.20.8
+      typescript:
+        specifier: 'catalog:'
+        version: 5.9.3
+
+  packages/activity:
+    dependencies:
+      '@careflow/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@nestjs/common':
+        specifier: 'catalog:'
+        version: 11.2.14(class-transformer@0.5.1)(class-validator@0.14.4)(reflect-metadata@0.2.2)(rxjs@7.8.2)
+      '@nestjs/core':
+        specifier: 'catalog:'
+        version: 11.2.14(@nestjs/common@11.2.14(class-transformer@0.5.1)(class-validator@0.14.4)(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/platform-express@11.2.14)(reflect-metadata@0.2.2)(rxjs@7.8.2)
+      '@nestjs/mongoose':
+        specifier: 'catalog:'
+        version: 11.0.4(@nestjs/common@11.2.14(class-transformer@0.5.1)(class-validator@0.14.4)(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@11.2.14)(mongoose@8.24.15)(rxjs@7.8.2)
+      mongoose:
+        specifier: 'catalog:'
+        version: 8.24.15
+      reflect-metadata:
+        specifier: 'catalog:'
+        version: 0.2.2
+      rxjs:
+        specifier: 'catalog:'
+        version: 7.8.2
+    devDependencies:
+      '@types/node':
+        specifier: 'catalog:'
+        version: 22.20.8
+      typescript:
+        specifier: 'catalog:'
+        version: 5.9.3
+
+  packages/contracts:
+    devDependencies:
+      '@types/node':
+        specifier: 'catalog:'
+        version: 22.20.8
+      typescript:
+        specifier: 'catalog:'
+        version: 5.9.3
+
+  test:
+    devDependencies:
+      '@careflow/api':
+        specifier: workspace:*
+        version: link:../apps/api
+      '@careflow/contracts':
+        specifier: workspace:*
+        version: link:../packages/contracts
+      '@careflow/worker':
+        specifier: workspace:*
+        version: link:../apps/worker
+      '@nestjs/common':
+        specifier: 'catalog:'
+        version: 11.2.14(class-transformer@0.5.1)(class-validator@0.14.4)(reflect-metadata@0.2.2)(rxjs@7.8.2)
+      '@nestjs/core':
+        specifier: 'catalog:'
+        version: 11.2.14(@nestjs/common@11.2.14(class-transformer@0.5.1)(class-validator@0.14.4)(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/platform-express@11.2.14)(reflect-metadata@0.2.2)(rxjs@7.8.2)
+      '@types/amqplib':
+        specifier: 'catalog:'
+        version: 0.10.8
+      '@types/node':
+        specifier: 'catalog:'
+        version: 22.20.8
+      '@types/supertest':
+        specifier: 'catalog:'
+        version: 6.0.3
+      amqplib:
+        specifier: 'catalog:'
+        version: 0.10.9
+      mongoose:
+        specifier: 'catalog:'
+        version: 8.24.15
+      pdf-lib:
+        specifier: 'catalog:'
+        version: 1.17.1
+      pg:
+        specifier: 'catalog:'
+        version: 8.23.1
+      reflect-metadata:
+        specifier: 'catalog:'
+        version: 0.2.2
+      rxjs:
+        specifier: 'catalog:'
+        version: 7.8.2
+      supertest:
+        specifier: 'catalog:'
+        version: 7.3.2
+      typeorm:
+        specifier: 'catalog:'
+        version: 0.3.31(mongodb@6.20.0)(pg@8.23.1)
+      typescript:
+        specifier: 'catalog:'
         version: 5.9.3
 
 packages:

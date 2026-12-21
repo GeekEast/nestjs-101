@@ -1,0 +1,70 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import type { Fact } from '@careflow/contracts';
+import { replay, requireComplete, transition } from '../src/appointments/domain';
+import { Breaker, CircuitOpen } from '../src/delivery/breaker';
+import { settings } from '../src/settings';
+
+const booked: Fact = {
+  clinic: 'north',
+  appointmentId: 'a',
+  patientId: 'p',
+  doctorId: 'd',
+  slotId: 's',
+  version: 1,
+  kind: 'booked',
+  eventId: '1',
+  at: '2030-01-01T12:00:00Z',
+  startsAt: '2030-02-01T12:00:00Z',
+};
+
+test('the booking stream replays multiple moves and rejects gaps and identity changes', () => {
+  const moved: Fact = { ...booked, kind: 'rescheduled', slotId: 't', eventId: '2', version: 2 };
+  const started: Fact = { ...moved, kind: 'started', version: 3, eventId: '3' };
+  const finished: Fact = { ...started, kind: 'completed', eventId: '4', version: 4 };
+  assert.equal(replay([booked, moved, started, finished]).status, 'completed');
+  assert.equal(replay([booked, moved]).slotId, 't');
+  assert.throws(() => replay([booked, started]), /stale/);
+  assert.throws(() => replay([booked, { ...moved, clinic: 'south' }]), /stale/);
+  assert.throws(() => replay([]), /missing/);
+});
+test('no transition out of a terminal state', () => {
+  for (const terminal of ['cancelled', 'completed'] as const)
+    for (const kind of ['booked', 'started', 'completed', 'rescheduled', 'cancelled'] as const)
+      assert.throws(() => transition(terminal, kind), /transition/);
+});
+test('completion requires notes and a resolved request', () => {
+  assert.throws(
+    () => requireComplete({ notes: '', documents: [], prescription: 'none' }),
+    /incomplete/,
+  );
+  assert.throws(
+    () => requireComplete({ notes: 'ok', documents: [], prescription: 'pending' }),
+    /incomplete/,
+  );
+  requireComplete({ notes: 'ok', documents: [], prescription: 'declined' });
+});
+test('breaker admits one half-open probe, extends on failure and recovers', async () => {
+  let now = 0;
+  const b = new Breaker(2, 100, () => now);
+  const fail = async () => {
+    throw new Error('down');
+  };
+  const ok = async () => 1;
+  await assert.rejects(b.run(fail), /down/);
+  await assert.rejects(b.run(fail), /down/);
+  await assert.rejects(b.run(ok), CircuitOpen);
+  now += 100;
+  await assert.rejects(b.run(fail), /down/);
+  await assert.rejects(b.run(ok), CircuitOpen);
+  now += 100;
+  const probe = b.run(ok);
+  await assert.rejects(b.run(ok), CircuitOpen);
+  assert.equal(await probe, 1);
+  assert.equal(await b.run(ok), 1);
+});
+test('bad mode never falls back to anonymous access', () => {
+  assert.throws(() => settings('secur', {}), /Select/);
+  assert.throws(() => settings('secure', {}), /JWT_SECRET/);
+  assert.throws(() => settings('postgres', { PORT: '65536' }), /PORT/);
+});

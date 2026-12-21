@@ -23,6 +23,29 @@ pnpm test:db
 
 The demo creates a synthetic patient and practitioner, books a slot, deliberately gets a **409**, reschedules and cancels. On a fresh database reconciliation reports one appointment, three facts, three pending publications and no inconsistencies. Pending events drain in the timeline or distributed lab. The database suite drives two independent Nest app instances against one database.
 
+## Monorepo
+
+The [pnpm workspace](pnpm-workspace.yaml) has two runnable apps, two shared packages and a separate integration suite. The root owns the lockfile, dependency catalog, Compose stack, demo and local `.env`.
+
+| Workspace | Owns |
+|---|---|
+| [@careflow/api](apps/api) | HTTP, authentication, scheduling, charts, billing, PostgreSQL migrations and outbox relay |
+| [@careflow/worker](apps/worker) | RabbitMQ consumer, NATS responder and MongoDB waiting room |
+| [@careflow/contracts](packages/contracts/src/index.ts) | Shared event envelope, message types, queue and subject names. No runtime dependencies |
+| [@careflow/activity](packages/activity/src/index.ts) | MongoDB projection reused by the local timeline lab and the distributed worker |
+| [@careflow/integration](test) | Cross-app tests using the exported app entry points and real infrastructure |
+
+Run from the root. TypeScript project references compile each target's dependencies first, including on a clean checkout.
+
+```sh
+pnpm build
+pnpm --filter @careflow/api build
+pnpm --filter @careflow/worker test
+pnpm --filter @careflow/integration test:system
+```
+
+Each project writes to its own `dist/`. Use `pnpm clean` to clear compiled output. The [workspace graph](docs/architecture.md#workspace-boundaries) explains the package dependencies.
+
 ## Progressive milestones
 
 Stop the API with Ctrl+C before switching modes. Each command builds TypeScript. Labs share migrations and one application graph with capabilities enabled incrementally. The anonymous `sandbox` tenant is separate from `north` and `south`. Protected labs carry their data forward.
@@ -50,7 +73,7 @@ For step 6 run `docker compose --profile distributed up -d --wait mongo`. To jum
 
 | Command | Dependencies | Coverage |
 |---|---|---|
-| `pnpm test` | Node | Domain, breaker, config and in-process HTTP |
+| `pnpm test` | Node | Domain, breaker, config, in-process HTTP and worker message validation |
 | `pnpm test:db` | Compose PostgreSQL | Races, rollback, tenant boundaries, state transitions and drift |
 | `pnpm test:system` | Full Compose stack | MongoDB, PDF page count, real messaging, outage and recovery windows |
 | `pnpm infra` then `pnpm verify` | Docker | All suites and strict TypeScript build |

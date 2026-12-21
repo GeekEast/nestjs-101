@@ -1,12 +1,9 @@
 import 'reflect-metadata';
-import { NestFactory } from '@nestjs/core';
+import type { INestApplication } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { TestContext } from 'node:test';
 import { DataSource } from 'typeorm';
-import { AppModule, protectedLab } from '../src/app.module';
-import { databaseOptions } from '../src/db/schema';
-import { configureHttp } from '../src/http';
-import { Lab, settings, Settings } from '../src/settings';
+import { createApi, databaseOptions, Lab, settings, Settings } from '@careflow/api';
 
 export function fixture(lab: Lab = 'postgres') {
   const namespace = 'lab_' + randomUUID().replaceAll('-', '');
@@ -26,12 +23,8 @@ export function fixture(lab: Lab = 'postgres') {
   };
 }
 
-export async function api(config: Settings) {
-  const app = await NestFactory.create(AppModule.register(config), {
-    logger: false,
-    abortOnError: false,
-  });
-  configureHttp(app, protectedLab(config));
+export async function api(config: Settings): Promise<INestApplication> {
+  const app = await createApi(config, { logger: false, abortOnError: false });
   await app.init();
   return app;
 }

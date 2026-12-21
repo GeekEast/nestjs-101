@@ -1,0 +1,30 @@
+{
+  "name": "@careflow/integration",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "build": "tsc -b",
+    "test": "tsc -b && node --test dist/postgres.test.js dist/system.test.js",
+    "test:db": "tsc -b && node --test dist/postgres.test.js",
+    "test:system": "tsc -b && node --test dist/system.test.js"
+  },
+  "devDependencies": {
+    "@careflow/api": "workspace:*",
+    "@careflow/worker": "workspace:*",
+    "@careflow/contracts": "workspace:*",
+    "@nestjs/common": "catalog:",
+    "@nestjs/core": "catalog:",
+    "@types/amqplib": "catalog:",
+    "@types/node": "catalog:",
+    "@types/supertest": "catalog:",
+    "amqplib": "catalog:",
+    "mongoose": "catalog:",
+    "pdf-lib": "catalog:",
+    "pg": "catalog:",
+    "reflect-metadata": "catalog:",
+    "rxjs": "catalog:",
+    "supertest": "catalog:",
+    "typeorm": "catalog:",
+    "typescript": "catalog:"
+  }
+}

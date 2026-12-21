@@ -4,7 +4,7 @@ Use [the startup table](../README.md#progressive-milestones). Each checkpoint ha
 
 ## 1. Draw the boundary
 
-Start `pnpm lab` and run `pnpm demo`. Inspect [composition](../src/app.module.ts), [directory](../src/directory.ts), [DTOs](../src/dto.ts) and [HTTP pipeline](../src/http.ts). The simplest implementation is [intro.ts](../src/intro.ts). It provides the comparison case for replacing an in-process Map with a database constraint.
+Start `pnpm lab` and run `pnpm demo`. Inspect [composition](../apps/api/src/app.module.ts), [directory](../apps/api/src/directory.ts), [DTOs](../apps/api/src/dto.ts) and [HTTP pipeline](../apps/api/src/http.ts). The simplest implementation is [intro.ts](../apps/api/src/intro.ts). It provides the comparison case for replacing an in-process Map with a database constraint.
 
 Use [Swagger](http://127.0.0.1:3100/docs) for a manual run. Copy the ID from each response.
 
@@ -51,13 +51,13 @@ Try a valid actor with another patient's ID, a forged bearer value, and an old c
 
 Start `pnpm start clinics`. Run `pnpm demo clinics south`. Select `x-clinic` on both login and subsequent requests. The default is north. Demo staff use the same passwords in both clinics but distinct member IDs. A north token plus a south header should fail with 403. A south token using a north appointment ID should see 404.
 
-Read [the context strategy](../src/access/clinic.ts) and [guard](../src/access/access.ts). The strategy runs before authorization. Two preallocated subtree IDs prevent arbitrary headers from growing a cache. Only policy belongs there. Later in the care lab compare north and south fees of 8000 and 6500 synthetic cents. The database tests alternate north → south → north. Repeat a conflicting booking with `Accept-Language: es-MX`. The error code stays `occupied`.
+Read [the context strategy](../apps/api/src/access/clinic.ts) and [guard](../apps/api/src/access/access.ts). The strategy runs before authorization. Two preallocated subtree IDs prevent arbitrary headers from growing a cache. Only policy belongs there. Later in the care lab compare north and south fees of 8000 and 6500 synthetic cents. The database tests alternate north → south → north. Repeat a conflicting booking with `Accept-Language: es-MX`. The error code stays `occupied`.
 
 **Design exercise.** Add policy revisioning. Change the fee while a consultation is in progress. Decide whether booking, start or completion fixes the price. Persist the chosen revision and verify existing invoices remain stable.
 
 ## 5. Model a consultation
 
-Start `pnpm start care` and run `pnpm demo care`. Read [the state machine](../src/appointments/domain.ts), [chart edits](../src/care/consultations.ts) and [billing](../src/care/billing.ts).
+Start `pnpm start care` and run `pnpm demo care`. Read [the state machine](../apps/api/src/appointments/domain.ts), [chart edits](../apps/api/src/care/consultations.ts) and [billing](../apps/api/src/care/billing.ts).
 
 Starting from the step 1 requests with appropriate identities, use `/appointments/{id}` as the prefix.
 

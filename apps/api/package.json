@@ -1,0 +1,51 @@
+{
+  "name": "@careflow/api",
+  "version": "1.0.0",
+  "private": true,
+  "main": "./dist/src/index.js",
+  "types": "./dist/src/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/src/index.d.ts",
+      "default": "./dist/src/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -b",
+    "start": "tsc -b && node --env-file-if-exists=../../.env dist/src/main.js",
+    "intro": "tsc -b && node --env-file-if-exists=../../.env dist/src/intro.js",
+    "migrate": "tsc -b && node --env-file-if-exists=../../.env dist/src/db/migrate.js",
+    "reconcile": "tsc -b && node --env-file-if-exists=../../.env dist/src/db/reconcile.js",
+    "test": "tsc -b && node --test dist/test/domain.test.js dist/test/http.test.js"
+  },
+  "dependencies": {
+    "@careflow/contracts": "workspace:*",
+    "@careflow/activity": "workspace:*",
+    "@nats-io/transport-node": "catalog:",
+    "@nestjs/common": "catalog:",
+    "@nestjs/core": "catalog:",
+    "@nestjs/cqrs": "catalog:",
+    "@nestjs/jwt": "catalog:",
+    "@nestjs/mongoose": "catalog:",
+    "@nestjs/platform-express": "catalog:",
+    "@nestjs/swagger": "catalog:",
+    "@nestjs/typeorm": "catalog:",
+    "amqplib": "catalog:",
+    "class-transformer": "catalog:",
+    "class-validator": "catalog:",
+    "mongoose": "catalog:",
+    "pdf-lib": "catalog:",
+    "pg": "catalog:",
+    "reflect-metadata": "catalog:",
+    "rxjs": "catalog:",
+    "typeorm": "catalog:"
+  },
+  "devDependencies": {
+    "@types/amqplib": "catalog:",
+    "@types/express": "catalog:",
+    "@types/node": "catalog:",
+    "@types/supertest": "catalog:",
+    "supertest": "catalog:",
+    "typescript": "catalog:"
+  }
+}

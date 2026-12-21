@@ -1,6 +1,6 @@
 import { TestContext } from 'node:test';
 import { randomUUID } from 'node:crypto';
-import { Lab } from '../src/settings';
+import { Lab } from '@careflow/api';
 import request from 'supertest';
 import { api, isolatedDatabase } from './support';
 
