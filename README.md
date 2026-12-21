@@ -12,7 +12,9 @@ GitHub Actions provides a patch when generated documentation is stale on a pull 
 
 ## Start with PostgreSQL
 
-Use pnpm 12.18.0 and Docker Compose. The first install downloads the exact Node.js runtime pinned in [package.json](package.json) for workspace commands. Check it with `pnpm exec node --version`. The four [Compose images](compose.yaml) are pinned by digest. From the project root run
+Use Docker Compose and the pnpm version specified by `packageManager` in [package.json](package.json). Run `pnpm --version` from the project root to confirm. The first install downloads the Node.js runtime pinned in the same file for workspace commands. Check it with `pnpm exec node --version`. The [Compose file](compose.yaml) pins the service images by digest.
+
+From the project root run
 
 ```sh
 pnpm install --frozen-lockfile
