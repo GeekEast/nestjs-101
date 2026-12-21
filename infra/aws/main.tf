@@ -1,7 +1,19 @@
 # Disposable single-region teaching environment. Never auto-apply this root.
+variable "account_id" {
+  type = string
+  validation {
+    condition     = can(regex("^[0-9]{12}$", var.account_id))
+    error_message = "Specify the exact disposable account ID."
+  }
+}
+
 variable "region" {
   type    = string
   default = "ap-southeast-2"
+  validation {
+    condition     = var.region == "ap-southeast-2"
+    error_message = "Review quotas and costs before changing the sandbox region."
+  }
 }
 
 variable "admin_cidr" {
@@ -115,6 +127,11 @@ resource "aws_iam_role_policy_attachment" "node" {
   role       = aws_iam_role.node.name
   policy_arn = "arn:aws:iam::aws:policy/${each.key}"
 }
+# EKS provides envelope encryption by default for the pinned cluster version.
+# A single operator /32 can reach the public control plane. No public app ingress.
+# Both assumptions are checked by sandbox.tftest.hcl.
+#trivy:ignore:AVD-AWS-0039
+#trivy:ignore:AVD-AWS-0040
 resource "aws_eks_cluster" "lab" {
   name                          = local.name
   version                       = "1.36"
@@ -167,6 +184,7 @@ resource "aws_db_instance" "lab" {
   engine                      = "postgres"
   engine_version              = "16"
   instance_class              = "db.t4g.micro"
+  multi_az                    = false
   allocated_storage           = 20
   storage_encrypted           = true
   username                    = "labowner"
@@ -266,6 +284,7 @@ resource "aws_iam_role_policy" "publish" {
 output "sandbox" {
   value = {
     cluster      = aws_eks_cluster.lab.name
+    vpc_id       = aws_vpc.lab.id
     region       = var.region
     database     = aws_db_instance.lab.address
     owner_secret = aws_db_instance.lab.master_user_secret[0].secret_arn

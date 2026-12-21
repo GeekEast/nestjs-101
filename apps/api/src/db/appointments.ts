@@ -5,6 +5,7 @@ import type { Fact } from '@careflow/contracts';
 import { Actor, apply, canSee, requireComplete, RuleViolation } from '../appointments/domain';
 import { Appointments, Change } from '../appointments/port';
 import { ChartRow, Member, Slot, Visit } from './schema';
+import { traceParent, traced } from '../cloud/telemetry';
 import { audit } from './audit';
 
 export async function visit(tx: EntityManager, actor: Actor, id: string, lock = false) {
@@ -43,78 +44,82 @@ export class SqlAppointments implements Appointments {
       .getMany();
   }
   commit(actor: Actor, change: Change) {
-    return this.db.transaction(async (tx) => {
-      const { clinic } = actor;
-      const previous =
-        change.kind === 'booked' ? undefined : await visit(tx, actor, change.id, true);
-      const patientId = change.kind === 'booked' ? change.patientId : previous!.patientId;
-      if (actor.role === 'patient' && actor.id !== patientId) throw new ForbiddenException();
-      if (
-        change.kind === 'booked' &&
-        !(await tx.existsBy(Member, { clinic, id: patientId, role: 'patient' }))
-      )
-        throw new RuleViolation('missing');
+    return traced('appointment.commit', () =>
+      this.db.transaction(async (tx) => {
+        const { clinic } = actor;
+        const previous =
+          change.kind === 'booked' ? undefined : await visit(tx, actor, change.id, true);
+        const patientId = change.kind === 'booked' ? change.patientId : previous!.patientId;
+        if (actor.role === 'patient' && actor.id !== patientId) throw new ForbiddenException();
+        if (
+          change.kind === 'booked' &&
+          !(await tx.existsBy(Member, { clinic, id: patientId, role: 'patient' }))
+        )
+          throw new RuleViolation('missing');
 
-      const slotId = 'slotId' in change ? change.slotId : previous!.slotId;
-      const slot = await tx.findOneBy(Slot, { clinic, id: slotId });
-      if (!slot || (actor.role === 'practitioner' && slot.doctorId !== actor.id))
-        throw new RuleViolation('missing');
-      if ('slotId' in change && +slot.startsAt <= Date.now()) throw new RuleViolation('past');
-      if (
-        change.kind === 'rescheduled' &&
-        (slot.id === previous!.slotId || slot.doctorId !== previous!.doctorId)
-      )
-        throw new RuleViolation('transition');
+        const slotId = 'slotId' in change ? change.slotId : previous!.slotId;
+        const slot = await tx.findOneBy(Slot, { clinic, id: slotId });
+        if (!slot || (actor.role === 'practitioner' && slot.doctorId !== actor.id))
+          throw new RuleViolation('missing');
+        if ('slotId' in change && +slot.startsAt <= Date.now()) throw new RuleViolation('past');
+        if (
+          change.kind === 'rescheduled' &&
+          (slot.id === previous!.slotId || slot.doctorId !== previous!.doctorId)
+        )
+          throw new RuleViolation('transition');
 
-      // Only a server-side ticket can supply an appointment UUID.
-      const id = change.kind === 'booked' ? (change.ticketId ?? randomUUID()) : change.id;
-      if (change.kind === 'booked' && change.ticketId) {
-        const [, count] = await tx.query(
-          'DELETE FROM waiting_tickets WHERE clinic=$1 AND patient_id=$2 AND id=$3',
-          [clinic, patientId, id],
-        );
-        if (count !== 1) throw new RuleViolation('occupied');
-      }
-      const event: Fact = {
-        eventId: randomUUID(),
-        appointmentId: id,
-        clinic,
-        patientId,
-        slotId,
-        doctorId: slot.doctorId,
-        startsAt: slot.startsAt.toISOString(),
-        at: new Date().toISOString(),
-        version: (previous?.version ?? 0) + 1,
-        kind: change.kind,
-      };
-      const next = apply(previous, event);
-      // Unique indexes arbitrate concurrent writers. A prior availability query is only a hint.
-      if (!previous) {
-        await tx.insert(Visit, next);
-        await tx.insert(ChartRow, {
-          clinic,
+        // Only a server-side ticket can supply an appointment UUID.
+        const id = change.kind === 'booked' ? (change.ticketId ?? randomUUID()) : change.id;
+        if (change.kind === 'booked' && change.ticketId) {
+          const [, count] = await tx.query(
+            'DELETE FROM waiting_tickets WHERE clinic=$1 AND patient_id=$2 AND id=$3',
+            [clinic, patientId, id],
+          );
+          if (count !== 1) throw new RuleViolation('occupied');
+        }
+        const event: Fact = {
+          eventId: randomUUID(),
           appointmentId: id,
-          chart: { notes: '', documents: [], prescription: 'none' },
-        });
-      } else {
-        await tx.update(Visit, { clinic, id }, next);
-      }
-      if (change.kind === 'completed') {
-        const { chart } = await tx.findOneByOrFail(ChartRow, { clinic, appointmentId: id });
-        requireComplete(chart);
-        await tx.query('INSERT INTO invoices(appointment_id,clinic,cents) VALUES ($1,$2,$3)', [
-          id,
           clinic,
-          change.cents,
+          patientId,
+          slotId,
+          doctorId: slot.doctorId,
+          startsAt: slot.startsAt.toISOString(),
+          at: new Date().toISOString(),
+          version: (previous?.version ?? 0) + 1,
+          kind: change.kind,
+        };
+        const next = apply(previous, event);
+        // Unique indexes arbitrate concurrent writers. A prior availability query is only a hint.
+        if (!previous) {
+          await tx.insert(Visit, next);
+          await tx.insert(ChartRow, {
+            clinic,
+            appointmentId: id,
+            chart: { notes: '', documents: [], prescription: 'none' },
+          });
+        } else {
+          await tx.update(Visit, { clinic, id }, next);
+        }
+        if (change.kind === 'completed') {
+          const { chart } = await tx.findOneByOrFail(ChartRow, { clinic, appointmentId: id });
+          requireComplete(chart);
+          await tx.query(
+            'INSERT INTO invoices(appointment_id,clinic,cents) VALUES ($1,$2,$3)',
+            [id, clinic, change.cents],
+          );
+        }
+        await tx.query(
+          'INSERT INTO facts(id,clinic,appointment_id,version,payload) VALUES ($1,$2,$3,$4,$5)',
+          [event.eventId, clinic, id, event.version, event],
+        );
+        await tx.query('INSERT INTO outbox(event_id,traceparent) VALUES ($1,$2)', [
+          event.eventId,
+          traceParent(),
         ]);
-      }
-      await tx.query(
-        'INSERT INTO facts(id,clinic,appointment_id,version,payload) VALUES ($1,$2,$3,$4,$5)',
-        [event.eventId, clinic, id, event.version, event],
-      );
-      await tx.query('INSERT INTO outbox(event_id) VALUES ($1)', [event.eventId]);
-      await audit(tx, actor, event.kind, id);
-      return next;
-    });
+        await audit(tx, actor, event.kind, id);
+        return next;
+      }),
+    );
   }
 }

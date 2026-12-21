@@ -8,3 +8,5 @@ coverage/
 *.tfvars
 *.tfplan
 *.auto.tfvars.json
+backend.local.tf
+*.tfvars.json

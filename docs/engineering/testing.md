@@ -38,6 +38,7 @@ In review, link the rule, failure case and evidence. If the implementation chang
 | Queue visibility, redrive, projection lag, PDF generation or lost acknowledgements | Disposable PostgreSQL and AWS Emulator with the AWS SDK | `pnpm test:system` |
 | Documentation drift and package boundaries | Generator fixtures, static import checks and lint | `pnpm check` |
 | All of the above | Start Compose and run the application suite | `pnpm infra` then `pnpm verify` |
+| GitOps, trace continuity, recovery and load | Argo CD, OTLP queries, fault injection, restore and one-slot race | [Combined rehearsal](../rehearsal.md) with `pnpm cloud:rehearse` |
 | Image, role grants, migrations, replica rollout and queue wiring | Disposable kind cluster, Helm, PostgreSQL and AWS Emulator | `pnpm cloud:check` and [mock Terraform plans](../cloud.md) |
 
 Tag tests for registered invariants with literal titles such as `test('[SCH-001 SCH-003] release the slot once', async (t) => { … })`. Keep tagged tests at file scope. Assert both the observable outcome and persisted side effects. An ID identifies intent. The reviewer checks whether the assertions prove the rule.

@@ -26,7 +26,8 @@ export function provision(kube, host, owner, password, emulator) {
     PGPASSWORD: password,
     PGHOST: host,
     PGDATABASE: db,
-    ...(local ? {} : { PGSSLMODE: 'verify-full', PGSSLROOTCERT: ca }),
+    PGSSLMODE: 'verify-full',
+    PGSSLROOTCERT: ca,
   });
   try {
     create(kube, 'Pod', 'careflow-setup', {
@@ -34,14 +35,15 @@ export function provision(kube, host, owner, password, emulator) {
         automountServiceAccountToken: false,
         restartPolicy: 'Never',
         activeDeadlineSeconds: 240,
-        volumes: local ? [] : [{ name: 'trust', configMap: { name: 'careflow-rds-ca' } }],
+        terminationGracePeriodSeconds: 1,
+        volumes: [{ name: 'trust', configMap: { name: 'careflow-rds-ca' } }],
         containers: [
           {
             image,
             name: 'psql',
             command: ['sleep', '240'],
             securityContext: { runAsUser: 1000, allowPrivilegeEscalation: false },
-            volumeMounts: local ? [] : [{ name: 'trust', mountPath: '/trust', readOnly: true }],
+            volumeMounts: [{ name: 'trust', mountPath: '/trust', readOnly: true }],
             envFrom: [{ secretRef: { name: 'careflow-setup' } }],
           },
         ],
@@ -79,7 +81,8 @@ export function provision(kube, host, owner, password, emulator) {
         host +
         ':5432/' +
         db +
-        (local ? '' : '?sslmode=verify-full&sslrootcert=' + ca);
+        '?sslmode=verify-full&sslrootcert=' +
+        ca;
       const vars = { DATABASE_URL: url };
       if (role === 'migrate') vars.CLOUD_GRANTS = 'true';
       else if (role === 'api')

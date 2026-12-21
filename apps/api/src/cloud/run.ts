@@ -8,6 +8,7 @@ import {
 import { setTimeout as sleep } from 'node:timers/promises';
 import { DataSource } from 'typeorm';
 import { databaseOptions } from '../db/schema';
+import { startSignals, observePool, count } from './telemetry';
 import { consumeActivity, publishNext } from './delivery';
 
 async function run() {
@@ -22,7 +23,9 @@ async function run() {
     maxAttempts: 2,
     ...(ca ? { requestHandler: { httpsAgent: { ca, servername: 'localhost' } } } : {}),
   });
+  const stopSignals = startSignals(role);
   const db = await new DataSource(databaseOptions(DATABASE_URL)).initialize();
+  observePool(db, role);
   let stopping = false;
   const stop = () => {
     stopping = true;
@@ -53,15 +56,24 @@ async function run() {
               abortSignal: AbortSignal.timeout(8000),
             });
           });
-          if (!accepted) console.warn('Unrecognized activity, awaiting queue redrive');
+          if (!accepted)
+            console.warn(
+              JSON.stringify({
+                component: role,
+                operation: 'consume',
+                outcome: 'unrecognized',
+              }),
+            );
         }
       } catch {
-        console.warn(role + ' operation failed, retrying');
+        count(role === 'worker' ? 'worker_processing_failures' : 'relay_publish_failures');
+        console.warn(JSON.stringify({ component: role, outcome: 'retry' }));
         await sleep(2000);
       }
     }
   } finally {
     sqs.destroy();
+    await stopSignals();
     await db.destroy();
   }
 }

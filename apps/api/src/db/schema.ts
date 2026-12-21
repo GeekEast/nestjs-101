@@ -140,6 +140,19 @@ export class CloudRuntime1780000000002 implements MigrationInterface {
   }
 }
 
+export class DeliverySignals1780000000003 implements MigrationInterface {
+  async up(q: QueryRunner) {
+    // Existing intents predate instrumentation. Leave their age unknown.
+    await q.query(
+      'ALTER TABLE outbox ADD COLUMN traceparent text, ADD COLUMN created_at timestamptz',
+    );
+    await q.query('ALTER TABLE outbox ALTER COLUMN created_at SET DEFAULT now()');
+  }
+  async down(q: QueryRunner) {
+    await q.query('ALTER TABLE outbox DROP COLUMN traceparent, DROP COLUMN created_at');
+  }
+}
+
 export function databaseOptions(url: string) {
   return {
     type: 'postgres' as const,
@@ -149,6 +162,7 @@ export function databaseOptions(url: string) {
       Scheduling1780000000000,
       Consultations1780000000001,
       CloudRuntime1780000000002,
+      DeliverySignals1780000000003,
     ],
     poolSize: 5,
     connectTimeoutMS: 3000,

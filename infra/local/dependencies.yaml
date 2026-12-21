@@ -13,8 +13,29 @@ metadata:
   name: db
   labels: {app: db}
 spec:
+  automountServiceAccountToken: false
+  securityContext: {runAsNonRoot: true, runAsUser: 70, runAsGroup: 70, fsGroup: 70, seccompProfile: {type: RuntimeDefault}}
+  volumes:
+    - name: cert
+      secret: {secretName: db-certificate, defaultMode: 288}
+    - {name: data, emptyDir: {}}
+    - {name: tmp, emptyDir: {}}
+    - {name: socket, emptyDir: {}}
   containers:
     - name: postgres
+      securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+      env: [{name: PGDATA, value: /var/lib/postgresql/data/pgdata}]
+      volumeMounts:
+        - {name: data, mountPath: /var/lib/postgresql/data}
+        - {name: tmp, mountPath: /tmp}
+        - {name: socket, mountPath: /var/run/postgresql}
+        - {name: cert, mountPath: /cert, readOnly: true}
+      command: [sh, -ec]
+      args:
+        - |
+          cp /cert/server.key /tmp/key
+          chmod 600 /tmp/key
+          exec docker-entrypoint.sh postgres -c log_min_error_statement=panic -c ssl=on -c ssl_cert_file=/cert/server.crt -c ssl_key_file=/tmp/key
       image: POSTGRES_IMAGE_FROM_COMPOSE
       envFrom:
         - secretRef: {name: lab-database}
@@ -37,11 +58,19 @@ metadata:
   labels: {app: sqs}
 spec:
   automountServiceAccountToken: false
+  securityContext: {runAsNonRoot: true, runAsUser: 1000, runAsGroup: 1000, fsGroup: 1000, seccompProfile: {type: RuntimeDefault}}
+  volumes:
+    - {name: tmp, emptyDir: {}}
+    - {name: home, emptyDir: {}}
   restartPolicy: Never
   containers:
     - name: emulator
       image: SQS_IMAGE_FROM_COMPOSE
       imagePullPolicy: Never
+      securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+      volumeMounts:
+        - {name: tmp, mountPath: /tmp}
+        - {name: home, mountPath: /home/emulator}
       resources:
         limits: { memory: 2Gi }
       readinessProbe:

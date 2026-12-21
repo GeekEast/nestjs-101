@@ -1,5 +1,7 @@
 import 'reflect-metadata';
 import { createApi, settings } from './index';
+import { DataSource } from 'typeorm';
+import { startSignals, observePool } from './cloud/telemetry';
 import { DrainState } from './cloud/http';
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { Server } from 'node:http';
@@ -7,11 +9,13 @@ import type { Server } from 'node:http';
 async function start() {
   const config = settings();
   const cloud = config.lab === 'cloud';
+  const stopSignals = cloud ? startSignals('api') : undefined;
   const app = await createApi(
     config,
     cloud ? { logger: false, abortOnError: false } : undefined,
   );
   if (cloud) {
+    observePool(app.get(DataSource), 'api');
     const health = app.get(DrainState);
     process.once('SIGTERM', async () => {
       health.draining = true;
@@ -20,6 +24,7 @@ async function start() {
       await new Promise<void>((resolve) =>
         (app.getHttpServer() as Server).close(() => resolve()),
       );
+      await stopSignals?.();
       await app.close();
     });
     await app.listen(config.port, '0.0.0.0');

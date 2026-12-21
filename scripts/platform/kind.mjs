@@ -1,12 +1,16 @@
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import assert from 'node:assert/strict';
 import { URL } from 'node:url';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { provision } from './database.mjs';
 import { parse } from 'yaml';
 
+const mode = process.argv[2] ?? 'helm';
+if (!['helm', 'all', 'drills', 'gitops', 'load', 'observe'].includes(mode))
+  throw new Error('Unknown lab');
 const work = mkdtempSync(join(tmpdir(), 'careflow-'));
 const name = 'careflow-' + randomUUID().slice(0, 8);
 const env = { ...process.env, KUBECONFIG: join(work, 'config') };
@@ -17,6 +21,17 @@ const run = (tool, args, input) =>
     stdio: [input ? 'pipe' : 'ignore', 'inherit', 'inherit'],
   });
 const kube = (args, input) => run('kubectl', ['--context', 'kind-' + name, ...args], input);
+const get = (...args) =>
+  execFileSync('kubectl', ['--context', 'kind-' + name, ...args], {
+    env,
+    encoding: 'utf8',
+    maxBuffer: 4 * 1024 * 1024,
+  }).trim();
+const probe = (phase = 'check') =>
+  kube(
+    ['exec', '-i', 'deploy/careflow-api', '--', 'node', '--input-type=module', '-', phase],
+    read('scripts/platform/probe.mjs'),
+  );
 const helm = (...args) => run('helm', [...args, '-f', 'infra/local/values.yaml']);
 const read = (file) => readFileSync(file, 'utf8');
 function secret(name, stringData) {
@@ -116,11 +131,32 @@ try {
     '--wait',
     '120s',
     '--image',
-    'kindest/node:v1.35.0@sha256:4613778f3cfcd10e615029370f5786704559103cf27bef934597ba562b269661',
+    'kindest/node:v1.36.4@sha256:099e049362a1526b2db71494e1947aae99bd16290d7c895f2b7ea312e3cbfaed',
   ]);
   const { postgres, sqs } = parse(read('compose.yaml')).services;
   run('kind', ['load', 'docker-image', sqs.image, '--name', name]);
   const password = randomUUID();
+  const cert = join(work, 'server.crt'),
+    key = join(work, 'server.key');
+  run('openssl', [
+    'req',
+    '-x509',
+    '-nodes',
+    '-newkey',
+    'rsa:2048',
+    '-days',
+    '1',
+    '-subj',
+    '/CN=db',
+    '-addext',
+    'subjectAltName=DNS:db,DNS:db-proxy',
+    '-keyout',
+    key,
+    '-out',
+    cert,
+  ]);
+  secret('db-certificate', { 'server.crt': read(cert), 'server.key': read(key) });
+  kube(['create', 'configmap', 'careflow-rds-ca', '--from-file=global-bundle.pem=' + cert]);
   secret('lab-database', { POSTGRES_PASSWORD: password });
   kube(
     ['apply', '-f', '-'],
@@ -128,18 +164,62 @@ try {
       .replace('POSTGRES_IMAGE_FROM_COMPOSE', postgres.image)
       .replace('SQS_IMAGE_FROM_COMPOSE', sqs.image),
   );
-  run('kind', ['load', 'docker-image', 'careflow:preflight', '--name', name]);
+  if (mode === 'helm')
+    run('kind', ['load', 'docker-image', 'careflow:preflight', '--name', name]);
   kube(['wait', '--for=condition=Ready', 'pod/db', 'pod/sqs', '--timeout=180s']);
-  provision(kube, 'db', 'postgres', password, provisionQueues());
-  helm('install', 'careflow', 'infra/chart', '--wait', '--timeout', '4m');
-  kube(
-    ['exec', '-i', 'deploy/careflow-api', '--', 'node', '--input-type=module'],
-    read('scripts/platform/probe.mjs'),
-  );
-  helm('upgrade', 'careflow', 'infra/chart', '--wait', '--timeout', '4m');
-  kube(['rollout', 'restart', 'deploy/careflow-api']);
-  kube(['rollout', 'status', 'deploy/careflow-api', '--timeout=120s']);
+  // An otherwise valid CA must not authorize an unrelated hostname.
+  kube([
+    'exec',
+    'db',
+    '--',
+    'sh',
+    '-ec',
+    'export PGUSER=postgres PGDATABASE=postgres PGSSLROOTCERT=/cert/server.crt PGSSLMODE=verify-full PGPASSWORD="$POSTGRES_PASSWORD"; psql -h db -c "select 1"; if psql -h 127.0.0.1 -c "select 1" 2>/tmp/rejected; then exit 1; fi; grep -E "does not match|not match" /tmp/rejected',
+  ]);
+  const lab = { work, name, env, kube, get, probe, application, run, read };
+  const extended = mode !== 'helm';
+  if (extended) await (await import('./drills.mjs')).proxy(lab);
+  const queues = provisionQueues();
+  if (mode === 'all' || mode === 'drills') {
+    // Force the third CREATE ROLE to fail. The first two must roll back.
+    const sql = (q) => get('exec', 'db', '--', 'psql', '-U', 'postgres', '-Atc', q);
+    sql('CREATE ROLE careflow_worker NOLOGIN');
+    assert.throws(() => provision(kube, 'db-proxy', 'postgres', password, queues), /psql/);
+    assert.equal(
+      sql("SELECT count(*) FROM pg_roles WHERE rolname IN ('careflow_api','careflow_relay')"),
+      '0',
+    );
+    assert.equal(
+      get(
+        'get',
+        'secret/careflow-setup',
+        'pod/careflow-setup',
+        '--ignore-not-found',
+        '-o',
+        'name',
+      ),
+      '',
+    );
+    sql('DROP ROLE careflow_worker');
+    console.log('Failed bootstrap rolled back and removed temporary credentials');
+  }
+  provision(kube, extended ? 'db-proxy' : 'db', 'postgres', password, queues);
+  if (extended) {
+    await (await import('./gitops.mjs')).rehearse(lab, mode);
+  } else {
+    helm('install', 'careflow', 'infra/chart', '--wait', '--timeout', '4m');
+    probe();
+    helm('upgrade', 'careflow', 'infra/chart', '--wait', '--timeout', '4m');
+    kube(['rollout', 'restart', 'deploy/careflow-api']);
+    kube(['rollout', 'status', 'deploy/careflow-api', '--timeout=120s']);
+    probe();
+  }
 } catch (error) {
+  try {
+    kube(['logs', 'job/careflow-migrate', '--tail=6']);
+  } catch {
+    console.warn('No migration logs');
+  }
   kube(['get', 'pods', '-o', 'wide']);
   kube(['get', 'events', '--field-selector', 'type=Warning']);
   throw error;

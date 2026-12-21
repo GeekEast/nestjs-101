@@ -14,6 +14,7 @@ import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { NextFunction, Request, Response } from 'express';
 import { randomUUID } from 'node:crypto';
 import { tap } from 'rxjs';
+import { httpSignals } from './cloud/telemetry';
 import { ClinicContexts } from './access/clinic';
 import { Problem, RuleViolation } from './appointments/domain';
 
@@ -91,6 +92,7 @@ export function configureHttp(app: INestApplication, secure: boolean) {
     res.set('X-Request-Id', randomUUID()).set('Cache-Control', 'no-store');
     next();
   });
+  app.use(httpSignals);
   app.useGlobalPipes(
     new ValidationPipe({ transform: true, whitelist: true, forbidNonWhitelisted: true }),
   );

@@ -20,18 +20,29 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Build once from the reviewed commit
+      - name: Require the configured sandbox before requesting credentials
+        env:
+          ACCOUNT_ID: ${{ vars.CAREFLOW_ACCOUNT_ID }}
+          PUBLISH_ROLE: ${{ vars.CAREFLOW_PUBLISH_ROLE }}
         run: |
-          [[ "$REPOSITORY" =~ ^[0-9]{12}\.dkr\.ecr\.[a-z0-9-]+\.amazonaws\.com/careflow-sandbox$ ]]
-          docker build --platform linux/amd64 -t "$REPOSITORY:$GITHUB_SHA" .
+          [[ "$ACCOUNT_ID" =~ ^[0-9]{12}$ ]]
+          [[ "$AWS_REGION" == 'ap-southeast-2' ]]
+          [[ "$REPOSITORY" == "$ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com/careflow-sandbox" ]]
+          [[ "$PUBLISH_ROLE" == "arn:aws:iam::${ACCOUNT_ID}:role/careflow-sandbox-publisher" ]]
       - uses: aws-actions/configure-aws-credentials@61815dcd50bd041e203e49132bacad1fd04d2708 # v5
         with:
           role-to-assume: ${{ vars.CAREFLOW_PUBLISH_ROLE }}
           aws-region: ${{ env.AWS_REGION }}
+          allowed-account-ids: ${{ vars.CAREFLOW_ACCOUNT_ID }}
+      - id: lookup
+        run: node scripts/platform/publish.mjs
+      - name: Build once from the reviewed commit
+        if: steps.lookup.outputs.exists == 'false'
+        run: docker build --platform linux/amd64 -t "$REPOSITORY:$GITHUB_SHA" .
       - name: Publish immutable tag and report digest
+        if: steps.lookup.outputs.exists == 'false'
         run: |
           registry="${REPOSITORY%%/*}"
           aws ecr get-login-password | docker login --username AWS --password-stdin "$registry"
           docker push "$REPOSITORY:$GITHUB_SHA"
-          digest=$(aws ecr describe-images --repository-name "${REPOSITORY#*/}" --image-ids "imageTag=$GITHUB_SHA" --query 'imageDetails[0].imageDigest' --output text)
-          echo "Commit $GITHUB_SHA, digest $digest" >> "$GITHUB_STEP_SUMMARY"
+          node scripts/platform/publish.mjs require

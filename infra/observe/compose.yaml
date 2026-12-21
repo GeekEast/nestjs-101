@@ -1,0 +1,27 @@
+services:
+  prometheus:
+    profiles: [observe]
+    image: prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c
+    command: [--config.file=/etc/prometheus/prometheus.yml, --web.enable-otlp-receiver, --storage.tsdb.retention.time=2h]
+    ports: ["127.0.0.1::9090"]
+    volumes: ["./prometheus.yaml:/etc/prometheus/prometheus.yml:ro"]
+  tempo:
+    profiles: [observe]
+    image: grafana/tempo:2.10.3@sha256:cac9de2ac9f6da8efca5b64b690a7cb8c786a0c49cac7b4517dd1b0089a6c703
+    command: ["-config.file=/etc/tempo.yaml"]
+    ports: ["127.0.0.1::3200"]
+    volumes: ["./tempo.yaml:/etc/tempo.yaml:ro"]
+  grafana:
+    profiles: [observe]
+    image: grafana/grafana:13.4.0@sha256:0dcf4655bb133fe9f477dadc16c89b28d3da234b4598221ea693c391ac0d68b2
+    ports: ["127.0.0.1::3000"]
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_SECURITY_ADMIN_PASSWORD: ${LAB_ADMIN:?Temporary password required}
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+    volumes:
+      - ./sources.yaml:/etc/grafana/provisioning/datasources/lab.yaml:ro
+      - ./dashboards.yaml:/etc/grafana/provisioning/dashboards/lab.yaml:ro
+      - ./delivery.json:/lab/delivery.json:ro

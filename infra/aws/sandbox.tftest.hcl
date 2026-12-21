@@ -4,6 +4,7 @@ mock_provider "aws" {
   }
 }
 variables {
+  account_id     = "123456789012"
   admin_cidr     = "192.0.2.5/32"
   github_subject = "repo:example/careflow:ref:refs/heads/main"
 }
@@ -31,4 +32,25 @@ run "reject_pr_trust" {
   command = plan
   variables { github_subject = "repo:example/careflow:pull_request" }
   expect_failures = [var.github_subject]
+}
+run "reject_bad_account" {
+  command = plan
+  variables { account_id = "unknown" }
+  expect_failures = [var.account_id]
+}
+run "reject_other_region" {
+  command = plan
+  variables { region = "us-east-1" }
+  expect_failures = [var.region]
+}
+run "bounded_sandbox" {
+  command = plan
+  assert {
+    condition     = aws_db_instance.lab.instance_class == "db.t4g.micro" && aws_db_instance.lab.allocated_storage == 20 && !aws_db_instance.lab.multi_az && aws_sqs_queue.activity.sqs_managed_sse_enabled && aws_sqs_queue.failed.sqs_managed_sse_enabled && aws_eks_cluster.lab.version == "1.36" && aws_eks_cluster.lab.vpc_config[0].public_access_cidrs == toset([var.admin_cidr])
+    error_message = "Review the lab size, endpoint and queue encryption."
+  }
+  assert {
+    condition     = local.permissions.relay == ["sqs:SendMessage"] && local.permissions.worker == ["sqs:ReceiveMessage", "sqs:DeleteMessage"]
+    error_message = "No additional SQS grants."
+  }
 }

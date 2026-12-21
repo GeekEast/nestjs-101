@@ -10,7 +10,7 @@ The starting point is the [monorepo conversion](https://github.com/GeekEast/nest
 | Scheduling | Equality assumes a fixed grid. Concurrent reschedules can both succeed serially. | Range and version conflict tests from [the labs](../labs.md) |
 | Billing | Demo cents have no currency field. Payment and refund mutate one status. | Require explicit currency, settlement evidence and reconciliation before any payment integration |
 | Streaming | Application-only immutability, no upcasting, finite queue retention and manual dead-letter recovery | Rebuild a second projection and account for every duplicate or rejected ID |
-| Operations | Selected audit entries, warnings and handler timings only | Demonstrate correlation across the relay and worker without logging chart data |
+| Operations | Optional local spans and metrics correlate synthetic appointments with delivery | Verify alert routing and retention before any persistent deployment |
 | Tests | A tagged scenario can exercise multiple rules. Some broad integration tests share setup. | Review assertion scope and split tests when failures become ambiguous |
 
 Revisit the affected row when fixing a gap. Record enduring changes in the [decision log](../decisions/README.md).
