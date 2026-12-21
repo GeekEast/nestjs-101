@@ -18,7 +18,21 @@ pnpm cloud:check
 pnpm cloud:rehearse
 ```
 
-In the [AWS Pricing Calculator](https://calculator.aws/) create a Sydney estimate. Preserve the estimate privately with the date, currency, assumptions, intended duration and an overnight scenario. Do not count credits as a cost control.
+On Windows, put the verified tools on the user PATH. If Git for Windows provides OpenSSL, add its directory to this PowerShell session with `$env:Path += ";C:\Program Files\Git\mingw64\bin"`. Compare the versions with the [cloud workflow](../../.github/workflows/cloud.yml) and the [Terraform constraint](../../infra/aws/versions.tf). A full rehearsal creates a temporary kind cluster, local registry and private Git fixture. It never publishes to AWS.
+
+### Estimate before allocating
+
+Run `pnpm cloud:estimate` offline. Compare two hours with twelve hours, then try `pnpm cloud:estimate --hours 4 --nodes 3 --nat-gb 5`. The last argument is total GB processed across the experiment. Use whole numbers and include teardown in the duration. The [model](../../scripts/platform/estimate.mjs) uses on-demand Sydney USD prices before credits and taxes. It rounds the subtotal to cents after adding the line items. It assumes two Linux m7i-flex.large nodes with 80 GB of gp3 each, one GB through NAT and 10,000 standard SQS requests per run. Auto Mode chooses the actual nodes. No capacity limit is enforced by this model.
+
+The 2026-12-21 UTC snapshot comes from the [AWS Price List Query API](https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/using-price-list-query-api.html). To refresh, filter on `regionCode=ap-southeast-2`, use on-demand USD dimensions and compare the usages below. Update the model and its regression totals together.
+
+| Service codes | Rate dimensions |
+|---|---|
+| AmazonEKS, AmazonEC2 | Standard cluster, Auto Mode management, Linux shared tenancy with no preinstalled software, gp3, NAT hours and bytes |
+| AmazonVPC, AmazonRDS | One in-use IPv4, Single-AZ PostgreSQL db.t4g.micro and 20 GB general purpose storage |
+| AWSSecretsManager, AmazonECR, AmazonS3, AWSQueueService | One secret, one GB each of image and standard object storage, first paid standard request tier |
+
+Storage and secret charges are prorated over 730 hours. Metering minimums, additional pulls, cross-AZ traffic, internet egress, CPU credits, backups, scanning, logs, other API calls and retained resources can increase the bill. Recheck the [AWS Pricing Calculator](https://calculator.aws/) before committing to a budget. Preserve the dated estimate privately. Do not count credits as a cost control.
 
 | Charge | Inputs to estimate |
 |---|---|
@@ -30,6 +44,19 @@ In the [AWS Pricing Calculator](https://calculator.aws/) create a Sydney estimat
 
 Check both the intended session and the cost of a forgotten environment. Record the approved stop time and set an independent reminder **before** applying. Reserve time for EKS and NAT deletion. [Budgets](https://docs.aws.amazon.com/cost-management/latest/userguide/budgets-managing-costs.html) can lag usage by hours. A threshold email cannot enforce a spending limit.
 
+## Read-only project checks
+
+Set `AWS_PROFILE` to a signed-in named profile and `TF_VAR_account_id` to the independently verified project ID in your shell. Confirm the selected Region under [AWS Settings](https://settings.aws.com/) > View all projects > Overview > Additional Info > Region. Review spend status under Billing. Use a clean shell without emulator endpoints. Keep identifiers, credentials and results out of version control.
+
+| Command | How to interpret the result |
+|---|---|
+| `pnpm cloud:inventory` | Compare named and tagged CareFlow resources before and after the session. Shared GitHub OIDC and project-wide log group and WAF counts can include unrelated resources. Zero counts cannot rule out untagged resources or charges. Keep using the saved-VPC residue check below. |
+| `pnpm cloud:doctor` | Checks local tools first. With a verified target it checks the plan, Region, service versions, quota ceilings, budget thresholds, state protections, OIDC trust and publish variables. Expect a blocked result on a fresh project. |
+
+Both commands stop on a project mismatch. Failed or incomplete reads produce a nonzero exit. `UNKNOWN` can indicate an absent resource, denied access or a transport error. Compare inventory counts before investigating permissions. Neither command repairs anything. The checks cannot prove quota headroom, actual write access, notification delivery, backend initialization or successful workload startup.
+
+For the doctor, sign in to GitHub CLI with read access to this repository's Actions settings. Set `TF_VAR_github_subject` privately to the immutable `sub_claim_prefix` from `gh api repos/GeekEast/nestjs-101/actions/oidc/customization/sub --jq .sub_claim_prefix` followed by `:ref:refs/heads/main`. The budget and state checks depend on bootstrap. Publish checks depend on the [sandbox stack and repository variables](../cloud.md#promote-a-release). Review the results by phase. A passing check never authorizes an apply.
+
 ## After account approval only
 
 1. Verify the caller, account, Sydney region, quotas, versions and administrator egress /32. Use temporary credentials. Store plans, state, email and account-specific inputs outside version control on encrypted storage. The bootstrap root has local state. Protect it separately. Do not initialize it against the bucket it creates.
@@ -37,6 +64,8 @@ Check both the intended session and the cost of a forgotten environment. Record 
 3. For a fresh sandbox copy [the backend template](../../infra/aws/backend.tf.example) to `infra/aws/backend.local.tf`. Get the bucket name with `terraform -chdir=infra/bootstrap output -raw bucket`. Run `terraform -chdir=infra/aws init -reconfigure -lockfile=readonly -backend-config="bucket=$BUCKET"` with that output. Verify the state path and [native lockfile permissions](https://developer.hashicorp.com/terraform/language/backend/s3). If existing sandbox state is present, stop and plan an explicit migration before changing backends.
 4. Follow [the account procedure](../cloud.md#account-boundary). Check the plan for unexpected replacements. Save the VPC ID from the sandbox output for the inventory check. Verify GitHub OIDC, pod permissions, RDS TLS and real SQS redrive. Keep all access private. No public application endpoint is needed.
 5. If database initialization fails, inspect the setup pod and temporary Secret by name only. Check role names and which runtime Secrets exist. A failed SQL transaction rolls back role creation. If SQL committed and only some Secrets were created, preserve existing credentials, stop workloads and reconcile grants and missing credentials explicitly. Do not rerun blind or overwrite working Secrets. The local drill covers the pre-commit failure only. The CA ConfigMap must also be reconciled before retrying the one-shot cloud bootstrap.
+
+If setup loses the post-commit acknowledgement, the database outcome is unknown. Inspect role names and grants first. Never assume that missing Kubernetes Secrets imply a rolled-back transaction.
 
 ## Close the experiment
 

@@ -51,7 +51,7 @@ The Terraform files carry three scoped Trivy exceptions. The lab uses [default E
 
 ## 13. Availability and restore
 
-Run `pnpm cloud:drills`. The harness creates a deliberate role conflict, checks SQL rollback and setup cleanup, then retries in the same disposable database. Argo auto-sync is paused only during operator fault injection so its repairs cannot mask a stopped worker.
+Run `pnpm cloud:drills`. First the harness drops the SQL input and checks that no runtime credentials appear. An empty input can produce a successful client exit, so setup requires a database acknowledgement after commit. The harness then creates a deliberate role conflict, checks SQL rollback and setup cleanup, and retries in the same disposable database. Argo auto-sync is paused only during operator fault injection so its repairs cannot mask a stopped worker.
 
 | Fault | Required evidence |
 |---|---|

@@ -57,8 +57,11 @@ export function provision(kube, host, owner, password, emulator) {
       ),
       'GRANT CREATE ON SCHEMA public TO careflow_migrate;',
       'COMMIT;',
+      "SELECT 'roles-committed';",
+      '',
     ].join('\n');
-    // psql -q, with client diagnostics suppressed to keep failed DDL out of logs.
+    // psql exits zero on empty stdin. Require an acknowledgement after COMMIT
+    // before publishing credentials. Never print DDL or client diagnostics.
     kube(
       [
         'exec',
@@ -67,7 +70,7 @@ export function provision(kube, host, owner, password, emulator) {
         '--',
         'sh',
         '-c',
-        'psql -X -q -v ON_ERROR_STOP=1 2>/dev/null',
+        'ack=$(psql -X -qAt -v ON_ERROR_STOP=1 2>/dev/null) && test "$ack" = roles-committed',
       ],
       sql,
     );
