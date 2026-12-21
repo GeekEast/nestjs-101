@@ -2,7 +2,7 @@
 
 # Event catalogue
 
-The [SQL adapter](../../apps/api/src/db/appointments.ts) appends one fact per accepted change. The [relay](../../apps/api/src/delivery/relay.ts) publishes to RabbitMQ `<namespace>.activity.v1`. The [projector](../../packages/activity/src/index.ts) deduplicates on eventId. Only the distributed lab uses a broker.
+The [SQL adapter](../../apps/api/src/db/appointments.ts) appends one fact per accepted change. The [cloud relay](../../apps/api/src/cloud/delivery.ts) sends only its UUID to SQS. The [timeline lab](../../apps/api/src/delivery/relay.ts) commits SQL receipts and marks the batch sent in one statement.
 
 ## Appointment lifecycle
 
@@ -33,18 +33,6 @@ export interface Fact {
 }
 ```
 
-Version orders facts within an appointment. The routing suffix versions the wire contract. IDs and timestamps remain sensitive metadata. Never include chart text, credentials or financial details.
+Version orders facts within an appointment. IDs and timestamps remain sensitive metadata. Never include chart text, credentials or financial details.
 
-## Request and reply
-
-The [API client](../../apps/api/src/delivery/delivery.module.ts) sends these requests to `<namespace>.patient-services.v1`. The [worker](../../apps/worker/src/waiting.ts) returns a result or an error. A timeout can follow a successful write.
-
-```ts
-export type RequestMessage = { clinic: Clinic } & (
-  | { op: 'timeline' | 'join'; patientId: string }
-  | { op: 'front' }
-  | { op: 'ack'; ticketId: string }
-);
-```
-
-See [failure windows](../architecture.md#extract-only-the-asynchronous-work) and [delivery decisions](../decisions/0005-delivery.md).
+See [failure windows](../architecture.md) and [delivery decisions](../decisions/0009-cloud-monolith.md).

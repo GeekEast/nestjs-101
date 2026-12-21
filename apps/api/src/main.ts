@@ -1,12 +1,37 @@
 import 'reflect-metadata';
 import { createApi, settings } from './index';
+import { DrainState } from './cloud/http';
+import { setTimeout as sleep } from 'node:timers/promises';
+import type { Server } from 'node:http';
 
 async function start() {
   const config = settings();
-  const app = await createApi(config);
+  const cloud = config.lab === 'cloud';
+  const app = await createApi(
+    config,
+    cloud ? { logger: false, abortOnError: false } : undefined,
+  );
+  if (cloud) {
+    const health = app.get(DrainState);
+    process.once('SIGTERM', async () => {
+      health.draining = true;
+      await sleep(5000);
+      // Stop accepting requests before Nest disposes the database pool.
+      await new Promise<void>((resolve) =>
+        (app.getHttpServer() as Server).close(() => resolve()),
+      );
+      await app.close();
+    });
+    await app.listen(config.port, '0.0.0.0');
+    console.log('CareFlow cloud API listening');
+    return;
+  }
   app.enableShutdownHooks();
   await app.listen(config.port, '127.0.0.1');
   console.log(`CareFlow (${config.lab}) http://127.0.0.1:${config.port}/docs`);
 }
 
-void start();
+void start().catch(() => {
+  console.error('API startup failed. Check settings, connectivity and pending migrations.');
+  process.exit(1);
+});

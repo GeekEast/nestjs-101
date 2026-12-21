@@ -13,7 +13,7 @@ import {
 } from '@nestjs/common';
 import { Reflector, REQUEST } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
-import { randomUUID, scrypt, timingSafeEqual } from 'node:crypto';
+import { createHash, randomUUID, scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import { Request } from 'express';
 import { DataSource } from 'typeorm';
@@ -43,6 +43,8 @@ function sid(req: Request) {
   return req.headers.cookie?.match(/(?:^|;\s*)sid=([a-f0-9-]{36})(?:;|$)/)?.[1];
 }
 
+const digest = (id: string) => createHash('sha256').update(id).digest('hex');
+
 const claims: Record<Role, Claim[]> = {
   patient: ['schedule'],
   practitioner: ['consult'],
@@ -52,7 +54,6 @@ const claims: Record<Role, Claim[]> = {
 
 @Injectable()
 export class Identity implements OnApplicationBootstrap {
-  private readonly sessions = new Map<string, { actor: Actor; until: number }>();
   constructor(
     private readonly db: DataSource,
     private readonly jwt: JwtService,
@@ -114,17 +115,20 @@ export class Identity implements OnApplicationBootstrap {
   token(actor: Actor) {
     return this.jwt.sign(actor, { expiresIn: '15m' });
   }
-  session(actor: Actor) {
-    for (const [id, entry] of this.sessions)
-      if (entry.until <= Date.now()) this.sessions.delete(id);
+  async session(actor: Actor) {
     const id = randomUUID();
-    this.sessions.set(id, { actor, until: Date.now() + 900000 });
+    await this.db.query('DELETE FROM sessions WHERE expires_at <= now()');
+    await this.db.query(
+      "INSERT INTO sessions(digest,clinic,member_id,expires_at) VALUES ($1,$2,$3,now()+interval '15 minutes')",
+      [digest(id), actor.clinic, actor.id],
+    );
     return id;
   }
-  logout(req: Request) {
-    this.sessions.delete(sid(req) ?? '');
+  async logout(req: Request) {
+    const id = sid(req);
+    if (id) await this.db.query('DELETE FROM sessions WHERE digest=$1', [digest(id)]);
   }
-  authenticate(req: Request): Actor {
+  async authenticate(req: Request): Promise<Actor> {
     const auth = req.header('authorization');
     if (auth) {
       if (!auth.startsWith('Bearer ')) throw new UnauthorizedException();
@@ -134,9 +138,16 @@ export class Identity implements OnApplicationBootstrap {
         throw new UnauthorizedException();
       }
     }
-    const entry = this.sessions.get(sid(req) ?? '');
-    if (!entry || entry.until <= Date.now()) throw new UnauthorizedException();
-    return entry.actor;
+    const id = sid(req);
+    if (!id) throw new UnauthorizedException();
+    const [member]: Pick<Actor, 'clinic' | 'id' | 'role'>[] = await this.db.query(
+      `SELECT m.clinic,m.id,m.role FROM sessions s
+       JOIN members m ON m.id=s.member_id AND m.clinic=s.clinic
+       WHERE s.digest=$1 AND s.expires_at>now()`,
+      [digest(id)],
+    );
+    if (!member) throw new UnauthorizedException();
+    return { ...member, claims: claims[member.role] };
   }
 }
 
@@ -148,7 +159,7 @@ export class AccessGuard implements CanActivate {
     private readonly identity: Identity,
     private readonly reflector: Reflector,
   ) {}
-  canActivate(ctx: ExecutionContext) {
+  async canActivate(ctx: ExecutionContext) {
     const req = this.request;
     const route = ctx.getHandler();
     if (!this.config.secure) {
@@ -166,7 +177,7 @@ export class AccessGuard implements CanActivate {
       throw new BadRequestException('Unknown clinic');
     req.selected = clinic;
     if (this.reflector.get('public', route)) return true;
-    const actor = (req.actor = this.identity.authenticate(req));
+    const actor = (req.actor = await this.identity.authenticate(req));
     const roles = this.reflector.get<Role[]>('roles', route);
     const claim = this.reflector.get<Claim>('claim', route);
     if (

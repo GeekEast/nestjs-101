@@ -1,11 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as fc from 'fast-check';
-import { NestFactory } from '@nestjs/core';
-import { Projection } from '@careflow/activity';
-import type { Fact } from '@careflow/contracts';
-import { WorkerModule } from '@careflow/worker';
-import { distributed, eventually } from './delivery';
+import { consumeActivity, publishNext } from '@careflow/api';
+import { clinic } from './clinic';
 
 const plan = fc.record({
   copies: fc.array(fc.constantFrom(0, 1), { maxLength: 6 }),
@@ -13,8 +10,7 @@ const plan = fc.record({
 });
 
 test('[EVT-003] generated retries preserve one inbox effect per committed outbox ID', async (t) => {
-  const { http, staff, patient, slot, config, db, channel, q, mongo, cleanups } =
-    await distributed(t);
+  const { http, staff, patient, slot, db } = await clinic(t, 'cloud');
   const p = await patient();
   const slotId = await slot(await staff('doctor'));
   const { body } = await http
@@ -26,72 +22,44 @@ test('[EVT-003] generated retries preserve one inbox effect per committed outbox
     .post('/appointments/' + body.id + '/cancel')
     .set(p.headers)
     .expect(201);
-  await eventually(
-    async () =>
-      (await db.query('SELECT event_id FROM outbox WHERE sent_at IS NOT NULL')).length === 2,
-  );
-  const ids: string[] = (await db.query('SELECT event_id FROM outbox ORDER BY seq')).map(
-    (row: { event_id: string }) => row.event_id,
-  );
-  const source: Buffer[] = [];
-  for (const id of ids) {
-    const msg = await channel.get(q, { noAck: false });
-    assert.ok(msg);
-    assert.equal(msg.properties.messageId, id);
-    source.push(msg.content);
-    channel.ack(msg);
-  }
-  const worker = await NestFactory.createApplicationContext(WorkerModule.register(config), {
-    logger: false,
-    abortOnError: false,
-  });
-  cleanups.push(() => worker.close());
-  const projector = worker.get(Projection);
-  const activity = mongo.collection<{ _id: string; notification: string; kind: string }>(
-    'activity',
-  );
-
+  const ids: string[] = [];
+  for (let i = 0; i < 2; i++)
+    assert.ok(
+      await publishNext(db, async (id) => {
+        ids.push(id);
+      }),
+    );
+  assert.notEqual(ids[0], ids[1]);
   const delivery = (earlyAck = false) =>
     fc.asyncProperty(plan, async ({ copies, attempts }) => {
-      // A fresh queue per trial keeps failing runs and shrink attempts independent.
-      const { queue } = await channel.assertQueue('', { durable: false, exclusive: true });
-      try {
-        await activity.deleteMany({ _id: { $in: ids } });
-        for (const index of [0, 1, ...copies]) {
-          channel.sendToQueue(queue, source[index], { messageId: ids[index] });
+      // Model queue visibility with a finite fault prefix and eventual healthy delivery.
+      await db.query('DELETE FROM activity_inbox');
+      const queue = [0, 1, ...copies].map((i) => ids[i]);
+      const stored = new Set<string>();
+      for (let i = 0; queue.length; i++) {
+        const outcome = attempts[i] ?? 'ack';
+        const id = queue[0];
+        if (outcome === 'before') {
+          if (earlyAck) queue.shift();
+        } else {
+          let deleted = false;
+          const result = consumeActivity(db, id, async () => {
+            if (outcome === 'after') throw new Error('delete lost');
+            deleted = true;
+            queue.shift();
+          });
+          if (outcome === 'after') await assert.rejects(result, /delete lost/);
+          else assert.ok(await result);
+          assert.equal(deleted, outcome === 'ack');
+          stored.add(id);
         }
-        const stored = new Set<string>();
-        let remaining = 2 + copies.length;
-        // A finite fault prefix is followed by healthy delivery, as in Recovery.
-        for (let i = 0; remaining > 0; i++) {
-          const msg = await channel.get(queue, { noAck: false });
-          assert.ok(msg, 'A delivery disappeared before ACK');
-          const event: Fact = JSON.parse(msg.content.toString());
-          assert.equal(event.eventId, msg.properties.messageId);
-          const outcome = attempts[i] ?? 'ack';
-          if (outcome !== 'before') {
-            await projector.deliver(event);
-            stored.add(event.eventId);
-          }
-          if (outcome === 'ack' || (earlyAck && outcome === 'before')) {
-            channel.ack(msg);
-            remaining--;
-          } else {
-            // Model channel loss at the broker boundary. The process test kills the worker.
-            channel.nack(msg, false, true);
-          }
-          const docs = await activity.find().toArray();
-          assert.deepEqual(docs.map((d) => d._id).sort(), [...stored].sort());
-          for (const doc of docs) {
-            assert.equal(doc.kind, doc._id === ids[0] ? 'booked' : 'cancelled');
-            assert.ok(doc.notification);
-          }
-        }
-        assert.deepEqual(stored, new Set(ids), 'Missing committed effect');
-        assert.equal((await channel.checkQueue(queue)).messageCount, 0);
-      } finally {
-        await channel.deleteQueue(queue);
+        const entries = await db.query('SELECT event_id FROM activity_inbox ORDER BY event_id');
+        assert.deepEqual(
+          entries.map((row: { event_id: string }) => row.event_id),
+          [...stored].sort(),
+        );
       }
+      assert.deepEqual(stored, new Set(ids), 'Missing committed effect');
     });
   await fc.assert(delivery(), {
     numRuns: 50,

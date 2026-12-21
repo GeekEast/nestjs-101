@@ -15,20 +15,3 @@ export interface Fact {
   kind: Kind;
   at: string;
 }
-
-export interface Channels {
-  namespace: string;
-  rabbit: string;
-  nats: string;
-}
-export const queue = (c: Channels) => c.namespace + '.activity.v1';
-export const subject = (c: Channels) => c.namespace + '.patient-services.v1';
-export type RequestMessage = { clinic: Clinic } & (
-  | { op: 'timeline' | 'join'; patientId: string }
-  | { op: 'front' }
-  | { op: 'ack'; ticketId: string }
-);
-export interface Ticket {
-  ticketId: string;
-  patientId: string;
-}

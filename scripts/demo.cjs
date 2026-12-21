@@ -7,12 +7,12 @@ async function run() {
   const lab = process.argv[2] ?? 'postgres';
   const clinic = process.argv[3] ?? 'north';
   assert.ok(
-    ['intro', 'postgres', 'secure', 'clinics', 'care', 'timeline', 'distributed'].includes(lab),
+    ['intro', 'postgres', 'secure', 'clinics', 'care', 'timeline', 'cloud'].includes(lab),
   );
   assert.ok(clinic === 'north' || clinic === 'south');
   const root = 'http://127.0.0.1:' + Number(process.env.PORT ?? 3100);
   const secured = lab !== 'postgres' && lab !== 'intro';
-  const timeline = lab === 'timeline' || lab === 'distributed';
+  const timeline = lab === 'timeline' || lab === 'cloud';
   async function call(method, path, body, token, expected = method === 'GET' ? 200 : 201) {
     const response = await fetch(root + path, {
       method,
@@ -116,7 +116,7 @@ async function run() {
     if (n === 24) throw new Error('Projection did not catch up');
     await sleep(300);
   }
-  if (lab === 'distributed') {
+  if (lab === 'cloud') {
     const ticket = await post('/waiting-room/join', {}, patientToken);
     const assigned = await post('/waiting-room/match', { slotId: first.id }, doctorToken);
     if (assigned.id !== ticket.ticketId)

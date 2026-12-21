@@ -35,7 +35,7 @@ test('page DTO transforms decimal digits and enforces bounds, slots use the UTC 
   }
 });
 
-test('[IAM-001] JWT guard requires a valid token, matching clinic, role and claim together', () => {
+test('[IAM-001] JWT guard requires a valid token, matching clinic, role and claim together', async () => {
   class Route {
     @Roles('admin')
     @Needs('finance')
@@ -63,9 +63,9 @@ test('[IAM-001] JWT guard requires a valid token, matching clinic, role and clai
     const context = new ExecutionContextHost([request], Route, Route.prototype.pay);
     return new AccessGuard(request, config, identity, new Reflector()).canActivate(context);
   }
-  assert.equal(check(jwt.sign(actor)), true);
-  assert.throws(() => check(jwt.sign(actor, { expiresIn: -1 })), UnauthorizedException);
-  assert.throws(() => check(jwt.sign(actor), 'south'), ForbiddenException);
-  assert.throws(() => check(jwt.sign({ ...actor, claims: [] })), ForbiddenException);
-  assert.throws(() => check(jwt.sign({ ...actor, role: 'patient' })), ForbiddenException);
+  assert.equal(await check(jwt.sign(actor)), true);
+  await assert.rejects(check(jwt.sign(actor, { expiresIn: -1 })), UnauthorizedException);
+  await assert.rejects(check(jwt.sign(actor), 'south'), ForbiddenException);
+  await assert.rejects(check(jwt.sign({ ...actor, claims: [] })), ForbiddenException);
+  await assert.rejects(check(jwt.sign({ ...actor, role: 'patient' })), ForbiddenException);
 });

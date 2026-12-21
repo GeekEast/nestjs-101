@@ -8,7 +8,7 @@ Keep each fact in the smallest source that owns it. Review generated changes wit
 |---|---|---|
 | Workspace manifests, pnpm globs and TypeScript references | [Dependency graph and scripts](../generated/workspaces.md) | Projects agree, internal edges use `workspace:*` and follow [the policy](../../scripts/workspaces.mjs) |
 | [Rule registry](../domain/rules.yaml), implementation anchors and tagged tests | [Rule-to-test matrix](../domain/business-rules.md) | Each ID has one matching enforcement locator and at least one active test. Unknown IDs fail |
-| [Wire contract](../../packages/contracts/src/index.ts) and [transition table](../../apps/api/src/appointments/domain.ts) | [Event catalogue](../domain/event-catalog.md) | Wire kinds and lifecycle keys agree. Payloads and routing suffixes come from TypeScript |
+| [Wire contract](../../packages/contracts/src/index.ts) and [transition table](../../apps/api/src/appointments/domain.ts) | [Event catalogue](../domain/event-catalog.md) | Wire kinds and lifecycle keys agree. Fact fields come from TypeScript. Review the SQS ID-only payload separately |
 | Numbered decisions in `docs/decisions` | [Decision index](../decisions/README.md) | Unique four-digit numbers, title, recognized status and required headings |
 
 **Manual refresh.** Run `pnpm context:sync` after changing the inputs. Only the four generated files are written and only when different. Review with `git diff`. `pnpm context:check` performs a read-only comparison and checks inline local Markdown links and heading references. No Docker services are needed.
@@ -19,7 +19,7 @@ These optional hooks run inside an agent session. They need Git, Node 24 on PATH
 
 Codex loads `.codex/hooks.json` in a trusted project. Use `/hooks` in the CLI to review and trust each new or changed definition. See [Codex hooks](https://learn.chatgpt.com/docs/hooks).
 
-**UserPromptSubmit** matches rule IDs and [English or Chinese aliases](../../scripts/agent-hooks/guidance.mjs). Try `允许部分退款` or `worker crash after inbox write`. The hook supplies up to four current rule excerpts with source paths and pointers to relevant tests, decisions or formal checks. Exact IDs take priority. Unmatched prompts receive no guidance. Review aliases and evidence pointers when rules or models move.
+**UserPromptSubmit** matches rule IDs and [English keywords](../../scripts/agent-hooks/guidance.mjs). Try `allow partial refunds` or `worker crash after inbox write`. The hook supplies up to four current rule excerpts with source paths and pointers to relevant tests, decisions or formal checks. Exact IDs take priority. Unmatched prompts receive no guidance. Review aliases and evidence pointers when rules or models move.
 
 **Stop** compares HEAD and Git status metadata with the start of the turn. After a change it runs the read-only context policy against the local merge base with `origin/main`. Without that base it runs only the static check and reports the limitation. A failure requests one more pass. For example, changing BIL-002 and refreshing the catalogue still requires a changed tagged test. A missing checkpoint, unchanged turn or active continuation cannot trigger another pass.
 
@@ -46,8 +46,9 @@ On every PR, [policy](../../scripts/context/policy.mjs) compares the checkout wi
 
 | Change | Required evidence |
 |---|---|
+| Repository language | Use English throughout. `pnpm language:check` checks tracked paths and text, including hooks and fixtures. The verify job also checks PR titles, descriptions and new commit messages. Reviewers check language and clarity where scripts overlap. |
 | Business rule | Retain IDs and point to an app or package source file. A new rule needs a tagged test. Changing the statement of an existing rule requires a new or changed callback tagged with its ID. Moving its source anchor alone is fine. |
-| Wire contract entry point | A change beyond comments or formatting needs a new or changed API, worker or integration test callback. Review backward compatibility explicitly. |
+| Wire contract entry point | A change beyond comments or formatting needs a new or changed API or integration test callback. Review backward compatibility explicitly. |
 | Accepted decision | Preserve its path and Decision section. To replace it, add an accepted ADR, mark the old one Superseded and link both ways with relative filenames. |
 
 Use a top-level `test('literal title', callback)` with an inline function. Renaming, moving or commenting a test cannot stand in for changing the callback. An unrelated callback can satisfy the wire check, and neither check measures assertion quality. Reviewers still check the behavior.

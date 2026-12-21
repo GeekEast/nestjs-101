@@ -4,7 +4,8 @@ Use these defaults in new work. The [baseline review](baseline.md) separates cur
 
 | Concern | Team default | Evidence |
 |---|---|---|
-| Language | Strict TypeScript. Narrow untrusted input. Give exported package contracts explicit shapes. Keep dependency versions in the pnpm catalog where shared. | Project references, ESLint and Prettier |
+| English only | Write identifiers, comments, tests, fixtures, UI and API messages, documentation, commit messages and pull requests in English. Keep Codex prompt keywords in English. | `pnpm language:check` and PR review. Mathematical symbols and typographic punctuation are allowed. |
+| TypeScript | Strict TypeScript. Narrow untrusted input. Give exported package contracts explicit shapes. Keep dependency versions in the pnpm catalog where shared. | Project references, ESLint and Prettier |
 | Documentation | Link to the configuration that owns each version. Use [package.json](../../package.json) for pnpm and Node.js, [compose.yaml](../../compose.yaml) for service images and the [lockfile](../../pnpm-lock.yaml) for resolved dependencies. Generate any inline list of current pins from those files. Keep version details that explain compatibility, known issues or historical decisions. | `pnpm context:check` checks the root README for exact pnpm and Node.js versions and image digests |
 | Vocabulary | Use the [glossary](../domain/glossary.md). Use PascalCase types, camelCase fields, singular names for entities and past tense for lifecycle facts. | Review wire compatibility before renaming |
 | Ownership | Group behavior by [context](../domain/bounded-contexts.md). Prefer a pure function for a deterministic invariant and a provider for stateful dependencies. | [Dependency policy](../../scripts/workspaces.mjs) |
@@ -12,6 +13,7 @@ Use these defaults in new work. The [baseline review](baseline.md) separates cur
 | Money | Use integer minor units. Keep existing lab charges in demo cents. Specify currency and rounding explicitly before handling multiple currencies. | Invoice tests |
 | Security | Synthetic data only. Scope queries to the actor's verified clinic. Check resource ownership after grants. Exclude credentials, notes and profiles from integration events. | Negative access tests and payload assertions |
 | Verification | Choose checks by failure mode. Pair protocol models and proofs with executable tests at the implementation boundary. | [Selection guide](testing.md#choosing-verification) and [verification map](testing.md#verification-map) |
+| Local AWS | Use the pinned AWS Emulator with per-run credentials for AWS API tests. Exercise the actual operation and failure cases. Verify cloud permissions separately. | [Local AWS testing](../cloud.md#local-aws-testing) |
 | Changes | Prefer focused Conventional Commits such as `feat(scheduling): enforce slot ownership`. Link changed rule IDs and decisions in review. | [PR template](../../.github/pull_request_template.md) |
 
 Start with [architecture principles](architecture-principles.md), [API design](api-design.md), [database rules](database.md), [testing](testing.md) and [observability](observability.md) as relevant. Run `pnpm check` before the full Docker suite.

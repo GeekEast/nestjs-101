@@ -1,11 +1,4 @@
-export const labs = [
-  'postgres',
-  'secure',
-  'clinics',
-  'care',
-  'timeline',
-  'distributed',
-] as const;
+export const labs = ['postgres', 'secure', 'clinics', 'care', 'timeline', 'cloud'] as const;
 export type Lab = (typeof labs)[number];
 export const SETTINGS = Symbol('careflow.settings');
 
@@ -15,9 +8,8 @@ export function settings(mode = process.argv[2] ?? 'postgres', env = process.env
   const port = Number(env.PORT ?? 3100);
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Invalid PORT');
   const secure = lab !== 'postgres';
-  const care = ['care', 'timeline', 'distributed'].includes(lab);
-  const timeline = lab === 'timeline' || lab === 'distributed';
-  const distributed = lab === 'distributed';
+  const timeline = lab === 'timeline';
+  const care = ['care', 'timeline', 'cloud'].includes(lab);
   function value(key: string, needed = true) {
     if (!needed) return '';
     const v = env[key];
@@ -32,12 +24,7 @@ export function settings(mode = process.argv[2] ?? 'postgres', env = process.env
     secure,
     care,
     timeline,
-    distributed,
-    namespace: 'careflow',
     database: value('DATABASE_URL'),
-    mongo: value('MONGO_URL', timeline),
-    nats: value('NATS_URL', distributed),
-    rabbit: value('AMQP_URL', distributed),
     jwtSecret,
     passwords: {
       doctor: value('DOCTOR_PASSWORD', secure),

@@ -1,4 +1,5 @@
-import { Body, Controller, Delete, HttpCode, Post, Req, Res } from '@nestjs/common';
+import { Body, Controller, Delete, HttpCode, Post, Req, Res, Inject } from '@nestjs/common';
+import { SETTINGS, Settings } from '../settings';
 import { ApiProperty, ApiTags } from '@nestjs/swagger';
 import { IsString, Length } from 'class-validator';
 import { Request, Response } from 'express';
@@ -13,7 +14,10 @@ class Credentials {
 @ApiTags('Identity')
 @Controller('auth')
 export class AuthController {
-  constructor(private readonly identity: Identity) {}
+  constructor(
+    private readonly identity: Identity,
+    @Inject(SETTINGS) private readonly config: Settings,
+  ) {}
   @Post('token')
   @Public()
   async token(@Site() clinic: Clinic, @Body() body: Credentials) {
@@ -28,7 +32,8 @@ export class AuthController {
     @Res({ passthrough: true }) res: Response,
   ) {
     const actor = await this.identity.login(clinic, body.handle, body.password);
-    res.cookie('sid', this.identity.session(actor), {
+    res.cookie('sid', await this.identity.session(actor), {
+      secure: this.config.lab === 'cloud',
       httpOnly: true,
       sameSite: 'strict',
       maxAge: 900000,
@@ -38,8 +43,8 @@ export class AuthController {
   @Delete('session')
   @Public()
   @HttpCode(204)
-  logout(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
-    this.identity.logout(req);
-    res.clearCookie('sid');
+  async logout(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    await this.identity.logout(req);
+    res.clearCookie('sid', { secure: this.config.lab === 'cloud' });
   }
 }

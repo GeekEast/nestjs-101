@@ -3,41 +3,29 @@ EXTENDS Naturals, FiniteSets
 CONSTANT Mode
 Agents == {"doctor1", "doctor2"}
 Tickets == {"first", "second"}
-Idle == [ticket |-> "-", phase |-> "idle"]
-VARIABLES pending, visits, agents
-vars == <<pending, visits, agents>>
+VARIABLES pending, visits, seen
+vars == <<pending, visits, seen>>
 Head == IF "first" \in pending THEN "first" ELSE "second"
 Owners(t) == {a \in Agents : <<t,a>> \in visits}
 
-Init ==
-    /\ pending = Tickets /\ visits = {}
-    /\ agents = [a \in Agents |-> Idle]
+Init == /\ pending = Tickets /\ visits = {}
+        /\ seen = [a \in Agents |-> "-"]
+Lookup(a) == /\ seen[a] = "-" /\ pending # {}
+             /\ seen' = [seen EXCEPT ![a] = Head]
+             /\ UNCHANGED <<pending, visits>>
 
-\* Both matchers can observe the same front and an empty SQL lookup.
-Lookup(a) ==
-    /\ agents[a] = Idle /\ pending # {}
-    /\ agents' = [agents EXCEPT ![a] =
-         [ticket |-> Head, phase |-> IF Owners(Head) = {} THEN "book" ELSE "ack"]]
-    /\ UNCHANGED <<pending, visits>>
-
+\* DELETE RETURNING and visit insertion share a commit. A conflict rolls back.
 Commit(a) ==
-    /\ agents[a].phase = "book"
-    /\ LET t == agents[a].ticket
-           win == Owners(t) = {} \/ Mode = "noTicketKey"
+    /\ seen[a] # "-"
+    /\ LET t == seen[a]
+           target == IF Mode = "popHead" THEN Head ELSE t
+           win == (target \in pending /\ t \in pending) \/ Mode = "noTicketKey"
        IN /\ visits' = IF win THEN visits \cup {<<t,a>>} ELSE visits
-          /\ agents' = [agents EXCEPT ![a] = IF win THEN [ticket |-> t, phase |-> "ack"] ELSE Idle]
-    /\ UNCHANGED pending
+          /\ pending' = IF win \/ Mode = "popHead" THEN pending \ {target} ELSE pending
+    /\ seen' = [seen EXCEPT ![a] = "-"]
 
-\* A lost request leaves the SQL visit in place for a later lookup.
-Finish(a) ==
-    /\ agents[a].phase = "ack"
-    /\ agents' = [agents EXCEPT ![a] = Idle]
-    /\ LET target == IF Mode = "popHead" THEN Head ELSE agents[a].ticket
-       IN pending' \in {pending, pending \ {target}}
-    /\ UNCHANGED visits
-
-Next == \/ \E a \in Agents : Lookup(a) \/ Commit(a) \/ Finish(a)
-        \/ (pending = {} /\ UNCHANGED vars)
+Next == \/ \E a \in Agents : Lookup(a) \/ Commit(a)
+        \/ UNCHANGED vars
 OneVisitPerTicket == \A t \in Tickets : Cardinality(Owners(t)) <= 1
 OnlyAssignedRemoved == \A t \in Tickets \ pending : Owners(t) # {}
 ========================================================================

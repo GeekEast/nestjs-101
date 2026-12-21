@@ -1,0 +1,12 @@
+**
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!tsconfig*.json
+!apps/*/package.json
+!apps/api/tsconfig.json
+!apps/api/src/**
+!packages/*/package.json
+!packages/*/tsconfig.json
+!packages/*/src/**
+!test/package.json

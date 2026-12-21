@@ -15,9 +15,6 @@ export function fixture(lab: Lab = 'postgres') {
       DESK_PASSWORD: randomUUID(),
       SECOND_PASSWORD: randomUUID(),
       ADMIN_PASSWORD: randomUUID(),
-      AMQP_URL: 'amqp://careflow:local@127.0.0.1:15673',
-      MONGO_URL: 'mongodb://127.0.0.1:37017/' + namespace,
-      NATS_URL: 'nats://127.0.0.1:14222',
     }),
     namespace,
   };

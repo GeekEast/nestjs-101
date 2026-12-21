@@ -2,6 +2,8 @@
 
 Use the pinned pnpm version and Docker Compose. Run `pnpm install --frozen-lockfile` from the root to install the workspace Node.js runtime. Use `pnpm exec node` for one-off scripts so they use the same runtime as CI. See [README](README.md) for the lab modes. GitHub Actions checks shared context on every pull request. No Git hook setup is required.
 
+Use English throughout the repository, in commit messages and in pull requests. Run `pnpm language:check` locally. CI rejects non-Latin scripts and CJK punctuation. Reviewers check English usage, including text written in other languages with Latin letters.
+
 Codex users can review the [optional agent hooks](docs/engineering/context.md#level-0-local-agent-hooks) for rule hints at prompt time and a local policy check after edits.
 
 ## Updating runtime pins
@@ -14,6 +16,7 @@ For a manual update or recovery from a failed lockfile refresh, follow these ste
 
 - **Node.js** — Set `engines.node` and `devEngines.runtime.version` in [package.json](package.json) to the same exact release. GitHub Actions reads this file. Run `pnpm install`, review the lockfile and check `pnpm -r exec node --version`.
 - **Docker** — Use `docker buildx imagetools inspect <image>:<tag>` to find the top-level multi-platform digest. Update the matching `tag@sha256:…` in [compose.yaml](compose.yaml). Review release notes and data compatibility before upgrading a database or broker. A pinned digest stays fixed when the publisher updates the tag.
+- **AWS Emulator** — The local Compose image is built from the [emulator Dockerfile](infra/local/emulator/Dockerfile). Review the [release](https://github.com/aws/aws-emulator/releases), pin the corresponding LTS RPM URL and SHA-256 together, then run `pnpm infra`, `pnpm test:system` and `pnpm cloud:check`. Renovate tracks the base image. Update the RPM manually.
 - **Verification** — Run `pnpm install --frozen-lockfile`, `pnpm infra` and `pnpm verify`. Compose may recreate containers. Keep named volumes intact.
 
 ## Find the right context

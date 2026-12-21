@@ -1,6 +1,6 @@
 # Testing strategy
 
-See the [team demo in Chinese](../labs/verification.zh-CN.md) for a side-by-side example of a real failure, shrinking, model checking and proof.
+See the [team demo](../labs/verification.md) for a side-by-side example of a real failure, shrinking, model checking and proof.
 
 ## Choosing verification
 
@@ -29,15 +29,16 @@ In review, link the rule, failure case and evidence. If the implementation chang
 
 | Risk | Smallest useful check | Command |
 |---|---|---|
-| Domain transitions, credential configuration, envelope validation | Node tests with literal fixtures and controlled clocks | `pnpm test` |
+| Domain transitions, credential configuration, DTO validation | Node tests with literal fixtures and controlled clocks | `pnpm test` |
 | Assignment, constraints, rollback and concurrent writes | Two Nest application instances and a real PostgreSQL database | `pnpm test:db` |
 | Interleavings of simultaneous bookings | [TLA+ scheduling model](../../formal/scheduling/README.md) with each uniqueness constraint disabled in turn | `pnpm model:check` |
 | Crash windows and duplicate delivery | [TLA+ delivery model](../../formal/delivery/README.md) with safety, recovery and counterexample checks | `pnpm model:check delivery` |
-| Different retry histories on the real stack | Seeded fast-check plans against RabbitMQ and MongoDB | `pnpm test:property` |
+| Different retry histories on a real database | Seeded fast-check plans with a queue model and PostgreSQL | `pnpm test:property` |
 | Inbox membership, replay, amounts and access | Lean proofs, offline after the first Docker build | `pnpm proof:check` |
-| Queue routing, projection lag, PDF generation or lost acknowledgements | Disposable MongoDB and broker namespaces with real transports | `pnpm test:system` |
+| Queue visibility, redrive, projection lag, PDF generation or lost acknowledgements | Disposable PostgreSQL and AWS Emulator with the AWS SDK | `pnpm test:system` |
 | Documentation drift and package boundaries | Generator fixtures, static import checks and lint | `pnpm check` |
-| All of the above | Start Compose and run the complete suite | `pnpm infra` then `pnpm verify` |
+| All of the above | Start Compose and run the application suite | `pnpm infra` then `pnpm verify` |
+| Image, role grants, migrations, replica rollout and queue wiring | Disposable kind cluster, Helm, PostgreSQL and AWS Emulator | `pnpm cloud:check` and [mock Terraform plans](../cloud.md) |
 
 Tag tests for registered invariants with literal titles such as `test('[SCH-001 SCH-003] release the slot once', async (t) => { … })`. Keep tagged tests at file scope. Assert both the observable outcome and persisted side effects. An ID identifies intent. The reviewer checks whether the assertions prove the rule.
 
@@ -55,8 +56,9 @@ The baseline is [57a8266](https://github.com/GeekEast/nestjs-101/commit/57a8266)
 | Patient booking flow | Separate steps | [HTTP E2E](../../test/postgres.test.ts) discovers slots, books, moves, cancels and reads history on a loopback port |
 | Multi-instance scheduling | Covered | [Two server races](../../test/postgres.test.ts) and [TLA+](../../formal/scheduling/Scheduling.tla) for both unique indexes |
 | Outbox and Inbox | Fixed retries and TLC | [Generated retries](../../test/delivery.property.test.ts), [TLA+](../../formal/delivery/Delivery.tla) and [Lean](../../formal/lean/CareFlow.lean) for unique stored IDs |
-| Worker crash | Covered | [Real child exits](../../test/crash-worker.ts) before and after Mongo commit, [system recovery](../../test/system.test.ts) and TLC crash cycles |
-| Waiting room | Integration race and lost ACK | [TLA+](../../formal/waiting/Waiting.tla) checks one visit per ticket and prevents a stale ACK removing the next patient |
+| Worker crash | Covered | [Real child exits](../../test/crash-worker.ts) before and after SQL commit, [system recovery](../../test/system.test.ts) and TLC crash cycles |
+| Relay takeover | Expired claim | [Lease model](../../formal/delivery/Lease.tla) and [SQL race](../../test/cloud.test.ts) fence an old confirmation |
+| Waiting room | Integration race and rollback | [TLA+](../../formal/waiting/Waiting.tla) checks one visit per ticket and prevents a stale match removing the next patient |
 | Circuit breaker | Half-open and recovery tests | [Unit tests](../../apps/api/test/domain.test.ts) include late success. [TLA+](../../formal/breaker/Breaker.tla) checks cooldown and a single probe |
 | Event replay | Sample streams and bad versions | [Generated histories](../../apps/api/test/domain.property.test.ts) check every snapshot split. Lean proves `replay_append` |
 | Billing conservation | Invoice amount and payment race | [HTTP and SQL](../../test/postgres.test.ts) check immutable cents and one audit per transition. Lean proves `conservation` |

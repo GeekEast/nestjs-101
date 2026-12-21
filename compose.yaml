@@ -13,35 +13,18 @@ services:
       interval: 2s
       timeout: 3s
       retries: 30
-  mongo:
-    image: mongo:7@sha256:2e7d41a1f44c2298ee549ab9be485f1e09fc80864b39d55b2a738d7bd8651208
-    profiles: [distributed]
-    ports: ["127.0.0.1:37017:27017"]
-    volumes: [mongo:/data/db]
+  sqs:
+    build: ./infra/local/emulator
+    image: careflow-aws:local
+    pull_policy: build
+    platform: linux/amd64
+    mem_limit: 2g
+    profiles: [labs]
+    ports: ["127.0.0.1:9297:9297"]
     healthcheck:
-      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
-      interval: 5s
-      timeout: 4s
+      test: ["CMD", "curl", "-fsS", "--cacert", "/home/emulator/.aws/emulator/9297/ca.pem", "https://127.0.0.1:9297/__admin/health"]
+      interval: 2s
+      timeout: 3s
       retries: 30
-  rabbit:
-    image: rabbitmq:4-alpine@sha256:7238c0fb55d0f18f338b675113e8d09222a2bf9749cd3bccc74e88a8fae99151
-    profiles: [distributed]
-    environment:
-      RABBITMQ_DEFAULT_USER: careflow
-      RABBITMQ_DEFAULT_PASS: local
-    hostname: careflow-rabbit
-    ports: ["127.0.0.1:15673:5672"]
-    volumes: [rabbit:/var/lib/rabbitmq]
-    healthcheck:
-      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
-      interval: 5s
-      timeout: 5s
-      retries: 30
-  nats:
-    image: nats:2-alpine@sha256:fa092d225d8f01cf6a2e8dd0cb51f2dc9457a4cabc47996c18eb1c0bd79aa523
-    profiles: [distributed]
-    ports: ["127.0.0.1:14222:4222"]
 volumes:
   pg:
-  mongo:
-  rabbit:

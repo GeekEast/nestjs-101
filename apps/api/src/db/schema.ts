@@ -110,12 +110,48 @@ export class Consultations1780000000001 implements MigrationInterface {
   }
 }
 
+// Additive so the previous API can keep serving during the migration.
+export class CloudRuntime1780000000002 implements MigrationInterface {
+  async up(q: QueryRunner) {
+    await q.query(`
+      CREATE TABLE sessions (
+        digest text PRIMARY KEY, clinic text NOT NULL, member_id uuid NOT NULL,
+        expires_at timestamptz NOT NULL,
+        FOREIGN KEY(clinic,member_id) REFERENCES members(clinic,id) ON DELETE CASCADE
+      );
+      CREATE INDEX expired_sessions ON sessions(expires_at);
+      CREATE TABLE waiting_tickets (
+        seq bigserial PRIMARY KEY, id uuid UNIQUE NOT NULL, clinic text NOT NULL, patient_id uuid NOT NULL,
+        UNIQUE(clinic,patient_id), FOREIGN KEY(clinic,patient_id) REFERENCES members(clinic,id)
+      );
+      ALTER TABLE outbox ADD COLUMN lease uuid, ADD COLUMN leased_until timestamptz;
+      CREATE TABLE activity_inbox (
+        event_id uuid PRIMARY KEY REFERENCES facts(id), received_at timestamptz NOT NULL DEFAULT now()
+      );
+    `);
+  }
+
+  async down(q: QueryRunner) {
+    await q.query(`
+      DROP TABLE activity_inbox;
+      ALTER TABLE outbox DROP COLUMN lease, DROP COLUMN leased_until;
+      DROP TABLE sessions,waiting_tickets;
+    `);
+  }
+}
+
 export function databaseOptions(url: string) {
   return {
     type: 'postgres' as const,
     url,
     entities: [Member, Slot, Visit, ChartRow],
-    migrations: [Scheduling1780000000000, Consultations1780000000001],
+    migrations: [
+      Scheduling1780000000000,
+      Consultations1780000000001,
+      CloudRuntime1780000000002,
+    ],
+    poolSize: 5,
+    connectTimeoutMS: 3000,
     synchronize: false,
   };
 }

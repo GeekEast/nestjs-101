@@ -21,7 +21,7 @@ erDiagram
 - A slot may be referenced by many cancelled appointments and at most one non-cancelled appointment. A move changes the snapshot's slot. Earlier slots remain in the ordered facts. The slot's publisher is the appointment's practitioner.
 - A patient member and a practitioner member are distinct roles. A practitioner signing into another clinic gets a distinct identity. No global patient or practitioner identifier links the two sites.
 - The chart exists on booking. The consultation begins on `started`. Clinical edits require an assigned actor and an in-progress visit. Completing it freezes edits and creates the invoice. Payment does not reopen care.
-- Each fact has a publication intent, including during earlier labs with no relay. An activity may be absent while delivery lags. A waiting ticket has no SQL foreign key. The worker and API correlate success by UUID.
+- Each fact has a publication intent, including during earlier labs with no relay. An activity may be absent while delivery lags. A waiting ticket references a member by clinic and patient. A successful match deletes that ticket and reuses its UUID in one transaction.
 - A patient's profile and an appointment chart have different lifetimes and access rules. The current profile policy allows the assigned practitioner to read after completion. Review retention and revocation before changing this policy.
 
 ## Possible extensions

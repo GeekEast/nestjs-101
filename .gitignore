@@ -3,3 +3,8 @@ dist/
 .env
 coverage/
 *.log
+.terraform/
+*.tfstate*
+*.tfvars
+*.tfplan
+*.auto.tfvars.json

@@ -77,7 +77,7 @@ test('[SCH-001 SCH-003 EVT-002] one booking wins, one cancellation releases, fai
     people.map((p, i) =>
       (i % 2 ? http : peer)
         .post('/appointments')
-        .set('accept-language', 'es-MX')
+        .set('accept-language', 'en-AU')
         .send({ patientId: p.id, slotId }),
     ),
   );
@@ -86,7 +86,17 @@ test('[SCH-001 SCH-003 EVT-002] one booking wins, one cancellation releases, fai
     [201, 409, 409, 409, 409, 409, 409, 409],
   );
   const lost = attempts.find((x) => x.status === 409)!;
-  assert.equal(lost.body.message, 'Horario ocupado');
+  assert.equal(lost.headers['content-language'], 'en-AU');
+  assert.equal(lost.body.message, 'This time slot is already booked');
+  assert.equal(lost.body.code, 'occupied');
+  const fallback = await http
+    .post('/appointments')
+    .set('accept-language', 'es-MX')
+    .send({ patientId: people[0].id, slotId })
+    .expect(409);
+  assert.equal(fallback.headers['content-language'], 'en');
+  assert.equal(fallback.body.message, 'Time already booked');
+  assert.equal(fallback.body.code, lost.body.code);
   assert.equal(lost.body.requestId, lost.headers['x-request-id']);
   const booked = attempts.find((x) => x.status === 201)!;
   assert.match(booked.headers['server-timing'], /handler/);

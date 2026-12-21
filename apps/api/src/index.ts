@@ -8,6 +8,7 @@ import type { Settings } from './settings';
 export { settings, type Lab, type Settings } from './settings';
 export { databaseOptions } from './db/schema';
 export { reconcile } from './db/reconcile';
+export { publishNext, consumeActivity } from './cloud/delivery';
 
 export async function createApi(config: Settings, options?: NestApplicationOptions) {
   const app = await NestFactory.create(AppModule.register(config), options);

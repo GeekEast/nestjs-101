@@ -19,9 +19,20 @@ test('workspace scripts and CI use the same exact Node.js release', () => {
   assert.equal(setup.with['node-version'], undefined);
 });
 
-test('every Compose service uses an image pinned by digest', () => {
+test('pin pulled Compose images and all inputs to the locally built AWS Emulator', () => {
   const { services } = parse(readFileSync('compose.yaml', 'utf8'));
   for (const [name, service] of Object.entries(services)) {
+    if (name === 'sqs') {
+      assert.equal(service.pull_policy, 'build');
+      assert.equal(service.build, './infra/local/emulator');
+      const dockerfile = readFileSync(service.build + '/Dockerfile', 'utf8');
+      const bases = dockerfile.split(/\r?\n/).filter((line) => /^FROM /i.test(line));
+      assert.ok(bases.length);
+      for (const base of bases) assert.match(base, /@sha256:[a-f0-9]{64}$/);
+      assert.match(dockerfile, /LTS\/aws-emulator-\d+\.\d+\.\d+-\d+-x86_64\.rpm/);
+      assert.match(dockerfile, /[a-f0-9]{64} {2}\/tmp\/emulator\.rpm' \| sha256sum -c -/);
+      continue;
+    }
     assert.match(service.image, /@sha256:[a-f0-9]{64}$/, name);
   }
 });
@@ -86,9 +97,9 @@ test('public packages are importable while cross-app, deep and relative bypasses
   const api = 'apps/api/src/main.ts';
   assert.deepEqual(await check(api, "import '@careflow/contracts';"), []);
   for (const src of [
-    "import '@careflow/worker';",
+    "import '@careflow/integration';",
     "export * from '@careflow/contracts/src';",
-    "import('../../worker/src/main');",
+    "import('../../../test/cloud.test');",
   ]) {
     assert.ok((await check(api, src)).includes('careflow/boundaries'), src);
   }

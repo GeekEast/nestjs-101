@@ -1,0 +1,6 @@
+local: true
+region: us-west-2
+image: careflow:preflight
+queueURL: https://sqs:9297/000000000000/activity
+relayReplicas: 2
+workerReplicas: 2

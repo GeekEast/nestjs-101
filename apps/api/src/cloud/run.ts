@@ -1,0 +1,72 @@
+import 'reflect-metadata';
+import {
+  SQSClient,
+  SendMessageCommand,
+  ReceiveMessageCommand,
+  DeleteMessageCommand,
+} from '@aws-sdk/client-sqs';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { DataSource } from 'typeorm';
+import { databaseOptions } from '../db/schema';
+import { consumeActivity, publishNext } from './delivery';
+
+async function run() {
+  const role = process.argv[2];
+  const { DATABASE_URL, QUEUE_URL: QueueUrl, AWS_REGION: region } = process.env;
+  if (!DATABASE_URL || !QueueUrl || !region || (role !== 'relay' && role !== 'worker'))
+    throw new Error('Invalid background configuration');
+  // In kind the Service DNS name differs from the emulator certificate's localhost SAN.
+  const ca = process.env.CAREFLOW_EMULATOR_CA;
+  const sqs = new SQSClient({
+    region,
+    maxAttempts: 2,
+    ...(ca ? { requestHandler: { httpsAgent: { ca, servername: 'localhost' } } } : {}),
+  });
+  const db = await new DataSource(databaseOptions(DATABASE_URL)).initialize();
+  let stopping = false;
+  const stop = () => {
+    stopping = true;
+  };
+  process.once('SIGTERM', stop);
+  process.once('SIGINT', stop);
+  const send = async (id: string) => {
+    const result = await sqs.send(new SendMessageCommand({ QueueUrl, MessageBody: id }), {
+      abortSignal: AbortSignal.timeout(15000),
+    });
+    if (!result.MessageId) throw new Error('Missing send confirmation');
+  };
+  try {
+    while (!stopping) {
+      try {
+        if (role === 'relay') {
+          if (!(await publishNext(db, send))) await sleep(1000);
+          continue;
+        }
+        const { Messages } = await sqs.send(
+          new ReceiveMessageCommand({ QueueUrl, WaitTimeSeconds: 10, MaxNumberOfMessages: 1 }),
+          { abortSignal: AbortSignal.timeout(15000) },
+        );
+        for (const { Body, ReceiptHandle } of Messages ?? []) {
+          if (!ReceiptHandle) continue;
+          const accepted = await consumeActivity(db, Body ?? '', async () => {
+            await sqs.send(new DeleteMessageCommand({ QueueUrl, ReceiptHandle }), {
+              abortSignal: AbortSignal.timeout(8000),
+            });
+          });
+          if (!accepted) console.warn('Unrecognized activity, awaiting queue redrive');
+        }
+      } catch {
+        console.warn(role + ' operation failed, retrying');
+        await sleep(2000);
+      }
+    }
+  } finally {
+    sqs.destroy();
+    await db.destroy();
+  }
+}
+
+void run().catch(() => {
+  console.error('Background startup failed. Check configuration and database availability.');
+  process.exitCode = 1;
+});

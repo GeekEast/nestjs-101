@@ -1,0 +1,50 @@
+# Disposable fixtures for the private kind test cluster only.
+apiVersion: v1
+kind: Service
+metadata:
+  name: db
+spec:
+  selector: {app: db}
+  ports: [{port: 5432}]
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: db
+  labels: {app: db}
+spec:
+  containers:
+    - name: postgres
+      image: POSTGRES_IMAGE_FROM_COMPOSE
+      envFrom:
+        - secretRef: {name: lab-database}
+      readinessProbe:
+        exec: {command: ["pg_isready", "-U", "postgres", "-h", "127.0.0.1"]}
+        periodSeconds: 2
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: sqs
+spec:
+  selector: {app: sqs}
+  ports: [{port: 9297}]
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: sqs
+  labels: {app: sqs}
+spec:
+  automountServiceAccountToken: false
+  restartPolicy: Never
+  containers:
+    - name: emulator
+      image: SQS_IMAGE_FROM_COMPOSE
+      imagePullPolicy: Never
+      resources:
+        limits: { memory: 2Gi }
+      readinessProbe:
+        exec:
+          command: ['curl', '-fsS', '--cacert', '/home/emulator/.aws/emulator/9297/ca.pem', 'https://127.0.0.1:9297/__admin/health']
+        periodSeconds: 2

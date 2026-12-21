@@ -1,22 +1,24 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { fork } from 'node:child_process';
 import { once } from 'node:events';
-import { setTimeout as sleep } from 'node:timers/promises';
-import { createConnection } from 'mongoose';
-import { NestFactory } from '@nestjs/core';
 import { PDFDocument } from 'pdf-lib';
-import { distributed, eventually } from './delivery';
-import { WorkerModule } from '@careflow/worker';
+import {
+  CreateQueueCommand,
+  GetQueueAttributesCommand,
+  DeleteQueueCommand,
+  SendMessageCommand,
+  ReceiveMessageCommand,
+  DeleteMessageCommand,
+} from '@aws-sdk/client-sqs';
+import { publishNext, consumeActivity } from '@careflow/api';
+import { eventually, localQueue } from './delivery';
+import { api, isolatedDatabase } from './support';
 import { clinic } from './clinic';
 
-test('[EVT-003] direct projector uses one Mongo document per event and PDF renders off-thread', async (t) => {
+test('[EVT-003] local delivery records one SQL receipt per event and PDF renders off-thread', async (t) => {
   const { http, staff, patient, slot, db, config, cleanups } = await clinic(t, 'timeline');
-  const mongo = await createConnection(config.mongo).asPromise();
-  cleanups.unshift(async () => {
-    await mongo.dropDatabase();
-    await mongo.close();
-  });
   const doctor = await staff('doctor');
   const p = await patient(),
     stranger = await patient();
@@ -52,146 +54,135 @@ test('[EVT-003] direct projector uses one Mongo document per event and PDF rende
   await eventually(allSent);
   await db.query('UPDATE outbox SET sent_at=NULL');
   await eventually(allSent);
-  assert.equal((await http.get('/me/timeline').set(p.headers).expect(200)).body.length, 2);
+  const receipts = await db.query('SELECT event_id FROM activity_inbox ORDER BY event_id');
+  const events = (await http.get('/me/timeline').set(p.headers).expect(200)).body;
+  assert.equal(events.length, 2);
+  assert.deepEqual(
+    events.map((e: { _id: string }) => e._id).sort(),
+    receipts.map((r: { event_id: string }) => r.event_id),
+  );
+  assert.ok(events.every((e: { appointmentId: string }) => e.appointmentId === body.id));
   await http.get('/me/timeline').set(stranger.headers).expect(200, []);
+  // Simulate a local upgrade with sent rows but no SQL receipts.
+  await db.query('DELETE FROM activity_inbox');
+  const restarted = await api(config);
+  cleanups.push(() => restarted.close());
+  assert.deepEqual(
+    await db.query('SELECT event_id FROM activity_inbox ORDER BY event_id'),
+    receipts,
+  );
 });
 
-test('[EVT-003] worker crashes before and after Mongo commit leave one effect on redelivery', async (t) => {
-  const { http, staff, patient, slot, db, config, cleanups, mongo, channel, q } =
-    await distributed(t);
+test('[EVT-003] worker exits before and after SQL commit, visibility timeout redelivers one activity', async (t) => {
+  const { http, staff, patient, slot, config, db, cleanups } = await clinic(t, 'cloud');
+  const sqs = localQueue();
+  const { QueueUrl } = await sqs.send(new CreateQueueCommand({ QueueName: config.namespace }));
+  assert.ok(QueueUrl);
+  cleanups.push(async () => {
+    try {
+      await sqs.send(new DeleteQueueCommand({ QueueUrl }));
+    } finally {
+      sqs.destroy();
+    }
+  });
   const p = await patient();
   const slotId = await slot(await staff('doctor'));
-  const { body } = await http
-    .post('/appointments')
-    .set(p.headers)
-    .send({ patientId: p.id, slotId })
-    .expect(201);
-  await eventually(
-    async () => (await db.query('SELECT * FROM outbox WHERE sent_at IS NOT NULL')).length === 1,
+  await http.post('/appointments').set(p.headers).send({ patientId: p.id, slotId }).expect(201);
+  const [{ event_id: id }] = await db.query('SELECT event_id FROM outbox');
+  assert.ok(
+    await publishNext(db, async (MessageBody) => {
+      assert.ok((await sqs.send(new SendMessageCommand({ QueueUrl, MessageBody }))).MessageId);
+    }),
   );
-  const [{ event_id: eventId }] = await db.query('SELECT event_id FROM outbox');
-  const activity = mongo.collection<{ _id: string; notification: string; kind: string }>(
-    'activity',
-  );
-
+  const entries = async () => (await http.get('/me/timeline').set(p.headers).expect(200)).body;
   for (const stage of ['before', 'after']) {
     const child = fork(require.resolve('./crash-worker'), [stage], { timeout: 15000 });
     const exited = once(child, 'exit');
-    const { namespace, mongo, nats, rabbit } = config;
-    child.send({ namespace, mongo, nats, rabbit });
+    child.send({ database: config.database, QueueUrl, id });
     assert.deepEqual(await exited, [stage === 'before' ? 71 : 72, null]);
-    await eventually(async () => (await channel.checkQueue(q)).messageCount === 1);
-    assert.equal(await activity.countDocuments(), stage === 'before' ? 0 : 1);
+    assert.equal((await entries()).length, stage === 'before' ? 0 : 1);
   }
-
-  const saved = await activity.findOne({ _id: eventId });
-  assert.ok(saved?.notification);
-  const retry = await channel.get(q, { noAck: false });
-  assert.ok(retry && retry.fields.redelivered);
-  assert.equal(retry.properties.messageId, eventId);
-  channel.nack(retry, false, true);
-
-  // A second fact can only pass prefetch(1) after the retry is settled.
-  const worker = await NestFactory.createApplicationContext(WorkerModule.register(config), {
-    logger: false,
-    abortOnError: false,
-  });
-  cleanups.push(() => worker.close());
-  await http
-    .post('/appointments/' + body.id + '/cancel')
-    .set(p.headers)
-    .expect(201);
-  await eventually(async () => (await activity.countDocuments({ kind: 'cancelled' })) === 1);
-  assert.equal(await activity.countDocuments(), 2);
-  assert.deepEqual(await activity.findOne({ _id: eventId }), saved);
-  assert.equal((await channel.checkQueue(q)).messageCount, 0);
+  const saved = await entries();
+  assert.ok(saved[0].notification);
+  const { Messages } = await sqs.send(
+    new ReceiveMessageCommand({ QueueUrl, WaitTimeSeconds: 5 }),
+  );
+  const retry = Messages?.[0];
+  assert.ok(retry?.ReceiptHandle);
+  assert.equal(retry.Body, id);
+  assert.ok(
+    await consumeActivity(db, id, async () => {
+      await sqs.send(
+        new DeleteMessageCommand({ QueueUrl, ReceiptHandle: retry.ReceiptHandle }),
+      );
+    }),
+  );
+  assert.deepEqual(await entries(), saved);
+  assert.equal(
+    (await sqs.send(new ReceiveMessageCommand({ QueueUrl, WaitTimeSeconds: 1 }))).Messages
+      ?.length ?? 0,
+    0,
+  );
 });
 
-test('[EVT-003 WRM-001] broker redelivery, waiting-room contention, lost ack and outage', async (t) => {
-  const { http, staff, patient, slot, db, config, cleanups, mongo, channel, q } =
-    await distributed(t);
-  const patientA = await patient();
-  const a = await staff('doctor'),
-    b = await staff('second');
-  const first = await slot(a);
-  const booked = await http
-    .post('/appointments')
-    .set(patientA.headers)
-    .send({ patientId: patientA.id, slotId: first })
-    .expect(201);
-  const sent = async () =>
-    !(await db.query('SELECT * FROM outbox WHERE sent_at IS NULL')).length;
-  await eventually(sent);
-  // Delete only this test's empty queue after consuming the buffered message.
-  const original = await channel.get(q, { noAck: false });
-  assert.ok(original);
-  channel.ack(original);
-  await channel.deleteQueue(q);
-  await db.query('UPDATE outbox SET sent_at=NULL');
-  // A confirm alone would incorrectly mark an unroutable message sent.
-  await sleep(900);
-  assert.equal(await sent(), false);
-  await eventually(sent);
-  assert.equal((await channel.checkQueue(q)).messageCount, 1);
-  await db.query('UPDATE outbox SET sent_at=NULL');
-  await eventually(sent);
-  assert.equal((await channel.checkQueue(q)).messageCount, 2);
-  const worker = await NestFactory.createApplicationContext(WorkerModule.register(config), {
-    logger: false,
-    abortOnError: false,
-  });
-  let running = true;
+test('AWS Emulator hides an unacknowledged unknown ID, then moves it to the dead-letter queue', async (t) => {
+  const { db, config, cleanups } = await isolatedDatabase(t, 'cloud');
+  const sqs = localQueue();
+  const queues: string[] = [];
   cleanups.push(async () => {
-    if (running) await worker.close();
+    try {
+      for (const QueueUrl of queues.reverse())
+        await sqs.send(new DeleteQueueCommand({ QueueUrl }));
+    } finally {
+      sqs.destroy();
+    }
   });
-  const read = () => http.get('/me/timeline').set(patientA.headers);
-  await eventually(async () => (await read().expect(200)).body.length === 1);
-  const p = await patient();
-  const join = () => http.post('/waiting-room/join').set(p.headers).expect(201);
-  const ticket = (await join()).body;
-  assert.equal((await join()).body.ticketId, ticket.ticketId);
-  const slotA = await slot(a, '2099-01-01T10:00:00Z'),
-    slotB = await slot(b, '2099-01-01T10:00:00Z');
-  const match = (doc: typeof a, slotId: string) =>
-    http.post('/waiting-room/match').set(doc.headers).send({ slotId });
-  const matches = await Promise.all([match(a, slotA), match(b, slotB)]);
-  assert.equal(matches.filter((x) => x.status === 201).length, 1);
-  assert.ok(matches.every((x) => [201, 404, 409].includes(x.status)));
-  const assigned = matches.find((x) => x.status === 201)!.body;
-  assert.equal(assigned.patientId, p.id);
-  assert.equal(assigned.id, ticket.ticketId);
-  // Recreate the precise cross-store crash window after PG commit, before ticket removal.
-  await mongo
-    .collection<{
-      _id: string;
-      clinic: string;
-      patientId: string;
-      ticketId: string;
-      joined: Date;
-    }>('waiting')
-    .insertOne({
-      _id: 'north:' + p.id,
-      clinic: 'north',
-      patientId: p.id,
-      ticketId: ticket.ticketId,
-      joined: new Date(),
-    });
-  const winner = assigned.doctorId === a.id ? a : b;
-  assert.equal((await match(winner, assigned.slotId).expect(201)).body.id, ticket.ticketId);
-  assert.equal(await mongo.collection('waiting').countDocuments(), 0);
-  assert.equal((await db.query('SELECT * FROM facts')).length, 2);
-  await eventually(async () => (await mongo.collection('activity').countDocuments()) === 2);
-  assert.equal((await read()).body.length, 1);
-  await worker.close();
-  running = false;
-  for (let n = 0; n < 3; n++) await read().expect(503);
-  assert.equal((await read().expect(503)).body.message, 'circuit_open');
-  await http
-    .post('/appointments/' + booked.body.id + '/cancel')
-    .set(patientA.headers)
-    .expect(201);
-  assert.equal(
-    (await http.get('/appointments/' + booked.body.id).set(patientA.headers)).body.state.status,
-    'cancelled',
+  async function create(suffix: string, Attributes?: Record<string, string>) {
+    const { QueueUrl } = await sqs.send(
+      new CreateQueueCommand({ QueueName: config.namespace + suffix, Attributes }),
+    );
+    assert.ok(QueueUrl);
+    queues.push(QueueUrl);
+    return QueueUrl;
+  }
+  const failed = await create('_failed');
+  const { Attributes } = await sqs.send(
+    new GetQueueAttributesCommand({ QueueUrl: failed, AttributeNames: ['QueueArn'] }),
   );
+  assert.ok(Attributes?.QueueArn);
+  const source = await create('_activity', {
+    VisibilityTimeout: '2',
+    RedrivePolicy: JSON.stringify({
+      deadLetterTargetArn: Attributes.QueueArn,
+      maxReceiveCount: '2',
+    }),
+  });
+  const unknown = randomUUID();
+  await sqs.send(new SendMessageCommand({ QueueUrl: source, MessageBody: unknown }));
+  async function receive(QueueUrl: string, WaitTimeSeconds: number) {
+    const { Messages } = await sqs.send(
+      new ReceiveMessageCommand({
+        QueueUrl,
+        WaitTimeSeconds,
+        MessageSystemAttributeNames: ['ApproximateReceiveCount'],
+      }),
+    );
+    return Messages?.[0];
+  }
+  for (const count of ['1', '2']) {
+    const message = await receive(source, 5);
+    assert.equal(message?.Attributes?.ApproximateReceiveCount, count);
+    assert.equal(message?.Body, unknown);
+    if (count === '1') assert.equal(await receive(source, 0), undefined);
+    assert.equal(
+      await consumeActivity(db, message.Body, async () =>
+        assert.fail('Unknown ID acknowledged'),
+      ),
+      false,
+    );
+  }
+  // SQS checks the receive count on the next delivery attempt.
+  assert.equal(await receive(source, 4), undefined);
+  assert.equal((await receive(failed, 3))?.Body, unknown);
+  assert.deepEqual(await db.query('SELECT * FROM activity_inbox'), []);
 });

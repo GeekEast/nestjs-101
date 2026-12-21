@@ -5,13 +5,7 @@
       "path": "apps/api"
     },
     {
-      "path": "apps/worker"
-    },
-    {
       "path": "packages/contracts"
-    },
-    {
-      "path": "packages/activity"
     },
     {
       "path": "test"
