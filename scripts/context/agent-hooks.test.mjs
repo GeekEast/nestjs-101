@@ -17,16 +17,14 @@ const rulesFile = 'docs/domain/rules.yaml';
 const registry = parse(readFileSync(rulesFile, 'utf8'));
 const runner = 'scripts/agent-hooks/run.mjs';
 
-test('both clients register just the prompt and stop events with the shared runner', () => {
-  for (const file of ['.codex/hooks.json', '.claude/settings.json']) {
-    const { hooks } = JSON.parse(readFileSync(file, 'utf8'));
-    assert.deepEqual(Object.keys(hooks).sort(), ['Stop', 'UserPromptSubmit']);
-    for (const groups of Object.values(hooks)) {
-      const [handler] = groups[0].hooks;
-      assert.equal(handler.type, 'command');
-      assert.equal([handler.command, ...(handler.args ?? [])].join(' ').includes(runner), true);
-      assert.ok(handler.timeout > 0 && handler.timeout <= 15);
-    }
+test('Codex registers only the prompt and stop events with the project runner', () => {
+  const { hooks } = JSON.parse(readFileSync('.codex/hooks.json', 'utf8'));
+  assert.deepEqual(Object.keys(hooks).sort(), ['Stop', 'UserPromptSubmit']);
+  for (const groups of Object.values(hooks)) {
+    const [handler] = groups[0].hooks;
+    assert.equal(handler.type, 'command');
+    assert.equal(handler.command, 'node "$(git rev-parse --show-toplevel)/' + runner + '"');
+    assert.ok(handler.timeout > 0 && handler.timeout <= 15);
   }
 });
 
@@ -53,7 +51,7 @@ function checkout(t) {
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const tracked = execFileSync('git', ['ls-files', '-z'], { encoding: 'utf8' }).split('\0');
   for (const name of tracked.filter(Boolean)) {
-    if (/^(\.codex\/|\.claude\/|\.env$)/.test(name)) continue;
+    if (name.startsWith('.codex/') || name === '.env') continue;
     const file = join(root, name);
     mkdirSync(dirname(file), { recursive: true });
     copyFileSync(name, file);

@@ -2,7 +2,7 @@
 
 Use the pinned pnpm version and Docker Compose. Run `pnpm install --frozen-lockfile` from the root to install the workspace Node.js runtime. Use `pnpm exec node` for one-off scripts so they use the same runtime as CI. See [README](README.md) for the lab modes. GitHub Actions checks shared context on every pull request. No Git hook setup is required.
 
-Codex and Claude Code users can review the [optional agent hooks](docs/engineering/context.md#level-0-local-agent-hooks) for rule hints at prompt time and a local policy check after edits.
+Codex users can review the [optional agent hooks](docs/engineering/context.md#level-0-local-agent-hooks) for rule hints at prompt time and a local policy check after edits.
 
 ## Updating runtime pins
 

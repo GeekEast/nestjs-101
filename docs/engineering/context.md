@@ -17,8 +17,7 @@ Keep each fact in the smallest source that owns it. Review generated changes wit
 
 These optional hooks run inside an agent session. They need Git, Node 24 on PATH and `pnpm install --frozen-lockfile`. Review the [runner](../../scripts/agent-hooks/run.mjs) and the project configuration before trusting a checkout. Keep `origin/main` fresh with `git fetch origin main`.
 
-- **Codex** loads `.codex/hooks.json` in a trusted project. Use `/hooks` in the CLI to review and trust each new or changed definition. See [Codex hooks](https://learn.chatgpt.com/docs/hooks).
-- **Claude Code** uses `.claude/settings.json` and passes the script path as a single argument. Inspect the project hooks in a trusted session. See [Claude Code hooks](https://code.claude.com/docs/en/hooks).
+Codex loads `.codex/hooks.json` in a trusted project. Use `/hooks` in the CLI to review and trust each new or changed definition. See [Codex hooks](https://learn.chatgpt.com/docs/hooks).
 
 **UserPromptSubmit** matches rule IDs and [English or Chinese aliases](../../scripts/agent-hooks/guidance.mjs). Try `允许部分退款` or `worker crash after inbox write`. The hook supplies up to four current rule excerpts with source paths and pointers to relevant tests, decisions or formal checks. Exact IDs take priority. Unmatched prompts receive no guidance. Review aliases and evidence pointers when rules or models move.
 
