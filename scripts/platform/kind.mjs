@@ -181,6 +181,24 @@ try {
   if (extended) await (await import('./drills.mjs')).proxy(lab);
   const queues = provisionQueues();
   if (mode === 'all' || mode === 'drills') {
+    // Drop the SQL stream after the setup pod starts. A clean psql exit
+    // alone must never release credentials for roles that do not exist.
+    const dropSql = (args, input) => kube(args, args[0] === 'exec' ? '\n' : input);
+    assert.throws(() => provision(dropSql, 'db-proxy', 'postgres', password, queues), /psql/);
+    assert.equal(
+      get(
+        'get',
+        'secret/careflow-migrate',
+        'secret/careflow-api',
+        'secret/careflow-relay',
+        'secret/careflow-worker',
+        '--ignore-not-found',
+        '-o',
+        'name',
+      ),
+      '',
+    );
+    console.log('Empty SQL input blocked credential publication');
     // Force the third CREATE ROLE to fail. The first two must roll back.
     const sql = (q) => get('exec', 'db', '--', 'psql', '-U', 'postgres', '-Atc', q);
     sql('CREATE ROLE careflow_worker NOLOGIN');

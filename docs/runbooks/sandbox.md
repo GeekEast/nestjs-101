@@ -65,6 +65,8 @@ For the doctor, sign in to GitHub CLI with read access to this repository's Acti
 4. Follow [the account procedure](../cloud.md#account-boundary). Check the plan for unexpected replacements. Save the VPC ID from the sandbox output for the inventory check. Verify GitHub OIDC, pod permissions, RDS TLS and real SQS redrive. Keep all access private. No public application endpoint is needed.
 5. If database initialization fails, inspect the setup pod and temporary Secret by name only. Check role names and which runtime Secrets exist. A failed SQL transaction rolls back role creation. If SQL committed and only some Secrets were created, preserve existing credentials, stop workloads and reconcile grants and missing credentials explicitly. Do not rerun blind or overwrite working Secrets. The local drill covers the pre-commit failure only. The CA ConfigMap must also be reconciled before retrying the one-shot cloud bootstrap.
 
+If setup loses the post-commit acknowledgement, the database outcome is unknown. Inspect role names and grants first. Never assume that missing Kubernetes Secrets imply a rolled-back transaction.
+
 ## Close the experiment
 
 Follow [the teardown order](../cloud.md#promote-a-release). Save the reviewed destroy plan privately and apply that exact plan. The sandbox DB skips its final snapshot. Confirm this is acceptable **before** destruction. No automatic destroy is configured.
