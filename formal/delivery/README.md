@@ -48,6 +48,8 @@ The [runner](../check.sh) also requires four counterexamples. Follow the action 
 
 ## Connect the model to the application
 
+Compare `pnpm model:check delivery` with `pnpm test:property` after starting `pnpm infra`. The [fast-check property](../../test/delivery.property.test.ts) captures two real outbox messages, then feeds copies through isolated RabbitMQ queues. It invokes the real Mongo projector. A negative control acknowledges a message lost before the write. Shrinking reduces the failure to one pre-write interruption. See the [team demo](../../docs/labs/verification.zh-CN.md).
+
 Run `pnpm infra` then `pnpm test:system`. The [system test](../../test/system.test.ts) starts two [disposable worker processes](../../test/crash-worker.ts) in turn against one isolated queue. They exit before and after the real Mongo upsert. The test checks redelivery and the original ID, restores a healthy worker and observes a subsequent cancellation. Another test republishes a confirmed row and checks the mandatory-return path.
 
 The model assumes one relay, one consumer with prefetch 1, a durable queue that retains unacknowledged messages, and an atomic Mongo upsert. It abstracts queue ordering and excludes invalid payloads, storage loss, eviction, retry limits and external notification providers. It checks this protocol within those bounds. The TypeScript implementation still needs integration tests.

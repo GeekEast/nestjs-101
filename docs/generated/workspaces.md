@@ -28,6 +28,6 @@ flowchart TD
 | [@careflow/worker](../../apps/worker/package.json) | `./dist/src/worker.module.js` | `build`, `start`, `test` |
 | [@careflow/activity](../../packages/activity/package.json) | `./dist/src/index.js` | `build` |
 | [@careflow/contracts](../../packages/contracts/package.json) | `./dist/src/index.js` | `build` |
-| [@careflow/integration](../../test/package.json) | Test suite | `build`, `test`, `test:db`, `test:system` |
+| [@careflow/integration](../../test/package.json) | Test suite | `build`, `test`, `test:db`, `test:property`, `test:system` |
 
 See [dependency policy](../../scripts/workspaces.mjs) and [architecture](../architecture.md).

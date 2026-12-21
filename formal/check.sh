@@ -47,19 +47,42 @@ $3
 EOF
 }
 
-case "${1:-all}" in
-  scheduling|delivery|all) ;;
-  *) echo "Expected scheduling, delivery or all" >&2; exit 2 ;;
+protocol() {
+  echo "$1 Mode=$2"
+  check "$1" "$4" <<EOF
+INIT Init
+NEXT Next
+CONSTANT Mode = "$2"
+INVARIANTS $3
+EOF
+}
+
+target="${1:-all}"
+case "$target" in
+  scheduling|delivery|waiting|breaker|all) ;;
+  *) echo "Expected scheduling, delivery, waiting, breaker or all" >&2; exit 2 ;;
 esac
-if [ "${1:-all}" != delivery ]; then
+if [ "$target" = all ] || [ "$target" = scheduling ]; then
   scheduling TRUE TRUE safe
   scheduling FALSE TRUE UniqueSlot
   scheduling TRUE FALSE UniquePatient
 fi
-if [ "${1:-all}" != scheduling ]; then
+if [ "$target" = all ] || [ "$target" = delivery ]; then
   delivery normal safe 'PROPERTY Recovery'
   delivery earlySent NoLostEvent ''
   delivery earlyAck NoLostEvent ''
   delivery noInbox AtMostOneEffect ''
   delivery normal EventuallyDrained 'PROPERTY EventuallyDrained'
+fi
+if [ "$target" = all ] || [ "$target" = waiting ]; then
+  rules='OneVisitPerTicket OnlyAssignedRemoved'
+  protocol Waiting normal "$rules" safe
+  protocol Waiting noTicketKey "$rules" OneVisitPerTicket
+  protocol Waiting popHead "$rules" OnlyAssignedRemoved
+fi
+if [ "$target" = all ] || [ "$target" = breaker ]; then
+  rules='SingleProbe RespectCooldown'
+  protocol Breaker normal "$rules" safe
+  protocol Breaker noProbeLock "$rules" SingleProbe
+  protocol Breaker noCooldown "$rules" RespectCooldown
 fi

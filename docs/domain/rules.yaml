@@ -35,6 +35,10 @@ BIL-001:
   rule: Completing a consultation creates exactly one invoice for its appointment. The same pending invoice cannot be paid twice.
   source: apps/api/src/db/appointments.ts
   anchor: INSERT INTO invoices
+BIL-002:
+  rule: Only a paid invoice can receive a single full refund. The invoice amount stays fixed.
+  source: apps/api/src/care/billing.ts
+  anchor: WHERE clinic=$1 AND appointment_id=$2 AND status=$5
 EVT-001:
   rule: A stream starts at version 1, increments by one and retains clinic, appointment, patient and practitioner identity.
   source: apps/api/src/appointments/domain.ts

@@ -19,6 +19,44 @@ test('reconciliation detects drift without repairing it or classifying backlog a
     assert.deepEqual((await reconcile(db)).issues, [{ id: body.id, issue: 'snapshot drift' }]);
 });
 
+test('[SCH-003 EVT-001] patient discovers, books, moves and cancels a visit over HTTP', async (t) => {
+  const { app, staff, patient, slot } = await clinic(t, 'secure');
+  await app.listen(0, '127.0.0.1');
+  const http = request(await app.getUrl());
+  const p = await patient();
+  const doctor = await staff('doctor');
+  const first = await slot(doctor);
+  const later = await slot(doctor, '2099-01-01T09:30:00Z');
+  const available = async () =>
+    (await http.get('/slots').set(p.headers).expect(200)).body.map((s: { id: string }) => s.id);
+  assert.deepEqual(await available(), [first, later]);
+  const { body } = await http
+    .post('/appointments')
+    .set(p.headers)
+    .send({ patientId: p.id, slotId: first })
+    .expect(201);
+  const path = '/appointments/' + body.id;
+  assert.deepEqual(await available(), [later]);
+  await http
+    .post(path + '/reschedule')
+    .set(p.headers)
+    .send({ slotId: later })
+    .expect(201);
+  assert.deepEqual(await available(), [first]);
+  await http
+    .post(path + '/cancel')
+    .set(p.headers)
+    .expect(201);
+  assert.deepEqual(await available(), [first, later]);
+  const history = (await http.get(path).set(p.headers).expect(200)).body;
+  assert.equal(history.state.status, 'cancelled');
+  assert.equal(history.state.version, 3);
+  assert.deepEqual(
+    history.events.map((e: { kind: string }) => e.kind),
+    ['booked', 'rescheduled', 'cancelled'],
+  );
+});
+
 test('[SCH-001 SCH-003 EVT-002] one booking wins, one cancellation releases, failed outbox rolls back', async (t) => {
   const { db, config, cleanups, http, register, slot } = await clinic(t, 'postgres');
   assert.deepEqual(await db.runMigrations(), []);
@@ -152,7 +190,7 @@ test('[IAM-001] clinic headers cannot elevate and session logout revokes the coo
   );
 });
 
-test('[CLN-001 CLN-002 BIL-001 IAM-002] assignment, closure, invoice and chart boundaries', async (t) => {
+test('[CLN-001 CLN-002 BIL-001 BIL-002 IAM-002] assignment, closure, invoice and chart boundaries', async (t) => {
   const { http, db, patient, staff, slot } = await clinic(t, 'care');
   for (const [site, cents] of [
     ['north', 8000],
@@ -211,15 +249,31 @@ test('[CLN-001 CLN-002 BIL-001 IAM-002] assignment, closure, invoice and chart b
         .post(invoice + '/pay')
         .set(admin.headers)
         .send({ channel: 'medicare' });
+    const refund = () => http.post(invoice + '/refund').set(admin.headers);
+    await refund().expect(409);
+    await http
+      .post(invoice + '/refund')
+      .set(p.headers)
+      .expect(403);
     assert.deepEqual(
       (await Promise.all([pay(), pay()])).map((r) => r.status).sort(),
       [201, 409],
     );
-    await http
-      .post(invoice + '/refund')
-      .set(admin.headers)
-      .expect(201);
-    assert.equal((await http.get(invoice).set(p.headers)).body.status, 'refunded');
+    assert.deepEqual(
+      (await Promise.all([refund(), refund()])).map((r) => r.status).sort(),
+      [201, 409],
+    );
+    await pay().expect(409);
+    await refund().expect(409);
+    const final = (await http.get(invoice).set(p.headers).expect(200)).body;
+    assert.equal(final.status, 'refunded');
+    assert.equal(final.cents, cents);
+    assert.equal(final.channel, 'medicare');
+    const changes = await db.query(
+      "SELECT action FROM audit WHERE target=$1 AND action IN ('payment.simulate','refund.simulate') ORDER BY seq",
+      [body.id],
+    );
+    assert.deepEqual(changes, [{ action: 'payment.simulate' }, { action: 'refund.simulate' }]);
     const entries = await http.get('/audit?limit=100').set(admin.headers).expect(200);
     assert.ok(entries.body.every((e: { clinic: string }) => e.clinic === site));
     assert.ok(!JSON.stringify(entries.body).includes('confidential'));

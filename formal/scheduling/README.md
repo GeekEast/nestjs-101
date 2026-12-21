@@ -1,6 +1,6 @@
 # Can two replicas double-book?
 
-Run `pnpm model:check scheduling` from the root. Docker downloads the pinned Java image and checksum-verified TLC jar on the first build. The checker runs offline. CI and `pnpm verify` run both models with `pnpm model:check`.
+Run `pnpm model:check scheduling` from the root. Docker downloads the pinned Java image and checksum-verified TLC jar on the first build. The checker runs offline. CI and `pnpm verify` run all models with `pnpm model:check`.
 
 ## What the model checks
 

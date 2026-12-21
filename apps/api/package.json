@@ -41,6 +41,7 @@
     "typeorm": "catalog:"
   },
   "devDependencies": {
+    "fast-check": "catalog:",
     "@types/amqplib": "catalog:",
     "@types/express": "catalog:",
     "@types/node": "catalog:",
