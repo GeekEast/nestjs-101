@@ -2,6 +2,31 @@
 
 See the [team demo in Chinese](../labs/verification.zh-CN.md) for a side-by-side example of a real failure, shrinking, model checking and proof.
 
+## Choosing verification
+
+Start a change by naming the failure a user could observe and the rule that prevents it. Choose the smallest check that can expose that failure. Add another method when it answers a different question. The [verification map](#verification-map) records existing evidence.
+
+| What could go wrong? | Start with | When to go further |
+|---|---|---|
+| A local decision, DTO or state transition is wrong | Unit tests for accepted, boundary and rejected inputs | Use property-based tests when there are many meaningful combinations |
+| A database, broker or framework behaves differently from our assumptions | Integration test against the real dependency, checking persisted effects | Inject a failure at the commit, publish or ACK boundary when recovery matters |
+| Correct components fail to work together for a user | E2E test for the critical workflow and its observable outcome | Keep input permutations in cheaper tests |
+| An invariant may fail for an unusual input or history | Property-based testing with an independent expectation, generated inputs and shrinking | Preserve a minimal failing example as a regression. Record seed and path to replay a failure |
+| The result depends on interleaving, retries, crashes or timeouts | TLA+ with TLC for protocol design, plus a race or fault test against the implementation | Check safety and, when progress matters, state the assumptions needed for recovery |
+| A high-impact rule must hold for arbitrary values or histories | Lean 4 for a stable mathematical statement, plus tests of the corresponding TypeScript rule | Prove that valid effects occur as well as ruling out invalid ones when an empty result could pass |
+
+### When to change a model or proof
+
+- **TLA+** — Revisit a model when a change affects who can act, action ordering, atomicity, retries or failure recovery. Describe the state bounds and any fairness assumptions. Exercise a broken variant that fails the intended property. A change to a timeout value alone usually needs a clock-controlled unit test.
+- **Lean 4** — Revisit a theorem when the domain, transition function, preconditions or guarantee changes. State the business interpretation of each assumption. Check the proof without placeholders and exercise the same boundary in application tests. Use ordinary tests for request wiring and storage behavior.
+- **Both** — Split the questions. For EVT-003, TLC asks whether committed work can disappear between publish, write and ACK. Lean proves uniqueness and membership for IDs that reach the inbox. A real worker crash test checks the connection between them.
+
+For example, adding partial refunds invalidates the full-refund assumption in the [billing proof](../../formal/lean/CareFlow.lean). Revisit the amount invariant, generate payment histories and race two refunds against PostgreSQL. Consider TLA+ if refunds become a multi-step protocol with independently retried operations. Changing an invoice label alone leaves the proof unaffected.
+
+In review, link the rule, failure case and evidence. If the implementation changed near a model, explain which assumption changed or why the existing abstraction still applies. Update the verification map when its evidence changes. A routine refactor that preserves behavior and assumptions needs no new formal artifact.
+
+## Running the checks
+
 | Risk | Smallest useful check | Command |
 |---|---|---|
 | Domain transitions, credential configuration, envelope validation | Node tests with literal fixtures and controlled clocks | `pnpm test` |

@@ -21,6 +21,7 @@ For a manual update or recovery from a failed lockfile refresh, follow these ste
 | What does a term mean and who owns it? | [Glossary](docs/domain/glossary.md), [ontology](docs/domain/ontology.md) and [contexts](docs/domain/bounded-contexts.md) |
 | What must remain true? | [Business rules and tests](docs/domain/business-rules.md), [events](docs/domain/event-catalog.md) |
 | How should code be structured? | [Team conventions](docs/engineering/conventions.md), [workspace dependencies](docs/generated/workspaces.md) |
+| Which tests, models or proofs fit this change? | [Selection guide](docs/engineering/testing.md#choosing-verification) and [existing coverage](docs/engineering/testing.md#verification-map) |
 | Why this design? | [Architecture](docs/architecture.md), [ADRs](docs/decisions/README.md), [known gaps](docs/engineering/baseline.md) |
 | What fails and how do we recover? | [Testing](docs/engineering/testing.md) and [runbook](docs/runbooks/delivery.md) |
 | What must stay synchronized? | [Maintenance guide](docs/engineering/context.md) and [agent instructions](AGENTS.md) |
