@@ -122,12 +122,23 @@ test('review samples bounded changes and cites real guidance only', () => {
 test('advice stays inert and cannot cite invented sources or targets', () => {
   const finding = {
     source: file,
+    quote: 'allowPartialRefund(invoice)',
     target: 'D0',
     issue: 'Refund\n### @team <img>',
     suggestion: 'Review the proof',
   };
   const text = report(sample, { findings: [finding] });
   assert.match(text, /rules.yaml#L2/);
+  assert.match(text, /Added +allowPartialRefund/);
+  for (const quote of ['invented behavior', 'invoice', 'allowPartialRefund(invoice)']) {
+    const removed = {
+      ...sample,
+      changes: [{ file, diff: '- allowPartialRefund(invoice)\n+ return invoice;' }],
+    };
+    const output = report(removed, { findings: [{ ...finding, quote }] });
+    assert.match(output, /Omitted suggestions/);
+    assert.doesNotMatch(output, /Concern/);
+  }
   assert.doesNotMatch(text, /\n###|@team|<img>/);
   for (const invalid of [{ source: '.env' }, { target: 'D4' }, { issue: 'a'.repeat(1001) }])
     assert.throws(() => report(sample, { findings: [{ ...finding, ...invalid }] }));
