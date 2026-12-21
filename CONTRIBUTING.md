@@ -4,6 +4,12 @@ Use the pinned pnpm version and Docker Compose. Run `pnpm install --frozen-lockf
 
 ## Updating runtime pins
 
+[Renovate](renovate.json) checks Node.js, pnpm and pinned Compose and Dockerfile images every Monday at 03:23 UTC. To retry, run [Update runtime pins](.github/workflows/renovate.yml) on `main`. It uses the repository token, opens up to four concurrent PRs and never merges them. Approve the verification run when prompted. Review release notes and the diff before merging. The two Node.js declarations travel in one PR.
+
+Major releases, application libraries, GitHub Actions and the updater image itself are outside this policy. Plan major changes separately. To refresh the updater, review the Renovate release, resolve its multi-platform digest and replace the workflow image. Run the workflow manually after merging.
+
+For a manual update or recovery from a failed lockfile refresh, follow these steps.
+
 - **Node.js** — Set `engines.node` and `devEngines.runtime.version` in [package.json](package.json) to the same exact release. GitHub Actions reads this file. Run `pnpm install`, review the lockfile and check `pnpm -r exec node --version`.
 - **Docker** — Use `docker buildx imagetools inspect <image>:<tag>` to find the top-level multi-platform digest. Update the matching `tag@sha256:…` in [compose.yaml](compose.yaml). Review release notes and data compatibility before upgrading a database or broker. A pinned digest stays fixed when the publisher updates the tag.
 - **Verification** — Run `pnpm install --frozen-lockfile`, `pnpm infra` and `pnpm verify`. Compose may recreate containers. Keep named volumes intact.

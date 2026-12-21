@@ -1,0 +1,38 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "enabledManagers": ["npm", "docker-compose", "dockerfile"],
+  "automerge": false,
+  "dependencyDashboard": { "enabled": false },
+  "prConcurrentLimit": 4,
+  "prHourlyLimit": 4,
+  "packageRules": [
+    {
+      "description": "Track workspace tools, leaving application libraries outside this policy",
+      "matchManagers": ["npm"],
+      "enabled": false
+    },
+    {
+      "matchManagers": ["npm"],
+      "matchDepTypes": ["engines", "devEngines.runtime"],
+      "matchDepNames": ["node"],
+      "enabled": true,
+      "groupName": "Node.js runtime",
+      "minimumGroupSize": 2
+    },
+    {
+      "matchManagers": ["npm"],
+      "matchDepTypes": ["packageManager"],
+      "matchDepNames": ["pnpm"],
+      "enabled": true
+    },
+    {
+      "matchManagers": ["docker-compose", "dockerfile"],
+      "pinDigests": true
+    },
+    {
+      "description": "Major upgrades need a compatibility and data migration plan",
+      "matchUpdateTypes": ["major"],
+      "enabled": false
+    }
+  ]
+}

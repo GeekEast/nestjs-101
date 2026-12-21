@@ -1,0 +1,30 @@
+name: Update runtime pins
+
+on:
+  schedule:
+    - cron: '23 3 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: renovate
+
+jobs:
+  renovate:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check runtime versions and container digests
+        env:
+          RENOVATE_TOKEN: ${{ github.token }}
+        run: |
+          docker run --rm -e RENOVATE_TOKEN \
+            ghcr.io/renovatebot/renovate:45.44.5@sha256:cd8c4b60e1fd612ad9d571919d31b55c8c628c1535fb3bd3801a8a105cf25d51 \
+            --platform=github --onboarding=false --require-config=required \
+            --username='github-actions[bot]' \
+            --git-author='github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>' \
+            "$GITHUB_REPOSITORY"
