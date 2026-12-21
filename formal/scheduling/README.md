@@ -1,0 +1,36 @@
+# Can two replicas double-book?
+
+Run `pnpm model:check` from the root. Docker downloads the pinned Java image and checksum-verified TLC jar on the first build. The checker runs offline. The same command runs in CI and `pnpm verify`.
+
+## What the model checks
+
+The [TLA+ specification](Scheduling.tla) explores three independent booking requests at one UTC instant in one clinic. A requests slot 1 for patient 1. B wants the same slot for patient 2. C wants slot 2 for patient 1. TLC explores all reachable states of this finite model, including cancellations and stale availability reads.
+
+| Rule | Safety invariant | SQL arbitration | Evidence in the implementation |
+|---|---|---|---|
+| SCH-001 | `UniqueSlot` | `one_per_slot` | Two API instances race eight patients for one slot |
+| SCH-002 | `UniquePatient` | `one_per_patient` | Two API instances race one patient across practitioners |
+
+See [the index definitions](../../apps/api/src/db/schema.ts), [the transaction](../../apps/api/src/db/appointments.ts), [database tests](../../test/postgres.test.ts) and [ADR 0003](../../docs/decisions/0003-postgresql.md). Run `pnpm infra` then `pnpm test:db` to exercise the real implementation.
+
+## Read a counterexample
+
+The [runner](check.sh) first requires both invariants to hold with both indexes. It then turns off one modeled index at a time. Each negative case must produce the specific invariant violation. A parser failure or an unexpected success fails verification.
+
+```mermaid
+sequenceDiagram
+    participant A as API replica A
+    participant DB as Booking store
+    participant C as API replica C
+    A->>DB: Check patient 1, slot 1
+    DB-->>A: Available
+    C->>DB: Check patient 1, slot 2
+    DB-->>C: Available
+    A->>DB: Commit slot 1
+    C->>DB: Commit slot 2
+    DB-->>C: Conflict with patient index, double booking without it
+```
+
+The availability check represents an optional client read. `Commit` abstracts the SQL outcome as one atomic decision. Cancellation removes a booking from the active set. The model assumes database atomicity and does not verify TypeScript, PostgreSQL internals, crash recovery, fairness, rescheduling or variable-length intervals. Keep the model and race tests aligned when changing either index.
+
+**Exercise** — Change the commit guard to trust the earlier read. Predict the shortest failing trace, run the checker and explain why a process-local lock would still leave a race. Restore the guard and run the database tests.

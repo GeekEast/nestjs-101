@@ -83,7 +83,8 @@ For step 6 run `docker compose --profile distributed up -d --wait mongo`. To jum
 | `pnpm test` | Node | Domain, breaker, config, in-process HTTP and worker message validation |
 | `pnpm test:db` | Compose PostgreSQL | Races, rollback, tenant boundaries, state transitions and drift |
 | `pnpm test:system` | Full Compose stack | MongoDB, PDF page count, real messaging, outage and recovery windows |
-| `pnpm infra` then `pnpm verify` | Docker | All suites and strict TypeScript build |
+| `pnpm model:check` | Docker | [TLA+ scheduling model](formal/scheduling/README.md) and two expected counterexamples |
+| `pnpm infra` then `pnpm verify` | Docker | All suites, model checking and strict TypeScript build |
 | `pnpm reconcile` | Migrated PostgreSQL | Read-only snapshot comparison. Exits nonzero on inconsistencies |
 
 Tests use randomly named disposable databases, queues and subjects against the fixed Compose loopback ports. They ignore application connection overrides. `pnpm reconcile` uses the application's `DATABASE_URL`. No foreground API is required to run tests.

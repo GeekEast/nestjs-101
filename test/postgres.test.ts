@@ -70,6 +70,22 @@ test('[SCH-001 SCH-003 EVT-002] one booking wins, one cancellation releases, fai
   }
 });
 
+test('[SCH-002] two API instances cannot book the same patient at the same instant', async (t) => {
+  const { config, cleanups, db, http, patient, staff, slot } = await clinic(t, 'secure');
+  const other = await api(config);
+  cleanups.push(() => other.close());
+  const peer = request(other.getHttpServer());
+  const p = await patient();
+  const first = await slot(await staff('doctor'));
+  const second = await slot(await staff('second'));
+  const attempts = await Promise.all([
+    http.post('/appointments').set(p.headers).send({ patientId: p.id, slotId: first }),
+    peer.post('/appointments').set(p.headers).send({ patientId: p.id, slotId: second }),
+  ]);
+  assert.deepEqual(attempts.map((response) => response.status).sort(), [201, 409]);
+  assert.deepEqual(await reconcile(db), { appointments: 1, events: 1, pending: 1, issues: [] });
+});
+
 test('[SCH-002] patient time conflicts across practitioners and moves preserve history', async (t) => {
   const { http, patient, staff, slot } = await clinic(t, 'secure');
   const p = await patient();

@@ -34,7 +34,8 @@
     "test:context": "node --test scripts/context/context.test.mjs",
     "lint": "eslint apps packages test scripts eslint.config.mjs --max-warnings=0",
     "check": "pnpm context:check && pnpm test:context && pnpm lint && pnpm format:check",
-    "verify": "pnpm check && pnpm build && pnpm -r test",
+    "model:check": "docker build -t careflow-scheduling-tlc formal/scheduling && docker run --rm --network none careflow-scheduling-tlc",
+    "verify": "pnpm check && pnpm model:check && pnpm build && pnpm -r test",
     "format": "prettier --write \"{apps/*/{src,test},packages/*/src,test}/**/*.ts\" \"scripts/**/*.{mjs,cjs}\" eslint.config.mjs",
     "format:check": "prettier --check \"{apps/*/{src,test},packages/*/src,test}/**/*.ts\" \"scripts/**/*.{mjs,cjs}\" eslint.config.mjs"
   },

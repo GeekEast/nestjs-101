@@ -4,6 +4,7 @@
 |---|---|---|
 | Domain transitions, credential configuration, envelope validation | Node tests with literal fixtures and controlled clocks | `pnpm test` |
 | Assignment, constraints, rollback and concurrent writes | Two Nest application instances and a real PostgreSQL database | `pnpm test:db` |
+| Interleavings of simultaneous bookings | [TLA+ scheduling model](../../formal/scheduling/README.md) with each uniqueness constraint disabled in turn | `pnpm model:check` |
 | Queue routing, projection lag, PDF generation or lost acknowledgements | Disposable MongoDB and broker namespaces with real transports | `pnpm test:system` |
 | Documentation drift and package boundaries | Generator fixtures, static import checks and lint | `pnpm check` |
 | All of the above | Start Compose and run the complete suite | `pnpm infra` then `pnpm verify` |
