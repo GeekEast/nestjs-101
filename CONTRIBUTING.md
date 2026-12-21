@@ -2,6 +2,8 @@
 
 Use the pinned pnpm version and Docker Compose. Run `pnpm install --frozen-lockfile` from the root to install the workspace Node.js runtime. Use `pnpm exec node` for one-off scripts so they use the same runtime as CI. See [README](README.md) for the lab modes. GitHub Actions checks shared context on every pull request. No Git hook setup is required.
 
+Codex users can review the [optional agent hooks](docs/engineering/context.md#level-0-local-agent-hooks) for rule hints at prompt time and a local policy check after edits.
+
 ## Updating runtime pins
 
 [Renovate](renovate.json) checks Node.js, pnpm and pinned Compose and Dockerfile images every Monday at 03:23 UTC. To retry, run [Update runtime pins](.github/workflows/renovate.yml) on `main`. It uses the repository token, opens up to four concurrent PRs and never merges them. Approve the verification run when prompted. Review release notes and the diff before merging. The two Node.js declarations travel in one PR.
@@ -21,6 +23,7 @@ For a manual update or recovery from a failed lockfile refresh, follow these ste
 | What does a term mean and who owns it? | [Glossary](docs/domain/glossary.md), [ontology](docs/domain/ontology.md) and [contexts](docs/domain/bounded-contexts.md) |
 | What must remain true? | [Business rules and tests](docs/domain/business-rules.md), [events](docs/domain/event-catalog.md) |
 | How should code be structured? | [Team conventions](docs/engineering/conventions.md), [workspace dependencies](docs/generated/workspaces.md) |
+| Which tests, models or proofs fit this change? | [Selection guide](docs/engineering/testing.md#choosing-verification) and [existing coverage](docs/engineering/testing.md#verification-map) |
 | Why this design? | [Architecture](docs/architecture.md), [ADRs](docs/decisions/README.md), [known gaps](docs/engineering/baseline.md) |
 | What fails and how do we recover? | [Testing](docs/engineering/testing.md) and [runbook](docs/runbooks/delivery.md) |
 | What must stay synchronized? | [Maintenance guide](docs/engineering/context.md) and [agent instructions](AGENTS.md) |
@@ -29,9 +32,9 @@ For a manual update or recovery from a failed lockfile refresh, follow these ste
 
 1. Identify the context, concrete failure and existing rule IDs. Work on a focused branch. Write a regression test that demonstrates the behavior.
 2. Change the implementation and its explanatory sources together. Use [the ADR template](docs/decisions/template.md) for durable changes to an ownership, consistency or operational boundary. Avoid a new ADR for a routine refactor.
-3. Run `pnpm context:review origin/main` and review the affected guidance. Run `pnpm context:sync` and include the resulting changes. Use `pnpm check` for a fast static pass.
+3. Fetch the latest base with `git fetch origin main`. Run `pnpm context:review origin/main` and review the affected guidance. Run `pnpm context:sync` and include the resulting changes. Check the [PR policy](docs/engineering/context.md#level-2-required-policy) with `pnpm context:policy origin/main` and run `pnpm check`.
 4. Start the isolated test dependencies with `pnpm infra` and run `pnpm verify`. A foreground API or worker is unnecessary. See [the lab exercises](docs/labs.md) for additional failure scenarios.
-5. Use focused Conventional Commits. Include the risk, verification and any migration or replay plan in the [pull request](.github/pull_request_template.md). Test links are evidence to inspect, not a substitute for review.
+5. Use focused Conventional Commits. Include the risk, verification and any migration or replay plan in the [pull request](.github/pull_request_template.md). Keep the branch current with `main` and wait for `verify`. Check any [AI suggestions](docs/engineering/context.md#level-3-advisory-review) against the diff before acting on them.
 
 ## Example
 

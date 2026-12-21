@@ -1,9 +1,11 @@
 import { existsSync, globSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path/posix';
 import { render } from './context/render.mjs';
+import { baseSnapshot, violations } from './context/policy.mjs';
 
 const mode = process.argv[2] ?? '--check';
-if (!['--write', '--check'].includes(mode)) throw new Error('Use --write or --check');
+if (!['--write', '--check', '--policy'].includes(mode))
+  throw new Error('Use --write, --check or --policy');
 const files = globSync(['**/*', '.github/**/*', '.env.example'], {
   exclude: ['**/node_modules/**', '**/dist/**', '**/.git/**', '**/coverage/**'],
 }).map((file) => file.replaceAll('\\', '/'));
@@ -19,6 +21,8 @@ function read(file) {
 const outputs = render({ files, read });
 const known = new Set([...files, ...Object.keys(outputs)]);
 const failures = [];
+if (mode === '--policy')
+  failures.push(...violations(baseSnapshot(process.argv[3]), { files, read }));
 for (const file of known) {
   if (!file.endsWith('.md')) continue;
   const text = (outputs[file] ?? read(file)).replace(/```[\s\S]*?```/g, '');
@@ -47,7 +51,7 @@ const changed = [];
 for (const [file, body] of Object.entries(outputs)) {
   const current = files.includes(file) ? read(file) : undefined;
   if (current === body) continue;
-  if (mode === '--check') failures.push('Stale context: ' + file + ' (run pnpm context:sync)');
+  if (mode !== '--write') failures.push('Stale context: ' + file + ' (run pnpm context:sync)');
   changed.push(file);
 }
 if (failures.length) throw new Error(failures.join('\n'));

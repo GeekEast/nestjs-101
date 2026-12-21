@@ -1,21 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { fork } from 'node:child_process';
+import { once } from 'node:events';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { connect } from 'amqplib';
 import { createConnection } from 'mongoose';
 import { NestFactory } from '@nestjs/core';
 import { PDFDocument } from 'pdf-lib';
-import { queue } from '@careflow/contracts';
+import { distributed, eventually } from './delivery';
 import { WorkerModule } from '@careflow/worker';
 import { clinic } from './clinic';
-
-async function eventually(check: () => Promise<boolean>) {
-  for (let n = 0; n < 80; n++) {
-    if (await check()) return;
-    await sleep(100);
-  }
-  assert.fail('Timed out waiting for projection');
-}
 
 test('[EVT-003] direct projector uses one Mongo document per event and PDF renders off-thread', async (t) => {
   const { http, staff, patient, slot, db, config, cleanups } = await clinic(t, 'timeline');
@@ -63,21 +56,60 @@ test('[EVT-003] direct projector uses one Mongo document per event and PDF rende
   await http.get('/me/timeline').set(stranger.headers).expect(200, []);
 });
 
+test('[EVT-003] worker crashes before and after Mongo commit leave one effect on redelivery', async (t) => {
+  const { http, staff, patient, slot, db, config, cleanups, mongo, channel, q } =
+    await distributed(t);
+  const p = await patient();
+  const slotId = await slot(await staff('doctor'));
+  const { body } = await http
+    .post('/appointments')
+    .set(p.headers)
+    .send({ patientId: p.id, slotId })
+    .expect(201);
+  await eventually(
+    async () => (await db.query('SELECT * FROM outbox WHERE sent_at IS NOT NULL')).length === 1,
+  );
+  const [{ event_id: eventId }] = await db.query('SELECT event_id FROM outbox');
+  const activity = mongo.collection<{ _id: string; notification: string; kind: string }>(
+    'activity',
+  );
+
+  for (const stage of ['before', 'after']) {
+    const child = fork(require.resolve('./crash-worker'), [stage], { timeout: 15000 });
+    const exited = once(child, 'exit');
+    const { namespace, mongo, nats, rabbit } = config;
+    child.send({ namespace, mongo, nats, rabbit });
+    assert.deepEqual(await exited, [stage === 'before' ? 71 : 72, null]);
+    await eventually(async () => (await channel.checkQueue(q)).messageCount === 1);
+    assert.equal(await activity.countDocuments(), stage === 'before' ? 0 : 1);
+  }
+
+  const saved = await activity.findOne({ _id: eventId });
+  assert.ok(saved?.notification);
+  const retry = await channel.get(q, { noAck: false });
+  assert.ok(retry && retry.fields.redelivered);
+  assert.equal(retry.properties.messageId, eventId);
+  channel.nack(retry, false, true);
+
+  // A second fact can only pass prefetch(1) after the retry is settled.
+  const worker = await NestFactory.createApplicationContext(WorkerModule.register(config), {
+    logger: false,
+    abortOnError: false,
+  });
+  cleanups.push(() => worker.close());
+  await http
+    .post('/appointments/' + body.id + '/cancel')
+    .set(p.headers)
+    .expect(201);
+  await eventually(async () => (await activity.countDocuments({ kind: 'cancelled' })) === 1);
+  assert.equal(await activity.countDocuments(), 2);
+  assert.deepEqual(await activity.findOne({ _id: eventId }), saved);
+  assert.equal((await channel.checkQueue(q)).messageCount, 0);
+});
+
 test('[EVT-003 WRM-001] broker redelivery, waiting-room contention, lost ack and outage', async (t) => {
-  const { http, staff, patient, slot, db, config, cleanups } = await clinic(t, 'distributed');
-  const mongo = await createConnection(config.mongo).asPromise();
-  cleanups.unshift(async () => {
-    await mongo.dropDatabase();
-    await mongo.close();
-  });
-  const broker = await connect(config.rabbit);
-  const channel = await broker.createChannel();
-  const q = queue(config);
-  await channel.assertQueue(q, { durable: true });
-  cleanups.unshift(async () => {
-    await channel.deleteQueue(q);
-    await broker.close();
-  });
+  const { http, staff, patient, slot, db, config, cleanups, mongo, channel, q } =
+    await distributed(t);
   const patientA = await patient();
   const a = await staff('doctor'),
     b = await staff('second');

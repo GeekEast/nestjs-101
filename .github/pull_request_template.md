@@ -11,4 +11,6 @@ Which user-visible behavior or engineering decision changes? What can fail, and 
 
 ## Verification
 
+Which failure could this change introduce, and which check would catch it? If a TLA+ model or Lean proof applies, explain how the change affects its assumptions.
+
 List the commands run, evidence from negative cases and any unverified risks. Use synthetic data only.

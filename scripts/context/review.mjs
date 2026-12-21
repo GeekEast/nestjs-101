@@ -7,6 +7,16 @@ const changes = execFileSync('git', ['diff', '--name-only', '-z', base, '--'], {
 }).split('\0');
 const prompts = [
   [
+    /^(?:formal\/(?:scheduling|delivery|waiting|breaker)\/|apps\/api\/src\/(?:db\/(?:appointments|schema)\.ts|delivery\/)|apps\/worker\/src\/|packages\/activity\/src\/)/,
+    'Protocol verification',
+    'Did ordering, atomicity or recovery change? Revisit the relevant TLA+ model and the corresponding race or fault test in docs/engineering/testing.md.',
+  ],
+  [
+    /^(?:formal\/lean\/|apps\/api\/src\/(?:appointments\/domain|care\/billing|access\/access|db\/schema)\.ts|packages\/activity\/src\/)/,
+    'Domain verification',
+    'Did the inbox, replay, billing or chart access rules change? Compare the Lean assumptions with the implementation tests in docs/engineering/testing.md.',
+  ],
+  [
     /^apps\/api\/src\/(appointments|care|access|directory)/,
     'Domain and access',
     'Check the glossary, ownership diagram, clinic isolation, lifecycle and rule assertions.',

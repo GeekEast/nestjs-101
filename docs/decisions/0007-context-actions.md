@@ -2,6 +2,8 @@
 
 Status · Accepted
 
+[ADR 0008](0008-context-policy.md) adds branch protection and separates policy checks from semantic suggestions.
+
 ## Context
 
 The local hook in [ADR 0006](0006-shared-context.md) required per-clone setup, competed with existing hooks and changed the staging area during a commit. Browser edits and contributions from fresh clones missed the refresh.

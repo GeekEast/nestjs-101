@@ -1,0 +1,61 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import * as fc from 'fast-check';
+import type { Fact } from '@careflow/contracts';
+import { apply, canReadChart, replay } from '../src/appointments/domain';
+
+const booked: Fact = {
+  eventId: '1',
+  appointmentId: 'visit',
+  clinic: 'north',
+  patientId: 'p',
+  doctorId: 'd',
+  slotId: 's',
+  kind: 'booked',
+  version: 1,
+  at: '2030-01-01T00:00:00Z',
+  startsAt: '2030-02-01T12:00:00Z',
+};
+
+test('[EVT-001] replay matches resuming from every snapshot of a generated legal history', () => {
+  fc.assert(
+    fc.property(
+      fc.uniqueArray(fc.uuid(), { maxLength: 12 }),
+      fc.constantFrom('cancelled', 'started', 'completed', 'scheduled'),
+      (moves, status) => {
+        const history = [booked];
+        function append(kind: Fact['kind'], slotId = history.at(-1)!.slotId) {
+          const version = history.length + 1;
+          history.push({ ...booked, slotId, kind, version, eventId: String(version) });
+        }
+        for (const slot of moves) append('rescheduled', slot);
+        if (status === 'cancelled') append('cancelled');
+        if (status === 'started' || status === 'completed') append('started');
+        if (status === 'completed') append('completed');
+        const full = replay(history);
+        assert.equal(full.status, status === 'started' ? 'in_progress' : status);
+        assert.equal(full.version, history.length);
+        assert.equal(full.slotId, moves.at(-1) ?? booked.slotId);
+        for (let i = 1; i <= history.length; i++) {
+          const snapshot = replay(history.slice(0, i));
+          assert.deepEqual(history.slice(i).reduce(apply, snapshot), full);
+        }
+      },
+    ),
+    { numRuns: 100, seed: 1702 },
+  );
+});
+
+test('[IAM-002] chart reads require the same clinic and the correct relationship for the role', () => {
+  const visit = replay([booked]);
+  for (const clinic of ['north', 'south', 'sandbox'] as const) {
+    for (const role of ['patient', 'practitioner', 'admin', 'receptionist'] as const) {
+      for (const id of ['p', 'd', 'stranger']) {
+        const expected =
+          clinic === 'north' &&
+          ((role === 'patient' && id === 'p') || (role === 'practitioner' && id === 'd'));
+        assert.equal(canReadChart({ clinic, role, id, claims: [] }, visit), expected);
+      }
+    }
+  }
+});
