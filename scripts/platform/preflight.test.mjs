@@ -118,6 +118,38 @@ test('the doctor rejects a mixed project, missing thresholds and old cluster sup
     assert.equal(bad[label](), false);
 });
 
+test('a missing budget threshold type requires a confirmed percentage subscription', () => {
+  const label = 'Actual cost thresholds 50% and 90%';
+  const notes = [50, 90].map((Threshold) => ({
+    NotificationType: 'ACTUAL',
+    ComparisonOperator: 'GREATER_THAN',
+    Threshold,
+  }));
+  const seen = [];
+  let subscribers = ['EMAIL'];
+  const aws = (service, operation, ...args) => {
+    assert.equal(service, 'budgets');
+    if (operation === 'describe-notifications-for-budget') return { Notifications: notes };
+    assert.equal(operation, 'describe-subscribers-for-notification');
+    assert.equal(args[args.indexOf('--query') + 1], 'Subscribers[].SubscriptionType');
+    seen.push(JSON.parse(args[args.indexOf('--notification') + 1]));
+    if (!subscribers) throw Error('Access denied');
+    return subscribers;
+  };
+  const check = doctor(account, aws, () => [], {}, false)[label];
+  assert.equal(check(), true);
+  assert.deepEqual(
+    seen,
+    notes.map((n) => ({ ...n, ThresholdType: 'PERCENTAGE' })),
+  );
+  subscribers = ['SNS'];
+  assert.equal(check(), false);
+  subscribers = null;
+  assert.throws(check, /Access denied/);
+  notes[0].ThresholdType = 'ABSOLUTE_VALUE';
+  assert.equal(check(), false);
+});
+
 test('doctor validates the exact release, catches a Terraform target change and reads no secrets', () => {
   const tf = readFileSync('infra/aws/main.tf', 'utf8');
   assert.match(tf, /version\s+= "1\.36"/);
