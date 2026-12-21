@@ -9,6 +9,7 @@
     "test:system": "tsc -b && node --test dist/system.test.js"
   },
   "devDependencies": {
+    "@careflow/activity": "workspace:*",
     "@careflow/api": "workspace:*",
     "@careflow/worker": "workspace:*",
     "@careflow/contracts": "workspace:*",

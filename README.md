@@ -83,7 +83,7 @@ For step 6 run `docker compose --profile distributed up -d --wait mongo`. To jum
 | `pnpm test` | Node | Domain, breaker, config, in-process HTTP and worker message validation |
 | `pnpm test:db` | Compose PostgreSQL | Races, rollback, tenant boundaries, state transitions and drift |
 | `pnpm test:system` | Full Compose stack | MongoDB, PDF page count, real messaging, outage and recovery windows |
-| `pnpm model:check` | Docker | [TLA+ scheduling model](formal/scheduling/README.md) and two expected counterexamples |
+| `pnpm model:check` | Docker | TLA+ checks for [scheduling](formal/scheduling/README.md) and [Outbox / Inbox delivery](formal/delivery/README.md), including expected counterexamples |
 | `pnpm infra` then `pnpm verify` | Docker | All suites, model checking and strict TypeScript build |
 | `pnpm reconcile` | Migrated PostgreSQL | Read-only snapshot comparison. Exits nonzero on inconsistencies |
 

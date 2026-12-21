@@ -1,6 +1,6 @@
 # Can two replicas double-book?
 
-Run `pnpm model:check` from the root. Docker downloads the pinned Java image and checksum-verified TLC jar on the first build. The checker runs offline. The same command runs in CI and `pnpm verify`.
+Run `pnpm model:check scheduling` from the root. Docker downloads the pinned Java image and checksum-verified TLC jar on the first build. The checker runs offline. CI and `pnpm verify` run both models with `pnpm model:check`.
 
 ## What the model checks
 
@@ -15,7 +15,7 @@ See [the index definitions](../../apps/api/src/db/schema.ts), [the transaction](
 
 ## Read a counterexample
 
-The [runner](check.sh) first requires both invariants to hold with both indexes. It then turns off one modeled index at a time. Each negative case must produce the specific invariant violation. A parser failure or an unexpected success fails verification.
+The [runner](../check.sh) first requires both invariants to hold with both indexes. It then turns off one modeled index at a time. Each negative case must produce the specific invariant violation. A parser failure or an unexpected success fails verification.
 
 ```mermaid
 sequenceDiagram

@@ -101,6 +101,8 @@ In `timeline` the [relay](../apps/api/src/delivery/relay.ts) calls the projector
 | Worker offline | RPC returns 503, Rabbit queue grows, bookings remain writable | Three failures open the breaker for 5 s. A single probe tests recovery |
 | RabbitMQ offline | Pending SQL rows accumulate. A reachable timeline may lag | Relay reconnects, consumer reconnects, projection catches up |
 
+The [Outbox / Inbox model](../formal/delivery/README.md) checks the relay and consumer crash windows. Its recovery guarantee assumes the worker eventually stops crashing. The [system test](../test/system.test.ts) exits worker processes on each side of the Mongo write.
+
 ### Why two messaging transports?
 
 A patient joining the waiting room needs an immediate ticket. NATS request/reply carries the command to the worker, which upserts a Mongo entry by clinic and patient. The earliest entry is chosen by join timestamp and a deterministic tie-breaker. Two practitioners may observe the same head. A worker-generated ticket UUID becomes the PostgreSQL visit ID, so only one can commit. Acknowledgement deletes that exact ticket after commit. A timeout after removal is ambiguous. Check `GET /appointments` before retrying. An incompatible head can block this simple queue.

@@ -16,6 +16,7 @@ flowchart TD
   P2 --> P3
   P3["@careflow/contracts"]
   P4["@careflow/integration"]
+  P4 --> P2
   P4 --> P0
   P4 --> P3
   P4 --> P1
