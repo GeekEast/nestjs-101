@@ -84,7 +84,7 @@ test('wire changes require an active consumer test callback, comments and empty 
   assert.deepEqual(
     check({
       ...change,
-      'apps/worker/test/event.test.ts': "test('slot ID', () => assert.equal(slot.id, 1));",
+      'apps/api/test/event.test.ts': "test('slot ID', () => assert.equal(slot.id, 1));",
     }),
     [],
   );

@@ -1,0 +1,21 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: careflow-api
+spec:
+  type: ClusterIP
+  selector:
+    app: careflow-api
+  ports:
+    - port: 3100
+      targetPort: http
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: careflow-api
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: careflow-api

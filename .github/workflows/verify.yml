@@ -85,7 +85,7 @@ jobs:
       - run: pnpm infra
       - run: pnpm build && pnpm -r test
       - if: always()
-        run: docker compose --profile distributed down
+        run: docker compose --profile labs down
 
   propose-context:
     needs: verify

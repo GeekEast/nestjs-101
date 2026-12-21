@@ -1,0 +1,65 @@
+{{- if not .Values.local }}
+{{- if not (regexMatch "^.+@sha256:[0-9a-f]{64}$" .Values.image) }}{{ fail "Use an immutable image digest" }}{{ end }}
+{{- if not (hasPrefix "https://" .Values.queueURL) }}{{ fail "Supply a TLS queue URL" }}{{ end }}
+{{- end }}
+{{- range $role := list "api" "relay" "worker" }}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: careflow-{{ $role }}
+automountServiceAccountToken: false
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: careflow-{{ $role }}
+spec:
+  replicas: {{ index $.Values (printf "%sReplicas" $role) }}
+  strategy:
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app: careflow-{{ $role }}
+  template:
+    metadata:
+      labels:
+        app: careflow-{{ $role }}
+    spec:
+      {{- include "careflow.pod" $ | nindent 6 }}
+      serviceAccountName: careflow-{{ $role }}
+      containers:
+        - name: {{ $role }}
+          {{- include "careflow.container" $ | nindent 10 }}
+          envFrom:
+            - secretRef:
+                name: careflow-{{ $role }}
+          {{- if eq $role "api" }}
+          args: ["dist/src/main.js", "cloud"]
+          ports:
+            - name: http
+              containerPort: 3100
+          startupProbe:
+            httpGet: { path: /health/live, port: http }
+            periodSeconds: 2
+            failureThreshold: 45
+          readinessProbe:
+            httpGet: { path: /health/ready, port: http }
+            timeoutSeconds: 4
+            periodSeconds: 3
+            failureThreshold: 1
+          livenessProbe:
+            httpGet: { path: /health/live, port: http }
+            timeoutSeconds: 2
+            periodSeconds: 10
+          {{- else }}
+          args: ["dist/src/cloud/run.js", "{{ $role }}"]
+          env:
+            - name: AWS_REGION
+              value: {{ $.Values.region | quote }}
+            - name: QUEUE_URL
+              value: {{ required "Supply queueURL" $.Values.queueURL | quote }}
+          {{- end }}
+{{- end }}

@@ -7,7 +7,7 @@ const changes = execFileSync('git', ['diff', '--name-only', '-z', base, '--'], {
 }).split('\0');
 const prompts = [
   [
-    /^(?:formal\/(?:scheduling|delivery|waiting|breaker)\/|apps\/api\/src\/(?:db\/(?:appointments|schema)\.ts|delivery\/)|apps\/worker\/src\/|packages\/activity\/src\/)/,
+    /^(?:formal\/(?:scheduling|delivery|waiting|breaker)\/|apps\/api\/src\/(?:db\/(?:appointments|schema)\.ts|delivery\/|cloud\/)|packages\/activity\/src\/)/,
     'Protocol verification',
     'Did ordering, atomicity or recovery change? Revisit the relevant TLA+ model and the corresponding race or fault test in docs/engineering/testing.md.',
   ],
@@ -22,7 +22,7 @@ const prompts = [
     'Check the glossary, ownership diagram, clinic isolation, lifecycle and rule assertions.',
   ],
   [
-    /^apps\/api\/src\/(db|delivery)|^apps\/worker\/|^packages\//,
+    /^apps\/api\/src\/(db|delivery|cloud)|^packages\//,
     'Data and messaging',
     'Review migrations, event compatibility, failure windows and the recovery runbook.',
   ],
@@ -32,7 +32,7 @@ const prompts = [
     'Compare authorization, DTOs and errors with the API conventions and labs.',
   ],
   [
-    /(package\.json|tsconfig.*\.json|pnpm-workspace.yaml|compose.yaml|^scripts\/|^\.github\/)/,
+    /(^infra\/|^Dockerfile|package\.json|tsconfig.*\.json|pnpm-workspace.yaml|compose.yaml|^scripts\/|^\.github\/)/,
     'Tooling',
     'Check setup instructions, dependency boundaries and CI commands.',
   ],

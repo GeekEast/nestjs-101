@@ -4,9 +4,9 @@
 
 ## Workspace boundaries
 
-The [generated workspace graph](generated/workspaces.md) shows internal package dependencies. Each app builds without the other. The integration workspace is the only consumer of both app entry points. See the [decision log](decisions/README.md) for alternatives and review triggers.
+The [generated workspace graph](generated/workspaces.md) shows internal package dependencies. The integration suite uses the public app entry point. See the [decision log](decisions/README.md) for alternatives and review triggers.
 
-The [contract package](../packages/contracts/src/index.ts) contains the wire format. The [worker](../apps/worker/src/validate.ts) validates incoming messages at runtime. Appointment transitions, database entities and authorization policy remain private to the API. The activity module has two hosts across the learning path. The timeline lab loads it in the API and the distributed lab loads it in the worker.
+The [contract](../packages/contracts/src/index.ts) describes persisted facts. The cloud queue carries a UUID. The [consumer](../apps/api/src/cloud/delivery.ts) checks its format and existence before accepting it. The Mongo projector is isolated to the timeline lab.
 
 Use `workspace:*` for internal dependencies and add the corresponding TypeScript project reference. Dependencies shared across projects take versions from the [pnpm catalog](../pnpm-workspace.yaml). The root [solution](../tsconfig.json) builds all projects with `tsc -b`. Package exports resolve to compiled JavaScript and declarations, so Node and the compiler use the same boundaries.
 
@@ -77,37 +77,25 @@ The lifecycle is `booked → rescheduled* → started → completed`, with cance
 
 ```mermaid
 flowchart LR
- A[Core API] -->|transaction| P[(PostgreSQL)]
- P -->|pending facts| R[Outbox relay in API]
- R -->|timeline lab| L[Local projector]
- L --> M[(MongoDB)]
- R -->|distributed lab| Q[RabbitMQ]
- Q -->|manual acknowledgement| W[Nest worker]
- W -->|inbox and timeline| M
- A -->|request and reply| N[NATS]
- N <--> W
- W -->|waiting entries| M
+ A[Nest API] -->|commit| P[(PostgreSQL)]
+ P -->|timeline lab| M[Local relay] --> D[(MongoDB)]
+ P -->|cloud lease| R[Relay] -->|event ID| Q[SQS Standard]
+ Q --> W[Worker] -->|insert receipt| P
+ Q -->|failed attempts| F[Dead-letter queue]
 ```
 
-In `timeline` the [relay](../apps/api/src/delivery/relay.ts) calls the projector directly. In `distributed` the API has no Mongo connection. The worker hosts a Rabbit consumer, a simulated notification inbox, and a NATS responder for activity and waiting-room operations. These share a deployment because they are lightweight and use the same store. If independent scaling or failure isolation becomes necessary, split the handlers. A PDF worker **thread** is a separate CPU boundary inside the API.
+Cloud uses one schema, repository, release and image. The relay and worker run the same application with different entry points. The timeline lab is a separate deployment option. Never point both relays at one database because they share `sent_at`. See [deployment](cloud.md).
 
-| Failure window | Observable outcome | Recovery |
+| Failure window | Observation | Recovery |
 |---|---|---|
-| SQL fails after snapshot write | No fact, invoice or partial transition commits | Retry after resolving the cause |
-| Queue deleted while the relay is connected | A mandatory publish can be returned before its broker confirm | Treat the return as failure, retain the outbox row and declare the queue again on reconnect |
-| Publish confirmed, relay dies before `sent_at` | Broker may receive duplicates | Event UUID is the Mongo `_id`. `$setOnInsert` records one simulated notification and activity entry atomically |
-| Worker dies after Mongo write, before acknowledgement | Broker can redeliver | Same unique key absorbs the repeat |
-| PostgreSQL appointment committed, queue removal failed | Waiting-room ticket may still be at the head | A subsequent match finds the same UUID and acknowledges it without inserting a second visit |
-| Worker offline | RPC returns 503, Rabbit queue grows, bookings remain writable | Three failures open the breaker for 5 s. A single probe tests recovery |
-| RabbitMQ offline | Pending SQL rows accumulate. A reachable timeline may lag | Relay reconnects, consumer reconnects, projection catches up |
+| SQL commit, no send | Pending row | Claim outside the booking transaction. A failed send leaves a 30-second lease |
+| Old publisher returns after takeover | Two sends are possible | Only the current token can set `sent_at` |
+| Worker dies before commit | No timeline entry | Visibility timeout permits retry |
+| Worker dies after commit | Lost delete | Unique SQL receipt absorbs duplicates |
+| Bad ID or sustained failure | Message reaches DLQ | Inspect before controlled redrive. See [runbook](runbooks/delivery.md) |
+| Mongo read outage in timeline lab | Requests fail with 503 | After three failures the breaker waits five seconds before allowing one probe |
 
-The [Outbox / Inbox model](../formal/delivery/README.md) checks the relay and consumer crash windows. Its recovery guarantee assumes the worker eventually stops crashing. The [system test](../test/system.test.ts) exits worker processes on each side of the Mongo write.
-
-### Why two messaging transports?
-
-A patient joining the waiting room needs an immediate ticket. NATS request/reply carries the command to the worker, which upserts a Mongo entry by clinic and patient. The earliest entry is chosen by join timestamp and a deterministic tie-breaker. Two practitioners may observe the same head. A worker-generated ticket UUID becomes the PostgreSQL visit ID, so only one can commit. Acknowledgement deletes that exact ticket after commit. A timeout after removal is ambiguous. Check `GET /appointments` before retrying. An incompatible head can block this simple queue.
-
-A completed visit does not need a synchronous notification response. RabbitMQ holds persistent work while the worker is offline. Native clients make confirms, manual acknowledgements, timeouts and reconnects visible. One database poller would be cheaper for a single small clinic. The two transports are an explicit learning comparison.
+A patient can join once per clinic. Practitioners may select the same earliest visible ticket by sequence. The booking transaction must delete exactly that ticket and insert a visit with its UUID. Conflicts roll everything back. A lost HTTP response is ambiguous. Check visit history before retrying a match, since a new request can select the next patient. An incompatible head can block the queue.
 
 ### CAP reasoning
 
@@ -115,7 +103,7 @@ During a partition, linearizable operations and successful responses from every 
 
 ## Production gaps
 
-- No real clinical, financial or messaging providers. The notification is a stored string. Real external side effects need a provider idempotency strategy and reconciliation. Both billing channels simulate a state transition only.
-- Application-scoped tenancy, shared demo staff secrets, local HTTP, in-memory sessions, no broker authorization model and limited audit coverage. Activity includes pseudonymous IDs and times. Audit includes successful chart/profile reads and workflow changes. Neither is a comprehensive access log.
-- Generic HTTP retries lack an idempotency key. The queue token covers only waiting-room assignment. No automatic repair, stream upcasting, retention, queue expiry, guaranteed message order or poison-message parking. Invalid envelopes are rejected. One relay is intended per stack.
+- No real clinical, financial or messaging providers. The notification is simulated. Real external side effects need a provider idempotency strategy and reconciliation. Both billing channels simulate a state transition only.
+- Application-scoped tenancy, shared demo staff secrets, local HTTP, SQL sessions and limited audit coverage. Activity includes pseudonymous IDs and times. Audit includes successful chart/profile reads and workflow changes. Neither is a comprehensive access log.
+- Generic HTTP retries lack an idempotency key. The queue token covers only waiting-room assignment. No automatic repair, stream upcasting or guaranteed message order. Queue retention is finite. The Mongo lab expects one relay.
 - A doctor may start a future slot immediately for the exercises. Past completed relationships retain profile access in this model. Review both policies before expanding the domain.

@@ -48,10 +48,14 @@ EVT-002:
   source: apps/api/src/db/appointments.ts
   anchor: INSERT INTO outbox
 EVT-003:
-  rule: Repeated delivery of the same event ID creates one activity document, including its simulated notification.
-  source: packages/activity/src/index.ts
-  anchor: $setOnInsert
+  rule: Repeated delivery of the same event ID creates one activity entry, including its simulated notification.
+  source: apps/api/src/cloud/delivery.ts
+  anchor: INSERT INTO activity_inbox
 WRM-001:
-  rule: A waiting-room ticket can create at most one appointment even if its acknowledgement is lost.
+  rule: A waiting-room ticket can create at most one appointment and is consumed in the booking transaction.
   source: apps/api/src/db/appointments.ts
-  anchor: change.ticketId
+  anchor: DELETE FROM waiting_tickets
+EVT-004:
+  rule: Only the current relay claim may mark a cloud outbox row sent after the queue confirms.
+  source: apps/api/src/cloud/delivery.ts
+  anchor: WHERE event_id=$1 AND lease=$2

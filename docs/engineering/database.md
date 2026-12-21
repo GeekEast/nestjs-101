@@ -4,6 +4,8 @@
 
 Use composite tenant references and scoped predicates. Enforce race-sensitive rules with constraints or locks. For an existing visit lock its row before editing a chart, then use the transaction's manager throughout. Keep all lifecycle writes, audit and outbox intent in that transaction. A preflight read never reserves capacity.
 
-**MongoDB.** Treat timeline activity as rebuildable. Upsert by event ID with insert-only effects. The waiting collection contains independent queue state and cannot be rebuilt from appointment history. A rebuild should use a separate target and compare by event ID before switching.
+**MongoDB.** Treat timeline activity as rebuildable. Upsert by event ID with insert-only effects. Keep waiting tickets in PostgreSQL. Only booking can consume the matching ticket inside its own transaction. A rebuild should use a separate target and compare by event ID before switching.
+
+**Cloud.** Keep the relay and SQS call outside booking. Fence each sent marker with the lease token. The worker commits its SQL receipt before deleting the message. Review grants to all four database roles alongside schema changes. Never share one outbox between the timeline and cloud profiles.
 
 **Verification.** Run `pnpm test:db` against disposable databases, repeat migrations and inspect `pnpm reconcile`. A sequence number is not commit order. Never treat pending delivery as proof of SQL corruption. See [recovery](../runbooks/delivery.md).

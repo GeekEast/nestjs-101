@@ -80,28 +80,23 @@ Admin can simulate `POST /invoices/{id}/pay` with `{"channel":"card"}` or `{"cha
 Start MongoDB, run `pnpm start timeline` and `pnpm demo timeline`. Inspect the output of `pnpm reconcile`. The relay also drains earlier outbox rows. A patient can read the latest 50 activities via `GET /me/timeline`. The worker thread behind `GET /appointments/{id}/documents.pdf` takes only a visit ID and document kinds.
 
 ```sh
-docker compose --profile distributed exec mongo mongosh --quiet careflow --eval "db.activity.find().sort({at:-1}).limit(3).toArray()"
+docker compose --profile labs exec mongo mongosh --quiet careflow --eval "db.activity.find().sort({at:-1}).limit(3).toArray()"
 ```
 
 **Design exercise.** Rebuild activity into a second collection while new writes continue. Deliver a duplicate and reverse the order of two events. Assert the same event-ID set and prove why a monotonically allocated sequence may differ from commit order. A timestamp alone cannot establish per-visit order.
 
 ## 7. Match the next patient
 
-Run `pnpm infra`, start `pnpm start distributed` and run `pnpm worker` separately. Run `pnpm demo distributed`. A patient joins with `POST /waiting-room/join`. The next practitioner offers one of their available slots with `POST /waiting-room/match` and `{"slotId":"<uuid>"}`.
+Run `pnpm infra` and `pnpm test:db`. In [the cloud test](../test/cloud.test.ts), repeat `POST /waiting-room/join`, try matching an occupied slot and then race two `POST /waiting-room/match` calls. Verify the failed booking preserves the ticket and only one new appointment can reuse its ID.
 
-Run `pnpm test:system`. [The system test](../test/system.test.ts) removes its own empty queue and checks that an unroutable publish stays pending. It then republishes a confirmed outbox row, races two doctors for one patient and recreates the state after a successful SQL commit and a lost queue acknowledgement. Inspect the ticket ID, appointment ID and event count.
-
-**Design exercise.** Support patient withdrawal during matching. Define the winning operation at a precise persistence boundary. A solution must reject a late match after acknowledged withdrawal or explicitly compensate it. Avoid holding a PostgreSQL transaction across a NATS call.
+**Exercise**. Add patient withdrawal. Show that a match which read the head before a committed withdrawal cannot create a visit afterward.
 
 ## 8. Isolate failures
 
-Keep the distributed API and worker running. Use a patient bearer token in Swagger. Save a fresh scheduled appointment ID and wait for the booking to appear in `GET /me/timeline`.
+Run `pnpm test:system`. Observe the same UUID after two worker exits. Inspect visibility timeout and deletion in the [test](../test/system.test.ts). Compare with `pnpm test:property` and `pnpm model:check delivery` using the [verification walkthrough](labs/verification.zh-CN.md).
 
-| Injection | Expected observation | Recovery |
-|---|---|---|
-| Stop the worker with Ctrl+C and query the timeline four times quickly | First three calls yield 503. Fourth reports `circuit_open`. SQL history remains readable | Restart `pnpm worker`. After five seconds the next probe should succeed |
-| `docker compose --profile distributed stop rabbit` then cancel the appointment | Cancellation commits. `pnpm reconcile` shows pending delivery. A reachable timeline can still show only the booking | `docker compose --profile distributed start rabbit`. Poll until the cancellation appears |
-| Repeat publication in the isolated system test | Two messages can correspond to one inbox entry | Verify the unique Mongo key and manual acknowledgement order |
-| Run the isolated drift scenario in `pnpm test:db` | A changed snapshot version yields `snapshot drift` twice | The checker never repairs rows. Test cleanup discards the temporary database |
+**Exercise**. In the isolated test, let the old relay finish after a second claim. Remove the token predicate and explain the failing assertion. Restore it before committing. Compare with a Mongo timeline read outage. Which operations can still commit while the projection lags?
 
-**Review prompt.** Which failures are retryable, which have ambiguous outcomes, and which are permanent? Propose deadlines, alert thresholds for oldest pending age, and a dead-letter replay policy. Distinguish partition behavior from ordinary asynchronous lag.
+## 9. Deploy a modular monolith locally
+
+Follow the [cloud lab](cloud.md). Inspect readiness versus liveness, migration ordering and recovery from duplicate delivery. Stop before AWS provisioning until you have a disposable account and a budget.

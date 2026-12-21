@@ -1,0 +1,5 @@
+apiVersion: v2
+name: careflow
+description: CareFlow cloud lab, one release and one PostgreSQL authority
+type: application
+version: 0.1.0

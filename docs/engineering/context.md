@@ -8,7 +8,7 @@ Keep each fact in the smallest source that owns it. Review generated changes wit
 |---|---|---|
 | Workspace manifests, pnpm globs and TypeScript references | [Dependency graph and scripts](../generated/workspaces.md) | Projects agree, internal edges use `workspace:*` and follow [the policy](../../scripts/workspaces.mjs) |
 | [Rule registry](../domain/rules.yaml), implementation anchors and tagged tests | [Rule-to-test matrix](../domain/business-rules.md) | Each ID has one matching enforcement locator and at least one active test. Unknown IDs fail |
-| [Wire contract](../../packages/contracts/src/index.ts) and [transition table](../../apps/api/src/appointments/domain.ts) | [Event catalogue](../domain/event-catalog.md) | Wire kinds and lifecycle keys agree. Payloads and routing suffixes come from TypeScript |
+| [Wire contract](../../packages/contracts/src/index.ts) and [transition table](../../apps/api/src/appointments/domain.ts) | [Event catalogue](../domain/event-catalog.md) | Wire kinds and lifecycle keys agree. Fact fields come from TypeScript. Review the SQS ID-only payload separately |
 | Numbered decisions in `docs/decisions` | [Decision index](../decisions/README.md) | Unique four-digit numbers, title, recognized status and required headings |
 
 **Manual refresh.** Run `pnpm context:sync` after changing the inputs. Only the four generated files are written and only when different. Review with `git diff`. `pnpm context:check` performs a read-only comparison and checks inline local Markdown links and heading references. No Docker services are needed.
@@ -47,7 +47,7 @@ On every PR, [policy](../../scripts/context/policy.mjs) compares the checkout wi
 | Change | Required evidence |
 |---|---|
 | Business rule | Retain IDs and point to an app or package source file. A new rule needs a tagged test. Changing the statement of an existing rule requires a new or changed callback tagged with its ID. Moving its source anchor alone is fine. |
-| Wire contract entry point | A change beyond comments or formatting needs a new or changed API, worker or integration test callback. Review backward compatibility explicitly. |
+| Wire contract entry point | A change beyond comments or formatting needs a new or changed API or integration test callback. Review backward compatibility explicitly. |
 | Accepted decision | Preserve its path and Decision section. To replace it, add an accepted ADR, mark the old one Superseded and link both ways with relative filenames. |
 
 Use a top-level `test('literal title', callback)` with an inline function. Renaming, moving or commenting a test cannot stand in for changing the callback. An unrelated callback can satisfy the wire check, and neither check measures assertion quality. Reviewers still check the behavior.

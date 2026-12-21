@@ -66,9 +66,15 @@ export class SqlAppointments implements Appointments {
       )
         throw new RuleViolation('transition');
 
-      // Exhausted retries of a waiting-room acknowledgement can repeat a ticket.
-      // The worker generates the ticket UUID. HTTP clients cannot supply it.
+      // Only a server-side ticket can supply an appointment UUID.
       const id = change.kind === 'booked' ? (change.ticketId ?? randomUUID()) : change.id;
+      if (change.kind === 'booked' && change.ticketId) {
+        const [, count] = await tx.query(
+          'DELETE FROM waiting_tickets WHERE clinic=$1 AND patient_id=$2 AND id=$3',
+          [clinic, patientId, id],
+        );
+        if (count !== 1) throw new RuleViolation('occupied');
+      }
       const event: Fact = {
         eventId: randomUUID(),
         appointmentId: id,

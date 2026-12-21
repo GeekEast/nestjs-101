@@ -43,7 +43,7 @@ MarkSent ==
     /\ relay' = Idle
     /\ UNCHANGED <<retries, ready, worker, writes>>
 
-\* Before acceptance this also models a failed/unroutable publish. After
+\* Before acceptance this also models a failed send. After
 \* acceptance the broker retains its copy and a retry can publish another.
 RelayCrash ==
     /\ relay # Idle /\ retries > 0
@@ -62,8 +62,8 @@ EarlyAck ==
     /\ worker' = [worker EXCEPT !.stage = "acked"]
     /\ UNCHANGED <<sent, relay, retries, ready, writes>>
 
-\* Mongo _id = eventId. One atomic document contains the inbox receipt,
-\* activity and simulated notification. Count effects, not handler calls.
+\* One SQL receipt per event ID makes the fact visible as an
+\* activity with a simulated notification. Count visible effects.
 Project ==
     /\ worker.stage = IF Mode = "earlyAck" THEN "acked" ELSE "received"
     /\ writes' = [writes EXCEPT ![worker.id] = IF Mode = "noInbox" THEN @ + 1 ELSE 1]
@@ -76,7 +76,7 @@ Ack ==
     /\ UNCHANGED <<sent, relay, retries, ready, writes>>
 
 \* A lost ACK has the same effect as a crash in "stored". Unacknowledged
-\* deliveries return to the queue. The Mongo document survives either way.
+\* deliveries return to the queue. The SQL receipt survives either way.
 WorkerCrash ==
     /\ worker.stage \in {"received", "stored", "acked"}
     /\ ready' = IF worker.stage = "acked" THEN ready

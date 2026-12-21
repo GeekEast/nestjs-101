@@ -1,24 +1,23 @@
-# Delivery and reconciliation runbook
+# Investigate delayed activity
 
-Use synthetic lab data only. Start with `docker compose --profile distributed ps` and `pnpm reconcile` from the root. Record the lab mode, request ID, appointment ID and event version. Keep notes, tokens, passwords and raw payloads out of logs and tickets.
+Use synthetic IDs. Keep connection strings, credentials, payloads and medical text out of tickets and logs. Check the active profile and clinic first. The timeline displays the latest 50 visible facts. An appointment can exist before activity appears.
 
-| Signal | First check | Next step | Recovery evidence |
-|---|---|---|---|
-| Pending rows in postgres, secure, clinics or care | Check the selected lab | Start timeline with MongoDB or distributed with its worker when projection is needed | Pending count decreases |
-| Pending rows keep growing with a relay | Inspect RabbitMQ health and API relay warnings, or Mongo health for local projection | Restore the failing dependency. The relay retries outstanding rows | New facts reach activity and backlog drains |
-| No pending rows but a missing activity | Check worker status and Rabbit queue depth. Confirm the patient's clinic and the latest-50 limit | Restart the worker if absent. Inspect the event ID and consumer warnings | One activity entry per event ID |
-| 503 or circuit_open | Check NATS, worker and MongoDB independently | Restore the worker. Wait five seconds and issue one probe | Successful lookup and current SQL detail |
-| Lost match acknowledgement | Compare the ticket UUID to an appointment using the assigned clinician's calendar | If a visit exists, verify the current queue head before a retry. A new head can represent another patient | Exactly one visit and no lingering original ticket |
-| Reconciliation issues | Compare the affected ID, ordered versions, snapshot and invoice | Preserve evidence. Pause affected changes and investigate before proposing repair | No mismatches in a subsequent read-only scan |
+| Symptom | Check | Safe action |
+|---|---|---|
+| Early lab has pending rows | `pnpm reconcile` against the lab database | Expected until the timeline projector runs |
+| Timeline lab returns 503 | `docker compose --profile labs ps` and Mongo availability | Restore Mongo, wait five seconds, try one read |
+| Cloud outbox growing | Relay warnings, pod restarts, SQS send permission and expired claims | Restore connectivity. Leases expire after 30 seconds. Do not mark rows sent manually |
+| Sent but absent | Worker pod, receive and delete permissions, visible and in-flight counts, oldest age, DLQ and SQL inbox | Restore worker. Wait through the visibility timeout. Check the event UUID once in the inbox |
+| DLQ growing | Distinguish malformed or unknown IDs from a prolonged SQL outage | Preserve evidence, fix cause and verify recovery with synthetic data. An authorized operator can redrive valid IDs under supervision. Stop on recurrent failures |
 
-## Read-only probes
+Read-only SQL for an authorized operator on the cloud database
 
-```sh
-docker compose exec postgres psql -U careflow -d careflow -c "SELECT count(*), min(seq) FROM outbox WHERE sent_at IS NULL"
-docker compose --profile distributed exec rabbit rabbitmqctl list_queues name messages_ready messages_unacknowledged consumers
-docker compose --profile distributed exec mongo mongosh --quiet careflow --eval "db.activity.countDocuments()"
+```sql
+SELECT count(*) AS pending, count(*) FILTER (WHERE leased_until > now()) AS leased
+FROM outbox WHERE sent_at IS NULL;
+SELECT count(*) AS sent_without_receipt
+FROM outbox o LEFT JOIN activity_inbox i USING(event_id)
+WHERE o.sent_at IS NOT NULL AND i.event_id IS NULL;
 ```
 
-Counts can differ during delivery. A broker confirm may precede the worker write. Invalid messages are rejected without a parking queue in this lab. Avoid bulk replay and queue purges. Reproduce a suspected duplicate with `pnpm test:system` in the [isolated harness](../../test/system.test.ts). See the [failure drills](../labs.md#8-isolate-failures).
-
-For a crash between the Mongo write and ACK, compare RabbitMQ's message ID with the activity document's `_id`. The worker can receive the same ID again. Use `pnpm model:check delivery` to walk the [failure traces](../../formal/delivery/README.md). Persistent redelivery can leave a queue busy even with one document per event.
+A transient gap is normal. Compare successive samples. Retention can expire and the DLQ is finite. If a confirmed message is missing after expiry, review the fact and receipt before planning a scoped replay with the same ID. Never reset shared volumes or replay a whole queue as a drill. Use `pnpm test:system` and the [model](../../formal/delivery/README.md) to practice.

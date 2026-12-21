@@ -68,6 +68,9 @@ if [ "$target" = all ] || [ "$target" = scheduling ]; then
   scheduling TRUE FALSE UniquePatient
 fi
 if [ "$target" = all ] || [ "$target" = delivery ]; then
+  protocol Lease normal 'Fenced OneEffect' safe
+  protocol Lease noFence 'Fenced OneEffect' Fenced
+  protocol Lease noInbox 'Fenced OneEffect' OneEffect
   delivery normal safe 'PROPERTY Recovery'
   delivery earlySent NoLostEvent ''
   delivery earlyAck NoLostEvent ''

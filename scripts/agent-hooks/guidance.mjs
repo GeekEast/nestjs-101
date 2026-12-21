@@ -8,10 +8,10 @@ const topics = [
   },
   {
     match:
-      /outbox|inbox|redeliver|rabbitmq|delivery|worker crash|重复投递|消息重试|消息投递|消息去重|消息丢失/i,
-    ids: ['EVT-003', 'EVT-002'],
+      /outbox|inbox|redeliver|sqs|delivery|worker crash|重复投递|消息重试|消息投递|消息去重|消息丢失/i,
+    ids: ['EVT-003', 'EVT-002', 'EVT-004'],
     evidence:
-      'ADR 0005, test/system.test.ts, test/delivery.property.test.ts, formal/delivery/Delivery.tla, formal/lean/CareFlow.lean (inbox_unique)',
+      'ADR 0009, test/cloud.test.ts, test/system.test.ts, test/delivery.property.test.ts, formal/delivery/Delivery.tla, formal/lean/CareFlow.lean (inbox_unique)',
   },
   {
     match: /booking|appointment|schedul|slot|预约|排班|挂号|改期/i,
@@ -27,12 +27,12 @@ const topics = [
   {
     match: /consultation|prescription|问诊|处方|就诊/i,
     ids: ['CLN-001', 'CLN-002'],
-    evidence: 'ADR 0001, test/postgres.test.ts (assignment and completion)',
+    evidence: 'ADR 0009, test/postgres.test.ts (assignment and completion)',
   },
   {
     match: /waiting[ -]?room|ticket|候诊|排队/i,
     ids: ['WRM-001'],
-    evidence: 'ADR 0005, test/system.test.ts, formal/waiting/Waiting.tla',
+    evidence: 'ADR 0009, test/cloud.test.ts, formal/waiting/Waiting.tla',
   },
   {
     match: /replay|event sourc|事件溯源|回放|重放/i,

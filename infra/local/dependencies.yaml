@@ -1,0 +1,68 @@
+# Disposable fixtures for the private kind test cluster only.
+apiVersion: v1
+kind: Service
+metadata:
+  name: db
+spec:
+  selector: {app: db}
+  ports: [{port: 5432}]
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: db
+  labels: {app: db}
+spec:
+  containers:
+    - name: postgres
+      image: POSTGRES_IMAGE_FROM_COMPOSE
+      envFrom:
+        - secretRef: {name: lab-database}
+      readinessProbe:
+        exec: {command: ["pg_isready", "-U", "postgres", "-h", "127.0.0.1"]}
+        periodSeconds: 2
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: sqs
+spec:
+  selector: {app: sqs}
+  ports: [{port: 9324}]
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: queue
+data:
+  elasticmq.conf: |
+    include classpath("application.conf")
+    node-address.host = "sqs"
+    queues {
+      activity {
+        defaultVisibilityTimeout = 3 seconds
+        deadLettersQueue { name = "failed", maxReceiveCount = 3 }
+      }
+      failed {}
+    }
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: sqs
+  labels: {app: sqs}
+spec:
+  containers:
+    - name: elasticmq
+      image: SQS_IMAGE_FROM_COMPOSE
+      volumeMounts:
+        - name: queue
+          mountPath: /opt/elasticmq.conf
+          subPath: elasticmq.conf
+      readinessProbe:
+        tcpSocket: {port: 9324}
+        periodSeconds: 2
+  volumes:
+    - name: queue
+      configMap:
+        name: queue

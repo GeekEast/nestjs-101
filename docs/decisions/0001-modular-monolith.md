@@ -1,6 +1,8 @@
 # Keep scheduling and care in the same API
 
-Status · Accepted
+Status · Superseded
+
+Continued with a new deployment boundary in [the cloud monolith decision](0009-cloud-monolith.md).
 
 ## Context
 

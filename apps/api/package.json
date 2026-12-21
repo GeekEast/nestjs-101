@@ -19,9 +19,9 @@
     "test": "tsc -b && node --test \"dist/test/**/*.test.js\""
   },
   "dependencies": {
-    "@careflow/contracts": "workspace:*",
+    "@aws-sdk/client-sqs": "catalog:",
     "@careflow/activity": "workspace:*",
-    "@nats-io/transport-node": "catalog:",
+    "@careflow/contracts": "workspace:*",
     "@nestjs/common": "catalog:",
     "@nestjs/core": "catalog:",
     "@nestjs/cqrs": "catalog:",
@@ -30,7 +30,6 @@
     "@nestjs/platform-express": "catalog:",
     "@nestjs/swagger": "catalog:",
     "@nestjs/typeorm": "catalog:",
-    "amqplib": "catalog:",
     "class-transformer": "catalog:",
     "class-validator": "catalog:",
     "mongoose": "catalog:",
@@ -41,11 +40,10 @@
     "typeorm": "catalog:"
   },
   "devDependencies": {
-    "fast-check": "catalog:",
-    "@types/amqplib": "catalog:",
     "@types/express": "catalog:",
     "@types/node": "catalog:",
     "@types/supertest": "catalog:",
+    "fast-check": "catalog:",
     "supertest": "catalog:",
     "typescript": "catalog:"
   }

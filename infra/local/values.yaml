@@ -1,0 +1,5 @@
+local: true
+image: careflow:preflight
+queueURL: http://sqs:9324/000000000000/activity
+relayReplicas: 2
+workerReplicas: 2

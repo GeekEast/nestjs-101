@@ -6,11 +6,12 @@ Keep accepted history. Record a replacement in a new [decision](template.md) and
 
 | ID | Decision | Status |
 |---|---|---|
-| 0001 | [Keep scheduling and care in the same API](0001-modular-monolith.md) | Accepted |
+| 0001 | [Keep scheduling and care in the same API](0001-modular-monolith.md) | Superseded |
 | 0002 | [Scope identities and records by clinic](0002-multi-tenancy.md) | Accepted |
 | 0003 | [Arbitrate scheduling conflicts in PostgreSQL](0003-postgresql.md) | Accepted |
 | 0004 | [Replay appointment lifecycle only](0004-event-sourcing.md) | Accepted |
-| 0005 | [Separate durable activity from interactive queue operations](0005-delivery.md) | Accepted |
+| 0005 | [Separate durable activity from interactive queue operations](0005-delivery.md) | Superseded |
 | 0006 | [Generate verifiable facts and review design intent](0006-shared-context.md) | Accepted |
 | 0007 | [Check generated context in GitHub Actions](0007-context-actions.md) | Accepted |
 | 0008 | [Require deterministic context checks and keep AI review advisory](0008-context-policy.md) | Accepted |
+| 0009 | [Keep one release and move waiting-room matching into SQL](0009-cloud-monolith.md) | Accepted |

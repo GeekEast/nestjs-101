@@ -6,7 +6,25 @@ import { databaseOptions } from './schema';
 async function migrate() {
   const db = await new DataSource(databaseOptions(settings('postgres').database)).initialize();
   try {
-    const applied = await db.runMigrations();
+    // A rolling release and a retried job must not race TypeORM's history check.
+    const lock = db.createQueryRunner();
+    await lock.connect();
+    await lock.query('SELECT pg_advisory_lock(8271041)');
+    const applied = await db.runMigrations().finally(async () => {
+      await lock.query('SELECT pg_advisory_unlock(8271041)');
+      await lock.release();
+    });
+    if (process.env.CLOUD_GRANTS === 'true')
+      await db.query(`
+      GRANT SELECT, INSERT, UPDATE ON members,slots,appointments,charts,invoices TO careflow_api;
+      GRANT SELECT,INSERT,UPDATE,DELETE ON sessions,waiting_tickets TO careflow_api;
+      GRANT SELECT,INSERT ON facts,audit,outbox TO careflow_api;
+      GRANT SELECT ON activity_inbox TO careflow_api;
+      GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO careflow_api;
+      GRANT SELECT, UPDATE ON outbox TO careflow_relay;
+      GRANT SELECT(id) ON facts TO careflow_worker;
+      GRANT INSERT ON activity_inbox TO careflow_worker;
+    `);
     console.log(
       'Applied migrations:',
       applied.map((m) => m.name),
@@ -15,4 +33,7 @@ async function migrate() {
     await db.destroy();
   }
 }
-void migrate();
+void migrate().catch(() => {
+  console.error('Migration failed. Check database connectivity and schema history.');
+  process.exitCode = 1;
+});

@@ -107,20 +107,10 @@ function events({ read }) {
   const fact = tree.statements.find(
     (n) => ts.isInterfaceDeclaration(n) && n.name.text === 'Fact',
   );
-  const request = tree.statements.find(
-    (n) => ts.isTypeAliasDeclaration(n) && n.name.text === 'RequestMessage',
-  );
-  const route = (name) => {
-    const suffix = variable(tree, name).body.right;
-    assert(ts.isStringLiteral(suffix), 'Expected a versioned routing suffix for ' + name);
-    return tick('<namespace>' + suffix.text);
-  };
   const lines = [
     '# Event catalogue',
     '',
-    'The [SQL adapter](../../apps/api/src/db/appointments.ts) appends one fact per accepted change. The [relay](../../apps/api/src/delivery/relay.ts) publishes to RabbitMQ ' +
-      route('queue') +
-      '. The [projector](../../packages/activity/src/index.ts) deduplicates on eventId. Only the distributed lab uses a broker.',
+    'The [SQL adapter](../../apps/api/src/db/appointments.ts) appends one fact per accepted change. The [cloud relay](../../apps/api/src/cloud/delivery.ts) sends only its UUID to SQS. The [timeline lab](../../apps/api/src/delivery/relay.ts) projects facts directly to MongoDB.',
     '',
     '## Appointment lifecycle',
     '',
@@ -144,19 +134,9 @@ function events({ read }) {
     fact.getText(),
     '```',
     '',
-    'Version orders facts within an appointment. The routing suffix versions the wire contract. IDs and timestamps remain sensitive metadata. Never include chart text, credentials or financial details.',
+    'Version orders facts within an appointment. IDs and timestamps remain sensitive metadata. Never include chart text, credentials or financial details.',
     '',
-    '## Request and reply',
-    '',
-    'The [API client](../../apps/api/src/delivery/delivery.module.ts) sends these requests to ' +
-      route('subject') +
-      '. The [worker](../../apps/worker/src/waiting.ts) returns a result or an error. A timeout can follow a successful write.',
-    '',
-    '```ts',
-    request.getText(),
-    '```',
-    '',
-    'See [failure windows](../architecture.md#extract-only-the-asynchronous-work) and [delivery decisions](../decisions/0005-delivery.md).',
+    'See [failure windows](../architecture.md) and [delivery decisions](../decisions/0009-cloud-monolith.md).',
   ];
   return lines.join('\n');
 }
@@ -164,7 +144,7 @@ function events({ read }) {
 export function activeTests({ files, read }) {
   const results = [];
   const tests = files.filter((file) =>
-    /^(?:apps\/(api|worker)\/test\/.+|test\/[^/]+)\.test\.ts$/.test(file),
+    /^(?:apps\/api\/test\/.+|test\/[^/]+)\.test\.ts$/.test(file),
   );
   for (const file of tests) {
     const tree = syntax(file, read(file));

@@ -1,6 +1,8 @@
 # Separate durable activity from interactive queue operations
 
-Status · Accepted
+Status · Superseded
+
+Replaced by [the cloud monolith decision](0009-cloud-monolith.md). The transports below are historical.
 
 ## Context
 

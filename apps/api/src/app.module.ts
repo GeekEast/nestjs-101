@@ -15,10 +15,10 @@ import { Charts, ConsultationsController } from './care/consultations';
 import { DocumentsController } from './care/documents';
 import { SqlAppointments } from './db/appointments';
 import { databaseOptions } from './db/schema';
-import { DeliveryModule, WaitingController } from './delivery/delivery.module';
+import { DeliveryModule } from './delivery/delivery.module';
 import { Directory, DirectoryController, PrivacyController } from './directory';
 import { SETTINGS, Settings } from './settings';
-import { ProjectionModule } from '@careflow/activity';
+import { CloudTimeline, CloudWaiting, DrainState, Health } from './cloud/http';
 
 @Module({ controllers: [DirectoryController], providers: [Directory], exports: [Directory] })
 class DirectoryModule {}
@@ -44,15 +44,8 @@ class CareModule {}
 @Module({})
 export class AppModule {
   static register(config: Settings): DynamicModule {
-    const { secure, care, timeline, distributed } = config;
-    const delivery = DeliveryModule.register({
-      namespace: config.namespace,
-      nats: config.nats,
-      rabbit: config.rabbit,
-    });
-    if (timeline && !distributed) {
-      delivery.imports = [MongooseModule.forRoot(config.mongo), ProjectionModule];
-    }
+    const { secure, care, timeline } = config;
+    const cloud = config.lab === 'cloud';
     return {
       module: AppModule,
       imports: [
@@ -62,15 +55,21 @@ export class AppModule {
         CqrsModule.forRoot(),
         SchedulingModule,
         ...(care ? [CareModule] : []),
-        ...(timeline ? [delivery] : []),
+        ...(timeline
+          ? [
+              MongooseModule.forRoot(config.mongo, { serverSelectionTimeoutMS: 1000 }),
+              DeliveryModule.register({ batchSize: 25, pollMs: 500 }),
+            ]
+          : []),
       ],
       controllers: [
+        ...(config.lab === 'cloud' ? [Health, CloudTimeline, CloudWaiting] : []),
         ...(secure ? [AuthController, PrivacyController] : []),
-        ...(timeline ? [DocumentsController] : []),
-        ...(distributed ? [WaitingController] : []),
+        ...(timeline || cloud ? [DocumentsController] : []),
       ],
       providers: [
         { provide: SETTINGS, useValue: config },
+        ...(config.lab === 'cloud' ? [DrainState] : []),
         Identity,
         { provide: APP_GUARD, useClass: AccessGuard },
       ],

@@ -86,9 +86,9 @@ test('public packages are importable while cross-app, deep and relative bypasses
   const api = 'apps/api/src/main.ts';
   assert.deepEqual(await check(api, "import '@careflow/contracts';"), []);
   for (const src of [
-    "import '@careflow/worker';",
+    "import '@careflow/integration';",
     "export * from '@careflow/contracts/src';",
-    "import('../../worker/src/main');",
+    "import('../../../test/cloud.test');",
   ]) {
     assert.ok((await check(api, src)).includes('careflow/boundaries'), src);
   }
