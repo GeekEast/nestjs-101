@@ -1,0 +1,8 @@
+# HTTP and message contracts
+
+- Use stable resource IDs. Reads use GET. POST creates resources or expresses actions such as `/appointments/{id}/cancel`. Explicit actions keep illegal state patches out of the wire format. A duplicate POST is not generally safe to retry.
+- Decorate DTO properties for validation and OpenAPI. Whitelist accepted fields, reject unknown keys and parse UUIDs at the route boundary. Convert numeric query strings narrowly. Use stable ordering with a unique tie-breaker. Current offset pages default to 20 and cap at 100.
+- In protected labs use `@Roles` or `@Needs` for action permission and check the target in the use case. `@Public` requires an explicit reason. Tenant headers select context. Verified membership and record ownership grant access.
+- For domain failures keep machine codes stable and localize display text. Use 400 for malformed input, 401 for missing identity, 403 for denied capabilities, 404 for missing or concealed targets, 409 for conflicts, 422 for unsatisfied business prerequisites and 503 for unavailable dependencies. Default Nest errors and domain errors have different envelopes today.
+- Check the selected lab's `/docs-json` and update response schemas when changing shapes. Keep existing wire terms such as `doctorId` compatible. For a breaking change, introduce a version, migrate readers before writers and test old payloads during the overlap.
+- Facts contain a stable event ID, clinic, aggregate ID, stream version and times. Preserve previous meanings. Validate broker input at the consumer. Review the [event catalogue](../domain/event-catalog.md) and exercise duplicate and out-of-order cases.

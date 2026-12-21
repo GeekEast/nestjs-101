@@ -1,0 +1,25 @@
+# CareFlow glossary
+
+Use these terms in discussions, DTOs and reviews. [The ontology](ontology.md) records relationships. [The rule catalogue](business-rules.md) records enforced behavior.
+
+| Term | Meaning in this lab | Code or storage |
+|---|---|---|
+| Clinic | Tenant and unit of appointment ownership. North and south are protected. Sandbox is reserved for anonymous demos. | `Clinic` and `members.clinic` |
+| Member | One account in one clinic. A handle is unique within that clinic. | `Member` |
+| Actor | Request identity with member ID, clinic, role and grants. The sandbox supplies a synthetic administrator. | `Actor` |
+| Patient | Member receiving care. Their intake profile spans their appointments in this clinic. | `role = patient`, `profile` |
+| Practitioner | Member who publishes availability and conducts assigned consultations. | `role = practitioner`. Existing wire and column name `doctorId` identifies this member. |
+| Slot | One published practitioner start on a UTC half-hour boundary. A cancelled appointment can release it. | `Slot` |
+| Appointment | Durable agreement between patient and practitioner at a slot. Its ID survives rescheduling. | `Appointment`, SQL entity `Visit` |
+| Visit | Storage name for the current appointment snapshot. Prefer appointment in new domain language. | `appointments` table |
+| Consultation | The clinical phase between starting and completing the appointment. It shares the appointment ID. | `in_progress` and `completed` |
+| Chart | Appointment-scoped notes, simulated prescription decision and markers for training documents. | `ChartRow` |
+| Prescription request | A simulated review that can be pending, approved or declined. Approval changes a status only. | `chart.prescription` |
+| Invoice | Amount owed for a completed appointment, in demo cents. | `invoices.appointment_id` |
+| Payment or refund | A conditional change to one invoice's status. No payment ledger or insurer claim is submitted. | `pending → paid → refunded` |
+| Ticket | Worker-issued waiting-room identity reused as appointment ID on successful matching. | `Waiting.ticketId` |
+| Fact | One accepted appointment lifecycle event in a versioned stream. | `Fact`, SQL `facts` |
+| Activity | A patient's projected event with a simulated notification. It may arrive later than the SQL commit. | MongoDB `activity` |
+| Audit entry | Actor, action, target and time for selected reads and changes. The source of appointment replay is the fact stream. | SQL `audit` |
+
+A role answers which responsibilities an account has. A claim grants a named action. Assignment and ownership determine which record that actor may act on.

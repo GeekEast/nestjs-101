@@ -16,7 +16,7 @@
     "intro": "tsc -b && node --env-file-if-exists=../../.env dist/src/intro.js",
     "migrate": "tsc -b && node --env-file-if-exists=../../.env dist/src/db/migrate.js",
     "reconcile": "tsc -b && node --env-file-if-exists=../../.env dist/src/db/reconcile.js",
-    "test": "tsc -b && node --test dist/test/domain.test.js dist/test/http.test.js"
+    "test": "tsc -b && node --test \"dist/test/**/*.test.js\""
   },
   "dependencies": {
     "@careflow/contracts": "workspace:*",

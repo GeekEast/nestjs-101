@@ -19,7 +19,7 @@ test('reconciliation detects drift without repairing it or classifying backlog a
     assert.deepEqual((await reconcile(db)).issues, [{ id: body.id, issue: 'snapshot drift' }]);
 });
 
-test('two API instances race eight patients, cancel twice and roll back an outbox failure', async (t) => {
+test('[SCH-001 SCH-003 EVT-002] one booking wins, one cancellation releases, failed outbox rolls back', async (t) => {
   const { db, config, cleanups, http, register, slot } = await clinic(t, 'postgres');
   assert.deepEqual(await db.runMigrations(), []);
   const other = await api(config);
@@ -70,7 +70,7 @@ test('two API instances race eight patients, cancel twice and roll back an outbo
   }
 });
 
-test('patient time conflicts across practitioners, moves preserve history and free the old slot', async (t) => {
+test('[SCH-002] patient time conflicts across practitioners and moves preserve history', async (t) => {
   const { http, patient, staff, slot } = await clinic(t, 'secure');
   const p = await patient();
   const a = await staff('doctor'),
@@ -99,7 +99,7 @@ test('patient time conflicts across practitioners, moves preserve history and fr
   await book(s2).expect(201);
 });
 
-test('sessions revoke, clinic headers cannot elevate and receptionist permissions exclude charts', async (t) => {
+test('[IAM-001] clinic headers cannot elevate and session logout revokes the cookie', async (t) => {
   const { app, http, staff, patient, config, slot } = await clinic(t, 'clinics');
   await http.get('/slots').expect(401);
   await http.get('/slots').set('Authorization', 'Bearer bad').expect(401);
@@ -136,7 +136,7 @@ test('sessions revoke, clinic headers cannot elevate and receptionist permission
   );
 });
 
-test('only assigned practitioner can complete, only one invoice and one payment, chart text stays local', async (t) => {
+test('[CLN-001 CLN-002 BIL-001 IAM-002] assignment, closure, invoice and chart boundaries', async (t) => {
   const { http, db, patient, staff, slot } = await clinic(t, 'care');
   for (const [site, cents] of [
     ['north', 8000],
@@ -181,6 +181,8 @@ test('only assigned practitioner can complete, only one invoice and one payment,
     await post('complete').expect(422);
     await post('prescription/decision').send({ decision: 'declined' }).expect(201);
     await post('documents').send({ type: 'referral' }).expect(201);
+    await post('complete', second.headers).expect(404);
+    await post('complete', p.headers).expect(403);
     assert.deepEqual(
       (await Promise.all([post('complete'), post('complete')])).map((r) => r.status).sort(),
       [201, 409],
@@ -203,7 +205,7 @@ test('only assigned practitioner can complete, only one invoice and one payment,
       .expect(201);
     assert.equal((await http.get(invoice).set(p.headers)).body.status, 'refunded');
     const entries = await http.get('/audit?limit=100').set(admin.headers).expect(200);
-    assert.ok(entries.body.every((e: any) => e.clinic === site));
+    assert.ok(entries.body.every((e: { clinic: string }) => e.clinic === site));
     assert.ok(!JSON.stringify(entries.body).includes('confidential'));
   }
   assert.equal((await db.query('SELECT * FROM invoices')).length, 3);

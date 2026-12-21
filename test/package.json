@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "build": "tsc -b",
-    "test": "tsc -b && node --test dist/postgres.test.js dist/system.test.js",
+    "test": "tsc -b && node --test \"dist/*.test.js\"",
     "test:db": "tsc -b && node --test dist/postgres.test.js",
     "test:system": "tsc -b && node --test dist/system.test.js"
   },

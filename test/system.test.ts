@@ -17,7 +17,7 @@ async function eventually(check: () => Promise<boolean>) {
   assert.fail('Timed out waiting for projection');
 }
 
-test('direct projector uses one Mongo document per event and PDF renders off-thread', async (t) => {
+test('[EVT-003] direct projector uses one Mongo document per event and PDF renders off-thread', async (t) => {
   const { http, staff, patient, slot, db, config, cleanups } = await clinic(t, 'timeline');
   const mongo = await createConnection(config.mongo).asPromise();
   cleanups.unshift(async () => {
@@ -63,7 +63,7 @@ test('direct projector uses one Mongo document per event and PDF renders off-thr
   await http.get('/me/timeline').set(stranger.headers).expect(200, []);
 });
 
-test('real broker redelivery, waiting-room contention, recovery after lost ack and dependency outage', async (t) => {
+test('[EVT-003 WRM-001] broker redelivery, waiting-room contention, lost ack and outage', async (t) => {
   const { http, staff, patient, slot, db, config, cleanups } = await clinic(t, 'distributed');
   const mongo = await createConnection(config.mongo).asPromise();
   cleanups.unshift(async () => {

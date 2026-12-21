@@ -1,0 +1,15 @@
+# Team conventions
+
+Use these defaults in new work. The [baseline review](baseline.md) separates current enforcement from open gaps.
+
+| Concern | Team default | Evidence |
+|---|---|---|
+| Language | Strict TypeScript. Narrow untrusted input. Give exported package contracts explicit shapes. Keep dependency versions in the pnpm catalog where shared. | Project references, ESLint and Prettier |
+| Vocabulary | Use the [glossary](../domain/glossary.md). Use PascalCase types, camelCase fields, singular names for entities and past tense for lifecycle facts. | Review wire compatibility before renaming |
+| Ownership | Group behavior by [context](../domain/bounded-contexts.md). Prefer a pure function for a deterministic invariant and a provider for stateful dependencies. | [Dependency policy](../../scripts/workspaces.mjs) |
+| Time | Accept explicit UTC instants. Format local time only at the edge. Scheduling uses half-hour UTC starts. | DTO and SQL constraints |
+| Money | Use integer minor units. Keep existing lab charges in demo cents. Specify currency and rounding explicitly before handling multiple currencies. | Invoice tests |
+| Security | Synthetic data only. Scope queries to the actor's verified clinic. Check resource ownership after grants. Exclude credentials, notes and profiles from integration events. | Negative access tests and payload assertions |
+| Changes | Prefer focused Conventional Commits such as `feat(scheduling): enforce slot ownership`. Link changed rule IDs and decisions in review. | [PR template](../../.github/pull_request_template.md) |
+
+Start with [architecture principles](architecture-principles.md), [API design](api-design.md), [database rules](database.md), [testing](testing.md) and [observability](observability.md) as relevant. Run `pnpm check` before the full Docker suite.

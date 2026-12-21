@@ -18,7 +18,7 @@ const booked: Fact = {
   startsAt: '2030-02-01T12:00:00Z',
 };
 
-test('the booking stream replays multiple moves and rejects gaps and identity changes', () => {
+test('[EVT-001] replay rejects gaps and identity changes', () => {
   const moved: Fact = { ...booked, kind: 'rescheduled', slotId: 't', eventId: '2', version: 2 };
   const started: Fact = { ...moved, kind: 'started', version: 3, eventId: '3' };
   const finished: Fact = { ...started, kind: 'completed', eventId: '4', version: 4 };
@@ -28,12 +28,12 @@ test('the booking stream replays multiple moves and rejects gaps and identity ch
   assert.throws(() => replay([booked, { ...moved, clinic: 'south' }]), /stale/);
   assert.throws(() => replay([]), /missing/);
 });
-test('no transition out of a terminal state', () => {
+test('[SCH-004] no transition out of a terminal state', () => {
   for (const terminal of ['cancelled', 'completed'] as const)
     for (const kind of ['booked', 'started', 'completed', 'rescheduled', 'cancelled'] as const)
       assert.throws(() => transition(terminal, kind), /transition/);
 });
-test('completion requires notes and a resolved request', () => {
+test('[CLN-002] completion requires notes and a resolved request', () => {
   assert.throws(
     () => requireComplete({ notes: '', documents: [], prescription: 'none' }),
     /incomplete/,

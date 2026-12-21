@@ -21,12 +21,24 @@
     "test": "pnpm --filter @careflow/api test && pnpm --filter @careflow/worker test",
     "test:db": "pnpm --filter @careflow/integration test:db",
     "test:system": "pnpm --filter @careflow/integration test:system",
-    "verify": "pnpm build && pnpm -r test",
-    "format": "prettier --write \"{apps/*/{src,test},packages/*/src,test}/**/*.ts\""
+    "context:sync": "node scripts/context.mjs --write",
+    "context:check": "node scripts/context.mjs --check",
+    "context:review": "node scripts/context/review.mjs",
+    "context:install": "node scripts/context/install.mjs",
+    "test:context": "node --test scripts/context/context.test.mjs",
+    "lint": "eslint apps packages test scripts eslint.config.mjs --max-warnings=0",
+    "check": "pnpm context:check && pnpm test:context && pnpm lint && pnpm format:check",
+    "verify": "pnpm check && pnpm build && pnpm -r test",
+    "format": "prettier --write \"{apps/*/{src,test},packages/*/src,test}/**/*.ts\" \"scripts/**/*.{mjs,cjs}\" eslint.config.mjs",
+    "format:check": "prettier --check \"{apps/*/{src,test},packages/*/src,test}/**/*.ts\" \"scripts/**/*.{mjs,cjs}\" eslint.config.mjs"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
     "dotenv": "^16.6.1",
+    "eslint": "^10.17.0",
     "prettier": "^3.6.2",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "typescript-eslint": "^8.76.0",
+    "yaml": "^2.9.1"
   }
 }

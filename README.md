@@ -4,6 +4,12 @@ A virtual clinic offers scheduled consultations and a shared waiting room. The h
 
 **Synthetic records only.** No real patient data, clinical decisions, prescriptions, payments, claims, email or SMS. All clinical documents are explicitly marked invalid for clinical use.
 
+## Shared engineering context
+
+Start with [CONTRIBUTING](CONTRIBUTING.md) or [AGENTS.md](AGENTS.md). Look up the [domain model](docs/domain/ontology.md), [rules and tests](docs/domain/business-rules.md), [event catalogue](docs/domain/event-catalog.md), [team conventions](docs/engineering/conventions.md) and [decision log](docs/decisions/README.md).
+
+After installation, run `pnpm context:install` once per clone for automatic pre-commit refresh. Use `pnpm context:sync` for a manual refresh or `pnpm context:check` to detect drift. [Context maintenance](docs/engineering/context.md) explains generated content and human review.
+
 ## Start with PostgreSQL
 
 Use Node 24, pnpm 12.18.0 and Docker Compose. From the project root run
@@ -73,6 +79,7 @@ For step 6 run `docker compose --profile distributed up -d --wait mongo`. To jum
 
 | Command | Dependencies | Coverage |
 |---|---|---|
+| `pnpm check` | Node | Context freshness, links, generator tests, workspace boundaries, ESLint and formatting |
 | `pnpm test` | Node | Domain, breaker, config, in-process HTTP and worker message validation |
 | `pnpm test:db` | Compose PostgreSQL | Races, rollback, tenant boundaries, state transitions and drift |
 | `pnpm test:system` | Full Compose stack | MongoDB, PDF page count, real messaging, outage and recovery windows |

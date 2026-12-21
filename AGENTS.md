@@ -1,0 +1,25 @@
+# CareFlow contributor context
+
+CareFlow is a public NestJS and TypeScript engineering lab for a synthetic multi-clinic telehealth platform. Preserve the progressive labs and their small, explicit failure cases. Use only synthetic data. Keep secrets, real clinical documents and personal records out of fixtures, logs and commits.
+
+## Before editing
+
+- Read [CONTRIBUTING](CONTRIBUTING.md) and the [conventions](docs/engineering/conventions.md). Check [the baseline](docs/engineering/baseline.md) before interpreting a limitation as an intended production requirement.
+- For workflow changes consult the [glossary](docs/domain/glossary.md), [ontology](docs/domain/ontology.md), [ownership map](docs/domain/bounded-contexts.md) and [business rules](docs/domain/business-rules.md). Verify behavior in the owning source and tests.
+- For changes to contracts, persistence or deployment read the relevant [ADR](docs/decisions/README.md) and [failure boundaries](docs/architecture.md).
+
+## Boundaries
+
+- `apps/api` owns HTTP, identity, schedules, consultations, mock finance, TypeORM migrations and the relay. `apps/worker` owns Rabbit consumption, NATS replies and the waiting room.
+- `packages/contracts` holds dependency-free wire definitions. `packages/activity` holds the shared MongoDB projection. Neither app imports the other. Only `test` integrates both through package entry points.
+- Preserve clinic scope and object authorization. Apply appointment changes, invoice creation when applicable, audit and outbox writes in the same SQL transaction. Keep broker calls outside it. A stale timeline is never booking authority.
+- Prefer local rules and explicit boundaries. Add shared runtime abstractions only when two consumers require identical behavior.
+
+## Finishing a change
+
+1. Update the closest tests. When an invariant changes, update `docs/domain/rules.yaml` and the corresponding tagged tests. Preserve existing IDs.
+2. Run `pnpm context:review` against the base ref to identify guidance worth revisiting. Update human-authored context when the meaning, operating procedure or trade-off changes. See [context maintenance](docs/engineering/context.md).
+3. Run `pnpm context:sync` to refresh generated files. Review their diff. Never hand-edit generated Markdown.
+4. Run `pnpm check` for context, lint and formatting. Run `pnpm test` for fast app tests or `pnpm infra` then `pnpm verify` for the complete suite. Tests use the local Compose addresses and disposable namespaces. Report any checks that could not run.
+
+Do not reset shared volumes or publish real messages during an exercise. Use the isolated harness for faults and [runbook](docs/runbooks/delivery.md) for investigation.

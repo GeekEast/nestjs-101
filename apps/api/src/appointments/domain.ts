@@ -33,15 +33,19 @@ export interface Chart {
   documents: ('certificate' | 'referral' | 'pathology')[];
 }
 
+// Each fact has one legal predecessor. The catalogue reads this same table.
+const lifecycle: Record<Kind, [Status | undefined, Status]> = {
+  booked: [undefined, 'scheduled'],
+  rescheduled: ['scheduled', 'scheduled'],
+  cancelled: ['scheduled', 'cancelled'],
+  started: ['scheduled', 'in_progress'],
+  completed: ['in_progress', 'completed'],
+};
+
 export function transition(status: Status | undefined, kind: Kind): Status {
-  if (!status && kind === 'booked') return 'scheduled';
-  if (status === 'scheduled') {
-    if (kind === 'rescheduled') return 'scheduled';
-    if (kind === 'cancelled') return 'cancelled';
-    if (kind === 'started') return 'in_progress';
-  }
-  if (status === 'in_progress' && kind === 'completed') return 'completed';
-  throw new RuleViolation('transition');
+  if (!Object.hasOwn(lifecycle, kind) || lifecycle[kind][0] !== status)
+    throw new RuleViolation('transition');
+  return lifecycle[kind][1];
 }
 
 export function apply(previous: Appointment | undefined, event: Fact): Appointment {

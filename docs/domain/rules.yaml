@@ -1,0 +1,53 @@
+# Stable IDs. Keep the source locator specific enough to find the enforcing code.
+SCH-001:
+  rule: Only one non-cancelled appointment can occupy a practitioner slot in a clinic.
+  source: apps/api/src/db/schema.ts
+  anchor: CREATE UNIQUE INDEX one_per_slot
+SCH-002:
+  rule: A patient can have at most one non-cancelled appointment per start time in a clinic, across practitioners.
+  source: apps/api/src/db/schema.ts
+  anchor: CREATE UNIQUE INDEX one_per_patient
+SCH-003:
+  rule: Cancelling a scheduled appointment frees the slot. A second cancellation fails.
+  source: apps/api/src/db/schema.ts
+  anchor: CREATE UNIQUE INDEX one_per_slot
+SCH-004:
+  rule: Completed and cancelled appointments have no outgoing lifecycle transitions.
+  source: apps/api/src/appointments/domain.ts
+  anchor: const lifecycle
+IAM-001:
+  rule: In protected labs the selected clinic must equal the authenticated actor's clinic.
+  source: apps/api/src/access/access.ts
+  anchor: actor.clinic !== clinic
+IAM-002:
+  rule: Only the patient and the assigned practitioner can read that appointment's chart. Notes stay out of event payloads and audit entries.
+  source: apps/api/src/appointments/domain.ts
+  anchor: function canReadChart
+CLN-001:
+  rule: Only the assigned practitioner can complete an in-progress consultation.
+  source: apps/api/src/care/consultations.ts
+  anchor: "@Post('complete')"
+CLN-002:
+  rule: Completion requires nonblank notes and no pending prescription request.
+  source: apps/api/src/appointments/domain.ts
+  anchor: function requireComplete
+BIL-001:
+  rule: Completing a consultation creates exactly one invoice for its appointment. The same pending invoice cannot be paid twice.
+  source: apps/api/src/db/appointments.ts
+  anchor: INSERT INTO invoices
+EVT-001:
+  rule: A stream starts at version 1, increments by one and retains clinic, appointment, patient and practitioner identity.
+  source: apps/api/src/appointments/domain.ts
+  anchor: function apply
+EVT-002:
+  rule: A committed lifecycle transition includes its fact, snapshot, audit entry and outbox intent in the same SQL transaction.
+  source: apps/api/src/db/appointments.ts
+  anchor: INSERT INTO outbox
+EVT-003:
+  rule: Repeated delivery of the same event ID creates one activity document, including its simulated notification.
+  source: packages/activity/src/index.ts
+  anchor: $setOnInsert
+WRM-001:
+  rule: A waiting-room ticket can create at most one appointment even if its acknowledgement is lost.
+  source: apps/api/src/db/appointments.ts
+  anchor: change.ticketId

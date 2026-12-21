@@ -4,19 +4,7 @@
 
 ## Workspace boundaries
 
-Arrows indicate package imports. Each app builds without the other. The integration workspace is the only consumer of both app entry points.
-
-```mermaid
-flowchart TD
-  Tests["@careflow/integration"] --> API["@careflow/api"]
-  Tests --> Worker["@careflow/worker"]
-  API --> Activity["@careflow/activity"]
-  Worker --> Activity
-  Tests --> Contracts["@careflow/contracts"]
-  Activity --> Contracts
-  API --> Contracts
-  Worker --> Contracts
-```
+The [generated workspace graph](generated/workspaces.md) shows internal package dependencies. Each app builds without the other. The integration workspace is the only consumer of both app entry points. See the [decision log](decisions/README.md) for alternatives and review triggers.
 
 The [contract package](../packages/contracts/src/index.ts) contains the wire format. The [worker](../apps/worker/src/validate.ts) validates incoming messages at runtime. Appointment transitions, database entities and authorization policy remain private to the API. The activity module has two hosts across the learning path. The timeline lab loads it in the API and the distributed lab loads it in the worker.
 

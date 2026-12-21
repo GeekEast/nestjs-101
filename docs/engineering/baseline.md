@@ -1,0 +1,16 @@
+# Baseline review
+
+The starting point is the [monorepo conversion](https://github.com/GeekEast/nestjs-101/commit/6b46df06501ea209d5c2f88c8e0162c44575d6da). This review records limitations of the training application. It is not a production readiness certification.
+
+| Area | Observed gap | Next proof to require |
+|---|---|---|
+| Language | `Visit` persists Appointment, `doctorId` means practitioner and consultations have no separate ID | Preserve wire names until a compatible migration exists |
+| Access | Demo credentials are shared across sites. Sessions are local. Tenant predicates live in application code. Completed encounters retain profile access. | Define revocation policy and test cross-replica denial before broadening access |
+| API | Inconsistent error envelopes and partial Swagger responses. HTTP retries lack a general idempotency key. | Consumer compatibility fixture and a lost-response retry test |
+| Scheduling | Equality assumes a fixed grid. Concurrent reschedules can both succeed serially. | Range and version conflict tests from [the labs](../labs.md) |
+| Billing | Demo cents have no currency field. Payment and refund mutate one status. | Require explicit currency, settlement evidence and reconciliation before any payment integration |
+| Streaming | Application-only immutability, no upcasting or dead-letter parking, one relay and limited retry controls | Rebuild a second projection and account for every duplicate or rejected ID |
+| Operations | Selected audit entries, warnings and handler timings only | Demonstrate correlation across the relay and worker without logging chart data |
+| Tests | A tagged scenario can exercise multiple rules. Some broad integration tests share setup. | Review assertion scope and split tests when failures become ambiguous |
+
+Revisit the affected row when fixing a gap. Record enduring changes in the [decision log](../decisions/README.md).
