@@ -1,0 +1,97 @@
+import { execFileSync } from 'node:child_process';
+import { cpSync, mkdtempSync, rmSync, lstatSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { parseAllDocuments } from 'yaml';
+import assert from 'node:assert/strict';
+
+const trivy =
+  'aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36';
+const gitleaks =
+  'zricethezav/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f';
+const kubeconform =
+  'ghcr.io/yannh/kubeconform:v0.8.0@sha256:faffaf43f95aa6425306e1ab8d6fcad72acb9049158f38e574c085ea1ec0f64e';
+const work = mkdtempSync(join(tmpdir(), 'careflow-scan-'));
+const docker = (args, input) =>
+  execFileSync('docker', ['run', '--rm', '-i', ...args], {
+    input,
+    stdio: ['pipe', 'inherit', 'inherit'],
+  });
+try {
+  // Pass only tracked files to scanning tools. Never mount the Docker socket or user profiles.
+  const files = execFileSync('git', ['ls-files', '-z'], { encoding: 'utf8' })
+    .split('\0')
+    .filter(Boolean);
+  for (const f of files) {
+    assert.ok(lstatSync(f).isFile(), f);
+    cpSync(f, join(work, 'src', f));
+  }
+  const chart = execFileSync(
+    'helm',
+    [
+      'template',
+      'careflow',
+      'infra/chart',
+      '--set',
+      'queueURL=https://sqs.ap-southeast-2.amazonaws.com/123456789012/careflow-sandbox-activity',
+      '--set',
+      'image=example.invalid/sandbox@sha256:' + 'a'.repeat(64),
+    ],
+    { encoding: 'utf8' },
+  );
+  for (const document of parseAllDocuments(chart)) {
+    const workload = document.toJS();
+    if (!['Job', 'Deployment'].includes(workload?.kind)) continue;
+    const pod = workload.spec.template.spec;
+    assert.equal(pod.automountServiceAccountToken, false);
+    for (const c of [...pod.containers, ...(pod.initContainers ?? [])]) {
+      assert.match(c.image, /@sha256:[a-f0-9]{64}$/);
+      assert.equal(c.securityContext.runAsNonRoot, true);
+      assert.notEqual(c.securityContext.privileged, true);
+      assert.equal(c.securityContext.allowPrivilegeEscalation, false);
+      assert.ok(c.securityContext.capabilities.drop.includes('ALL'));
+    }
+  }
+  docker([kubeconform, '-strict', '-summary', '-kubernetes-version', '1.36.0', '-'], chart);
+  const mount = ['-v', join(work, 'src') + ':/source:ro'];
+  docker([
+    '--network',
+    'none',
+    ...mount,
+    gitleaks,
+    'dir',
+    '--redact',
+    '--no-banner',
+    '/source',
+  ]);
+  docker([
+    ...mount,
+    trivy,
+    'config',
+    '--quiet',
+    '--severity',
+    'HIGH,CRITICAL',
+    '--exit-code',
+    '1',
+    '/source/infra',
+  ]);
+  execFileSync('docker', ['image', 'save', '-o', join(work, 'app.tar'), 'careflow:preflight']);
+  docker([
+    '-v',
+    work + ':/scan:ro',
+    trivy,
+    'image',
+    '--quiet',
+    '--scanners',
+    'vuln',
+    '--ignore-unfixed',
+    '--exit-code',
+    '1',
+    '--severity',
+    'HIGH,CRITICAL',
+    '--input',
+    '/scan/app.tar',
+  ]);
+} finally {
+  rmSync(work, { recursive: true, force: true });
+}

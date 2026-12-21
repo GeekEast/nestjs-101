@@ -29,7 +29,7 @@ flowchart LR
 
 A directory read is a conventional controller → service → repository path. Scheduling uses an application port because the persistence contract includes concurrency and multiple writes. The domain imports no Nest or ORM types. Nest decorators sit on handlers. The SQL adapter owns transaction sequencing and invokes pure transitions. Chart and billing code uses TypeORM directly. A port per CRUD operation would add little here.
 
-**Change axis.** Hexagonal architecture explains who drives the operation and who implements persistence. Onion architecture explains the inward source dependencies. Neither requires deploying the domain separately. CQRS separates intent and reads in one process. Only the patient activity view has an independent datastore.
+**Change axis.** Hexagonal architecture explains who drives the operation and who implements persistence. Onion architecture explains the inward source dependencies. Neither requires deploying the domain separately. CQRS separates intent and reads in one process. The patient activity view uses a separate inbox table in the same database.
 
 | Invariant | Authority | Contention behavior |
 |---|---|---|
@@ -42,6 +42,8 @@ A directory read is a conventional controller → service → repository path. S
 | An actor cannot choose a tenant by header alone | Guard compares requested clinic to verified identity, then scoped lookups and composite foreign keys | Wrong tenant header gives 403. Out-of-scope appointment ID gives 404 |
 
 Fixed starts reduce overlap detection to equality. Variable-duration visits would need range overlap protection. Two concurrent moves to different free slots are serialized and both may succeed. Add an expected version if clients must detect stale edits.
+
+The [offline rehearsal](rehearsal.md) exercises the delivery boundary through Argo CD and SQS. Nullable Outbox trace context and timestamps provide operational evidence. They do not participate in publication, receipt identity or authorization.
 
 ## From request to commit
 

@@ -20,7 +20,7 @@ permissions:
 jobs:
   offline:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -33,20 +33,25 @@ jobs:
       - name: Validate AWS plans with a mock provider
         run: |
           tf() {
-            docker run --rm -v "$PWD/infra/aws:/lab" -w /lab hashicorp/terraform:1.14.6@sha256:47767069b0be3969e5dfaf1c5b01030ce4510002dec43b68380ba7c0799c7f31 "$@"
+            docker run --rm -v "$PWD/infra/$root:/lab" -w /lab hashicorp/terraform:1.14.6@sha256:47767069b0be3969e5dfaf1c5b01030ce4510002dec43b68380ba7c0799c7f31 "$@"
           }
-          tf fmt -check
-          tf init -backend=false -lockfile=readonly
-          tf validate
-          tf test
+          for root in bootstrap aws; do
+            tf fmt -check
+            tf init -backend=false -lockfile=readonly
+            tf validate
+            tf test
+          done
       - name: Install verified cluster tools
         working-directory: ${{ runner.temp }}
         run: |
-          curl -fsSL --retry 3 https://github.com/kubernetes-sigs/kind/releases/download/v0.31.0/kind-linux-amd64 -o kind
+          curl -fsSL --retry 3 https://github.com/kubernetes-sigs/kind/releases/download/v0.33.0/kind-linux-amd64 -o kind
           curl -fsSL --retry 3 https://get.helm.sh/helm-v3.19.0-linux-amd64.tar.gz -o helm.tar.gz
-          echo 'eb244cbafcc157dff60cf68693c14c9a75c4e6e6fedaf9cd71c58117cb93e3fa  kind' | sha256sum -c
+          echo 'aee6151561422756b764a4ae28e7f44cda5af5a9eead3cc9985112b1de8d8e0d  kind' | sha256sum -c
           echo 'a7f81ce08007091b86d8bd696eb4d86b8d0f2e1b9f6c714be62f82f96a594496  helm.tar.gz' | sha256sum -c
           tar xzf helm.tar.gz linux-amd64/helm
           install -D -t "$RUNNER_TEMP/bin" kind linux-amd64/helm
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - run: pnpm cloud:security
       - run: pnpm cloud:check
+      - run: pnpm cloud:rehearse
+        if: github.event_name == 'workflow_dispatch'

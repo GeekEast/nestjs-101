@@ -36,6 +36,20 @@ spec:
           envFrom:
             - secretRef:
                 name: careflow-{{ $role }}
+          {{- $observe := and $.Values.local $.Values.tracesURL }}
+          {{- if or $observe (ne $role "api") }}
+          env:
+          {{- if $observe }}
+            - {name: CAREFLOW_TRACES_URL, value: {{ $.Values.tracesURL | quote }}}
+            - {name: CAREFLOW_METRICS_URL, value: {{ $.Values.metricsURL | quote }}}
+          {{- end }}
+          {{- if ne $role "api" }}
+            - name: AWS_REGION
+              value: {{ $.Values.region | quote }}
+            - name: QUEUE_URL
+              value: {{ required "Supply queueURL" $.Values.queueURL | quote }}
+          {{- end }}
+          {{- end }}
           {{- if eq $role "api" }}
           args: ["dist/src/main.js", "cloud"]
           ports:
@@ -56,10 +70,5 @@ spec:
             periodSeconds: 10
           {{- else }}
           args: ["dist/src/cloud/run.js", "{{ $role }}"]
-          env:
-            - name: AWS_REGION
-              value: {{ $.Values.region | quote }}
-            - name: QUEUE_URL
-              value: {{ required "Supply queueURL" $.Values.queueURL | quote }}
           {{- end }}
 {{- end }}

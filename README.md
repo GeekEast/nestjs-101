@@ -65,9 +65,15 @@ Stop the API with Ctrl+C before switching modes. Each command builds TypeScript.
 | 6 | `pnpm start timeline` | `pnpm demo timeline` | Local SQL inbox and PDF worker thread |
 | 7 | `pnpm infra` | `pnpm test:db` | Atomic waiting-room matching and shared sessions |
 | 8 | Same stack | `pnpm test:system` and [outage drills](docs/labs.md#8-isolate-failures) | Breaker, retries, reconciliation and CAP |
-| 9 | [Cloud lab](docs/cloud.md) | `pnpm cloud:check` | One image, SQS, private Kubernetes rollout and GitOps |
+| 9 | [Cloud lab](docs/cloud.md) | `pnpm cloud:check` | One image, SQS, TLS and rolling updates |
+| 10 | [GitOps](docs/rehearsal.md#10-gitops) | `pnpm cloud:gitops` | Argo CD, drift, PreSync failure and rollback |
+| 11 | [Observability](docs/rehearsal.md#11-observe-a-booking) | `pnpm cloud:observe` | OpenTelemetry, Grafana, Prometheus and Tempo |
+| 12 | [Security](docs/rehearsal.md#12-infrastructure-and-image-security) | `pnpm cloud:security` | Secrets, images, Terraform and Kubernetes |
+| 13 | [Recovery](docs/rehearsal.md#13-availability-and-restore) | `pnpm cloud:drills` | Toxiproxy, queue failure, overload and SQL restore |
+| 14 | [Capacity](docs/rehearsal.md#14-measure-contention) | `pnpm cloud:load spike` | k6 contention, load, stress and soak |
+| 15 | [Pre-account checklist](docs/runbooks/sandbox.md) | `pnpm cloud:rehearse` | Combined rehearsal, budget and infrastructure review |
 
-Step 6 needs only the migrated PostgreSQL database. Steps 7–9 create isolated data. The optional `pnpm intro` + `pnpm demo intro` comparison is a two-module in-memory implementation. It loses all state on restart.
+Step 6 needs only the migrated PostgreSQL database. Steps 7–14 use isolated fixtures. The combined rehearsal needs no AWS account. The optional `pnpm intro` + `pnpm demo intro` comparison is a two-module in-memory implementation. It loses all state on restart.
 
 ## Reading order
 

@@ -16,12 +16,10 @@ resources:
     memory: 192Mi
   limits:
     memory: 512Mi
-{{- if not .Values.local }}
 volumeMounts:
   - name: trust
     mountPath: /trust
     readOnly: true
-{{- end }}
 {{- end }}
 
 {{- define "careflow.pod" -}}
@@ -29,10 +27,8 @@ automountServiceAccountToken: false
 terminationGracePeriodSeconds: 40
 nodeSelector:
   kubernetes.io/arch: amd64
-{{- if not .Values.local }}
 volumes:
   - name: trust
     configMap:
       name: careflow-rds-ca
-{{- end }}
 {{- end }}

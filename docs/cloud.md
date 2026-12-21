@@ -18,7 +18,7 @@ flowchart LR
 
 ## Run locally without an AWS account
 
-Install Docker with Linux AMD64 support, kubectl, kind and Helm 3 on PATH. From the repo root run
+Install Docker with Linux AMD64 support, OpenSSL, kubectl, kind and Helm 3 on PATH. From the repo root run
 
 ```sh
 pnpm install --frozen-lockfile
@@ -43,16 +43,18 @@ Use [AWS Emulator in Docker](https://docs.aws.amazon.com/emulator/latest/usergui
 
 [Emulator limitations](https://docs.aws.amazon.com/emulator/latest/userguide/what-is-service.html) include incomplete IAM enforcement. Verify IAM, Pod Identity, real SQS behavior, private networking and RDS TLS in the approved AWS sandbox.
 
+Continue with [labs 10-15](rehearsal.md) for live Argo CD reconciliation, telemetry, failure injection, security gates, load and the sandbox checklist.
+
 ## Account boundary
 
 Stop here until a disposable AWS account, a budget alert and a teardown window are approved. EKS, Auto Mode nodes, RDS, NAT, IPv4, network transfer and storage can incur charges. The [Terraform root](../infra/aws/main.tf) targets Sydney by default, two private subnets, one NAT, single-instance encrypted PostgreSQL, one ECR repository, SQS plus DLQ and EKS Pod Identity. The API is ClusterIP only. One NAT and a single database are lab compromises. No public app ingress, production monitoring, multi-region recovery or compliance controls are implied.
 
-1. Sign in with temporary admin access in the disposable account. Check `aws sts get-caller-identity`, regional quotas and supported EKS and RDS versions. Keep state, plans, kubeconfig and generated release manifests private. Local state needs an encrypted workstation and one operator. Use a locked encrypted remote backend before collaborating.
+1. Complete the [sandbox checklist](runbooks/sandbox.md) including account verification, monthly alerts, remote state and the teardown deadline. Sign in with temporary admin access in the disposable account. Check `aws sts get-caller-identity`, regional quotas and supported EKS and RDS versions. Keep state, plans, kubeconfig and generated release manifests private. Local state needs an encrypted workstation and one operator. Use a locked encrypted remote backend before collaborating.
 2. Supply `TF_VAR_admin_cidr` as your public egress IPv4 /32. Set `TF_VAR_github_subject` to the exact [GitHub OIDC subject](https://docs.github.com/en/actions/reference/security/oidc) for this repository on main. Check whether immutable IDs are enabled. Reuse an existing provider with `TF_VAR_github_provider_arn`. Inspect IAM trust, grants, network ranges, endpoint access and deletion policy before applying.
 3. Use a dedicated kubeconfig outside the repo. The following Bash commands create billable resources. Review the plan first.
 
 ```sh
-terraform -chdir=infra/aws init -lockfile=readonly
+terraform -chdir=infra/aws init -lockfile=readonly -backend-config="bucket=$BUCKET"
 terraform -chdir=infra/aws plan -out=sandbox.tfplan
 terraform -chdir=infra/aws apply sandbox.tfplan
 terraform -chdir=infra/aws output -json sandbox
@@ -68,7 +70,7 @@ terraform -chdir=infra/aws output -json sandbox | node scripts/platform/bootstra
 
 ## Promote a release
 
-1. Configure repository variables `CAREFLOW_REGION`, `CAREFLOW_ECR` and `CAREFLOW_PUBLISH_ROLE` from outputs `region`, `repository` and `publisher`. Dispatch [Publish CareFlow image](../.github/workflows/publish-cloud.yml) on verified main. It can push to ECR, with no cluster credentials. Reuse the published digest if the immutable SHA tag exists.
+1. Configure repository variables `CAREFLOW_ACCOUNT_ID` (approved account ID), `CAREFLOW_REGION`, `CAREFLOW_ECR` and `CAREFLOW_PUBLISH_ROLE` from outputs `region`, `repository` and `publisher`. Dispatch [Publish CareFlow image](../.github/workflows/publish-cloud.yml) on verified main. It can push to ECR, with no cluster credentials. The workflow looks up the immutable tag first and reuses its digest when present. An access error stops the workflow.
 2. Install [Argo CD](https://argo-cd.readthedocs.io/en/stable/getting_started/) into `argocd` from a reviewed pinned release in this dedicated cluster. Keep the UI private. Set `REV` and `DIGEST` to the full Git SHA and `sha256:…` reported by that run. Verify both against ECR.
 3. Render the Application for review. Keep account-specific values outside this public repository. A reviewed change to this manifest promotes a release. For a shared sandbox track it in a private GitOps repository with a parent Application.
 
@@ -84,4 +86,4 @@ Argo CD maps [Helm hooks](https://argo-cd.readthedocs.io/en/stable/user-guide/he
 
 **Rollback**. Reapply the previous reviewed Git revision and digest together. Only additive migrations are safe during overlap. Repair incompatible schemas forward. Auto-prune is off. Review obsolete resources manually.
 
-**Teardown**. In the dedicated sandbox, remove the Application, its workloads, namespace and Argo CD before destroying infrastructure. Empty the sandbox ECR repository explicitly. Inspect `terraform -chdir=infra/aws plan -destroy` before `terraform -chdir=infra/aws destroy`. The disposable database skips a final snapshot. Confirm node, NAT, volume, queue and ECR cleanup and check billing.
+**Teardown**. In the dedicated sandbox, remove the Application, its workloads, namespace and Argo CD before destroying infrastructure. Empty the sandbox ECR repository explicitly. Inspect `terraform -chdir=infra/aws plan -destroy` and save a destroy plan for explicit review and application as described in [the checklist](runbooks/sandbox.md). The disposable database skips a final snapshot. Confirm node, NAT, volume, queue and ECR cleanup and check billing.

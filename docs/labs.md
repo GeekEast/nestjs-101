@@ -100,3 +100,7 @@ Run `pnpm test:system`. Observe the same UUID after two worker exits. Inspect vi
 ## 9. Deploy a modular monolith locally
 
 Follow the [cloud lab](cloud.md). Inspect readiness versus liveness, migration ordering and recovery from duplicate delivery. Stop before AWS provisioning until you have a disposable account and a budget.
+
+## 10-15. Rehearse the release
+
+Continue with the [offline exercises](rehearsal.md) and [operator checklist](runbooks/sandbox.md).

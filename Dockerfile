@@ -15,6 +15,8 @@ RUN pnpm --filter @careflow/api build \
 
 FROM base
 ENV NODE_ENV=production
+# The runtime only executes compiled code. Keep the package manager in the build stage.
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 COPY --from=build /runtime/node_modules ./node_modules
 COPY --from=build /runtime/dist/src ./dist/src
 USER node

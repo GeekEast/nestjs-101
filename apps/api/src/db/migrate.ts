@@ -22,6 +22,7 @@ async function migrate() {
       GRANT SELECT ON activity_inbox TO careflow_api;
       GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO careflow_api;
       GRANT SELECT, UPDATE ON outbox TO careflow_relay;
+      GRANT SELECT(event_id,traceparent,created_at) ON outbox TO careflow_worker;
       GRANT SELECT(id) ON facts TO careflow_worker;
       GRANT INSERT ON activity_inbox TO careflow_worker;
     `);
@@ -33,7 +34,9 @@ async function migrate() {
     await db.destroy();
   }
 }
-void migrate().catch(() => {
+void migrate().catch((error: unknown) => {
+  const code = (error as { code?: string })?.code;
+  if (code && /^[A-Z0-9_]{4,45}$/.test(code)) console.error('Migration error code', code);
   console.error('Migration failed. Check database connectivity and schema history.');
   process.exitCode = 1;
 });

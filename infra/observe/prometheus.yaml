@@ -1,0 +1,4 @@
+global:
+  scrape_interval: 10s
+otlp:
+  promote_resource_attributes: [service.name, service.instance.id]
