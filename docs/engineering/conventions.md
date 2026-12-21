@@ -5,6 +5,7 @@ Use these defaults in new work. The [baseline review](baseline.md) separates cur
 | Concern | Team default | Evidence |
 |---|---|---|
 | Language | Strict TypeScript. Narrow untrusted input. Give exported package contracts explicit shapes. Keep dependency versions in the pnpm catalog where shared. | Project references, ESLint and Prettier |
+| Documentation | Link to the configuration that owns each version. Use [package.json](../../package.json) for pnpm and Node.js, [compose.yaml](../../compose.yaml) for service images and the [lockfile](../../pnpm-lock.yaml) for resolved dependencies. Generate any inline list of current pins from those files. Keep version details that explain compatibility, known issues or historical decisions. | `pnpm context:check` checks the root README for exact pnpm and Node.js versions and image digests |
 | Vocabulary | Use the [glossary](../domain/glossary.md). Use PascalCase types, camelCase fields, singular names for entities and past tense for lifecycle facts. | Review wire compatibility before renaming |
 | Ownership | Group behavior by [context](../domain/bounded-contexts.md). Prefer a pure function for a deterministic invariant and a provider for stateful dependencies. | [Dependency policy](../../scripts/workspaces.mjs) |
 | Time | Accept explicit UTC instants. Format local time only at the edge. Scheduling uses half-hour UTC starts. | DTO and SQL constraints |

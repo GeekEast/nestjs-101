@@ -4,6 +4,22 @@ import ts from 'typescript';
 import { parse } from 'yaml';
 import { activeTests } from './render.mjs';
 
+// Catch stale pins as well as copies of today's values. Allow ranges and major versions.
+export function readmeViolations(markdown) {
+  const failures = [];
+  const runtime = /\b(?:pnpm|node(?:\.js)?)\b(?:\s+version)?[\s@:=]+v?\d+\.\d+\.\d+\b/i;
+  for (const [index, line] of markdown.split('\n').entries()) {
+    const location = 'README.md:' + (index + 1);
+    if (runtime.test(line.replaceAll(/[`*]/g, '')))
+      failures.push(
+        location + ' repeats a runtime version. Link to package.json for pnpm and Node.js.',
+      );
+    if (/@sha256:[a-f0-9]{64}\b/i.test(line))
+      failures.push(location + ' repeats an image digest. Link to compose.yaml.');
+  }
+  return failures;
+}
+
 export function baseSnapshot(ref = 'origin/main') {
   if (!/^[a-zA-Z0-9][\w./-]*$/.test(ref)) throw new Error('Expected a base ref');
   const git = (...args) => execFileSync('git', args, { encoding: 'utf8' });

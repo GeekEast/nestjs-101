@@ -2,8 +2,29 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { parse } from 'yaml';
 import { readFileSync } from 'node:fs';
-import { violations } from './policy.mjs';
+import { readmeViolations, violations } from './policy.mjs';
 import { eligible, packet, report, request } from './semantic.mjs';
+
+test('README points to the owners of exact runtime versions and image digests', () => {
+  for (const example of [
+    'Use pnpm 12.18.0',
+    'corepack use pnpm@1.2.3',
+    'Node.js `v24.0.1`',
+    'node:22.1.0-alpine',
+  ]) {
+    const errors = readmeViolations('# Setup\n' + example);
+    assert.equal(errors.length, 1);
+    assert.match(errors[0], /README\.md:2.*package\.json/);
+  }
+  const image = 'postgres:16-alpine@sha256:' + 'a'.repeat(64);
+  assert.match(readmeViolations(image)[0], /compose\.yaml/);
+  assert.deepEqual(
+    readmeViolations(
+      'Use pnpm from [package.json](package.json). Node.js >=22.0.0, PostgreSQL 16, 127.0.0.1:3100.',
+    ),
+    [],
+  );
+});
 
 const registry = 'docs/domain/rules.yaml';
 const wire = 'packages/contracts/src/index.ts';
