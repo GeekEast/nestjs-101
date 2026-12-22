@@ -1,0 +1,4 @@
+apiVersion: v2
+name: careflow-preview
+version: 0.1.0
+description: Disposable single-pod CareFlow review environment

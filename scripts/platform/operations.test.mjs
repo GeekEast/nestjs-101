@@ -81,7 +81,12 @@ test('reject drift before any write, mismatched project, emulator keys and role 
 
 test('every PR gets a disposable preview without AWS, write access or persisted checkout credentials', () => {
   const workflow = parse(read('.github/workflows/cloud.yml'));
-  assert.equal(workflow.on.pull_request, null);
+  assert.deepEqual(workflow.on.pull_request.types, [
+    'opened',
+    'synchronize',
+    'reopened',
+    'labeled',
+  ]);
   assert.deepEqual(workflow.permissions, { contents: 'read' });
   assert.doesNotMatch(
     JSON.stringify(workflow),

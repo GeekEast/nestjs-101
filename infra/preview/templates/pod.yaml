@@ -1,0 +1,116 @@
+{{- if not (and (regexMatch "^[1-9][0-9]{0,8}$" .Values.number) (regexMatch "^[a-f0-9]{40}$" .Values.revision)) }}{{ fail "Invalid PR number or full revision" }}{{ end }}
+{{- $name := printf "careflow-pr-%s" .Values.number }}
+{{- $image := "careflow:preflight" }}
+{{- $emulator := "careflow-aws:local" }}
+{{- if not .Values.local }}
+{{- if not (regexMatch "^[0-9]{12}[.]dkr[.]ecr[.]ap-southeast-2[.]amazonaws[.]com/careflow-sandbox$" .Values.repository) }}{{ fail "Use the immutable sandbox registry" }}{{ end }}
+{{- $image = printf "%s:preview-%s-%s" .Values.repository .Values.number .Values.revision }}
+{{- $emulator = printf "%s:preview-sqs-f3f88256705d7048c1dbe37814b65c6439556ca4ae2544ce3929877a95cad821" .Values.repository }}
+{{- end }}
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: {{ $name }}}
+data:
+{{ (.Files.Glob "*.cjs").AsConfig | indent 2 }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: {{ $name }}}
+spec:
+  replicas: 1
+  revisionHistoryLimit: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: {{ $name }}}
+  template:
+    metadata:
+      labels: {app: {{ $name }}, revision: {{ .Values.revision | quote }}}
+      annotations:
+        runtime: {{ (.Files.Glob "*.cjs").AsConfig | sha256sum }}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      nodeSelector: {kubernetes.io/arch: amd64}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile: {type: RuntimeDefault}
+      volumes:
+        - {name: runtime, configMap: {name: {{ $name }}}}
+        - {name: keys, emptyDir: {medium: Memory, sizeLimit: 1Mi}}
+        - {name: pg, emptyDir: {sizeLimit: 512Mi}}
+        - {name: socket, emptyDir: {}}
+        - {name: emulator, emptyDir: {sizeLimit: 64Mi}}
+        {{- range list "api" "migrate" "worker" "relay" "sqs" "db" }}
+        - {name: tmp-{{ . }}, emptyDir: {sizeLimit: 128Mi}}
+        {{- end }}
+      initContainers:
+        - name: initialize
+          {{- include "preview.container" . | nindent 10 }}
+          image: {{ $image }}
+          imagePullPolicy: IfNotPresent
+          args: ["-e", "if(!require('fs').existsSync('/keys/password')) require('fs').writeFileSync('/keys/password',require('crypto').randomBytes(32).toString('hex'),{mode:0o640})"]
+          volumeMounts: [{name: keys, mountPath: /keys}]
+          resources: {requests: {cpu: 25m, memory: 48Mi}, limits: {cpu: 250m, memory: 128Mi}}
+        - name: db
+          restartPolicy: Always
+          image: {{ .Values.postgres }}
+          securityContext:
+            runAsUser: 70
+            runAsGroup: 70
+            runAsNonRoot: true
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          args: [postgres, -c, "listen_addresses=127.0.0.1", -c, "log_min_error_statement=panic"]
+          env:
+            - {name: PGDATA, value: /var/lib/postgresql/data/pr}
+            - {name: POSTGRES_PASSWORD_FILE, value: /keys/password}
+          resources: {requests: {cpu: 50m, memory: 96Mi}, limits: {cpu: 500m, memory: 256Mi}}
+          volumeMounts:
+            - {name: keys, mountPath: /keys, readOnly: true}
+            - {name: pg, mountPath: /var/lib/postgresql/data}
+            - {name: socket, mountPath: /var/run/postgresql}
+            - {name: tmp-db, mountPath: /tmp}
+          startupProbe:
+            exec: {command: [pg_isready, -h, 127.0.0.1, -U, postgres]}
+            periodSeconds: 2
+            failureThreshold: 60
+        - name: sqs
+          restartPolicy: Always
+          {{- include "preview.container" . | nindent 10 }}
+          image: {{ $emulator }}
+          imagePullPolicy: IfNotPresent
+          command: [aws-emulator, --bind, "127.0.0.1", --telemetry, "off"]
+          resources: {requests: {cpu: 100m, memory: 384Mi}, limits: {cpu: 1, memory: 1Gi}}
+          volumeMounts:
+            - {name: tmp-sqs, mountPath: /tmp}
+            - {name: emulator, mountPath: /home/emulator}
+          startupProbe:
+            exec: {command: [curl, -fsS, --cacert, /home/emulator/.aws/emulator/9297/ca.pem, "https://127.0.0.1:9297/__admin/health"]}
+            periodSeconds: 2
+            failureThreshold: 60
+        - name: migrate
+          {{- include "preview.node" (dict "role" "migrate" "image" $image) | nindent 10 }}
+          command: [sh, -ec]
+          args: ["node -r /preview/runtime.cjs dist/src/db/migrate.js && node -r /preview/runtime.cjs /preview/setup.cjs"]
+      containers:
+        {{- range $role := list "api" "relay" "worker" }}
+        - name: {{ $role }}
+          {{- include "preview.node" (dict "role" $role "image" $image) | nindent 10 }}
+          {{- if eq $role "api" }}
+          args: ["-r", /preview/runtime.cjs, dist/src/main.js, cloud]
+          ports: [{name: http, containerPort: 3100}]
+          lifecycle:
+            postStart:
+              exec: {command: [node, -r, /preview/runtime.cjs, /preview/slots.cjs]}
+          readinessProbe:
+            httpGet: {path: /health/ready, port: http}
+            periodSeconds: 4
+            timeoutSeconds: 3
+          {{- else }}
+          args: ["-r", /preview/runtime.cjs, dist/src/cloud/run.js, {{ $role }}]
+          {{- end }}
+        {{- end }}

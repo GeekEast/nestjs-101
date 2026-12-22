@@ -22,6 +22,8 @@ Start with [architecture principles](architecture-principles.md), [API design](a
 
 ## Environment parity
 
+- Keep [disposable previews](../decisions/0014-private-previews.md) separate from Dev and Prod. Use one fresh database and queue per preview, synthetic records only and a reviewed deployment template. Test the database reset when changing preview lifecycle or storage.
+
 - Put service wiring in [shared modules](../../infra/modules/platform/main.tf). Keep project identity, state and credentials isolated in each root. Keep both provider lockfiles aligned.
 - Adjust AZ counts, instance sizes, storage and replicas through the shared profile or chart overrides. Preserve managed NAT, private database access, encryption, queue semantics and workload identity. Document any service or protection exception, its failure mode and compensating verification in an ADR.
 - Review both mock plans and render the same chart. Before a live change, inspect the target environment's own plan. Promote the same image digest. Exercise failover at the intended redundancy level before claiming resilience.

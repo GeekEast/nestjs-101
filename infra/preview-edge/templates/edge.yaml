@@ -1,0 +1,125 @@
+{{- if not (and (regexMatch "^preview[.][a-z0-9-]+([.][a-z0-9-]+)+$" (.Values.domain | default "")) (regexMatch "^Z[A-Z0-9]+$" (.Values.zoneId | default ""))) }}{{ fail "Supply the delegated domain and hosted zone ID" }}{{ end }}
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata: {name: preview-dns}
+spec:
+  acme:
+    server: https://acme-v02.api.letsencrypt.org/directory
+    privateKeySecretRef: {name: preview-acme}
+    solvers:
+      - selector: {dnsZones: [{{ .Values.domain | quote }}]}
+        dns01:
+          route53:
+            region: ap-southeast-2
+            hostedZoneID: {{ .Values.zoneId | quote }}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata: {name: preview-edge}
+spec:
+  secretName: preview-tls
+  issuerRef: {name: preview-dns, kind: ClusterIssuer}
+  dnsNames: ["*.{{ .Values.domain }}"]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: preview-edge}
+spec:
+  podSelector: {matchLabels: {app: preview-edge}}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: tailscale}
+          podSelector:
+            matchLabels:
+              tailscale.com/parent-resource: preview-edge
+              tailscale.com/parent-resource-ns: careflow-edge
+      ports: [{protocol: TCP, port: 8443}]
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: preview-edge}
+data:
+  nginx.conf: |
+    pid /tmp/nginx.pid;
+    error_log stderr crit;
+    events {}
+    http {
+      access_log off;
+      client_body_temp_path /tmp/body;
+      proxy_temp_path /tmp/proxy;
+      fastcgi_temp_path /tmp/fastcgi;
+      uwsgi_temp_path /tmp/uwsgi;
+      scgi_temp_path /tmp/scgi;
+      resolver RESOLVER valid=5s ipv6=off;
+      # Reopen projected files on new handshakes after renewal.
+      map $ssl_server_name $certfile { default tls; }
+      server {
+        listen 8443 ssl default_server;
+        ssl_reject_handshake on;
+        return 421;
+      }
+      server {
+        listen 8443 ssl;
+        server_name "~^pr-(?<pr>[1-9][0-9]{0,8})[.]{{ replace "." "[.]" .Values.domain }}$";
+        ssl_certificate /tls/$certfile.crt;
+        ssl_certificate_key /tls/$certfile.key;
+        if ($ssl_server_name != $host) { return 421; }
+        location / {
+          proxy_set_header Host $host;
+          proxy_set_header X-Forwarded-Proto https;
+          proxy_set_header X-Forwarded-For $remote_addr;
+          proxy_hide_header Set-Cookie;
+          proxy_set_header Cookie "";
+          proxy_pass http://careflow-pr-$pr.careflow-previews.svc.cluster.local:3100;
+        }
+      }
+    }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: preview-edge}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: preview-edge}}
+  template:
+    metadata:
+      labels: {app: preview-edge}
+      annotations:
+        domain: {{ .Values.domain | quote }}
+        chart: {{ .Chart.Version | quote }}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101
+        runAsGroup: 101
+        fsGroup: 101
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: nginx
+          image: nginx:stable-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce
+          command: [sh, -ec]
+          args:
+            - |
+              resolver=$(awk '$1 == "nameserver" {print $2; exit}' /etc/resolv.conf)
+              sed "s/RESOLVER/$resolver/g" /config/nginx.conf >/tmp/nginx.conf
+              exec nginx -g 'daemon off;' -c /tmp/nginx.conf
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          ports: [{name: https, containerPort: 8443}]
+          readinessProbe: {tcpSocket: {port: https}}
+          resources:
+            requests: {cpu: 20m, memory: 32Mi}
+            limits: {cpu: 250m, memory: 96Mi}
+          volumeMounts:
+            - {name: config, mountPath: /config, readOnly: true}
+            - {name: cert, mountPath: /tls, readOnly: true}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - {name: config, configMap: {name: preview-edge}}
+        - {name: cert, secret: {secretName: preview-tls, defaultMode: 0440}}
+        - {name: tmp, emptyDir: {sizeLimit: 32Mi}}
