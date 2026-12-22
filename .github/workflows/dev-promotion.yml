@@ -1,17 +1,13 @@
 name: Validate Dev promotion
 on:
-  workflow_dispatch:
-    inputs:
-      pr:
-        type: string
-        required: true
-      head:
-        type: string
-        required: true
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths:
+      - infra/environments/dev/release.json
+      - infra/environments/dev/web-release.json
 
 permissions:
   contents: read
-  pull-requests: read
 
 jobs:
   validate:
@@ -19,12 +15,15 @@ jobs:
       fail-fast: false
       matrix:
         check: [verify, offline]
-    name: ${{ matrix.check }}
+    # Mixed PRs always use the full workflows. Never shadow their required names.
+    if: github.event.pull_request.changed_files == 1
+    name: ${{ github.event.pull_request.changed_files == 1 && matrix.check || format('mixed-{0}', matrix.check) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
           fetch-depth: 0
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -33,13 +32,8 @@ jobs:
       - name: Check publisher, parent, exact diff and pin
         id: pin
         env:
-          GH_TOKEN: ${{ github.token }}
-          PR: ${{ inputs.pr }}
-          EXPECTED_HEAD: ${{ inputs.head }}
+          PROMOTION_BOT: ${{ vars.DEV_PROMOTION_BOT }}
         run: |
-          [[ "$PR" =~ ^[1-9][0-9]*$ ]]
-          gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq '{pull_request: .}' > "$RUNNER_TEMP/pr.json"
-          export GITHUB_EVENT_PATH="$RUNNER_TEMP/pr.json"
           node scripts/platform/dev-promotion.mjs check
           node scripts/context/language.mjs --pr
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1

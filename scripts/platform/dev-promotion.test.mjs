@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { parse } from 'yaml';
-import { validatePR, targets } from './dev-promotion.mjs';
+import { validatePR, targets, matchingRun } from './dev-promotion.mjs';
 
 function sample(target) {
   const repo = 'owner/project';
@@ -47,7 +47,12 @@ function sample(target) {
   return {
     pr,
     state,
-    check: () => validatePR(pr, { target, repo, base, head, revision, digest }, read),
+    check: () =>
+      validatePR(
+        pr,
+        { target, repo, base, head, revision, digest, bot: 'careflow-test[bot]' },
+        read,
+      ),
   };
 }
 
@@ -66,6 +71,14 @@ test('Dev promotions can follow a peer release and only a peer release', () => {
       assert.throws(check);
     }
   }
+});
+
+test('allow the configured app and reject unrelated bots', () => {
+  const { pr, check } = sample('api');
+  pr.user.login = 'careflow-test[bot]';
+  check();
+  pr.user.login = 'untrusted[bot]';
+  assert.throws(check);
 });
 
 test('reject fork, user edits, stale base or head, extra changes, links and a different published pin', () => {
@@ -90,17 +103,45 @@ test('reject fork, user edits, stale base or head, extra changes, links and a di
   }
 });
 
-test('only Dev records use the read-only dispatch checks. Infrastructure still needs approval', () => {
+test('successful dispatches, unrelated actors, forks and other revisions cannot unlock a merge', () => {
+  const expected = { head: 'e'.repeat(40), repo: 'owner/project', bot: 'release[bot]' };
+  const run = {
+    head_sha: expected.head,
+    head_repository: { full_name: expected.repo },
+    actor: { login: expected.bot },
+    event: 'pull_request',
+    conclusion: 'success',
+  };
+  const invalid = [
+    { ...run, event: 'workflow_dispatch' },
+    { ...run, actor: { login: 'someone' } },
+    { ...run, head_sha: 'f'.repeat(40) },
+    { ...run, head_repository: { full_name: 'fork/project' } },
+  ];
+  assert.equal(matchingRun(invalid, expected), undefined);
+  assert.equal(matchingRun([...invalid, run], expected), run);
+});
+
+test('only single-record PRs use the focused pull request checks. Infrastructure still needs approval', () => {
   const workflow = (name) => parse(readFileSync('.github/workflows/' + name + '.yml', 'utf8'));
   const pins = [targets.api.file, targets.web.file];
   for (const name of ['verify', 'cloud'])
     assert.deepEqual(workflow(name).on.pull_request['paths-ignore'], pins);
   const checks = workflow('dev-promotion');
-  assert.deepEqual(Object.keys(checks.on), ['workflow_dispatch']);
-  assert.deepEqual(checks.permissions, { contents: 'read', 'pull-requests': 'read' });
+  assert.deepEqual(Object.keys(checks.on), ['pull_request']);
+  assert.deepEqual(checks.permissions, { contents: 'read' });
   assert.deepEqual(checks.jobs.validate.strategy.matrix.check, ['verify', 'offline']);
-  assert.equal(checks.jobs.validate.name, '${{ matrix.check }}');
+  assert.deepEqual(checks.on.pull_request.paths, pins);
+  assert.equal(checks.jobs.validate.if, 'github.event.pull_request.changed_files == 1');
+  assert.match(checks.jobs.validate.name, /changed_files == 1 && matrix.check/);
+  assert.doesNotMatch(JSON.stringify(checks), /secrets\.|pull_request_target|id-token/);
   const { publish, propose } = workflow('publish-cloud').jobs;
+  assert.equal(propose.permissions.actions, 'read');
+  assert.equal(propose.environment, 'dev-promotion');
+  assert.equal(
+    propose.steps.find((s) => s.id === 'proposal').with.token,
+    '${{ steps.app.outputs.token }}',
+  );
   assert.equal(publish.permissions.actions, undefined);
   assert.equal(propose.permissions['id-token'], undefined);
   assert.equal(propose.concurrency.group, 'careflow-dev-promotion');
