@@ -3,6 +3,8 @@ image: ""
 region: ap-southeast-2
 queueURL: ""
 local: false
+syncedSecrets: false
+devTelemetry: false
 apiReplicas: 2
 relayReplicas: 1
 workerReplicas: 1

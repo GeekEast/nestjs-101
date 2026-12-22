@@ -1,5 +1,8 @@
 server:
   http_listen_port: 3200
+compactor:
+  compaction:
+    block_retention: 2h
 distributor:
   receivers:
     otlp:

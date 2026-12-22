@@ -1,0 +1,4 @@
+apiVersion: v2
+name: careflow-operations
+version: 0.1.0
+description: Private Dev telemetry and role credential references

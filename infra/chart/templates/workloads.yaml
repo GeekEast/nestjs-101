@@ -35,11 +35,14 @@ spec:
           {{- include "careflow.container" $ | nindent 10 }}
           envFrom:
             - secretRef:
-                name: careflow-{{ $role }}
-          {{- $observe := and $.Values.local $.Values.tracesURL }}
+                name: careflow-{{ $role }}{{ if $.Values.syncedSecrets }}-synced{{ end }}
+          {{- $observe := or $.Values.devTelemetry (and $.Values.local $.Values.tracesURL) }}
           {{- if or $observe (ne $role "api") }}
           env:
-          {{- if $observe }}
+          {{- if $.Values.devTelemetry }}
+            - {name: CAREFLOW_TRACES_URL, value: "http://tempo:4318/v1/traces"}
+            - {name: CAREFLOW_METRICS_URL, value: "http://prometheus:9090/api/v1/otlp/v1/metrics"}
+          {{- else if $observe }}
             - {name: CAREFLOW_TRACES_URL, value: {{ $.Values.tracesURL | quote }}}
             - {name: CAREFLOW_METRICS_URL, value: {{ $.Values.metricsURL | quote }}}
           {{- end }}

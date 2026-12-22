@@ -18,4 +18,4 @@ spec:
           args: ["dist/src/db/migrate.js"]
           envFrom:
             - secretRef:
-                name: careflow-migrate
+                name: careflow-migrate{{ if .Values.syncedSecrets }}-synced{{ end }}

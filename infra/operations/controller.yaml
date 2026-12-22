@@ -1,0 +1,25 @@
+# Install the pinned chart in external-secrets. Limit reconciliation to careflow.
+image:
+  tag: v3.0.0@sha256:2400b8eb28f4e58ddfba772facbe46bb8cffd0dae3c8d66a75bfe8744d1c2069
+serviceAccount:
+  name: careflow-reader
+scopedNamespace: careflow
+scopedRBAC: true
+processClusterStore: false
+processClusterExternalSecret: false
+processClusterGenerator: false
+processClusterPushSecret: false
+processPushSecret: false
+crds:
+  createClusterSecretStore: false
+  createClusterExternalSecret: false
+  createClusterGenerator: false
+  createClusterPushSecret: false
+  createPushSecret: false
+webhook:
+  create: false
+certController:
+  create: false
+resources:
+  requests: {cpu: 50m, memory: 96Mi}
+  limits: {memory: 256Mi}

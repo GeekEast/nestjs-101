@@ -2,19 +2,6 @@ name: Cloud preflight
 on:
   workflow_dispatch:
   pull_request:
-    paths:
-      - 'apps/**'
-      - 'packages/**'
-      - 'infra/**'
-      - 'scripts/platform/**'
-      - 'Dockerfile'
-      - '.dockerignore'
-      - 'compose.yaml'
-      - 'package.json'
-      - 'pnpm-*.yaml'
-      - '.github/workflows/cloud.yml'
-      - '.github/workflows/dev-terraform.yml'
-      - '.github/workflows/publish-cloud.yml'
 
 permissions:
   contents: read
@@ -41,10 +28,10 @@ jobs:
           root=.
           tf fmt -check -recursive
           bash -n scripts/platform/terraform-ci.sh
-          for root in bootstrap ci environments/dev environments/prod; do
+          for root in bootstrap ci operations environments/dev environments/prod; do
             tf init -backend=false -lockfile=readonly
             tf validate
-            if [[ "$root" == bootstrap || "$root" == ci ]]; then
+            if [[ "$root" == bootstrap || "$root" == ci || "$root" == operations ]]; then
               tf test
             else
               tf test -json -verbose | node scripts/platform/terraform-plan.mjs "${root##*/}"
@@ -60,7 +47,22 @@ jobs:
           tar xzf helm.tar.gz linux-amd64/helm
           install -D -t "$RUNNER_TEMP/bin" kind linux-amd64/helm
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: Start private preview and exercise booking, upgrade and recovery
+        id: preview
+        run: pnpm cloud:preview
+      - name: Retain a credential-free preview report
+        if: always() && github.event_name == 'pull_request'
+        env:
+          PR_NUMBER: ${{ github.event.number }}
+          RESULT: ${{ steps.preview.outcome }}
+        run: |
+          {
+            echo "### CareFlow preview for PR #$PR_NUMBER"
+            echo "Merge revision `$GITHUB_SHA` · result **$RESULT**"
+            echo 'Runner-only kind, PostgreSQL with TLS and SQS emulator. No public endpoint.'
+            echo 'Pass requires readiness, booking to patient timeline, upgrade, API restart, second booking and cluster cleanup.'
+            echo 'Reproduce from this revision with `pnpm cloud:preview`.'
+          } >> "$GITHUB_STEP_SUMMARY"
       - run: pnpm cloud:security
-      - run: pnpm cloud:check
       - run: pnpm cloud:rehearse
         if: github.event_name == 'workflow_dispatch'

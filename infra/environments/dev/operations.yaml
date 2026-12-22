@@ -1,0 +1,26 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata: {name: careflow-operations, namespace: argocd}
+spec:
+  sourceRepos: [https://github.com/GeekEast/nestjs-101.git]
+  destinations:
+    - {server: https://kubernetes.default.svc, namespace: careflow}
+  namespaceResourceWhitelist:
+    - {group: external-secrets.io, kind: SecretStore}
+    - {group: external-secrets.io, kind: ExternalSecret}
+    - {group: "", kind: ConfigMap}
+    - {group: "", kind: Service}
+    - {group: apps, kind: Deployment}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata: {name: careflow-operations, namespace: argocd}
+spec:
+  project: careflow-operations
+  source:
+    repoURL: https://github.com/GeekEast/nestjs-101.git
+    targetRevision: main
+    path: infra/observe
+  destination: {server: https://kubernetes.default.svc, namespace: careflow}
+  syncPolicy:
+    automated: {prune: false, selfHeal: true}
