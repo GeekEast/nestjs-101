@@ -2,7 +2,7 @@ name: Cloud preflight
 on:
   workflow_dispatch:
   pull_request:
-    # The trusted publisher dispatches dev-promotion.yml on the exact release commit.
+    # Single release records have their own pull_request workflow in dev-promotion.yml.
     paths-ignore:
       - infra/environments/dev/release.json
       - infra/environments/dev/web-release.json

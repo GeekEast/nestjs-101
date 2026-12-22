@@ -26,12 +26,18 @@ export function validateBase(target, revision, base, read = git) {
   assert.ok(!changes || changes === peer + '\0', 'Stale build. Publish the latest main.');
 }
 
-export function validatePR(pr, { target, revision, digest, base, head, repo }, read = git) {
+export function validatePR(
+  pr,
+  { target, revision, digest, base, head, repo, bot },
+  read = git,
+) {
   assert.ok(Object.hasOwn(targets, target));
   const { file, branch } = targets[target];
   assert.match(head, /^[0-9a-f]{40}$/);
   assert.match(digest, /^sha256:[0-9a-f]{64}$/);
-  assert.equal(pr.user.login, 'github-actions[bot]');
+  assert.match(bot, /^[a-z0-9-]+\[bot\]$/);
+  // A PR opened by the previous publisher keeps its original author on synchronize.
+  assert.ok([bot, 'github-actions[bot]'].includes(pr.user.login));
   assert.equal(pr.state, 'open');
   assert.equal(pr.draft, false);
   assert.equal(pr.base.repo.full_name, repo);
@@ -48,9 +54,20 @@ export function validatePR(pr, { target, revision, digest, base, head, repo }, r
   assert.equal(read('cat-file', 'blob', head + ':' + file), expected);
 }
 
+export function matchingRun(runs, { head, repo, bot }) {
+  return runs.find(
+    (r) =>
+      r.head_sha === head &&
+      r.event === 'pull_request' &&
+      r.head_repository?.full_name === repo &&
+      r.actor?.login === bot,
+  );
+}
+
 async function promote() {
   const {
     TARGET: target,
+    PROMOTION_BOT: bot,
     GITHUB_SHA: revision,
     DIGEST: digest,
     PR,
@@ -71,27 +88,18 @@ async function promote() {
       ]),
     );
   const check = () =>
-    validatePR(api('pulls/' + PR), { target, revision, digest, base, head, repo });
+    validatePR(api('pulls/' + PR), { target, revision, digest, base, head, repo, bot });
   git('fetch', '--no-tags', 'origin', head);
   check();
-  const { workflow_run_id: id } = api(
-    'actions/workflows/dev-promotion.yml/dispatches',
-    '-f',
-    'ref=' + targets[target].branch,
-    '-f',
-    'inputs[pr]=' + PR,
-    '-f',
-    'inputs[head]=' + head,
-  );
-  assert.ok(Number.isSafeInteger(id));
-  console.log('Validation run', id);
   for (let attempt = 0; attempt < 60; attempt++) {
     await delay(5000);
-    const result = api('actions/runs/' + id);
-    assert.equal(result.head_sha, head);
-    if (result.status !== 'completed') continue;
+    const { workflow_runs: runs } = api(
+      'actions/workflows/dev-promotion.yml/runs?event=pull_request&head_sha=' + head,
+    );
+    const result = matchingRun(runs, { head, repo, bot });
+    if (!result || result.status !== 'completed') continue;
     assert.equal(result.conclusion, 'success');
-    const jobs = api('actions/runs/' + id + '/jobs').jobs;
+    const jobs = api('actions/runs/' + result.id + '/jobs').jobs;
     for (const name of ['verify', 'offline'])
       assert.ok(jobs.some((j) => j.name === name && j.conclusion === 'success'));
     check();
@@ -116,19 +124,37 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     validateBase(process.env.TARGET, process.env.GITHUB_SHA, git('rev-parse', 'HEAD'));
   else if (process.argv[2] === 'check') {
     const {
-      GITHUB_SHA: head,
       GITHUB_REPOSITORY: repo,
-      EXPECTED_HEAD,
+      PROMOTION_BOT: bot,
       GITHUB_OUTPUT,
       GITHUB_EVENT_PATH,
     } = process.env;
-    assert.equal(head, EXPECTED_HEAD);
-    const pr = JSON.parse(readFileSync(GITHUB_EVENT_PATH, 'utf8')).pull_request;
-    const target = pr.head.ref === targets.web.branch ? 'web' : 'api';
-    const { file, chart } = targets[target];
-    const { revision, digest } = JSON.parse(readFileSync(file, 'utf8'));
+    const { pull_request: pr, sender } = JSON.parse(readFileSync(GITHUB_EVENT_PATH, 'utf8'));
+    const head = git('rev-parse', 'HEAD');
     const base = git('rev-parse', 'origin/main');
-    validatePR(pr, { target, revision, digest, head, base, repo });
+    assert.equal(pr.head.sha, head);
+    assert.equal(pr.base.ref, 'main');
+    assert.equal(pr.base.sha, base);
+    const changes = git('diff', '--no-renames', '--name-only', '-z', base, head);
+    const target = changes === targets.web.file + '\0' ? 'web' : 'api';
+    const { file, chart } = targets[target];
+    assert.equal(changes, file + '\0');
+    const { revision, digest } = JSON.parse(readFileSync(file, 'utf8'));
+    if (sender.login === bot) {
+      validatePR(pr, { target, revision, digest, head, base, repo, bot });
+    } else {
+      // Manual single-file rollbacks can only restore a pair previously on main.
+      assert.match(digest, /^sha256:[0-9a-f]{64}$/);
+      assert.match(revision, /^[0-9a-f]{40}$/);
+      git('merge-base', '--is-ancestor', revision, base);
+      const entry = git('ls-tree', head, '--', file);
+      assert.match(entry, /^100644 blob /);
+      const history = git('log', '--first-parent', '--format=%H', base, '--', file).split('\n');
+      assert.ok(
+        history.some((sha) => git('ls-tree', sha, '--', file) === entry),
+        'Use a previously promoted release',
+      );
+    }
     appendFileSync(GITHUB_OUTPUT, 'chart=' + chart + '\ndigest=' + digest + '\n');
   } else await promote();
 }

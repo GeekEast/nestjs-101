@@ -69,6 +69,7 @@ jobs:
 
   propose:
     needs: publish
+    environment: dev-promotion
     concurrency:
       group: careflow-dev-promotion
       cancel-in-progress: false
@@ -79,7 +80,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
-      actions: write
+      actions: read
       pull-requests: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -94,9 +95,17 @@ jobs:
           node scripts/platform/dev-promotion.mjs base
           [[ "$DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]
           jq -n --arg revision "$GITHUB_SHA" --arg digest "$DIGEST" '{revision: $revision, digest: $digest}' > "$RELEASE"
+      - id: app
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ secrets.PROMOTION_CLIENT_ID }}
+          private-key: ${{ secrets.PROMOTION_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
       - id: proposal
         uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8.1.4
         with:
+          token: ${{ steps.app.outputs.token }}
           base: main
           branch: ${{ inputs.web && 'automation/promote-web' || 'automation/promote-dev' }}
           add-paths: ${{ inputs.web && 'infra/environments/dev/web-release.json' || 'infra/environments/dev/release.json' }}
@@ -109,6 +118,7 @@ jobs:
         if: steps.proposal.outputs.pull-request-number != ''
         env:
           GH_TOKEN: ${{ github.token }}
+          PROMOTION_BOT: ${{ steps.app.outputs.app-slug }}[bot]
           PR: ${{ steps.proposal.outputs.pull-request-number }}
           HEAD_SHA: ${{ steps.proposal.outputs.pull-request-head-sha }}
         run: node scripts/platform/dev-promotion.mjs

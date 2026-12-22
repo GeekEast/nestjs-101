@@ -21,4 +21,5 @@ Keep accepted history. Record a replacement in a new [decision](template.md) and
 | 0013 | [Give two Dev applications private HTTPS names](0013-private-dev-ingress.md) | Accepted |
 | 0014 | [Share a synthetic PR preview over the tailnet](0014-private-previews.md) | Accepted |
 | 0015 | [Release the Web client independently and mirror versioned assets](0015-web-delivery.md) | Accepted |
-| 0016 | [Automate independently verified Dev promotions](0016-dev-auto-promotion.md) | Accepted |
+| 0016 | [Automate independently verified Dev promotions](0016-dev-auto-promotion.md) | Superseded |
+| 0017 | [Run Dev release checks on pull request events](0017-dev-pr-checks.md) | Accepted |

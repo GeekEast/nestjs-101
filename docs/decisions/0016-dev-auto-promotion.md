@@ -1,6 +1,8 @@
 # Automate independently verified Dev promotions
 
-Status · Accepted
+Status · Superseded
+
+Replaced by [PR-native Dev checks](0017-dev-pr-checks.md) after GitHub declined the dispatch results.
 
 ## Context
 
