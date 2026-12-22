@@ -9,7 +9,6 @@ permissions:
 
 jobs:
   offline:
-    if: github.event.action != 'labeled' || github.event.label.name == 'preview'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:

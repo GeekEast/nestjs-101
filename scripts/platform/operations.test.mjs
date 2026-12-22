@@ -93,6 +93,8 @@ test('every PR gets a disposable preview without AWS, write access or persisted 
     /pull_request_target|secrets\.|id-token|self-hosted/,
   );
   const job = workflow.jobs.offline;
+  // A skipped job can still give the downstream publisher a successful workflow.
+  assert.equal(job.if, undefined);
   assert.equal(job.steps[0].with['persist-credentials'], false);
   assert.ok(job.steps.some((s) => s.run === 'pnpm cloud:preview'));
   assert.ok(
