@@ -8,6 +8,10 @@ on:
     secrets:
       CAREFLOW_ACCOUNT_ID:
         required: true
+      PROMOTION_CLIENT_ID:
+        required: true
+      PROMOTION_PRIVATE_KEY:
+        required: true
   workflow_dispatch:
   push:
     branches: [main]

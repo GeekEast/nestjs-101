@@ -138,6 +138,15 @@ test('only single-record PRs use the focused pull request checks. Infrastructure
   const { publish, propose } = workflow('publish-cloud').jobs;
   assert.equal(propose.permissions.actions, 'read');
   assert.equal(propose.environment, 'dev-promotion');
+  const caller = workflow('publish-web').jobs.web;
+  const required = workflow('publish-cloud').on.workflow_call.secrets;
+  assert.deepEqual(Object.keys(caller.secrets).sort(), Object.keys(required).sort());
+  for (const key of ['PROMOTION_CLIENT_ID', 'PROMOTION_PRIVATE_KEY']) {
+    assert.equal(required[key].required, true);
+    assert.equal(caller.secrets[key], '${{ secrets.' + key + ' }}');
+    assert.ok(!JSON.stringify(publish).includes(key));
+  }
+  assert.equal(publish.environment, undefined);
   assert.equal(
     propose.steps.find((s) => s.id === 'proposal').with.token,
     '${{ steps.app.outputs.token }}',

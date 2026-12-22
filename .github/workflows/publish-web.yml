@@ -25,3 +25,6 @@ jobs:
       web: true
     secrets:
       CAREFLOW_ACCOUNT_ID: ${{ secrets.CAREFLOW_ACCOUNT_ID }}
+      # Forward the names explicitly. Only the main-only proposal job resolves their values.
+      PROMOTION_CLIENT_ID: ${{ secrets.PROMOTION_CLIENT_ID }}
+      PROMOTION_PRIVATE_KEY: ${{ secrets.PROMOTION_PRIVATE_KEY }}
