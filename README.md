@@ -1,8 +1,10 @@
 # CareFlow · NestJS engineering lab
 
-[Environment directory](docs/generated/environments.md) · [Software catalog](docs/generated/software-catalog.md) · [System dependencies](docs/generated/system-dependencies.md) · [Developer CLI](docs/runbooks/developer.md) · [Local Backstage](docs/runbooks/backstage.md)
+[Environment directory](docs/generated/environments.md) · [Software catalog](docs/generated/software-catalog.md) · [System dependencies](docs/generated/system-dependencies.md) · [Developer CLI](docs/runbooks/developer.md) · [API contracts](docs/engineering/api-design.md#cloud-contract-workflow)
 
 Use `pnpm dev:links` for local, private Dev and published PR URLs. Run `pnpm dev:doctor` to diagnose Dev connectivity and workload readiness.
+
+Run `pnpm dev:catalog` offline, `pnpm dev:status` for live workloads and `pnpm dev:release` to compare them with GitHub main. Run `pnpm api:generate` after changing the Cloud API.
 
 A virtual clinic offers scheduled consultations and a shared waiting room. The hard part is preserving one appointment per slot, limiting chart access to the care relationship, and surviving a failed handoff between PostgreSQL and a worker.
 

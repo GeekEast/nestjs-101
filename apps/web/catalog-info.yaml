@@ -2,6 +2,9 @@ apiVersion: backstage.io/v1alpha1
 kind: Component
 metadata:
   name: careflow-web
+  annotations:
+    careflow.dev/deployments: web
+    careflow.dev/argocd: careflow-web
 spec:
   type: website
   lifecycle: experimental

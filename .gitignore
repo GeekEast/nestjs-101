@@ -1,9 +1,7 @@
 node_modules/
 dist/
 .env
-tools/backstage/.local/
-tools/backstage/.yarn/
-tools/backstage/dist-types/
+**/.local/
 coverage/
 *.log
 .terraform/

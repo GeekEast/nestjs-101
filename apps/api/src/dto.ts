@@ -53,15 +53,26 @@ const IntegerText = () =>
     typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value,
   );
 export class Page {
-  @ApiPropertyOptional({ default: 20 }) @IntegerText() @IsInt() @Min(1) @Max(100) limit = 20;
-  @ApiPropertyOptional({ default: 0 }) @IntegerText() @IsInt() @Min(0) @Max(10000) offset = 0;
+  @ApiPropertyOptional({ type: 'integer', default: 20, minimum: 1, maximum: 100 })
+  @IntegerText()
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  limit = 20;
+  @ApiPropertyOptional({ type: 'integer', default: 0, minimum: 0, maximum: 10000 })
+  @IntegerText()
+  @IsInt()
+  @Min(0)
+  @Max(10000)
+  offset = 0;
 }
 export class SlotFilter extends Page {
   @ApiPropertyOptional() @ValidateIf((_, v) => v !== undefined) @IsUUID() doctorId?: string;
 }
+const appointmentStates = ['scheduled', 'cancelled', 'in_progress', 'completed'];
 export class AppointmentFilter extends Page {
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ enum: appointmentStates })
   @ValidateIf((_, v) => v !== undefined)
-  @IsIn(['scheduled', 'cancelled', 'in_progress', 'completed'])
+  @IsIn(appointmentStates)
   status?: string;
 }

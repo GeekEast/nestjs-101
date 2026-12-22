@@ -48,7 +48,12 @@ export function catalog({ files, read }) {
         assert.match(spec.lifecycle, /^[a-z][a-z-]*$/, ref + ' needs lifecycle');
       if (kind === 'API') {
         assert.equal(spec.type, 'openapi');
-        const api = parse(spec.definition);
+        assert.deepEqual(
+          spec.definition,
+          { $text: './openapi.json' },
+          ref + ' must use the generated contract',
+        );
+        const api = JSON.parse(read(file.replace(root, 'openapi.json')));
         assert.ok(
           api.openapi && api.info?.title && Object.keys(api.paths).length,
           ref + ' needs an OpenAPI definition',
@@ -95,7 +100,10 @@ export function catalog({ files, read }) {
         if (field === 'dependsOn') assert.match(target, /^(resource|component):/);
         else assert.equal(kind, 'Component', ref + ' cannot declare ' + field);
         valid(ref, target, field === 'dependsOn' ? null : 'API');
-        if (field === 'providesApis') providers.add(target);
+        if (field === 'providesApis') {
+          assert.ok(!providers.has(target), target + ' has multiple providers');
+          providers.add(target);
+        }
         edges.push([ref, label, target]);
       }
     }
@@ -108,11 +116,46 @@ export function catalog({ files, read }) {
   }
   for (const { ref, kind } of entities.values())
     if (kind === 'API') assert.ok(providers.has(ref), ref + ' has no provider');
-  return { entities, edges };
+  const visiting = new Set();
+  const visited = new Set();
+  function visit(ref) {
+    if (visited.has(ref)) return;
+    assert.ok(!visiting.has(ref), 'Cyclic dependency at ' + ref);
+    visiting.add(ref);
+    for (const [from, label, to] of edges) {
+      if (from === ref && (label === 'imports' || label === 'uses')) visit(to);
+    }
+    visiting.delete(ref);
+    visited.add(ref);
+  }
+  for (const ref of entities.keys()) visit(ref);
+  const releases = {};
+  const roles = new Set();
+  for (const { file, kind, name, metadata } of entities.values()) {
+    if (kind !== 'Component' || !file.startsWith('apps/')) continue;
+    const key = name.slice('careflow-'.length);
+    const ann = metadata.annotations ?? {};
+    const deployments = ann['careflow.dev/deployments']?.split(',') ?? [];
+    const application = ann['careflow.dev/argocd'];
+    const migration = ann['careflow.dev/migration'];
+    assert.ok(deployments.includes(key), name + ' missing primary deployment');
+    assert.match(
+      application ?? '',
+      /^careflow(-[a-z-]+)?$/,
+      name + ' needs an Argo application',
+    );
+    for (const role of [...deployments, ...(migration ? [migration] : [])]) {
+      assert.match(role, /^[a-z][a-z-]*$/);
+      assert.ok(!roles.has(role), 'Duplicate process role ' + role);
+      roles.add(role);
+    }
+    releases[key] = { application, deployments, migration };
+  }
+  return { entities, edges, releases };
 }
 
 export function inventory(repo) {
-  const { entities } = catalog(repo);
+  const { entities, releases } = catalog(repo);
   return [
     '# Software catalog',
     '',
@@ -132,7 +175,24 @@ export function inventory(repo) {
         ' |',
     ),
     '',
-    'The API release includes HTTP, relay, worker and migrations. The directory API example covers discovery only. Use the running lab’s OpenAPI JSON for the full contract. The integration workspace is test-only.',
+    '## Dev releases',
+    '',
+    '| Component | Argo CD application | Deployments | Migration job |',
+    '|---|---|---|---|',
+    ...Object.entries(releases).map(
+      ([key, r]) =>
+        '| careflow-' +
+        key +
+        ' | ' +
+        r.application +
+        ' | ' +
+        r.deployments.join(', ') +
+        ' | ' +
+        (r.migration ?? '—') +
+        ' |',
+    ),
+    '',
+    'Read the [Cloud OpenAPI contract](../../apps/api/openapi.json) or use the running lab’s OpenAPI JSON. Check live digests with `pnpm dev:release`. The integration workspace is test-only.',
   ].join('\n');
 }
 

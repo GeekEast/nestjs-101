@@ -4,6 +4,8 @@ Keep each fact in the smallest source that owns it. Review generated changes wit
 
 ## What updates automatically
 
+The [Cloud API workflow](api-design.md#cloud-contract-workflow) validates the committed specification and client separately. Regenerate both with `pnpm api:generate`. The documentation bot never updates contract baselines.
+
 | Source of truth | Derived view | Checked condition |
 |---|---|---|
 | [Ingress](../../infra/tailscale/ingress/services.yaml), local lab configuration and [paths](../../scripts/platform/directory.mjs) | [Environment directory](../generated/environments.md) | Declared Dev services, short host labels and loopback observation ports agree. Private URLs are discovered only at runtime. |

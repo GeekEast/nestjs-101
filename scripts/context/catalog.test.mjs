@@ -41,3 +41,25 @@ test('reject omitted workspaces, duplicates, invalid owners and dangling referen
     assert.throws(() => catalog(broken), error);
   }
 });
+
+test('reject ambiguous ownership, cyclic dependencies and inconsistent release roles', () => {
+  for (const [from, to, error] of [
+    ['consumesApis: [careflow-rest]', 'providesApis: [careflow-rest]', /multiple providers/],
+    [
+      'consumesApis: [careflow-rest]',
+      'dependsOn: [component:careflow-web]',
+      /Cyclic dependency/,
+    ],
+    ['deployments: web', 'deployments: web,worker', /Duplicate process role/],
+  ]) {
+    assert.throws(
+      () =>
+        catalog(
+          repo((text, file) =>
+            file === 'apps/web/catalog-info.yaml' ? text.replace(from, to) : text,
+          ),
+        ),
+      error,
+    );
+  }
+});
