@@ -38,6 +38,8 @@ terraform -chdir=infra/environments/dev output -json sandbox | pnpm exec node sc
 
 ## Investigate delivery
 
+For stable HTTPS names across rollouts, see [optional Tailscale access](tailscale.md). Keep the local port-forward available for diagnosis.
+
 Forward `kubectl --context "$CTX" -n careflow port-forward --address=127.0.0.1 service/grafana 3000:3000`. Open [CareFlow delivery](http://127.0.0.1:3000/d/careflow) and sign in as admin using the private Grafana entry. Anonymous access is disabled. Prometheus and Tempo trust the cluster network. Never expose them externally. Use synthetic data only.
 
 Find a successful booking in the structured API log by request ID. Search its trace ID in Tempo for HTTP, appointment commit, SQS send and inbox acknowledgement. Compare outbox age with projection lag and DB pool waits. A rising outbox age suggests checking the relay first. If it drains but projection lag rises, check the consumer and [DLQ](delivery.md). Missing samples can mean exporter or database failure. These short-lived stores target two hours and use bounded emptyDir volumes. Restart loses history. Logs stay on pods.

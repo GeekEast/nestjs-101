@@ -142,6 +142,8 @@ try {
     'kindest/node:v1.36.4@sha256:099e049362a1526b2db71494e1947aae99bd16290d7c895f2b7ea312e3cbfaed',
   ]);
   const { postgres, sqs } = parse(read('compose.yaml')).services;
+  // Validate the private routes without installing a controller or joining a tailnet.
+  kube(['apply', '--dry-run=server', '-f', 'infra/tailscale/ingress/services.yaml']);
   run('kind', ['load', 'docker-image', sqs.image, '--name', name]);
   const password = randomUUID();
   const cert = join(work, 'server.crt'),

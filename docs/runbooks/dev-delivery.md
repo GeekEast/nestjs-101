@@ -32,6 +32,8 @@ Argo CD Core has no public UI. The ApplicationSet waits for the first promotion.
 
 ## Promote and recover
 
+If private ingress is enrolled, [remove the Tailscale routes](tailscale.md#revoke-and-remove) while the controller and cluster are still available.
+
 For clusters enrolled in [Dev operations](operations.md), preserve the `--operations` switch when re-rendering the ApplicationSet. Include the operations controller and separate state in the manual teardown sequence.
 
 Dispatch [Publish CareFlow image](../../.github/workflows/publish-cloud.yml) on main for the first release. Subsequent application and chart merges trigger publication. Verify the proposed revision belongs to reviewed main, compare its digest with the successful build and ECR, review migrations and approve bot-triggered checks if prompted. Merge the promotion PR to release. A new build can refresh the open PR. Recheck its head before merging.

@@ -18,3 +18,4 @@ Keep accepted history. Record a replacement in a new [decision](template.md) and
 | 0010 | [Preserve environment parity across Dev and Prod](0010-environment-parity.md) | Accepted |
 | 0011 | [Promote the Dev application through the monorepo](0011-dev-delivery.md) | Accepted |
 | 0012 | [Separate disposable previews from Dev operations](0012-dev-operations.md) | Accepted |
+| 0013 | [Give two Dev applications private HTTPS names](0013-private-dev-ingress.md) | Accepted |

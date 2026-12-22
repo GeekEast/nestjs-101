@@ -63,6 +63,8 @@ jobs:
             echo 'Pass requires readiness, booking to patient timeline, upgrade, API restart, second booking and cluster cleanup.'
             echo 'Reproduce from this revision with `pnpm cloud:preview`.'
           } >> "$GITHUB_STEP_SUMMARY"
+      - name: Verify the Tailscale chart with a synthetic federated identity
+        run: node scripts/platform/tailscale.mjs
       - run: pnpm cloud:security
       - run: pnpm cloud:rehearse
         if: github.event_name == 'workflow_dispatch'

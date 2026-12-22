@@ -1,0 +1,19 @@
+# Bind a federated identity at installation. Never commit tailnet identifiers.
+operatorConfig:
+  hostname: careflow-dev-operator
+  defaultTags: ["tag:careflow-dev-operator"]
+  image:
+    digest: sha256:b19cdc26d7e66fad97a70f1c79e332702bb116a835e473705a86a3f58b995580
+  resources:
+    requests: {cpu: 50m, memory: 96Mi}
+    limits: {memory: 256Mi}
+proxyConfig:
+  defaultTags: tag:careflow-dev
+  image:
+    digest: sha256:b6f00ab1c0a8423591e587847c58ac21f64c043fc644a161a7f85791dbd94f45
+ingressClass:
+  name: tailscale
+  enabled: true
+apiServerProxyConfig:
+  mode: "false"
+  allowImpersonation: "false"
