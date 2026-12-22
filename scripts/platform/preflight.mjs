@@ -284,10 +284,10 @@ export function doctor(account, aws, github, env, backend) {
         '--quota-code',
         code,
       ).Quota.Value >= min;
-  const variables = attempt(() => github('variables').flatMap((page) => page.variables));
-  for (const [key, value] of Object.entries(expected))
-    checks['Publish ' + key] = () =>
-      variables?.some((v) => v.name === key && v.value === value);
+  checks['Publish project secret configured'] = () =>
+    github('secrets').some((page) =>
+      page.secrets.some((s) => s.name === 'CAREFLOW_ACCOUNT_ID'),
+    );
   return checks;
 }
 
@@ -342,7 +342,7 @@ export function readers(run, profile) {
         '--hostname',
         'github.com',
         'repos/' + repo + '/actions/' + path,
-        ...(path === 'variables' ? ['--paginate', '--slurp'] : []),
+        ...(path === 'secrets' ? ['--paginate', '--slurp'] : []),
       ),
     );
   return { aws, github };

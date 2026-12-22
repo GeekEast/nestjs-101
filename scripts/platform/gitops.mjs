@@ -1,5 +1,4 @@
 import { execFileSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
 import { cpSync, mkdirSync, writeFileSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 import assert from 'node:assert/strict';
@@ -12,38 +11,13 @@ const docker = (...args) => cli('docker', ...args);
 const ip = (name) =>
   docker('inspect', '-f', '{{.NetworkSettings.Networks.kind.IPAddress}}', name);
 
-function install({ kube, work, read }) {
-  const file = join(work, 'argo.yaml');
-  cli(
-    process.platform === 'win32' ? 'curl.exe' : 'curl',
-    '-fsSL',
-    '--retry',
-    '3',
-    'https://raw.githubusercontent.com/argoproj/argo-cd/v3.6.7/manifests/core-install.yaml',
-    '-o',
-    file,
-  );
-  const yaml = read(file);
-  assert.equal(
-    createHash('sha256').update(yaml).digest('hex'),
-    '4ef58c3726ada9932de025ac6891cf473e2aefacfbf4d70b63a44f287947094f',
-  );
+function install({ kube }) {
+  const manifest = cli(process.execPath, 'scripts/platform/argo-core.mjs');
   kube(['create', 'namespace', 'argocd']);
-  kube(
-    ['apply', '--server-side', '-n', 'argocd', '-f', '-'],
-    yaml
-      .replaceAll(
-        'image: quay.io/argoproj/argocd:v3.6.7',
-        'image: quay.io/argoproj/argocd:v3.6.7@sha256:a7a33ec4006a976e962585ba7333777e5c065ba92e7860b4d5f8a91f6e826910',
-      )
-      .replaceAll(
-        'image: public.ecr.aws/docker/library/redis:8.10.1-alpine',
-        'image: public.ecr.aws/docker/library/redis:8.10.1-alpine@sha256:ef216d85ec44f4fdf7c0e6df2d1757a4734ed32fbb278cabd3181b5a27353b79',
-      ),
-  );
+  kube(['apply', '--server-side', '-n', 'argocd', '-f', '-'], manifest);
 }
 
-// Only the chart enters this server. No checkout credentials, remotes or Secrets.
+// Expose only synthetic chart revisions and promotion records to the temporary server.
 function fixture({ work, read }, server) {
   const repo = join(work, 'repo');
   mkdirSync(repo);
@@ -106,7 +80,21 @@ function fixture({ work, read }, server) {
     'node',
     '/serve.mjs',
   );
-  return { first, broken, next, unhealthy, url: 'http://' + ip(server) + ':8080/chart.git' };
+  const promote = (revision, image) => {
+    const path = 'infra/environments/dev/release.json';
+    mkdirSync(join(repo, 'infra/environments/dev'), { recursive: true });
+    writeFileSync(join(repo, path), JSON.stringify({ revision, digest: image.split('@')[1] }));
+    git('add', path);
+    git('commit', '-qm', 'Promote ' + revision);
+  };
+  return {
+    first,
+    broken,
+    next,
+    unhealthy,
+    promote,
+    url: 'http://' + ip(server) + ':8080/chart.git',
+  };
 }
 
 function publish({ name, run, work }, registry, tags) {
@@ -213,6 +201,40 @@ export async function rehearse(lab, mode) {
         namespaceResourceWhitelist: [{ group: '*', kind: '*' }],
       },
     });
+    // Exercise the real Git file generator. The fault drills still edit their lab Application directly.
+    const useSet = mode === 'gitops';
+    const [project, set] = lab.gitops;
+    if (useSet) {
+      const generator = set.spec.generators[0].git;
+      generator.repoURL = git.url;
+      generator.requeueAfterSeconds = 5;
+      project.spec.sourceRepos = [git.url];
+      project.spec.destinations = [target.destination];
+      const source = set.spec.template.spec.source;
+      source.repoURL = git.url;
+      source.helm.valuesObject = { ...values, image: a.split('@')[0] + '@{{ .digest }}' };
+      set.spec.template.spec.destination = target.destination;
+      set.spec.template.spec.syncPolicy.retry = { limit: 0 };
+      apply(project);
+      apply(set);
+    }
+    const promote = (revision, image) => {
+      if (useSet) {
+        git.promote(revision, image);
+        kube([
+          '-n',
+          'argocd',
+          'annotate',
+          'applicationset/careflow-dev',
+          'argocd.argoproj.io/application-set-refresh=true',
+          '--overwrite',
+        ]);
+        return;
+      }
+      target.source.targetRevision = revision;
+      target.source.helm.valuesObject = { ...values, image };
+      apply(application);
+    };
     const deployment = () => JSON.parse(get('get', 'deploy/careflow-api', '-o', 'json')).spec;
     const migration = () => {
       const json = get('get', 'job/careflow-migrate', '--ignore-not-found', '-o', 'json');
@@ -220,15 +242,22 @@ export async function rehearse(lab, mode) {
     };
     const sync = async (revision, image, fail = false) => {
       const previous = migration()?.metadata.uid;
-      target.source.targetRevision = revision;
-      target.source.helm.valuesObject = { ...values, image };
-      apply(application);
+      promote(revision, image);
       await until(
         'Argo ' + revision + ' ' + (fail ? 'rejected' : 'healthy'),
         () => {
-          const status = JSON.parse(
-            get('-n', 'argocd', 'get', 'application', 'careflow', '-o', 'json'),
-          ).status;
+          const resource = get(
+            '-n',
+            'argocd',
+            'get',
+            'application',
+            'careflow',
+            '--ignore-not-found',
+            '-o',
+            'json',
+          );
+          if (!resource) return false;
+          const status = JSON.parse(resource).status;
           const op = status?.operationState;
           if (op?.syncResult?.revision !== revision) return false;
           // Self-healing can replace operationState with a partial sync containing
@@ -276,8 +305,7 @@ export async function rehearse(lab, mode) {
     await sync(git.next, b);
     probe();
     // A successful migration does not imply that the new API pod is ready.
-    target.source.targetRevision = git.unhealthy;
-    apply(application);
+    promote(git.unhealthy, b);
     await until('Unready surge pod retained both healthy replicas', () => {
       const pods = JSON.parse(get('get', 'pods', '-l', 'app=careflow-api', '-o', 'json')).items;
       const unhealthy = pods.find(
@@ -307,6 +335,14 @@ export async function rehearse(lab, mode) {
       );
   } catch (e) {
     kube(['-n', 'argocd', 'get', 'pods']);
+    kube([
+      '-n',
+      'argocd',
+      'get',
+      'applicationsets',
+      '-o',
+      'jsonpath={.items[*].status.conditions}',
+    ]);
     kube([
       '-n',
       'argocd',

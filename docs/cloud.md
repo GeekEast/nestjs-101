@@ -4,7 +4,8 @@ One application owns every business transaction. A process role selects what to 
 
 ```mermaid
 flowchart LR
-  Main[Reviewed main commit] -->|manual OIDC push| ECR
+  Main[Reviewed main commit] -->|OIDC publish| ECR
+  ECR -->|Promotion PR| Git
   Git[Git revision and reviewed digest] --> Argo[Argo CD]
   Argo -->|PreSync| Job[Migration]
   Argo -->|Sync| Pods[API / relay / worker]
@@ -83,13 +84,10 @@ terraform -chdir=infra/environments/dev output -json sandbox | node scripts/plat
 
 ## Promote a release
 
-1. Configure repository variables `CAREFLOW_ACCOUNT_ID` (approved account ID), `CAREFLOW_REGION`, `CAREFLOW_ECR` and `CAREFLOW_PUBLISH_ROLE` from outputs `region`, `repository` and `publisher`. Dispatch [Publish CareFlow image](../.github/workflows/publish-cloud.yml) on verified main. It can push to ECR, with no cluster credentials. The workflow looks up the immutable tag first and reuses its digest when present. An access error stops the workflow.
-2. Install [Argo CD](https://argo-cd.readthedocs.io/en/stable/getting_started/) into `argocd` from a reviewed pinned release in this dedicated cluster. Keep the UI private. Set `REV` and `DIGEST` to the full Git SHA and `sha256:…` reported by that run. Verify both against ECR.
-3. Render the Application for review. Keep account-specific values outside this public repository. A reviewed change to this manifest promotes a release. For a shared sandbox track it in a private GitOps repository with a parent Application.
+Follow [Dev delivery](runbooks/dev-delivery.md) to configure the protected Terraform jobs, bootstrap Argo CD Core and promote through a release PR. The [decision](decisions/0011-dev-delivery.md) explains why the application and release pins live in one repository. Review both pins before merging. The cluster pulls the approved release. No per-release kubectl write is needed.
 
 ```sh
-terraform -chdir=infra/environments/dev output -json sandbox | node scripts/platform/release.mjs "$REV" "$DIGEST" > "$HOME/careflow-release.yaml"
-kubectl --context "$CTX" apply -f "$HOME/careflow-release.yaml"
+kubectl --context "$CTX" -n argocd get applicationset careflow-dev
 kubectl --context "$CTX" -n argocd get application careflow
 kubectl --context "$CTX" -n careflow get jobs,pods
 kubectl --context "$CTX" -n careflow port-forward svc/careflow-api 3100:3100
@@ -99,4 +97,4 @@ Argo CD maps [Helm hooks](https://argo-cd.readthedocs.io/en/stable/user-guide/he
 
 **Rollback**. Reapply the previous reviewed Git revision and digest together. Only additive migrations are safe during overlap. Repair incompatible schemas forward. Auto-prune is off. Review obsolete resources manually.
 
-**Teardown**. In the dedicated sandbox, remove the Application, its workloads, namespace and Argo CD before destroying infrastructure. Empty the sandbox ECR repository explicitly. Inspect `terraform -chdir=infra/environments/dev plan -destroy` and save a destroy plan for explicit review and application as described in [the checklist](runbooks/sandbox.md). The disposable database skips a final snapshot. Confirm node, NAT, volume, queue and ECR cleanup and check billing.
+**Teardown**. Follow the [controller and CI teardown order](runbooks/dev-delivery.md#promote-and-recover) before destroying infrastructure. Empty the sandbox ECR repository explicitly. Inspect `terraform -chdir=infra/environments/dev plan -destroy` and save a destroy plan for explicit review and application as described in [the checklist](runbooks/sandbox.md). The disposable database skips a final snapshot. Confirm node, NAT, volume, queue and ECR cleanup and check billing.

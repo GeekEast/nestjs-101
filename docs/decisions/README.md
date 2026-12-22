@@ -16,3 +16,4 @@ Keep accepted history. Record a replacement in a new [decision](template.md) and
 | 0008 | [Require deterministic context checks and keep AI review advisory](0008-context-policy.md) | Accepted |
 | 0009 | [Keep one release and move waiting-room matching into SQL](0009-cloud-monolith.md) | Accepted |
 | 0010 | [Preserve environment parity across Dev and Prod](0010-environment-parity.md) | Accepted |
+| 0011 | [Promote the Dev application through the monorepo](0011-dev-delivery.md) | Accepted |

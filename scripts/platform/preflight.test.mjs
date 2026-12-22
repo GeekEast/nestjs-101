@@ -15,7 +15,7 @@ test('CLI adapter pins identity, scopes WAF reads, and handles optional empty li
   const calls = [];
   const { aws, github } = readers((tool, ...args) => {
     calls.push([tool, ...args]);
-    if (tool === 'gh') return '[{"variables":[]}]';
+    if (tool === 'gh') return '[{"secrets":[]}]';
     if (args[0] === 'wafv2') return '{"WebACLs":[]}';
     return '';
   }, env.AWS_PROFILE);
@@ -37,7 +37,7 @@ test('CLI adapter pins identity, scopes WAF reads, and handles optional empty li
     assert.equal(args[args.indexOf('--profile') + 1], env.AWS_PROFILE);
     assert.equal(args.filter((x) => x === '--region').length, 1);
   }
-  assert.deepEqual(github('variables'), [{ variables: [] }]);
+  assert.deepEqual(github('secrets'), [{ secrets: [] }]);
   assert.deepEqual(calls.at(-1).slice(-2), ['--paginate', '--slurp']);
 });
 
@@ -103,8 +103,8 @@ test('the doctor rejects a mixed project, missing thresholds and old cluster sup
       throw Error('private');
     },
     (path) =>
-      path === 'variables'
-        ? [{ variables: [{ name: 'CAREFLOW_ACCOUNT_ID', value: '000000000000' }] }]
+      path === 'secrets'
+        ? [{ secrets: [] }]
         : { use_default: true, use_immutable_subject: true, sub_claim_prefix: prefix },
     { TF_VAR_github_subject: prefix + ':ref:refs/heads/dev' },
     false,
@@ -112,7 +112,7 @@ test('the doctor rejects a mixed project, missing thresholds and old cluster sup
   for (const label of [
     'EKS 1.36 standard support',
     'Actual cost thresholds 50% and 90%',
-    'Publish CAREFLOW_ACCOUNT_ID',
+    'Publish project secret configured',
     'GitHub trusted main subject',
     'Dev S3 backend metadata matches the project',
   ])
@@ -291,11 +291,8 @@ test('doctor validates the exact release, catches a Terraform target change and 
       return api[op];
     },
     (path) =>
-      path === 'variables'
-        ? [
-            { variables: [] },
-            { variables: Object.entries(vars).map(([name, value]) => ({ name, value })) },
-          ]
+      path === 'secrets'
+        ? [{ secrets: [] }, { secrets: [{ name: 'CAREFLOW_ACCOUNT_ID' }] }]
         : { use_default: true, use_immutable_subject: true, sub_claim_prefix: prefix },
     { TF_VAR_github_subject: prefix + ':ref:refs/heads/main' },
     true,

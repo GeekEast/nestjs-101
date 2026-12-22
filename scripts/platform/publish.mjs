@@ -44,6 +44,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const digest = lookup(REPOSITORY, AWS_REGION, GITHUB_SHA);
   if (!digest && process.argv[2] === 'require') throw new Error('Missing published digest');
   appendFileSync(GITHUB_OUTPUT, 'exists=' + Boolean(digest) + '\n');
+  if (digest) appendFileSync(GITHUB_OUTPUT, 'digest=' + digest + '\n');
   if (digest)
     appendFileSync(GITHUB_STEP_SUMMARY, 'Commit ' + GITHUB_SHA + ', digest ' + digest + '\n');
 }

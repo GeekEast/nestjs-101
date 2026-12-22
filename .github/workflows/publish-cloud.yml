@@ -1,6 +1,20 @@
 name: Publish CareFlow image
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'apps/**'
+      - 'packages/**'
+      - 'Dockerfile'
+      - '.dockerignore'
+      - 'package.json'
+      - 'pnpm-*.yaml'
+      - 'infra/chart/**'
+
+concurrency:
+  group: careflow-dev-publish
+  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -10,39 +24,63 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    outputs:
+      digest: ${{ steps.lookup.outputs.digest || steps.pushed.outputs.digest }}
     permissions:
       contents: read
       id-token: write
     env:
-      REPOSITORY: ${{ vars.CAREFLOW_ECR }}
-      AWS_REGION: ${{ vars.CAREFLOW_REGION }}
+      AWS_REGION: ap-southeast-2
+      REPOSITORY: ${{ secrets.CAREFLOW_ACCOUNT_ID }}.dkr.ecr.ap-southeast-2.amazonaws.com/careflow-sandbox
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Require the configured sandbox before requesting credentials
-        env:
-          ACCOUNT_ID: ${{ vars.CAREFLOW_ACCOUNT_ID }}
-          PUBLISH_ROLE: ${{ vars.CAREFLOW_PUBLISH_ROLE }}
-        run: |
-          [[ "$ACCOUNT_ID" =~ ^[0-9]{12}$ ]]
-          [[ "$AWS_REGION" == 'ap-southeast-2' ]]
-          [[ "$REPOSITORY" == "$ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com/careflow-sandbox" ]]
-          [[ "$PUBLISH_ROLE" == "arn:aws:iam::${ACCOUNT_ID}:role/careflow-sandbox-publisher" ]]
       - uses: aws-actions/configure-aws-credentials@61815dcd50bd041e203e49132bacad1fd04d2708 # v5
         with:
-          role-to-assume: ${{ vars.CAREFLOW_PUBLISH_ROLE }}
-          aws-region: ${{ env.AWS_REGION }}
-          allowed-account-ids: ${{ vars.CAREFLOW_ACCOUNT_ID }}
+          role-to-assume: arn:aws:iam::${{ secrets.CAREFLOW_ACCOUNT_ID }}:role/careflow-sandbox-publisher
+          aws-region: ap-southeast-2
+          allowed-account-ids: ${{ secrets.CAREFLOW_ACCOUNT_ID }}
+          mask-aws-account-id: true
       - id: lookup
         run: node scripts/platform/publish.mjs
       - name: Build once from the reviewed commit
         if: steps.lookup.outputs.exists == 'false'
         run: docker build --platform linux/amd64 -t "$REPOSITORY:$GITHUB_SHA" .
-      - name: Publish immutable tag and report digest
+      - id: pushed
+        name: Publish immutable tag and report digest
         if: steps.lookup.outputs.exists == 'false'
         run: |
           registry="${REPOSITORY%%/*}"
           aws ecr get-login-password | docker login --username AWS --password-stdin "$registry"
           docker push "$REPOSITORY:$GITHUB_SHA"
           node scripts/platform/publish.mjs require
+
+  propose:
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Pin the published release
+        env:
+          DIGEST: ${{ needs.publish.outputs.digest }}
+        run: |
+          [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
+          [[ "$DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]
+          jq -n --arg revision "$GITHUB_SHA" --arg digest "$DIGEST" '{revision: $revision, digest: $digest}' > infra/environments/dev/release.json
+      - uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8.1.4
+        with:
+          base: main
+          branch: automation/promote-dev
+          add-paths: infra/environments/dev/release.json
+          commit-message: 'chore(dev): promote ${{ github.sha }}'
+          title: 'chore(dev): promote ${{ github.sha }}'
+          body: |
+            Compare the revision and digest with [the build](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}).
+            Merging promotes this image and chart through Argo CD. Review migration compatibility first.
