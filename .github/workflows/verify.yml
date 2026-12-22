@@ -4,6 +4,10 @@ on:
   push:
     branches: [main]
   pull_request:
+    # The trusted publisher dispatches dev-promotion.yml on the exact release commit.
+    paths-ignore:
+      - infra/environments/dev/release.json
+      - infra/environments/dev/web-release.json
     types: [opened, synchronize, reopened, edited]
   workflow_dispatch:
 

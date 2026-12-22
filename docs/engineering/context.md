@@ -27,7 +27,7 @@ Only a metadata digest is stored in a per-session temporary file, removed at Sto
 
 ## Level 1 generated context
 
-[Verify CareFlow](../../.github/workflows/verify.yml) runs on pull requests, pushes to `main` and manual dispatch. The verification job has read-only repository access. It regenerates the four pages in a disposable checkout and compares them with the commit. Pull request summaries also identify guidance that merits human review.
+[Verify CareFlow](../../.github/workflows/verify.yml) runs on ordinary pull requests, pushes to `main` and manual dispatch. The verification job has read-only repository access. It regenerates the four pages in a disposable checkout and compares them with the commit. Pull request summaries also identify guidance that merits human review.
 
 - **Stale pull request** — The check fails and lists affected pages. Run `pnpm context:sync`, inspect the diff and commit it. Alternatively download the `context-patch` artifact from the Actions run within seven days. Extract it outside the checkout, inspect it and run `git apply --check /path/to/context.patch` then `git apply /path/to/context.patch` from the repository root. If the base changed, regenerate locally.
 - **Stale main** — After the regenerated checkout passes all checks and tests, a separate job opens or updates a single PR from `automation/sync-context`. Review the diff, [approve the workflow run if prompted](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow#triggering-a-workflow-from-a-workflow) and merge the PR when satisfied. Keep manual edits off this bot branch. To retry, run **Verify CareFlow** from the Actions tab on `main`. A run against an outdated commit skips publication.
@@ -40,9 +40,9 @@ Only a metadata digest is stored in a per-session temporary file, removed at Sto
 
 ## Level 2 required policy
 
-The [main ruleset](https://github.com/GeekEast/nestjs-101/settings/rules/30096724) requires a PR, an up-to-date branch and a passing GitHub Actions `verify` check. It requires no additional approver. There is no direct push path. Fork maintainers must configure this setting separately.
+The [main ruleset](https://github.com/GeekEast/nestjs-101/settings/rules/30096724) requires a PR, an up-to-date branch and passing GitHub Actions `verify` and `offline` checks. Cloud preflight supplies `offline`. The [Dev release checks](../../.github/workflows/dev-promotion.yml) supply both on exact publisher commits. It requires no additional approver. There is no direct push path. Fork maintainers must configure this setting separately.
 
-On every PR, [policy](../../scripts/context/policy.mjs) compares the checkout with the merge base of the PR target and HEAD. To reproduce it locally, fetch the target, run `pnpm context:sync`, then `pnpm context:policy origin/main`. This includes working tree changes. Pushes to main and manual verification still run the static checks.
+On ordinary PRs and automatic Dev promotions, [policy](../../scripts/context/policy.mjs) compares the checkout with the merge base of the PR target and HEAD. To reproduce it locally, fetch the target, run `pnpm context:sync`, then `pnpm context:policy origin/main`. This includes working tree changes. Pushes to main and manual verification still run the static checks.
 
 | Change | Required evidence |
 |---|---|

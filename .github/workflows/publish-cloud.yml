@@ -69,24 +69,33 @@ jobs:
 
   propose:
     needs: publish
+    concurrency:
+      group: careflow-dev-promotion
+      cancel-in-progress: false
+    timeout-minutes: 10
+    env:
+      TARGET: ${{ inputs.web && 'web' || 'api' }}
+      DIGEST: ${{ needs.publish.outputs.digest }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      actions: write
       pull-requests: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
+          fetch-depth: 0
           persist-credentials: false
       - name: Pin the published release
         env:
           RELEASE: ${{ inputs.web && 'infra/environments/dev/web-release.json' || 'infra/environments/dev/release.json' }}
-          DIGEST: ${{ needs.publish.outputs.digest }}
         run: |
-          [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
+          node scripts/platform/dev-promotion.mjs base
           [[ "$DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]
           jq -n --arg revision "$GITHUB_SHA" --arg digest "$DIGEST" '{revision: $revision, digest: $digest}' > "$RELEASE"
-      - uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8.1.4
+      - id: proposal
+        uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8.1.4
         with:
           base: main
           branch: ${{ inputs.web && 'automation/promote-web' || 'automation/promote-dev' }}
@@ -95,4 +104,11 @@ jobs:
           title: "chore(dev): promote ${{ inputs.web && 'web' || 'api' }} ${{ github.sha }}"
           body: |
             Compare the revision and digest with [the build](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}).
-            Merging promotes this image and chart through Argo CD. Review migration compatibility first.
+            Dev auto-promotion requires the published digest, a single release file and both required checks.
+      - name: Validate and merge the exact promotion
+        if: steps.proposal.outputs.pull-request-number != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ steps.proposal.outputs.pull-request-number }}
+          HEAD_SHA: ${{ steps.proposal.outputs.pull-request-head-sha }}
+        run: node scripts/platform/dev-promotion.mjs
