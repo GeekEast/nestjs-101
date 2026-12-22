@@ -76,10 +76,11 @@ test('publication and promotion do not share write authority or trigger a releas
   assert.equal(publish.permissions['id-token'], 'write');
   assert.equal(propose.permissions['id-token'], undefined);
   assert.equal(propose.needs, 'publish');
-  const files = propose.steps.at(-1).with['add-paths'];
+  const proposal = propose.steps.find((s) => s.id === 'proposal');
+  const files = proposal.with['add-paths'];
   assert.ok(files.includes(path) && files.includes('infra/environments/dev/web-release.json'));
   assert.equal(propose.steps.find((s) => s.env?.RELEASE).env.RELEASE, files);
-  assert.equal(propose.steps.at(-1).with.base, 'main');
+  assert.equal(proposal.with.base, 'main');
   assert.ok(!JSON.stringify(delivery).includes('kubectl'));
 });
 

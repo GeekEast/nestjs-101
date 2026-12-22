@@ -1,0 +1,72 @@
+name: Validate Dev promotion
+on:
+  workflow_dispatch:
+    inputs:
+      pr:
+        type: string
+        required: true
+      head:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  validate:
+    strategy:
+      fail-fast: false
+      matrix:
+        check: [verify, offline]
+    name: ${{ matrix.check }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: package.json
+      - name: Check publisher, parent, exact diff and pin
+        id: pin
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ inputs.pr }}
+          EXPECTED_HEAD: ${{ inputs.head }}
+        run: |
+          [[ "$PR" =~ ^[1-9][0-9]*$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq '{pull_request: .}' > "$RUNNER_TEMP/pr.json"
+          export GITHUB_EVENT_PATH="$RUNNER_TEMP/pr.json"
+          node scripts/platform/dev-promotion.mjs check
+          node scripts/context/language.mjs --pr
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        if: matrix.check == 'verify'
+      - name: Enforce context and run release tests
+        if: matrix.check == 'verify'
+        run: |
+          pnpm --filter . install --frozen-lockfile --ignore-scripts
+          pnpm context:policy origin/main
+          CAREFLOW_PR_BASE=$(git rev-parse origin/main) node --test scripts/platform/delivery-ci.test.mjs scripts/platform/dev-promotion.test.mjs
+      - name: Render the pinned Dev chart with synthetic inputs
+        if: matrix.check == 'offline'
+        env:
+          CHART: ${{ steps.pin.outputs.chart }}
+          DIGEST: ${{ steps.pin.outputs.digest }}
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 https://get.helm.sh/helm-v3.19.0-linux-amd64.tar.gz -o helm.tar.gz
+          echo 'a7f81ce08007091b86d8bd696eb4d86b8d0f2e1b9f6c714be62f82f96a594496  helm.tar.gz' | sha256sum -c
+          tar xzf helm.tar.gz linux-amd64/helm
+          cd "$GITHUB_WORKSPACE"
+          image="123456789012.dkr.ecr.ap-southeast-2.amazonaws.com/careflow-sandbox@$DIGEST"
+          values=(--set-string "image=$image")
+          if [[ "$CHART" == infra/chart ]]; then
+            values+=(--set devTelemetry=true,syncedSecrets=true --set-string queueURL=https://sqs.ap-southeast-2.amazonaws.com/123456789012/careflow-sandbox-activity)
+          fi
+          helm="$RUNNER_TEMP/linux-amd64/helm"
+          "$helm" lint "$CHART" "${values[@]}"
+          "$helm" template careflow "$CHART" "${values[@]}" > "$RUNNER_TEMP/render.yaml"
+          grep -F "image: \"$image\"" "$RUNNER_TEMP/render.yaml"

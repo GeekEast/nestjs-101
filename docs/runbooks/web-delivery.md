@@ -24,7 +24,7 @@ Run `pnpm cloud:check` with Docker, Helm, kind and kubectl. It deploys both char
 
 1. Use the Dev backend and the verified cluster context from [Dev delivery](dev-delivery.md). Render the additional Web project and ApplicationSet with the same registry input. Inspect the destination, image template and Git file path before applying. Keep rendered data out of Git.
 2. Install the updated [preview edge](../../infra/preview-edge) using its existing private values, then reconcile the two-source preview ApplicationSet using [the preview procedure](private-previews.md). Preserve the owner-only Tailscale tag and the existing API and Grafana routes.
-3. [Publish Web](../../.github/workflows/publish-web.yml) runs for Web sources, chart and shared build inputs. It creates a PR for `infra/environments/dev/web-release.json`. Validate the main ancestor, registry digest, successful checks and exact diff. Merge only the intended promotion. Leave the backend record untouched. Revert the Web record alone to roll back.
+3. [Publish Web](../../.github/workflows/publish-web.yml) runs for Web sources, chart and shared build inputs. It creates a PR for `infra/environments/dev/web-release.json`. The [Dev publisher](dev-delivery.md) checks the ancestor, registry digest and exact diff and automatically merges after both checks pass. The backend record stays untouched. Revert the Web record alone to roll back.
 4. Check the application, Deployment, API directory and authenticated boundary. Verify the API generation and image digest stayed fixed. For private access use `careflow-dev-web` on the tailnet. Fall back to a loopback tunnel if needed.
 
 ```sh
