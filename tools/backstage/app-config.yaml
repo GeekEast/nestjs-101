@@ -1,0 +1,76 @@
+app:
+  title: CareFlow Engineering
+  baseUrl: http://127.0.0.1:7007
+  packages: all
+  extensions:
+    - page:catalog:
+        config:
+          path: /catalog
+    - page:catalog-graph:
+        config:
+          rootEntityRefs: ["system:default/careflow"]
+          maxDepth: 2
+          showArrowHeads: true
+organization:
+  name: CareFlow
+backend:
+  baseUrl: http://127.0.0.1:7007
+  listen:
+    host: 0.0.0.0
+    port: 7007
+  cors:
+    origin: http://127.0.0.1:7007
+    methods: [GET, HEAD, POST, PUT, PATCH, DELETE]
+    credentials: true
+  csp:
+    connect-src: ["'self'", "https://api.github.com"]
+  database:
+    client: pg
+    pluginDivisionMode: schema
+    connection:
+      host: db
+      port: 5432
+      user: portal
+      database: backstage
+      password: ${POSTGRES_PASSWORD}
+auth:
+  environment: development
+  providers:
+    guest: {}
+  clientIdMetadataDocuments:
+    enabled: false
+catalog:
+  readonly: true
+  processingInterval: { seconds: 12 }
+  rules:
+    - allow: [Component, API, System, Resource, Group, Location]
+  locations:
+    - type: file
+      target: /data/catalog.yaml
+techdocs:
+  builder: external
+  publisher:
+    type: local
+    local:
+      publishDirectory: /site
+search:
+  collators:
+    catalog:
+      schedule: &schedule
+        frequency: { minutes: 3 }
+        timeout: { minutes: 2 }
+        initialDelay: { seconds: 15 }
+    techdocs:
+      schedule: *schedule
+kubernetes:
+  serviceLocatorMethod:
+    type: multiTenant
+  objectTypes: [pods, deployments, replicasets, services, jobs]
+  clusterLocatorMethods:
+    - type: config
+      clusters:
+        - name: careflow-dev-snapshot
+          url: http://127.0.0.1:7010
+          authProvider: serviceAccount
+          serviceAccountToken: ${SNAPSHOT_TOKEN}
+          skipMetricsLookup: true

@@ -34,11 +34,8 @@ export function catalog({ files, read }) {
     const file = target.slice(2);
     for (const doc of parseAllDocuments(read(file))) {
       if (doc.errors.length) throw doc.errors[0];
-      const {
-        kind,
-        metadata: { name },
-        spec,
-      } = document(doc.toJS(), file);
+      const { kind, metadata, spec } = document(doc.toJS(), file);
+      const { name } = metadata;
       const ref = kind.toLowerCase() + ':' + name;
       assert.ok(!entities.has(ref), 'Duplicate catalog reference ' + ref);
       assert.ok(
@@ -69,7 +66,7 @@ export function catalog({ files, read }) {
         components.set(pkg.name, ref);
         workspaces.delete(dir);
       }
-      entities.set(ref, { ref, kind, name, file, spec });
+      entities.set(ref, { ref, kind, name, file, spec, metadata });
     }
   }
   for (const dir of workspaces.keys()) assert.fail('Missing catalog entry for ' + dir + root);
