@@ -43,8 +43,9 @@ resource "aws_eks_cluster" "lab" {
     support_type = "STANDARD"
   }
   compute_config {
-    enabled       = true
-    node_pools    = ["general-purpose", "system"]
+    enabled = true
+    # The system pool keeps the default NodeClass for infra/eks/workloads.yaml.
+    node_pools    = ["system"]
     node_role_arn = aws_iam_role.node.arn
   }
   kubernetes_network_config {

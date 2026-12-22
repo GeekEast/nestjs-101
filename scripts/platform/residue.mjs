@@ -20,6 +20,9 @@ export function inspect(account, vpc, aws) {
       aws('sqs', 'list-queues', '--queue-name-prefix', 'careflow-sandbox-').QueueUrls ?? []
     ).length,
     networks: aws('ec2', 'describe-vpcs', '--filters', filter).Vpcs.length,
+    endpoints: aws('ec2', 'describe-vpc-endpoints', '--filters', filter).VpcEndpoints.filter(
+      (endpoint) => endpoint.State !== 'deleted',
+    ).length,
     gateways: aws('ec2', 'describe-nat-gateways', '--filter', filter).NatGateways.filter(
       (g) => g.State !== 'deleted',
     ).length,

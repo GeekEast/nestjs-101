@@ -25,7 +25,28 @@ pnpm cloud:rehearse
 
 On Windows, put the verified tools on the user PATH. If Git for Windows provides OpenSSL, add its directory to this PowerShell session with `$env:Path += ";C:\Program Files\Git\mingw64\bin"`. Compare the versions with the [cloud workflow](../../.github/workflows/cloud.yml) and the [Terraform constraint](../../infra/environments/dev/main.tf). A full rehearsal creates a temporary kind cluster, local registry and private Git fixture. It never publishes to AWS.
 
-### Estimate before allocating
+## Switch the workload pool
+
+For an existing cluster, perform this migration in a maintenance window. Pause rollouts. Keep the built-in `system` pool for the [default NodeClass](https://docs.aws.amazon.com/eks/latest/userguide/set-builtin-node-pools.html). The operator owns the [workload pool](../../infra/eks/workloads.yaml) outside the application chart. An empty cluster can then provision nodes before Argo CD starts.
+
+1. Review both operator plans. Apply the approved CI role update first so later refreshes can describe VPC endpoints and prefix lists. The shared platform plan adds a regional S3 Gateway endpoint and removes only the built-in `general-purpose` pool from EKS. Reject unexpected changes. Keep endpoint creation outside the CI write role.
+2. Check the selected Dev context and run the following **before** applying the platform plan. The temporary pod uses the running Web image with its entrypoint overridden. The selector forces a real capacity check on the new pool. Allow for temporary overlapping nodes.
+
+```sh
+kubectl --context "$CTX" apply -f infra/eks/workloads.yaml
+kubectl --context "$CTX" wait --for=condition=Ready nodepool/careflow-workloads --timeout=3m
+IMAGE=$(kubectl --context "$CTX" -n careflow get deployment careflow-web -o jsonpath='{.spec.template.spec.containers[0].image}')
+kubectl --context "$CTX" -n careflow run pool-check --restart=Never --image="$IMAGE" \
+  --overrides='{"spec":{"automountServiceAccountToken":false,"nodeSelector":{"karpenter.sh/nodepool":"careflow-workloads"}}}' \
+  --command -- sleep 1800
+kubectl --context "$CTX" -n careflow wait --for=condition=Ready pod/pool-check --timeout=5m
+kubectl --context "$CTX" get nodes -L karpenter.sh/nodepool
+```
+
+3. Stop if the probe fails. Check NodeClaim conditions and leave the original pool enabled. Only after the new node is Ready, apply the approved platform plan. EKS drains the original nodes. Expect a possible gap for singleton proxies and reconnection for existing S3 requests. Verify that the S3 prefix list targets the available endpoint on every private route table and that the default routes still use NAT. Verify workload placement, replica readiness and private access to Web, API and Grafana.
+4. Remove the temporary pod on success or failure with `kubectl --context "$CTX" -n careflow delete pod pool-check --ignore-not-found`. Check node events and NAT `BytesInFromDestination` during an idle window. To recover capacity, re-enable `general-purpose` through a separately approved plan and confirm scheduling before removing the custom pool. Removing the endpoint separately restores the NAT path for S3.
+
+## Estimate before allocating
 
 Run `pnpm cloud:estimate` offline. Compare two hours with twelve hours, then try `pnpm cloud:estimate --hours 4 --nodes 3 --nat-gb 5`. The last argument is total GB processed across the experiment. Use whole numbers and include teardown in the duration. The [model](../../scripts/platform/estimate.mjs) uses on-demand Sydney USD prices before credits and taxes. It rounds the subtotal to cents after adding the line items. It assumes two Linux m7i-flex.large nodes with 80 GB of gp3 each, one GB through NAT and 10,000 standard SQS requests per run. Auto Mode chooses the actual nodes. No capacity limit is enforced by this model.
 

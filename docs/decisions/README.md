@@ -23,3 +23,4 @@ Keep accepted history. Record a replacement in a new [decision](template.md) and
 | 0015 | [Release the Web client independently and mirror versioned assets](0015-web-delivery.md) | Accepted |
 | 0016 | [Automate independently verified Dev promotions](0016-dev-auto-promotion.md) | Superseded |
 | 0017 | [Run Dev release checks on pull request events](0017-dev-pr-checks.md) | Accepted |
+| 0018 | [Keep occupied Auto Mode nodes and route regional S3 traffic privately](0018-workload-capacity.md) | Accepted |

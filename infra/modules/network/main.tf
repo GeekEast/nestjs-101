@@ -1,5 +1,6 @@
 variable "zone_count" { type = number }
 variable "nat_per_zone" { type = bool }
+variable "region" { type = string }
 
 data "aws_availability_zones" "available" {
   state = "available"
@@ -70,6 +71,13 @@ resource "aws_route_table_association" "private" {
   for_each       = aws_subnet.private
   subnet_id      = each.value.id
   route_table_id = aws_route_table.private[var.nat_per_zone ? each.key : "a"].id
+}
+
+resource "aws_vpc_endpoint" "s3" {
+  vpc_id            = aws_vpc.lab.id
+  service_name      = "com.amazonaws.${var.region}.s3"
+  vpc_endpoint_type = "Gateway"
+  route_table_ids   = values(aws_route_table.private)[*].id
 }
 
 output "private_subnets" {

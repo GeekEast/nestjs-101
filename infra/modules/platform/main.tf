@@ -7,6 +7,7 @@ variable "environment" {
   }
 }
 variable "admin_cidr" { type = string }
+variable "region" { type = string }
 variable "github_subject" { type = string }
 variable "github_provider_arn" { type = string }
 
@@ -28,6 +29,7 @@ locals {
 
 module "network" {
   source       = "../network"
+  region       = var.region
   zone_count   = local.dev ? 2 : 3
   nat_per_zone = !local.dev
 }
