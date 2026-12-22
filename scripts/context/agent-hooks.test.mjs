@@ -122,6 +122,24 @@ test('check changed turns once and keep unrelated questions, stderr and a second
   assert.equal(stop().decision, 'block');
 });
 
+test('a changed private label triggers the read-only hook until context sync refreshes the directory', (t) => {
+  const { root, prompt, stop, node } = checkout(t);
+  const input = join(root, 'infra/tailscale/ingress/services.yaml');
+  const output = join(root, 'docs/generated/environments.md');
+  const before = readFileSync(output, 'utf8');
+  prompt();
+  writeFileSync(
+    input,
+    readFileSync(input, 'utf8').replaceAll('careflow-dev-web', 'careflow-dev-ui'),
+  );
+  assert.match(stop().reason, /context:sync/);
+  assert.equal(readFileSync(output, 'utf8'), before);
+  prompt();
+  node(['scripts/context.mjs', '--write']);
+  assert.match(readFileSync(output, 'utf8'), /careflow-dev-ui/);
+  assert.deepEqual(stop(), {});
+});
+
 test('a clean change passes and an unavailable base still gets static validation', (t) => {
   const { root, git, prompt, stop } = checkout(t);
   prompt();

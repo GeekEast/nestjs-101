@@ -1,0 +1,38 @@
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: careflow-api
+spec:
+  type: service
+  lifecycle: experimental
+  owner: group:careflow-maintainers
+  system: careflow
+  dependsOn: [resource:careflow-postgres, resource:careflow-sqs, resource:careflow-secrets]
+  providesApis: [careflow-rest]
+---
+apiVersion: backstage.io/v1alpha1
+kind: API
+metadata:
+  name: careflow-rest
+spec:
+  type: openapi
+  lifecycle: experimental
+  owner: group:careflow-maintainers
+  system: careflow
+  definition: |
+    openapi: 3.0.3
+    info:
+      title: CareFlow REST discovery
+      version: '1'
+      description: Discovery subset only. Fetch /docs-json on the selected API for the full lab-specific contract.
+    servers:
+      - url: http://127.0.0.1:3100
+    paths:
+      /practitioners:
+        get:
+          summary: List practitioners in the current clinic
+          responses:
+            '200':
+              description: Practitioner directory
+            '401':
+              description: Authentication required in protected labs

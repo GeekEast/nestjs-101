@@ -18,6 +18,8 @@ on:
     paths:
       - 'apps/api/**'
       - 'packages/contracts/**'
+      - '!apps/api/catalog-info.yaml'
+      - '!packages/contracts/catalog-info.yaml'
       - 'tsconfig.base.json'
       - 'Dockerfile'
       - '.dockerignore'

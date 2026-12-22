@@ -8,9 +8,14 @@ const guidance =
   /^(?:docs\/(?:engineering|domain|decisions|runbooks)\/[\w.-]+\.(?:md|yaml)|docs\/architecture\.md|formal\/\w+\/\w+\.(?:lean|tla))$/;
 const source =
   /^(?:(?:apps|packages)\/[\w-]+\/(?:src|test)\/[\w./-]+\.ts|test\/[\w.-]+\.ts|scripts\/context\/[\w.-]+\.mjs|\.github\/workflows\/[\w.-]+\.yml|(?:[\w/-]+\/)?package\.json|compose\.yaml|pnpm-workspace\.yaml|AGENTS\.md|CONTRIBUTING\.md)$/;
+const catalogSource =
+  /^(?:(?:(?:apps|packages)\/[\w-]+\/)?catalog-info\.yaml|infra\/(?:catalog\/[\w-]+|tailscale\/ingress\/services|observe\/compose)\.yaml|scripts\/platform\/(?:developer|directory)\.mjs)$/;
 export const eligible = (file) =>
   !generated.test(file) &&
-  (file === 'scripts/context.mjs' || source.test(file) || guidance.test(file));
+  (file === 'scripts/context.mjs' ||
+    source.test(file) ||
+    guidance.test(file) ||
+    catalogSource.test(file));
 
 // Exclude sensitive-looking lines as a precaution even for this synthetic lab.
 function clean(text) {

@@ -1,5 +1,9 @@
 # CareFlow · NestJS engineering lab
 
+[Environment directory](docs/generated/environments.md) · [Software catalog](docs/generated/software-catalog.md) · [System dependencies](docs/generated/system-dependencies.md) · [Developer CLI](docs/runbooks/developer.md)
+
+Use `pnpm dev:links` for local, private Dev and published PR URLs. Run `pnpm dev:doctor` to diagnose Dev connectivity and workload readiness.
+
 A virtual clinic offers scheduled consultations and a shared waiting room. The hard part is preserving one appointment per slot, limiting chart access to the care relationship, and surviving a failed handoff between PostgreSQL and a worker.
 
 **Synthetic records only.** No real patient data, clinical decisions, prescriptions, payments, claims, email or SMS. All clinical documents are explicitly marked invalid for clinical use.

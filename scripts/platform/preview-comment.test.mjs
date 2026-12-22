@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { updatePreviewComment } from './preview-comment.mjs';
+import { publication } from './developer.mjs';
 
 const repo = { full_name: 'GeekEast/nestjs-101' };
 const revision = 'a'.repeat(40);
@@ -44,9 +45,15 @@ test('publish one clickable comment, ignore imitations and update the bot commen
   assert.ok(writes[0].body.includes('[Open Web](https://pr-18.preview.example.org/)'));
   assert.match(writes[0].body, /\(https:\/\/pr-18\.preview\.example\.org\/docs\)/);
   assert.match(writes[0].body, /Tailscale/);
+  assert.equal(publication(pr, pages.flat()), 'https://pr-18.preview.example.org');
+  assert.equal(publication(pr, pages[0]), undefined);
+  assert.equal(publication({ ...pr, state: 'closed' }, pages.flat()), undefined);
+  assert.equal(publication({ ...pr, number: 19 }, pages.flat()), undefined);
   pr.head.sha = 'b'.repeat(40);
+  assert.equal(publication(pr, pages.flat()), undefined);
   pr.labels.pop();
   send({ mode: 'updating', revision: pr.head.sha });
+  assert.equal(publication(pr, pages.flat()), undefined);
   assert.doesNotMatch(writes.at(-1).body, /https:/);
   pr.labels.push({ name: 'preview-ready' });
   send({ revision: pr.head.sha });

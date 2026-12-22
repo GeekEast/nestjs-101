@@ -113,6 +113,16 @@ test('the Web generator pins only its own chart, image and promotion path', () =
     parse(readFileSync('.github/workflows/publish-' + name + '.yml', 'utf8'));
   assert.ok(workflow('web').jobs.web.with.web);
   assert.ok(workflow('web').on.push.paths.includes('apps/web/**'));
+  for (const [name, dirs] of [
+    ['web', ['apps/web', 'packages/api-client']],
+    ['cloud', ['apps/api', 'packages/contracts']],
+  ]) {
+    const paths = workflow(name).on.push.paths;
+    for (const dir of dirs) {
+      const start = paths.indexOf(dir + '/**');
+      assert.ok(start >= 0 && paths.indexOf('!' + dir + '/catalog-info.yaml') > start);
+    }
+  }
   assert.ok(
     !workflow('cloud').on.push.paths.some((p) =>
       ['apps/**', 'packages/**', 'apps/web/**', 'packages/api-client/**'].includes(p),
