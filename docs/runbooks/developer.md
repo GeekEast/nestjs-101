@@ -1,11 +1,15 @@
 # Find and diagnose CareFlow
 
-For a searchable local portal with the full Cloud API definition, build history and scoped workload status, follow the [Backstage guide](backstage.md).
+Use the [Cloud contract](../../apps/api/openapi.json), [build history](https://github.com/GeekEast/nestjs-101/actions) and the read-only commands below. See [ADR 0020](../decisions/0020-developer-cli.md) for the boundaries.
 
 Start at the [environment directory](../generated/environments.md). It works without credentials. Use the CLI from the repository root after `pnpm install --frozen-lockfile`. Discovery reads local tools and live status on demand. Keep terminal output and JSON private because they can include private hostnames. The commands do not change credentials, switch clusters, start services or write reports.
 
 | Goal | Command | What to expect |
 |---|---|---|
+| Inspect architecture offline | `pnpm dev:catalog` | Owners, workspace imports, API and resource edges |
+| Inspect current Dev | `pnpm dev:status` | Argo CD revision and health, ready replicas, restarts, migration and image digests |
+| Verify a promotion | `pnpm dev:release` | Compare both GitHub main release pins with Argo CD, workload templates and running image IDs |
+| Read structured events | `pnpm dev:logs api` | Selected fields from the last 15 minutes, up to 50 lines per pod. Also accepts `worker` and `relay` |
 | Find available links | `pnpm dev:links` | Local, Dev and published previews, grouped by source |
 | Find local ports | `pnpm dev:links --env local` | Web and API configuration plus running observation labs |
 | Get machine-readable Dev links | `pnpm --silent dev:links --env dev --json` | A JSON object with links, warnings and unresolved host labels |
@@ -14,6 +18,10 @@ Start at the [environment directory](../generated/environments.md). It works wit
 | Diagnose the local lab | `pnpm dev:doctor --env local` | Probe the configured Web and API and any discovered observation services |
 
 ## How to read the results
+
+Run `pnpm --silent dev:release --json` for machine-readable output. The four commands above support `--json`. For status and release, exit 0 means healthy, 1 means observed drift or incomplete rollout, and 2 means inspection failed. A clean status alone cannot establish that the deployment matches main. The release command uses the GitHub CLI to read both pins at one main commit. API and Web can have different source revisions. It never dispatches a workflow, changes a pin or syncs Argo CD.
+
+Use a trusted sandbox kubeconfig. For non-default host settings keep only `KUBECONFIG`, `AWS_PROFILE` and `CAREFLOW_KUBE_CONTEXT` in the ignored root `.local/discovery.env`. Process variables win. CI ignores this file. Live status needs list access for Pods, Deployments and Jobs in `careflow` and Applications in `argocd`. Logs additionally require pod log access. The CLI omits free text, tokens, unrecognized paths and identifiers. Empty output can mean no supported structured events. Nginx access logs are disabled.
 
 - **Configured** links are candidates. The local API uses `PORT`, then the root `.env`, then the [example](../../.env.example). If Vite chooses another port, set `CAREFLOW_WEB_PORT` to the port it printed. Run `pnpm cloud:observe` to exercise a disposable dashboard. Docker discovery selects loopback bindings for active lab projects.
 - **Ingress** links come from the three [approved routes](../../infra/tailscale/ingress/services.yaml) in the careflow namespace. The CLI accepts the Sydney sandbox EKS ARN from the current context or `CAREFLOW_KUBE_CONTEXT`. Point `KUBECONFIG` at your existing private file if needed. Without cluster access, the Tailscale CLI can resolve matching peer names. A working HTTPS endpoint does not prove the workload is fully replicated.
@@ -27,6 +35,8 @@ Start at the [environment directory](../generated/environments.md). It works wit
 3. For a missing PR, check its [preview lifecycle](private-previews.md) and `gh auth status`. For missing local links, check `docker ps` and the actual lab ports.
 
 ## Updating the directory
+
+For an app, set `careflow.dev/deployments` to comma-separated role suffixes and `careflow.dev/argocd` to its Application name. Declare a migration role only on its owning release. Inspect `pnpm dev:catalog --json` before running `pnpm context:sync`. Duplicate providers, repeated roles and cycles in imports or declared dependencies fail validation.
 
 The [link definitions](../../scripts/platform/directory.mjs) join checked-in Ingress labels, API defaults and Compose mappings with stable service paths. Update the source when a service moves. Use [context maintenance](../engineering/context.md) to regenerate and review the result.
 

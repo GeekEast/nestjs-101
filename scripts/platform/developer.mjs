@@ -4,15 +4,34 @@ import { parseEnv, promisify, parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
 import { directory } from './directory.mjs';
 
-const run = async (tool, args) =>
+function kubectlEnvironment() {
+  const file = '.local/discovery.env';
+  if (process.env.CI || !existsSync(file)) return process.env;
+  const values = parseEnv(readFileSync(file, 'utf8'));
+  const env = { ...process.env };
+  for (const key of ['AWS_PROFILE', 'KUBECONFIG', 'CAREFLOW_KUBE_CONTEXT']) {
+    if (values[key]) env[key] ??= values[key];
+  }
+  return env;
+}
+
+export const run = async (tool, args) =>
   (
     await promisify(execFile)(tool, args, {
       windowsHide: true,
+      env: tool === 'kubectl' ? kubectlEnvironment() : process.env,
       timeout: 12000,
       maxBuffer: 4 * 1024 * 1024,
     })
   ).stdout.trim();
 const json = async (call, tool, ...args) => JSON.parse(await call(tool, args));
+export async function sandboxContext(call, context) {
+  const ctx = context || (await call('kubectl', ['config', 'current-context']));
+  if (!/^arn:aws:eks:ap-southeast-2:\d{12}:cluster\/careflow-sandbox$/.test(ctx))
+    throw Error('Invalid sandbox context');
+  return ctx;
+}
+export const selectedContext = () => kubectlEnvironment().CAREFLOW_KUBE_CONTEXT;
 const repo = 'GeekEast/nestjs-101';
 const add = (report, env, origin, [name, path, probe], source) => {
   report.links.push({
@@ -77,9 +96,7 @@ async function devLinks(config, report, call, context) {
   }
   let items = [];
   try {
-    const ctx = context || (await call('kubectl', ['config', 'current-context']));
-    if (!/^arn:aws:eks:ap-southeast-2:\d{12}:cluster\/careflow-sandbox$/.test(ctx))
-      throw Error();
+    const ctx = await sandboxContext(call, context);
     const response = await kube(call, ctx, 'ingress');
     if (!Array.isArray(response.items)) throw Error();
     items = response.items;
@@ -280,7 +297,7 @@ async function main() {
     )
       throw Error();
   }
-  const report = await discover(config, env, run, process.env.CAREFLOW_KUBE_CONTEXT);
+  const report = await discover(config, env, run, selectedContext());
   if (doctor) {
     report.checks = await diagnose(report, env);
     if (report.checks.some((c) => !c.ok)) process.exitCode = 1;

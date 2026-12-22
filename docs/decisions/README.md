@@ -24,4 +24,5 @@ Keep accepted history. Record a replacement in a new [decision](template.md) and
 | 0016 | [Automate independently verified Dev promotions](0016-dev-auto-promotion.md) | Superseded |
 | 0017 | [Run Dev release checks on pull request events](0017-dev-pr-checks.md) | Accepted |
 | 0018 | [Keep occupied Auto Mode nodes and route regional S3 traffic privately](0018-workload-capacity.md) | Accepted |
-| 0019 | [Run Backstage as a local reader of the engineering directory](0019-local-portal.md) | Accepted |
+| 0019 | [Run Backstage as a local reader of the engineering directory](0019-local-portal.md) | Superseded |
+| 0020 | [Keep the engineering directory and inspect Dev on demand](0020-developer-cli.md) | Accepted |

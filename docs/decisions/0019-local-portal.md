@@ -1,6 +1,8 @@
 # Run Backstage as a local reader of the engineering directory
 
-Status · Accepted
+Status · Superseded
+
+Replaced by [ADR 0020](0020-developer-cli.md).
 
 ## Context
 

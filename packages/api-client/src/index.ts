@@ -1,3 +1,16 @@
+import createClient, { type Client } from 'openapi-fetch';
+import type { paths } from './schema.js';
+export type { paths, components, operations as CloudOperations } from './schema.js';
+
+// Never infer a tenant or store a login token. The caller owns request headers.
+export function createApiClient(): Client<paths> {
+  return createClient<paths>({
+    baseUrl: '/api',
+    credentials: 'same-origin',
+    cache: 'no-store',
+  });
+}
+
 export interface Operation {
   path: string;
   method: string;

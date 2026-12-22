@@ -17,4 +17,11 @@ Register the [root location](../../catalog-info.yaml) to discover these descript
 | [component:careflow-api-client](../../packages/api-client/catalog-info.yaml) | library | group:careflow-maintainers | careflow | experimental |
 | [component:careflow-contracts](../../packages/contracts/catalog-info.yaml) | library | group:careflow-maintainers | careflow | experimental |
 
-The API release includes HTTP, relay, worker and migrations. The directory API example covers discovery only. Use the running lab’s OpenAPI JSON for the full contract. The integration workspace is test-only.
+## Dev releases
+
+| Component | Argo CD application | Deployments | Migration job |
+|---|---|---|---|
+| careflow-api | careflow | api, relay, worker | migrate |
+| careflow-web | careflow-web | web | — |
+
+Read the [Cloud OpenAPI contract](../../apps/api/openapi.json) or use the running lab’s OpenAPI JSON. Check live digests with `pnpm dev:release`. The integration workspace is test-only.
