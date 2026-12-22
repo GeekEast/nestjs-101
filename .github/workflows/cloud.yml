@@ -2,6 +2,7 @@ name: Cloud preflight
 on:
   workflow_dispatch:
   pull_request:
+    types: [opened, synchronize, reopened, labeled]
 
 permissions:
   contents: read
@@ -28,10 +29,10 @@ jobs:
           root=.
           tf fmt -check -recursive
           bash -n scripts/platform/terraform-ci.sh
-          for root in bootstrap ci operations environments/dev environments/prod; do
+          for root in bootstrap ci operations preview-dns environments/dev environments/prod; do
             tf init -backend=false -lockfile=readonly
             tf validate
-            if [[ "$root" == bootstrap || "$root" == ci || "$root" == operations ]]; then
+            if [[ "$root" == bootstrap || "$root" == ci || "$root" == operations || "$root" == preview-dns ]]; then
               tf test
             else
               tf test -json -verbose | node scripts/platform/terraform-plan.mjs "${root##*/}"
@@ -60,7 +61,7 @@ jobs:
             echo "### CareFlow preview for PR #$PR_NUMBER"
             echo "Merge revision `$GITHUB_SHA` · result **$RESULT**"
             echo 'Runner-only kind, PostgreSQL with TLS and SQS emulator. No public endpoint.'
-            echo 'Pass requires readiness, booking to patient timeline, upgrade, API restart, second booking and cluster cleanup.'
+            echo 'Pass requires readiness, booking to patient timeline, upgrade, API restart, second booking, preview database reset and cluster cleanup.'
             echo 'Reproduce from this revision with `pnpm cloud:preview`.'
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Verify the Tailscale chart with a synthetic federated identity

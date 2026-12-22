@@ -81,13 +81,20 @@ test('reject drift before any write, mismatched project, emulator keys and role 
 
 test('every PR gets a disposable preview without AWS, write access or persisted checkout credentials', () => {
   const workflow = parse(read('.github/workflows/cloud.yml'));
-  assert.equal(workflow.on.pull_request, null);
+  assert.deepEqual(workflow.on.pull_request.types, [
+    'opened',
+    'synchronize',
+    'reopened',
+    'labeled',
+  ]);
   assert.deepEqual(workflow.permissions, { contents: 'read' });
   assert.doesNotMatch(
     JSON.stringify(workflow),
     /pull_request_target|secrets\.|id-token|self-hosted/,
   );
   const job = workflow.jobs.offline;
+  // A skipped job can still give the downstream publisher a successful workflow.
+  assert.equal(job.if, undefined);
   assert.equal(job.steps[0].with['persist-credentials'], false);
   assert.ok(job.steps.some((s) => s.run === 'pnpm cloud:preview'));
   assert.ok(

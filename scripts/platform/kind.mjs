@@ -242,6 +242,59 @@ try {
     kube(['rollout', 'status', 'deploy/careflow-api', '--timeout=120s']);
     probe();
     if (mode === 'preview') {
+      const review = (op, revision) =>
+        run('helm', [
+          op,
+          'review',
+          'infra/preview',
+          '--set-string',
+          'number=18,revision=' + revision.repeat(40),
+          '--set',
+          'local=true',
+          '--wait',
+          '--timeout',
+          '4m',
+        ]);
+      const sql = (query) =>
+        get(
+          'exec',
+          'deploy/careflow-pr-18',
+          '-c',
+          'db',
+          '--',
+          'psql',
+          '-U',
+          'postgres',
+          '-Atc',
+          query,
+        );
+      review('install', 'a');
+      kube(
+        [
+          'exec',
+          '-i',
+          'deploy/careflow-pr-18',
+          '-c',
+          'api',
+          '--',
+          'node',
+          '-r',
+          '/preview/runtime.cjs',
+          '--input-type=module',
+          '-',
+          'check',
+        ],
+        read('scripts/platform/probe.mjs').replace(
+          'http://careflow-api:3100',
+          'http://127.0.0.1:3100',
+        ),
+      );
+      sql('CREATE TABLE preview_sentinel (id int)');
+      assert.equal(sql("SELECT to_regclass('public.preview_sentinel')"), 'preview_sentinel');
+      review('upgrade', 'b');
+      assert.equal(sql("SELECT to_regclass('public.preview_sentinel')"), '');
+      console.log('Preview revision received a fresh database');
+      run('helm', ['uninstall', 'review', '--wait']);
       // Only local previews have a browser session. Never publish a runner port.
       const { preview } = await import('./preview.mjs');
       await preview(lab);

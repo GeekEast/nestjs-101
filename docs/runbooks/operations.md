@@ -2,6 +2,8 @@
 
 ## Preview a pull request
 
+For an interactive URL on an approved owner branch, follow the [private preview runbook](private-previews.md).
+
 [Cloud preflight](../../.github/workflows/cloud.yml) uses a fresh hosted runner for each PR revision. It installs the chart, books through the API and checks the patient timeline before and after upgrade and restart. It also opens the service on loopback, checks readiness and Swagger, then closes the tunnel and deletes the cluster. The job summary persists with the workflow. If a runner is terminated, GitHub discards the VM. No cloud credentials, PR comments, database dumps or live review URL are needed.
 
 Use the [local prerequisites](../cloud.md) and run `pnpm cloud:preview` from the revision under review. Open the printed Swagger URL, register a synthetic patient and request a token. Try a protected request without the token. The session lasts ten minutes locally. Use Ctrl+C to finish early. Avoid running untrusted PR code on a workstation with credentials.

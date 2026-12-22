@@ -18,4 +18,6 @@ Cluster-local Grafana, Prometheus and Tempo share the existing dashboard and ima
 
 ## Revisit
 
+[ADR 0014](0014-private-previews.md) adds optional private review for trusted owner branches. The runner check still applies to every PR.
+
 Consider persistent telemetry when investigations need history across restarts. Revisit preview hosting only if reviewers need shared access. Follow the [cutover and rollback procedure](../runbooks/operations.md).

@@ -19,3 +19,4 @@ Keep accepted history. Record a replacement in a new [decision](template.md) and
 | 0011 | [Promote the Dev application through the monorepo](0011-dev-delivery.md) | Accepted |
 | 0012 | [Separate disposable previews from Dev operations](0012-dev-operations.md) | Accepted |
 | 0013 | [Give two Dev applications private HTTPS names](0013-private-dev-ingress.md) | Accepted |
+| 0014 | [Share a synthetic PR preview over the tailnet](0014-private-previews.md) | Accepted |
