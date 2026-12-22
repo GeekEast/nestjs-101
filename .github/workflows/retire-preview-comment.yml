@@ -1,0 +1,33 @@
+name: Retire private preview link
+on:
+  pull_request:
+    types: [closed, unlabeled]
+
+permissions: {}
+
+jobs:
+  retire:
+    if: >-
+      github.repository == 'GeekEast/nestjs-101' &&
+      github.event.pull_request.user.login == 'GeekEast' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.base.ref == 'main' &&
+      (github.event.label.name == 'preview' ||
+        (github.event.action == 'closed' && contains(github.event.pull_request.labels.*.name, 'preview')))
+    concurrency: preview-comment-${{ github.event.number }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Remove the link from the existing bot comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.number }}
+          REVISION: ${{ github.event.pull_request.head.sha }}
+        run: node scripts/platform/preview-comment.mjs retired

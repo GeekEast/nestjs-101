@@ -46,6 +46,20 @@ test('preview publishing separates head builds, AWS and label permissions', () =
   assert.deepEqual(publish.permissions, { contents: 'read', 'id-token': 'write' });
   assert.doesNotMatch(JSON.stringify(publish), /docker run|kubectl|pull-requests/);
   assert.match(JSON.stringify(activate), /eligible-preview/);
+  assert.deepEqual(activate.needs, ['gate', 'publish']);
+  assert.deepEqual(activate.permissions, { contents: 'read', 'pull-requests': 'write' });
+  const step = activate.steps.at(-1);
+  assert.equal(step.env.PREVIEW_ZONE, '${{ vars.PREVIEW_ZONE }}');
+  assert.match(step.run, /preview-ready[\s\S]*preview-comment\.mjs published/);
+  assert.match(JSON.stringify(gate), /preview-comment\.mjs updating/);
+  const retirement = parse(
+    readFileSync('.github/workflows/retire-preview-comment.yml', 'utf8'),
+  );
+  assert.deepEqual(retirement.on, { pull_request: { types: ['closed', 'unlabeled'] } });
+  const { retire } = retirement.jobs;
+  assert.deepEqual(retire.permissions, activate.permissions);
+  assert.deepEqual(retire.steps[0].with, { ref: 'main', 'persist-credentials': false });
+  assert.match(retire.steps.at(-1).run, /preview-comment\.mjs retired/);
   const hash = createHash('sha256')
     .update(readFileSync('infra/local/emulator/Dockerfile'))
     .digest('hex');

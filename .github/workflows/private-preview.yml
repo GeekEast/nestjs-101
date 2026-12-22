@@ -41,6 +41,7 @@ jobs:
             if gh api "$endpoint" --jq '.[].name' | grep -Fxq preview-ready; then
               gh api -X DELETE "$endpoint/preview-ready" --silent
             fi
+            NUMBER="$number" node scripts/platform/preview-comment.mjs updating
           else
             echo "number=$number" >> "$GITHUB_OUTPUT"
           fi
@@ -110,6 +111,7 @@ jobs:
 
   activate:
     needs: [gate, publish]
+    concurrency: preview-comment-${{ needs.gate.outputs.number }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -119,12 +121,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Revalidate the live head before enabling Argo
+      - name: Revalidate the live head, enable Argo and post the Swagger link
         env:
           GH_TOKEN: ${{ github.token }}
           NUMBER: ${{ needs.gate.outputs.number }}
+          PREVIEW_ZONE: ${{ vars.PREVIEW_ZONE }}
         run: |
           number=$(gh api "repos/$GITHUB_REPOSITORY/commits/$REVISION/pulls" | node scripts/platform/eligible-preview.mjs)
           [[ "$number" == "$NUMBER" ]] || exit 0
           gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$NUMBER/labels" -f 'labels[]=preview-ready' --silent
           echo "Published pr-$NUMBER for $REVISION. Allow time for Argo CD to reconcile." >> "$GITHUB_STEP_SUMMARY"
+          node scripts/platform/preview-comment.mjs published
