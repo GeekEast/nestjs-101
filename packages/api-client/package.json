@@ -1,0 +1,10 @@
+{
+  "name": "@careflow/api-client",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "exports": { ".": "./dist/index.js" },
+  "scripts": { "build": "tsc -b" },
+  "devDependencies": { "typescript": "catalog:" }
+}

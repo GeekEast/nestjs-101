@@ -1,0 +1,26 @@
+name: Publish CareFlow Web
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'apps/web/**'
+      - 'packages/api-client/**'
+      - 'infra/web/**'
+      - 'tsconfig.base.json'
+      - 'package.json'
+      - 'pnpm-*.yaml'
+
+permissions: {}
+jobs:
+  web:
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: write
+      pull-requests: write
+      id-token: write
+    uses: ./.github/workflows/publish-cloud.yml
+    with:
+      web: true
+    secrets:
+      CAREFLOW_ACCOUNT_ID: ${{ secrets.CAREFLOW_ACCOUNT_ID }}

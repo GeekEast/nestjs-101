@@ -176,6 +176,10 @@ try {
   );
   if (mode === 'helm' || mode === 'preview')
     run('kind', ['load', 'docker-image', 'careflow:preflight', '--name', name]);
+  if (mode === 'helm' || mode === 'preview') {
+    run('docker', ['build', '-f', 'apps/web/Dockerfile', '-t', 'careflow-web:preflight', '.']);
+    run('kind', ['load', 'docker-image', 'careflow-web:preflight', '--name', name]);
+  }
   kube(['wait', '--for=condition=Ready', 'pod/db', 'pod/sqs', '--timeout=180s']);
   // An otherwise valid CA must not authorize an unrelated hostname.
   kube([
@@ -241,6 +245,43 @@ try {
     kube(['rollout', 'restart', 'deploy/careflow-api']);
     kube(['rollout', 'status', 'deploy/careflow-api', '--timeout=120s']);
     probe();
+    const apiGeneration = get(
+      'get',
+      'deploy/careflow-api',
+      '-o',
+      'jsonpath={.metadata.generation}',
+    );
+    for (const cdn of [true, false]) {
+      run('helm', [
+        cdn ? 'install' : 'upgrade',
+        'web',
+        'infra/web',
+        '--set',
+        'local=true',
+        ...(cdn ? ['--set-string', 'cdnHost=dexample.cloudfront.net'] : []),
+        '--wait',
+        '--timeout',
+        '3m',
+      ]);
+      kube(['rollout', 'status', 'deploy/careflow-web', '--timeout=120s']);
+      kube(
+        [
+          'exec',
+          '-i',
+          'deploy/careflow-api',
+          '--',
+          'node',
+          '--input-type=module',
+          '-',
+          cdn ? 'cdn' : 'local',
+        ],
+        read('scripts/platform/web-probe.mjs'),
+      );
+    }
+    assert.equal(
+      get('get', 'deploy/careflow-api', '-o', 'jsonpath={.metadata.generation}'),
+      apiGeneration,
+    );
     if (mode === 'preview') {
       const review = (op, revision) =>
         run('helm', [

@@ -1,0 +1,15 @@
+**
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!tsconfig.base.json
+!apps/web/package.json
+!apps/web/tsconfig.json
+!apps/web/vite.config.mjs
+!apps/web/index.html
+!apps/web/src/**
+!apps/web/nginx.conf
+!apps/web/start.sh
+!packages/api-client/package.json
+!packages/api-client/tsconfig.json
+!packages/api-client/src/**

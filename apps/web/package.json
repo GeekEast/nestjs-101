@@ -1,0 +1,22 @@
+{
+  "name": "@careflow/web",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "main": "dist/index.html",
+  "scripts": {
+    "dev": "tsc -b ../../packages/api-client && vite --host 127.0.0.1",
+    "build": "tsc -b && vite build"
+  },
+  "dependencies": {
+    "@careflow/api-client": "workspace:*",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "typescript": "catalog:",
+    "vite": "8.4.4"
+  }
+}

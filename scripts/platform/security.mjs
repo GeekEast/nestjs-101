@@ -66,7 +66,19 @@ try {
       );
     }
   }
-  for (const document of [...parseAllDocuments(chart), ...native]) {
+  const web = execFileSync(
+    'helm',
+    [
+      'template',
+      'web',
+      'infra/web',
+      '--set-string',
+      'image=123456789012.dkr.ecr.ap-southeast-2.amazonaws.com/careflow-sandbox@sha256:' +
+        'a'.repeat(64),
+    ],
+    { encoding: 'utf8' },
+  );
+  for (const document of [...parseAllDocuments(chart), ...parseAllDocuments(web), ...native]) {
     const workload = document.toJS();
     if (!['Job', 'Deployment'].includes(workload?.kind)) continue;
     const pod = workload.spec.template.spec;
@@ -87,6 +99,8 @@ try {
   docker(
     [kubeconform, '-strict', '-summary', '-kubernetes-version', '1.36.0', '-'],
     chart +
+      '\n' +
+      web +
       '\n---\n' +
       native.map((d) => d.toString().replace(/^---\r?\n/, '')).join('\n---\n'),
   );
@@ -112,23 +126,25 @@ try {
     '1',
     '/source/infra',
   ]);
-  execFileSync('docker', ['image', 'save', '-o', join(work, 'app.tar'), 'careflow:preflight']);
-  docker([
-    '-v',
-    work + ':/scan:ro',
-    trivy,
-    'image',
-    '--quiet',
-    '--scanners',
-    'vuln',
-    '--ignore-unfixed',
-    '--exit-code',
-    '1',
-    '--severity',
-    'HIGH,CRITICAL',
-    '--input',
-    '/scan/app.tar',
-  ]);
+  for (const image of ['careflow:preflight', 'careflow-web:preflight']) {
+    execFileSync('docker', ['image', 'save', '-o', join(work, 'app.tar'), image]);
+    docker([
+      '-v',
+      work + ':/scan:ro',
+      trivy,
+      'image',
+      '--quiet',
+      '--scanners',
+      'vuln',
+      '--ignore-unfixed',
+      '--exit-code',
+      '1',
+      '--severity',
+      'HIGH,CRITICAL',
+      '--input',
+      '/scan/app.tar',
+    ]);
+  }
 } finally {
   rmSync(work, { recursive: true, force: true });
 }

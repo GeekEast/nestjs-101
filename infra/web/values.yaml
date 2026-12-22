@@ -1,0 +1,8 @@
+image: ""
+replicas: 1
+cdnHost: ""
+local: false
+preview: false
+number: ""
+repository: ""
+revision: ""

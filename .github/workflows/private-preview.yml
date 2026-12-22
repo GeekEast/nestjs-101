@@ -56,7 +56,8 @@ jobs:
       - name: Build the exact head without checkout, AWS, tokens or shared caches
         run: |
           docker build --platform linux/amd64 -t review:app "https://github.com/GeekEast/nestjs-101.git#$REVISION"
-          docker save -o "$RUNNER_TEMP/review.tar" review:app
+          docker build --platform linux/amd64 -f apps/web/Dockerfile -t review:web "https://github.com/GeekEast/nestjs-101.git#$REVISION"
+          docker save -o "$RUNNER_TEMP/review.tar" review:app review:web
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: review-image
@@ -107,6 +108,7 @@ jobs:
             "${lookup[@]}" --query 'imageDetails[0].imageDigest' --output text | grep -Ex 'sha256:[a-f0-9]{64}'
           }
           publish "preview-sqs-$(sha256sum infra/local/emulator/Dockerfile | cut -d' ' -f1)" review:sqs
+          publish "preview-web-$NUMBER-$REVISION" review:web
           publish "preview-$NUMBER-$REVISION" review:app
 
   activate:

@@ -61,7 +61,13 @@ export function updatePreviewComment({ number, revision, zone, mode }, api = git
       throw Error('Set PREVIEW_ZONE to the delegated preview hostname');
     const url = 'https://pr-' + number + '.' + zone + '/docs';
     lines.push(
-      '[Open Swagger UI](' + url + ') · Tailscale required',
+      '[Open Web](https://pr-' +
+        number +
+        '.' +
+        zone +
+        '/) · [Open Swagger UI](' +
+        url +
+        ') · Tailscale required',
       '',
       'Image published for `' +
         revision.slice(0, 12) +

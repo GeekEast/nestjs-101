@@ -10,6 +10,8 @@ CareFlow is a public NestJS and TypeScript engineering lab for a synthetic multi
 
 ## Boundaries
 
+- `apps/web` owns the React SPA and Nginx. Keep its image, chart and release record independent of the backend. Use `packages/api-client` for browser requests. Follow [Web delivery](docs/runbooks/web-delivery.md) for hashed assets and CDN validation.
+
 - `apps/api` owns HTTP, identity, schedules, consultations, mock finance, TypeORM migrations and the relay. The same workspace owns the waiting room, queue consumption and migrations. Build one image and pin all process roles to it.
 - `packages/contracts` holds dependency-free wire definitions. The API serves both timelines from PostgreSQL. Only the local timeline lab projects directly from the outbox. Integration tests import the app through its package entry point.
 - Preserve clinic scope and object authorization. Apply appointment changes, invoice creation when applicable, audit and outbox writes in the same SQL transaction. Keep broker calls outside it. A stale timeline is never booking authority.

@@ -84,7 +84,14 @@ test('only the reviewed main chart can render a PR application in the limited na
   const app = set.template.spec;
   assert.deepEqual(project.destinations, [app.destination]);
   assert.equal(app.destination.namespace, 'careflow-previews');
-  assert.equal(app.source.targetRevision, 'main');
-  assert.equal(app.source.helm.valuesObject.revision, '{{ .head_sha }}');
+  assert.deepEqual(
+    app.sources.map((s) => s.path),
+    ['infra/preview', 'infra/web'],
+  );
+  assert.equal(app.sources[1].helm.valuesObject.preview, true);
+  for (const source of app.sources) {
+    assert.equal(source.targetRevision, 'main');
+    assert.equal(source.helm.valuesObject.revision, '{{ .head_sha }}');
+  }
   assert.equal(set.syncPolicy.preserveResourcesOnDeletion, false);
 });

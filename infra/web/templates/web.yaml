@@ -1,0 +1,90 @@
+{{- $name := "careflow-web" }}
+{{- $image := .Values.image }}
+{{- if .Values.preview }}
+{{- if not (and (regexMatch "^[1-9][0-9]{0,8}$" .Values.number) (regexMatch "^[a-f0-9]{40}$" .Values.revision) (empty .Values.cdnHost)) }}{{ fail "Preview needs a PR, full head and local assets" }}{{ end }}
+{{- $name = printf "careflow-pr-%s-web" .Values.number }}
+{{- if not .Values.local }}
+{{- if not (regexMatch "^[0-9]{12}[.]dkr[.]ecr[.]ap-southeast-2[.]amazonaws[.]com/careflow-sandbox$" .Values.repository) }}{{ fail "Use the preview registry" }}{{ end }}
+{{- $image = printf "%s:preview-web-%s-%s" .Values.repository .Values.number .Values.revision }}
+{{- end }}
+{{- else if not .Values.local }}
+{{- if not (regexMatch "^[0-9]{12}[.]dkr[.]ecr[.]ap-southeast-2[.]amazonaws[.]com/careflow-[a-z0-9-]+@sha256:[a-f0-9]{64}$" $image) }}{{ fail "Pin the Web ECR image by digest" }}{{ end }}
+{{- end }}
+{{- if .Values.local }}{{ $image = "careflow-web:preflight" }}{{ end }}
+{{- if and .Values.cdnHost (not (regexMatch "^d[a-z0-9]+[.]cloudfront[.]net$" .Values.cdnHost)) }}{{ fail "Expected a CloudFront hostname" }}{{ end }}
+apiVersion: v1
+kind: Service
+metadata: {name: {{ $name }}}
+spec:
+  type: ClusterIP
+  selector: {app: {{ $name }}}
+  ports: [{name: http, port: 8080, targetPort: 8080}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: {{ $name }}}
+spec:
+  replicas: {{ .Values.replicas }}
+  revisionHistoryLimit: 2
+  {{- if .Values.preview }}
+  strategy: {type: Recreate}
+  {{- end }}
+  selector:
+    matchLabels: {app: {{ $name }}}
+  template:
+    metadata:
+      labels: {app: {{ $name }}}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      nodeSelector: {kubernetes.io/arch: amd64}
+      securityContext:
+        runAsUser: 101
+        runAsGroup: 101
+        fsGroup: 101
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: web
+          image: {{ $image | quote }}
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          resources:
+            requests: {cpu: 10m, memory: 16Mi}
+            limits: {cpu: 200m, memory: 64Mi}
+          env:
+            - {name: CDN_HOST, value: {{ .Values.cdnHost | quote }}}
+            - {name: WEB_MODE, value: {{ ternary "preview" "standalone" .Values.preview }}}
+          ports: [{name: http, containerPort: 8080}]
+          readinessProbe:
+            httpGet: {path: /index.html, port: http}
+            periodSeconds: 4
+          livenessProbe:
+            httpGet: {path: /healthz, port: http}
+          volumeMounts:
+            - {name: scratch, mountPath: /tmp}
+      volumes:
+        - {name: scratch, emptyDir: {sizeLimit: 32Mi}}
+{{- if .Values.preview }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $name }}
+  annotations: {argocd.argoproj.io/sync-wave: "-1"}
+spec:
+  podSelector:
+    matchLabels: {app: {{ $name }}}
+  policyTypes: [Ingress, Egress]
+  egress: []
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: careflow-edge}
+          podSelector:
+            matchLabels: {app: preview-edge}
+      ports: [{port: 8080, protocol: TCP}]
+{{- end }}
