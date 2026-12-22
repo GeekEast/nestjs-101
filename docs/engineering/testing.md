@@ -41,6 +41,7 @@ In review, link the rule, failure case and evidence. If the implementation chang
 | GitOps, trace continuity, recovery and load | Argo CD, OTLP queries, fault injection, restore and one-slot race | [Combined rehearsal](../rehearsal.md) with `pnpm cloud:rehearse` |
 | Misidentified sandbox, incomplete reads, trust drift or cost regression | Synthetic AWS and GitHub responses and deterministic price scenarios | [Preflight tests](../../scripts/platform/preflight.test.mjs) in `pnpm check`. See the [operator checks](../runbooks/sandbox.md#read-only-project-checks) for live evidence. |
 | Image, role grants, migrations, replica rollout and queue wiring | Disposable kind cluster, Helm, PostgreSQL and AWS Emulator | `pnpm cloud:check` and [mock Terraform plans](../cloud.md) |
+| Environment drift | Compare both mock plans against shared controls and expected scale, including negative input cases | [Offline commands](../runbooks/sandbox.md#before-opening-an-account) and [parity limits](../decisions/0010-environment-parity.md) |
 
 Tag tests for registered invariants with literal titles such as `test('[SCH-001 SCH-003] release the slot once', async (t) => { … })`. Keep tagged tests at file scope. Assert both the observable outcome and persisted side effects. An ID identifies intent. The reviewer checks whether the assertions prove the rule.
 

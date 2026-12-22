@@ -114,11 +114,13 @@ const rendered = execFileSync(
   { input: JSON.stringify(sandbox), encoding: 'utf8' },
 );
 const application = parse(rendered);
-run(
-  'helm',
-  ['lint', 'infra/chart', '-f', '-'],
-  JSON.stringify(application.spec.source.helm.valuesObject),
-);
+for (const overrides of [[], ['-f', 'infra/environments/prod/values.yaml']]) {
+  run(
+    'helm',
+    ['lint', 'infra/chart', '-f', '-', ...overrides],
+    JSON.stringify(application.spec.source.helm.valuesObject),
+  );
+}
 try {
   run('docker', ['compose', '--profile', 'labs', 'build', 'sqs']);
   run('kind', [

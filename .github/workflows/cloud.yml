@@ -31,15 +31,21 @@ jobs:
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - run: pnpm install --frozen-lockfile
       - name: Validate AWS plans with a mock provider
+        shell: bash
         run: |
           tf() {
-            docker run --rm -v "$PWD/infra/$root:/lab" -w /lab hashicorp/terraform:1.14.6@sha256:47767069b0be3969e5dfaf1c5b01030ce4510002dec43b68380ba7c0799c7f31 "$@"
+            docker run --rm -v "$PWD/infra:/lab" -w "/lab/$root" hashicorp/terraform:1.14.6@sha256:47767069b0be3969e5dfaf1c5b01030ce4510002dec43b68380ba7c0799c7f31 "$@"
           }
-          for root in bootstrap aws; do
-            tf fmt -check
+          root=.
+          tf fmt -check -recursive
+          for root in bootstrap environments/dev environments/prod; do
             tf init -backend=false -lockfile=readonly
             tf validate
-            tf test
+            if [[ "$root" == bootstrap ]]; then
+              tf test
+            else
+              tf test -json -verbose | node scripts/platform/terraform-plan.mjs "${root##*/}"
+            fi
           done
       - name: Install verified cluster tools
         working-directory: ${{ runner.temp }}

@@ -1,9 +1,0 @@
-# Copy to backend.local.tf after creating and verifying the separate bootstrap root.
-terraform {
-  backend "s3" {
-    region       = "ap-southeast-2"
-    key          = "sandbox/terraform.tfstate"
-    encrypt      = true
-    use_lockfile = true
-  }
-}

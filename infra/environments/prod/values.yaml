@@ -1,0 +1,4 @@
+# Only replica counts override the shared chart defaults.
+apiReplicas: 3
+relayReplicas: 2
+workerReplicas: 2

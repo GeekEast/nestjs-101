@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
 const region = 'ap-southeast-2';
@@ -231,7 +231,7 @@ export function doctor(account, aws, github, env, backend) {
       ).ServerSideEncryptionConfiguration.Rules.some(
         (r) => r.ApplyServerSideEncryptionByDefault?.SSEAlgorithm === 'AES256',
       ),
-    'Local backend file present': () => backend,
+    'Dev S3 backend metadata matches the project': () => backend,
     'Publish immutable ECR repository': () =>
       aws('ecr', 'describe-repositories', '--repository-names', name).repositories.some(
         (r) =>
@@ -348,6 +348,20 @@ export function readers(run, profile) {
   return { aws, github };
 }
 
+export function devBackend(account, metadata) {
+  const { type, config } = metadata.backend;
+  return (
+    type === 's3' &&
+    config.region === region &&
+    config.bucket === bucket(account) &&
+    config.key === 'sandbox/terraform.tfstate' &&
+    config.use_lockfile === true &&
+    config.encrypt === true &&
+    config.allowed_account_ids?.length === 1 &&
+    config.allowed_account_ids[0] === account
+  );
+}
+
 function main(mode) {
   if (!['inventory', 'doctor'].includes(mode) || process.argv.length !== 3)
     throw Error('Expected doctor or inventory without arguments');
@@ -370,7 +384,20 @@ function main(mode) {
       [env.AWS_REGION, env.AWS_DEFAULT_REGION, env.TF_VAR_region].every(
         (v) => !v || v === region,
       ),
-    ...doctor(account, aws, github, env, existsSync('infra/aws/backend.local.tf')),
+    ...doctor(
+      account,
+      aws,
+      github,
+      env,
+      attempt(() =>
+        devBackend(
+          account,
+          JSON.parse(
+            readFileSync('infra/environments/dev/.terraform/terraform.tfstate', 'utf8'),
+          ),
+        ),
+      ) ?? false,
+    ),
   });
   console.log(
     process.exitCode
