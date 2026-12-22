@@ -1,0 +1,11 @@
+*
+!package.json
+!backstage.json
+!yarn.lock
+!.yarnrc.yml
+!tsconfig.json
+!app-config.yaml
+!packages/
+packages/*/dist/
+packages/*/node_modules/
+!*.mjs

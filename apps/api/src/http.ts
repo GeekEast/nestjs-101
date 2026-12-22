@@ -119,4 +119,5 @@ export function configureHttp(app: INestApplication, secure: boolean) {
       for (const operation of [item?.post, item?.delete])
         if (operation) operation.security = [];
   SwaggerModule.setup('docs', app, doc);
+  return doc;
 }

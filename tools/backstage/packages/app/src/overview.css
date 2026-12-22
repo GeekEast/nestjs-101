@@ -1,0 +1,186 @@
+.cf {
+  box-sizing: border-box;
+  min-height: 100vh;
+  padding: 0 max(4%, calc((100% - 1170px) / 2)) 36px;
+  background: #f4f7f8;
+  color: #172f3c;
+  font:
+    15px/1.5 system-ui,
+    sans-serif;
+}
+.cf a {
+  color: #096662;
+  text-decoration: none;
+}
+.cf a:hover {
+  text-decoration: underline;
+}
+.cf header,
+.cf .row,
+.cf .workflow,
+.cf .service,
+.cf .hero {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+.cf header {
+  padding: 22px 0;
+  font-weight: 650;
+}
+.cf header b {
+  display: inline-block;
+  background: #0a736d;
+  color: white;
+  font: bold 22px/28px system-ui;
+  width: 28px;
+  text-align: center;
+  border-radius: 8px;
+  margin-right: 6px;
+}
+.cf i {
+  color: #a3b4ba;
+  padding: 0 6px;
+}
+.cf .hero {
+  background: #0a3641;
+  color: #fff;
+  padding: 34px 40px;
+  border-radius: 18px;
+  overflow: hidden;
+}
+.cf small {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 1.35px;
+  font-weight: 650;
+  color: #566d78;
+}
+.cf .hero small {
+  color: #7de3ce;
+}
+.cf h1 {
+  margin: 4px 0;
+  letter-spacing: -1.4px;
+  font-size: clamp(28px, 3.2vw, 43px);
+  line-height: 1.22;
+  color: inherit;
+  font-weight: 700;
+}
+.cf p {
+  margin: 12px 0;
+  color: #496372;
+  font-size: 14px;
+}
+.cf .hero p {
+  color: #d1e3e5;
+  margin: 10px 0 24px;
+  font-size: 16px;
+}
+.cf .tools,
+.cf footer,
+.cf .quick {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.cf .tools a,
+.cf .quick a {
+  padding: 10px 15px;
+  color: white;
+  border: 1px solid #548389;
+  border-radius: 8px;
+  font-weight: 600;
+  font-size: 14px;
+}
+.cf .tools a:first-child {
+  background: #91f0d8;
+  color: #113d3d;
+  border-color: #91f0d8;
+}
+.cf svg {
+  width: 33%;
+}
+.cf .columns {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  gap: 20px;
+  margin: 22px 0;
+}
+.cf .columns section {
+  background: white;
+  border: 1px solid #dce6ea;
+  border-radius: 15px;
+  padding: 22px 26px;
+}
+.cf h2 {
+  font-size: 20px;
+  letter-spacing: -0.5px;
+  color: inherit;
+  margin: 0 0 6px;
+  font-weight: 680;
+}
+.cf .quick {
+  margin: 14px 0 26px;
+  gap: 8px;
+}
+.cf .quick a {
+  color: #085f5e;
+  background: #eef8f6;
+  border-color: #cce6e1;
+  padding: 8px 11px;
+}
+.cf .service,
+.cf .workflow {
+  padding: 14px 0;
+  border-bottom: 1px solid #e6edee;
+}
+.cf strong {
+  color: #1e3e4d;
+  font-weight: 640;
+}
+.cf .columns span {
+  color: #5f7380;
+  font-size: 13px;
+}
+.cf em {
+  font: 600 12px system-ui;
+  background: #eef2f5;
+  padding: 4px 9px;
+  border-radius: 12px;
+  color: #425768;
+}
+.cf em[data-status='success'] {
+  color: #166b4f;
+  background: #def5e8;
+}
+.cf em[data-status='failure'] {
+  color: #992c34;
+  background: #ffe2e6;
+}
+.cf footer {
+  gap: 24px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.cf code {
+  background: #eaf1f4;
+  padding: 3px 5px;
+  border-radius: 4px;
+  color: #273e48;
+}
+@media (max-width: 980px) {
+  .cf .columns {
+    grid-template-columns: 1fr;
+  }
+  .cf svg {
+    display: none;
+  }
+  .cf .hero {
+    padding: 28px;
+  }
+  .cf header {
+    flex-wrap: wrap;
+  }
+}

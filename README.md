@@ -1,6 +1,6 @@
 # CareFlow · NestJS engineering lab
 
-[Environment directory](docs/generated/environments.md) · [Software catalog](docs/generated/software-catalog.md) · [System dependencies](docs/generated/system-dependencies.md) · [Developer CLI](docs/runbooks/developer.md)
+[Environment directory](docs/generated/environments.md) · [Software catalog](docs/generated/software-catalog.md) · [System dependencies](docs/generated/system-dependencies.md) · [Developer CLI](docs/runbooks/developer.md) · [Local Backstage](docs/runbooks/backstage.md)
 
 Use `pnpm dev:links` for local, private Dev and published PR URLs. Run `pnpm dev:doctor` to diagnose Dev connectivity and workload readiness.
 

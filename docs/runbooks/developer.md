@@ -1,5 +1,7 @@
 # Find and diagnose CareFlow
 
+For a searchable local portal with the full Cloud API definition, build history and scoped workload status, follow the [Backstage guide](backstage.md).
+
 Start at the [environment directory](../generated/environments.md). It works without credentials. Use the CLI from the repository root after `pnpm install --frozen-lockfile`. Discovery reads local tools and live status on demand. Keep terminal output and JSON private because they can include private hostnames. The commands do not change credentials, switch clusters, start services or write reports.
 
 | Goal | Command | What to expect |
