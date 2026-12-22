@@ -1,5 +1,7 @@
 # Observability and data handling
 
+[Dev operations](../runbooks/operations.md) reuses the local dashboard, trace storage configuration and receivers. Only the private Dev deployment requires a Grafana login. Treat the telemetry namespace as trusted. Use synthetic records throughout.
+
 The [HTTP pipeline](../../apps/api/src/http.ts) assigns `X-Request-Id` before guards, sets no-store and reports successful handler duration via `Server-Timing`. Domain errors include a correlation ID. Audit records capture selected successful accesses and workflow changes. The relay and worker currently emit diagnostic warnings without message bodies.
 
 For new diagnostics, use structured fields for operation, outcome, request ID, duration, retry count and component. Restrict identifier access. Never log request bodies, profile or chart text, credentials, cookies, tokens, full connection URLs or raw messages. Keep patient identifiers out of metric labels.

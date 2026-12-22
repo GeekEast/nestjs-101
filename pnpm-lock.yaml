@@ -251,6 +251,9 @@ importers:
 
   .:
     devDependencies:
+      '@aws-sdk/client-secrets-manager':
+        specifier: 3.1194.0
+        version: 3.1194.0
       '@eslint/js':
         specifier: ^10.0.1
         version: 10.0.1(eslint@10.17.0)
@@ -425,6 +428,10 @@ importers:
         version: 5.9.3
 
 packages:
+
+  '@aws-sdk/client-secrets-manager@3.1194.0':
+    resolution: {integrity: sha512-APsr1SoL9zfCjDe7epLFq1dh7kOFuf2uQ3qO78ZvVdVOMkv+GhKa9yOXbdkzlG+Sv40sTYG5zMfAj/TODTDVig==}
+    engines: {node: '>=20.0.0'}
 
   '@aws-sdk/client-sqs@3.1194.0':
     resolution: {integrity: sha512-F9HD7vYP8HdX1GUGtjJdxn3TDn9ov3jy7HQM2XxmsZNIjmBCHLWD71HQ5KNpFgkr0CgMyzFjsRhp4RXuZ2JSaQ==}
@@ -2155,6 +2162,17 @@ packages:
     engines: {node: '>=10'}
 
 snapshots:
+
+  '@aws-sdk/client-secrets-manager@3.1194.0':
+    dependencies:
+      '@aws-sdk/core': 3.982.2
+      '@aws-sdk/credential-provider-node': 3.973.2
+      '@aws-sdk/types': 3.975.2
+      '@smithy/core': 3.43.3
+      '@smithy/fetch-http-handler': 5.8.1
+      '@smithy/node-http-handler': 4.14.2
+      '@smithy/types': 4.21.0
+      tslib: 2.9.1
 
   '@aws-sdk/client-sqs@3.1194.0':
     dependencies:

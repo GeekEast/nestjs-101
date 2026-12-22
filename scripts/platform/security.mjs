@@ -33,18 +33,50 @@ try {
       'careflow',
       'infra/chart',
       '--set',
+      'devTelemetry=true,syncedSecrets=true',
+      '--set',
       'queueURL=https://sqs.ap-southeast-2.amazonaws.com/123456789012/careflow-sandbox-activity',
       '--set',
       'image=example.invalid/sandbox@sha256:' + 'a'.repeat(64),
     ],
     { encoding: 'utf8' },
   );
-  for (const document of parseAllDocuments(chart)) {
+  const operations = execFileSync('helm', ['template', 'operations', 'infra/observe'], {
+    encoding: 'utf8',
+  });
+  const docs = parseAllDocuments(operations);
+  const native = docs.filter((d) => d.get('apiVersion') !== 'external-secrets.io/v1');
+  const refs = docs.map((d) => d.toJS()).filter((d) => d.kind === 'ExternalSecret');
+  const roles = ['api', 'relay', 'worker', 'migrate', 'grafana'];
+  assert.equal(refs.length, roles.length);
+  for (const role of roles) {
+    const ref = refs.find((d) => d.spec.target.name === 'careflow-' + role + '-synced');
+    assert.equal(ref.spec.dataFrom[0].extract.key, '/careflow/dev/' + role);
+  }
+  for (const doc of native) {
+    const item = doc.toJS();
+    assert.notEqual(item.kind, 'Secret');
+    if (item.kind === 'Service') assert.equal(item.spec.type, 'ClusterIP');
+    if (item.metadata.name === 'careflow-grafana') {
+      const env = item.spec.template.spec.containers[0].env;
+      assert.equal(env.find((v) => v.name === 'GF_AUTH_ANONYMOUS_ENABLED').value, 'false');
+      assert.equal(
+        env.find((v) => v.name === 'GF_SECURITY_ADMIN_PASSWORD').valueFrom.secretKeyRef.name,
+        'careflow-grafana-synced',
+      );
+    }
+  }
+  for (const document of [...parseAllDocuments(chart), ...native]) {
     const workload = document.toJS();
     if (!['Job', 'Deployment'].includes(workload?.kind)) continue;
     const pod = workload.spec.template.spec;
     assert.equal(pod.automountServiceAccountToken, false);
     for (const c of [...pod.containers, ...(pod.initContainers ?? [])]) {
+      if (roles.slice(0, 4).includes(c.name)) {
+        assert.equal(c.envFrom[0].secretRef.name, 'careflow-' + c.name + '-synced');
+        if (c.name !== 'migrate')
+          assert.equal(c.env.filter((v) => v.name.startsWith('CAREFLOW_')).length, 2);
+      }
       assert.match(c.image, /@sha256:[a-f0-9]{64}$/);
       assert.equal(c.securityContext.runAsNonRoot, true);
       assert.notEqual(c.securityContext.privileged, true);
@@ -52,7 +84,12 @@ try {
       assert.ok(c.securityContext.capabilities.drop.includes('ALL'));
     }
   }
-  docker([kubeconform, '-strict', '-summary', '-kubernetes-version', '1.36.0', '-'], chart);
+  docker(
+    [kubeconform, '-strict', '-summary', '-kubernetes-version', '1.36.0', '-'],
+    chart +
+      '\n---\n' +
+      native.map((d) => d.toString().replace(/^---\r?\n/, '')).join('\n---\n'),
+  );
   const mount = ['-v', join(work, 'src') + ':/source:ro'];
   docker([
     '--network',

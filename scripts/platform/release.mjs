@@ -4,7 +4,9 @@ import { stringify } from 'yaml';
 // Render a pinned lab release or the one-time Dev reconciliation resources.
 const { repository, queue, region } = JSON.parse(readFileSync(0, 'utf8'));
 const [targetRevision, digest] = process.argv.slice(2);
-const gitops = targetRevision === '--gitops' && process.argv.length === 3;
+const operations =
+  targetRevision === '--gitops' && digest === '--operations' && process.argv.length === 4;
+const gitops = operations || (targetRevision === '--gitops' && process.argv.length === 3);
 if (
   !gitops &&
   (!/^[0-9a-f]{40}$/.test(targetRevision) || !/^sha256:[0-9a-f]{64}$/.test(digest))
@@ -37,6 +39,7 @@ const spec = {
         region,
         queueURL: queue,
         local: false,
+        ...(operations ? { devTelemetry: true, syncedSecrets: true } : {}),
       },
     },
   },

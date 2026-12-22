@@ -9,7 +9,7 @@ import { provision } from './database.mjs';
 import { parse, parseAllDocuments } from 'yaml';
 
 const mode = process.argv[2] ?? 'helm';
-if (!['helm', 'all', 'drills', 'gitops', 'load', 'observe'].includes(mode))
+if (!['helm', 'preview', 'all', 'drills', 'gitops', 'load', 'observe'].includes(mode))
   throw new Error('Unknown lab');
 const work = mkdtempSync(join(tmpdir(), 'careflow-'));
 const name = 'careflow-' + randomUUID().slice(0, 8);
@@ -172,7 +172,7 @@ try {
       .replace('POSTGRES_IMAGE_FROM_COMPOSE', postgres.image)
       .replace('SQS_IMAGE_FROM_COMPOSE', sqs.image),
   );
-  if (mode === 'helm')
+  if (mode === 'helm' || mode === 'preview')
     run('kind', ['load', 'docker-image', 'careflow:preflight', '--name', name]);
   kube(['wait', '--for=condition=Ready', 'pod/db', 'pod/sqs', '--timeout=180s']);
   // An otherwise valid CA must not authorize an unrelated hostname.
@@ -185,7 +185,7 @@ try {
     'export PGUSER=postgres PGDATABASE=postgres PGSSLROOTCERT=/cert/server.crt PGSSLMODE=verify-full PGPASSWORD="$POSTGRES_PASSWORD"; psql -h db -c "select 1"; if psql -h 127.0.0.1 -c "select 1" 2>/tmp/rejected; then exit 1; fi; grep -E "does not match|not match" /tmp/rejected',
   ]);
   const lab = { work, name, env, kube, get, probe, application, gitops, run, read };
-  const extended = mode !== 'helm';
+  const extended = !['helm', 'preview'].includes(mode);
   if (extended) await (await import('./drills.mjs')).proxy(lab);
   const queues = provisionQueues();
   if (mode === 'all' || mode === 'drills') {
@@ -239,6 +239,11 @@ try {
     kube(['rollout', 'restart', 'deploy/careflow-api']);
     kube(['rollout', 'status', 'deploy/careflow-api', '--timeout=120s']);
     probe();
+    if (mode === 'preview') {
+      // Only local previews have a browser session. Never publish a runner port.
+      const { preview } = await import('./preview.mjs');
+      await preview(lab);
+    }
   }
 } catch (error) {
   try {

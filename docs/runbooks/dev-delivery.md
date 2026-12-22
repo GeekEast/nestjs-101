@@ -32,6 +32,8 @@ Argo CD Core has no public UI. The ApplicationSet waits for the first promotion.
 
 ## Promote and recover
 
+For clusters enrolled in [Dev operations](operations.md), preserve the `--operations` switch when re-rendering the ApplicationSet. Include the operations controller and separate state in the manual teardown sequence.
+
 Dispatch [Publish CareFlow image](../../.github/workflows/publish-cloud.yml) on main for the first release. Subsequent application and chart merges trigger publication. Verify the proposed revision belongs to reviewed main, compare its digest with the successful build and ECR, review migrations and approve bot-triggered checks if prompted. Merge the promotion PR to release. A new build can refresh the open PR. Recheck its head before merging.
 
 Watch the ApplicationSet conditions, Application sync revision, PreSync job and deployment readiness. Verify the running digest on every role. Exercise a synthetic booking and its timeline. For rollback revert the release file to a previous working revision and digest by PR. Repair incompatible migrations forward. For a failed hook fix the source and publish a new revision.

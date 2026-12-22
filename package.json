@@ -25,6 +25,7 @@
     "cloud:drills": "docker build -t careflow:preflight . && node scripts/platform/kind.mjs drills",
     "cloud:load": "docker build -t careflow:preflight . && node scripts/platform/kind.mjs load",
     "cloud:security": "docker build -t careflow:preflight . && node scripts/platform/security.mjs",
+    "cloud:preview": "docker build -t careflow:preflight . && node scripts/platform/kind.mjs preview",
     "cloud:check": "docker build -t careflow:preflight . && node scripts/platform/kind.mjs",
     "infra": "docker compose --profile labs up --build -d --wait",
     "build": "tsc -b",
@@ -54,6 +55,7 @@
     "format:check": "prettier --check \"{apps/*/{src,test},packages/*/src,test}/**/*.ts\" \"scripts/**/*.{mjs,cjs}\" eslint.config.mjs"
   },
   "devDependencies": {
+    "@aws-sdk/client-secrets-manager": "3.1194.0",
     "@eslint/js": "^10.0.1",
     "dotenv": "^16.6.1",
     "eslint": "^10.17.0",

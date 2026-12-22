@@ -1,5 +1,7 @@
 # Lab 9 · A modular monolith on Kubernetes
 
+See [PR previews and Dev operations](runbooks/operations.md) for interactive rehearsal, secret synchronization and private telemetry.
+
 One application owns every business transaction. A process role selects what to run from the same image. The [decision](decisions/0009-cloud-monolith.md) explains why asynchronous activity is the only queue boundary. Use synthetic data throughout.
 
 ```mermaid

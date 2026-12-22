@@ -1,0 +1,92 @@
+{{- $services := (.Files.Get "compose.yaml" | fromYaml).services }}
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: careflow-telemetry}
+data:
+{{- range $file := list "prometheus.yaml" "tempo.yaml" "sources.yaml" "dashboards.yaml" "delivery.json" }}
+  {{ $file }}: |
+{{ $.Files.Get $file | indent 4 }}
+{{- end }}
+{{- range $name, $port := dict "prometheus" 9090 "tempo" 3200 "grafana" 3000 }}
+{{- $service := index $services $name }}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: {{ $name }}}
+spec:
+  type: ClusterIP
+  selector: {app: careflow-{{ $name }}}
+  ports:
+    - {name: http, port: {{ $port }}}
+    {{- if eq $name "tempo" }}
+    - {name: otlp, port: 4318}
+    {{- end }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: careflow-{{ $name }}}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: careflow-{{ $name }}}
+  template:
+    metadata:
+      labels: {app: careflow-{{ $name }}}
+      annotations:
+        config-hash: {{ printf "%s%s%s%s%s" ($.Files.Get "prometheus.yaml") ($.Files.Get "tempo.yaml") ($.Files.Get "delivery.json") ($.Files.Get "sources.yaml") ($.Files.Get "dashboards.yaml") | sha256sum }}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: {{ index (dict "grafana" 472 "tempo" 10001 "prometheus" 65534) $name }}
+        fsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: {{ $name }}
+          image: {{ $service.image | quote }}
+          securityContext:
+            runAsNonRoot: true
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 384Mi}
+          readinessProbe:
+            httpGet:
+              path: {{ index (dict "grafana" "/api/health" "tempo" "/ready" "prometheus" "/-/ready") $name }}
+              port: {{ $port }}
+            periodSeconds: 5
+          {{- if eq $name "grafana" }}
+          env:
+            - {name: GF_AUTH_ANONYMOUS_ENABLED, value: "false"}
+            - {name: GF_ANALYTICS_REPORTING_ENABLED, value: "false"}
+            - {name: GF_ANALYTICS_CHECK_FOR_UPDATES, value: "false"}
+            - {name: GF_PLUGINS_PREINSTALL_DISABLED, value: "true"}
+            - name: GF_SECURITY_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef: {name: careflow-grafana-synced, key: password}
+          {{- else }}
+          args: {{ $service.command | toJson }}
+          {{- end }}
+          volumeMounts:
+            - {name: temp, mountPath: /tmp}
+            {{- if eq $name "grafana" }}
+            - {name: data, mountPath: /var/lib/grafana}
+            - {name: config, mountPath: /etc/grafana/provisioning/datasources/lab.yaml, subPath: sources.yaml, readOnly: true}
+            - {name: config, mountPath: /etc/grafana/provisioning/dashboards/lab.yaml, subPath: dashboards.yaml, readOnly: true}
+            - {name: config, mountPath: /lab/delivery.json, subPath: delivery.json, readOnly: true}
+            {{- else if eq $name "prometheus" }}
+            - {name: data, mountPath: /prometheus}
+            - {name: config, mountPath: /etc/prometheus/prometheus.yml, subPath: prometheus.yaml, readOnly: true}
+            {{- else }}
+            - {name: config, mountPath: /etc/tempo.yaml, subPath: tempo.yaml, readOnly: true}
+            {{- end }}
+      volumes:
+        - {name: temp, emptyDir: {sizeLimit: 512Mi}}
+        {{- if ne $name "tempo" }}
+        - {name: data, emptyDir: {sizeLimit: 512Mi}}
+        {{- end }}
+        - {name: config, configMap: {name: careflow-telemetry}}
+{{- end }}
