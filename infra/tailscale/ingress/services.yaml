@@ -1,0 +1,25 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: careflow-dev-api
+spec:
+  ingressClassName: tailscale
+  tls:
+    - hosts: [careflow-dev-api]
+  defaultBackend:
+    service:
+      name: careflow-api
+      port: {number: 3100}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: careflow-dev-grafana
+spec:
+  ingressClassName: tailscale
+  tls:
+    - hosts: [careflow-dev-grafana]
+  defaultBackend:
+    service:
+      name: grafana
+      port: {number: 3000}
