@@ -24,11 +24,14 @@
     "cloud:observe": "docker build -t careflow:preflight . && node scripts/platform/kind.mjs observe",
     "cloud:drills": "docker build -t careflow:preflight . && node scripts/platform/kind.mjs drills",
     "cloud:load": "docker build -t careflow:preflight . && node scripts/platform/kind.mjs load",
-    "cloud:security": "docker build -t careflow:preflight . && node scripts/platform/security.mjs",
+    "cloud:security": "docker build -t careflow:preflight . && pnpm image:web && node scripts/platform/security.mjs",
     "cloud:preview": "docker build -t careflow:preflight . && node scripts/platform/kind.mjs preview",
     "cloud:check": "docker build -t careflow:preflight . && node scripts/platform/kind.mjs",
     "infra": "docker compose --profile labs up --build -d --wait",
-    "build": "tsc -b",
+    "build": "tsc -b && pnpm build:web",
+    "build:web": "pnpm --filter @careflow/web build",
+    "dev:web": "pnpm --filter @careflow/web dev",
+    "image:web": "docker build -f apps/web/Dockerfile -t careflow-web:preflight .",
     "clean": "tsc -b --clean",
     "intro": "pnpm --filter @careflow/api intro",
     "demo": "node scripts/demo.cjs",
@@ -51,8 +54,8 @@
     "model:check": "docker build -t careflow-tlc formal && docker run --rm --network none careflow-tlc",
     "proof:check": "docker build --platform linux/amd64 -t careflow-lean formal/lean && docker run --platform linux/amd64 --rm --network none careflow-lean",
     "verify": "pnpm check && pnpm model:check && pnpm proof:check && pnpm build && pnpm -r test",
-    "format": "prettier --write \"{apps/*/{src,test},packages/*/src,test}/**/*.ts\" \"scripts/**/*.{mjs,cjs}\" eslint.config.mjs",
-    "format:check": "prettier --check \"{apps/*/{src,test},packages/*/src,test}/**/*.ts\" \"scripts/**/*.{mjs,cjs}\" eslint.config.mjs"
+    "format": "prettier --write \"{apps/*/{src,test},packages/*/src,test}/**/*.{ts,tsx}\" \"apps/web/*.mjs\" \"scripts/**/*.{mjs,cjs}\" eslint.config.mjs",
+    "format:check": "prettier --check \"{apps/*/{src,test},packages/*/src,test}/**/*.{ts,tsx}\" \"apps/web/*.mjs\" \"scripts/**/*.{mjs,cjs}\" eslint.config.mjs"
   },
   "devDependencies": {
     "@aws-sdk/client-secrets-manager": "3.1194.0",

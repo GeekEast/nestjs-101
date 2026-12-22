@@ -76,7 +76,9 @@ test('publication and promotion do not share write authority or trigger a releas
   assert.equal(publish.permissions['id-token'], 'write');
   assert.equal(propose.permissions['id-token'], undefined);
   assert.equal(propose.needs, 'publish');
-  assert.equal(propose.steps.at(-1).with['add-paths'], path);
+  const files = propose.steps.at(-1).with['add-paths'];
+  assert.ok(files.includes(path) && files.includes('infra/environments/dev/web-release.json'));
+  assert.equal(propose.steps.find((s) => s.env?.RELEASE).env.RELEASE, files);
   assert.equal(propose.steps.at(-1).with.base, 'main');
   assert.ok(!JSON.stringify(delivery).includes('kubectl'));
 });
@@ -103,8 +105,13 @@ test('a promoted revision belongs to the reviewed base history', () => {
   if (!base) return;
   assert.match(base, /^[0-9a-f]{40}$/);
   const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim();
-  if (!existsSync(path)) return assert.equal(git('ls-tree', base, '--', path), '');
-  const record = JSON.parse(read(path));
-  release(record);
-  git('merge-base', '--is-ancestor', record.revision, base);
+  for (const file of [path, 'infra/environments/dev/web-release.json']) {
+    if (!existsSync(file)) {
+      assert.equal(git('ls-tree', base, '--', file), '');
+      continue;
+    }
+    const record = JSON.parse(read(file));
+    release(record);
+    git('merge-base', '--is-ancestor', record.revision, base);
+  }
 });

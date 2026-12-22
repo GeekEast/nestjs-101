@@ -56,7 +56,7 @@ const boundaries = {
 export default defineConfig(
   { ignores: ['**/dist/**', '**/coverage/**'] },
   {
-    files: ['apps/**/*.ts', 'packages/**/*.ts', 'test/**/*.ts'],
+    files: ['apps/**/*.{ts,tsx}', 'packages/**/*.ts', 'test/**/*.ts'],
     extends: [js.configs.recommended, tseslint.configs.recommended],
     plugins: { careflow: { rules: { boundaries } } },
     rules: { 'careflow/boundaries': 'error' },

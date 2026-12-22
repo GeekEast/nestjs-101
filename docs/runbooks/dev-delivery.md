@@ -32,6 +32,8 @@ Argo CD Core has no public UI. The ApplicationSet waits for the first promotion.
 
 ## Promote and recover
 
+Web has a [separate promotion and rollback procedure](web-delivery.md). Preserve its release record when promoting the backend.
+
 If private ingress is enrolled, [remove the Tailscale routes](tailscale.md#revoke-and-remove) while the controller and cluster are still available.
 
 For clusters enrolled in [Dev operations](operations.md), preserve the `--operations` switch when re-rendering the ApplicationSet. Include the operations controller and separate state in the manual teardown sequence.

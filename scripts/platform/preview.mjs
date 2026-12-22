@@ -12,8 +12,8 @@ export async function preview({ env, name }) {
       'kind-' + name,
       'port-forward',
       '--address=127.0.0.1',
-      'service/careflow-api',
-      ':3100',
+      'service/careflow-web',
+      ':8080',
     ],
     { env, stdio: ['ignore', 'pipe', 'inherit'] },
   );
@@ -40,7 +40,7 @@ export async function preview({ env, name }) {
         }
       });
     });
-    for (const path of ['/health/ready', '/docs', '/docs-json']) {
+    for (const path of ['/', '/api/health/ready', '/docs', '/docs-json']) {
       const res = await globalThis.fetch(url + path, {
         signal: globalThis.AbortSignal.timeout(5000),
       });
@@ -52,7 +52,7 @@ export async function preview({ env, name }) {
     }
     console.log('Preview readiness, Swagger UI and booking contract passed');
     if (!env.CI) {
-      console.log('Preview for ten minutes at ' + url + '/docs. Ctrl+C to finish.');
+      console.log('Preview for ten minutes at ' + url + '/. Ctrl+C to finish.');
       await sleep(600000, undefined, { signal: cancel.signal }).catch((error) => {
         if (error.name !== 'AbortError') throw error;
       });

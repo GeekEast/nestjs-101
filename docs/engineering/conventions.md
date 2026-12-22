@@ -27,3 +27,11 @@ Start with [architecture principles](architecture-principles.md), [API design](a
 - Put service wiring in [shared modules](../../infra/modules/platform/main.tf). Keep project identity, state and credentials isolated in each root. Keep both provider lockfiles aligned.
 - Adjust AZ counts, instance sizes, storage and replicas through the shared profile or chart overrides. Preserve managed NAT, private database access, encryption, queue semantics and workload identity. Document any service or protection exception, its failure mode and compensating verification in an ADR.
 - Review both mock plans and render the same chart. Before a live change, inspect the target environment's own plan. Promote the same image digest. Exercise failover at the intended redundancy level before claiming resilience.
+
+## Build and release boundaries
+
+- Declare direct dependencies in each manifest. Keep internal dependencies, TypeScript project references and the [allowed graph](../../scripts/workspaces.mjs) aligned. Import only package entry points. Introduce a shared UI or configuration package only for real consumers.
+- Define explicit source inputs, pinned toolchains, frozen dependencies and separate output directories. Keep local credentials, environment files and host build output out of container contexts. Run compilation offline after fetching dependencies. Keep build targets independent of publishing credentials. These boundaries prepare for a later Bazel evaluation. They do not establish full reproducibility.
+- Build once per reviewed revision. Use separate digest and chart pins for Web and the backend. Shared inputs may rebuild both. Promote and revert them independently. Keep backend process roles on one digest. See [ADR 0015](../decisions/0015-web-delivery.md).
+- Use relative `/api/` URLs. No deployment hostnames or secrets in client builds. Keep UI state local by default. Use Zustand for shared client state when needed, TanStack Query for server state and the router for URL state. Do not introduce Redux.
+- Keep HTML and API responses out of caches. Only publish reviewed fingerprinted JS and CSS from the release image. Verify immutable keys before switching HTML, retain old assets for rollback and exercise both delivery modes. Keep Dev and review sites on the tailnet.

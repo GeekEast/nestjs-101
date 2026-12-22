@@ -1,11 +1,20 @@
 name: Publish CareFlow image
 on:
+  workflow_call:
+    inputs:
+      web:
+        required: true
+        type: boolean
+    secrets:
+      CAREFLOW_ACCOUNT_ID:
+        required: true
   workflow_dispatch:
   push:
     branches: [main]
     paths:
-      - 'apps/**'
-      - 'packages/**'
+      - 'apps/api/**'
+      - 'packages/contracts/**'
+      - 'tsconfig.base.json'
       - 'Dockerfile'
       - '.dockerignore'
       - 'package.json'
@@ -13,7 +22,7 @@ on:
       - 'infra/chart/**'
 
 concurrency:
-  group: careflow-dev-publish
+  group: careflow-dev-publish-${{ inputs.web && 'web' || 'api' }}
   cancel-in-progress: false
 
 permissions:
@@ -30,6 +39,8 @@ jobs:
       contents: read
       id-token: write
     env:
+      IMAGE_PREFIX: ${{ inputs.web && 'web-' || '' }}
+      DOCKERFILE: ${{ inputs.web && 'apps/web/Dockerfile' || 'Dockerfile' }}
       AWS_REGION: ap-southeast-2
       REPOSITORY: ${{ secrets.CAREFLOW_ACCOUNT_ID }}.dkr.ecr.ap-southeast-2.amazonaws.com/careflow-sandbox
     steps:
@@ -46,14 +57,14 @@ jobs:
         run: node scripts/platform/publish.mjs
       - name: Build once from the reviewed commit
         if: steps.lookup.outputs.exists == 'false'
-        run: docker build --platform linux/amd64 -t "$REPOSITORY:$GITHUB_SHA" .
+        run: docker build --platform linux/amd64 -f "$DOCKERFILE" -t "$REPOSITORY:$IMAGE_PREFIX$GITHUB_SHA" .
       - id: pushed
         name: Publish immutable tag and report digest
         if: steps.lookup.outputs.exists == 'false'
         run: |
           registry="${REPOSITORY%%/*}"
           aws ecr get-login-password | docker login --username AWS --password-stdin "$registry"
-          docker push "$REPOSITORY:$GITHUB_SHA"
+          docker push "$REPOSITORY:$IMAGE_PREFIX$GITHUB_SHA"
           node scripts/platform/publish.mjs require
 
   propose:
@@ -69,18 +80,19 @@ jobs:
           persist-credentials: false
       - name: Pin the published release
         env:
+          RELEASE: ${{ inputs.web && 'infra/environments/dev/web-release.json' || 'infra/environments/dev/release.json' }}
           DIGEST: ${{ needs.publish.outputs.digest }}
         run: |
           [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
           [[ "$DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]
-          jq -n --arg revision "$GITHUB_SHA" --arg digest "$DIGEST" '{revision: $revision, digest: $digest}' > infra/environments/dev/release.json
+          jq -n --arg revision "$GITHUB_SHA" --arg digest "$DIGEST" '{revision: $revision, digest: $digest}' > "$RELEASE"
       - uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8.1.4
         with:
           base: main
-          branch: automation/promote-dev
-          add-paths: infra/environments/dev/release.json
-          commit-message: 'chore(dev): promote ${{ github.sha }}'
-          title: 'chore(dev): promote ${{ github.sha }}'
+          branch: ${{ inputs.web && 'automation/promote-web' || 'automation/promote-dev' }}
+          add-paths: ${{ inputs.web && 'infra/environments/dev/web-release.json' || 'infra/environments/dev/release.json' }}
+          commit-message: "chore(dev): promote ${{ inputs.web && 'web' || 'api' }} ${{ github.sha }}"
+          title: "chore(dev): promote ${{ inputs.web && 'web' || 'api' }} ${{ github.sha }}"
           body: |
             Compare the revision and digest with [the build](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}).
             Merging promotes this image and chart through Argo CD. Review migration compatibility first.

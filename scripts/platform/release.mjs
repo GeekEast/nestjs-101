@@ -4,9 +4,11 @@ import { stringify } from 'yaml';
 // Render a pinned lab release or the one-time Dev reconciliation resources.
 const { repository, queue, region } = JSON.parse(readFileSync(0, 'utf8'));
 const [targetRevision, digest] = process.argv.slice(2);
+const web = targetRevision === '--gitops' && digest === '--web' && process.argv.length === 4;
 const operations =
   targetRevision === '--gitops' && digest === '--operations' && process.argv.length === 4;
-const gitops = operations || (targetRevision === '--gitops' && process.argv.length === 3);
+const gitops =
+  web || operations || (targetRevision === '--gitops' && process.argv.length === 3);
 if (
   !gitops &&
   (!/^[0-9a-f]{40}$/.test(targetRevision) || !/^sha256:[0-9a-f]{64}$/.test(digest))
@@ -28,16 +30,15 @@ if (
 const repoURL = 'https://github.com/GeekEast/nestjs-101.git';
 const destination = { server: 'https://kubernetes.default.svc', namespace: 'careflow' };
 const spec = {
-  project: gitops ? 'careflow-dev' : 'default',
+  project: web ? 'careflow-web' : gitops ? 'careflow-dev' : 'default',
   source: {
     repoURL,
     targetRevision: gitops ? '{{ .revision }}' : targetRevision,
-    path: 'infra/chart',
+    path: web ? 'infra/web' : 'infra/chart',
     helm: {
       valuesObject: {
         image: repository + '@' + (gitops ? '{{ .digest }}' : digest),
-        region,
-        queueURL: queue,
+        ...(web ? {} : { region, queueURL: queue }),
         local: false,
         ...(operations ? { devTelemetry: true, syncedSecrets: true } : {}),
       },
@@ -57,7 +58,7 @@ if (!gitops) {
     }),
   );
 } else {
-  const metadata = { name: 'careflow-dev', namespace: 'argocd' };
+  const metadata = { name: spec.project, namespace: 'argocd' };
   const project = {
     apiVersion,
     kind: 'AppProject',
@@ -65,13 +66,18 @@ if (!gitops) {
     spec: {
       sourceRepos: [repoURL],
       destinations: [destination],
-      namespaceResourceWhitelist: [
-        { group: '', kind: 'Service' },
-        { group: '', kind: 'ServiceAccount' },
-        { group: 'apps', kind: 'Deployment' },
-        { group: 'batch', kind: 'Job' },
-        { group: 'policy', kind: 'PodDisruptionBudget' },
-      ],
+      namespaceResourceWhitelist: web
+        ? [
+            { group: '', kind: 'Service' },
+            { group: 'apps', kind: 'Deployment' },
+          ]
+        : [
+            { group: '', kind: 'Service' },
+            { group: '', kind: 'ServiceAccount' },
+            { group: 'apps', kind: 'Deployment' },
+            { group: 'batch', kind: 'Job' },
+            { group: 'policy', kind: 'PodDisruptionBudget' },
+          ],
     },
   };
   const applicationSet = {
@@ -86,11 +92,17 @@ if (!gitops) {
           git: {
             repoURL,
             revision: 'main',
-            files: [{ path: 'infra/environments/dev/release.json' }],
+            files: [
+              {
+                path: web
+                  ? 'infra/environments/dev/web-release.json'
+                  : 'infra/environments/dev/release.json',
+              },
+            ],
           },
         },
       ],
-      template: { metadata: { name: 'careflow' }, spec },
+      template: { metadata: { name: web ? 'careflow-web' : 'careflow' }, spec },
       syncPolicy: { applicationsSync: 'create-update', preserveResourcesOnDeletion: true },
     },
   };

@@ -29,10 +29,10 @@ jobs:
           root=.
           tf fmt -check -recursive
           bash -n scripts/platform/terraform-ci.sh
-          for root in bootstrap ci operations preview-dns environments/dev environments/prod; do
+          for root in bootstrap ci operations preview-dns web-cdn environments/dev environments/prod; do
             tf init -backend=false -lockfile=readonly
             tf validate
-            if [[ "$root" == bootstrap || "$root" == ci || "$root" == operations || "$root" == preview-dns ]]; then
+            if [[ "$root" != environments/* ]]; then
               tf test
             else
               tf test -json -verbose | node scripts/platform/terraform-plan.mjs "${root##*/}"
@@ -67,5 +67,7 @@ jobs:
       - name: Verify the Tailscale chart with a synthetic federated identity
         run: node scripts/platform/tailscale.mjs
       - run: pnpm cloud:security
+      - name: Verify CDN inventory without cloud access
+        run: node scripts/platform/web-assets.mjs check careflow-web:preflight
       - run: pnpm cloud:rehearse
         if: github.event_name == 'workflow_dispatch'

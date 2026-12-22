@@ -1,6 +1,6 @@
 # Private Dev access
 
-Keep [port-forward](operations.md#investigate-delivery) available while enrolling. The only intended routes are `careflow-dev-api` to `careflow-api:3100` and `careflow-dev-grafana` to `grafana:3000`. No Funnel, subnet routes, exit node, database or Kubernetes API proxy. No Terraform change is required.
+Keep [port-forward](operations.md#investigate-delivery) available while enrolling. The only intended routes are `careflow-dev-web` to `careflow-web:8080`, `careflow-dev-api` to `careflow-api:3100` and `careflow-dev-grafana` to `grafana:3000`. No Funnel, subnet routes, exit node, database or Kubernetes API proxy. No Terraform change is required.
 
 ## Tailnet prerequisites
 
@@ -43,8 +43,8 @@ kubectl --context "$CTX" apply -f infra/environments/dev/tailscale.yaml
 kubectl --context "$CTX" -n careflow get ingress -w
 ```
 
-Use the two assigned HTTPS addresses on the enrolled client. Check `/health/ready` and `/docs` on the API, and `/d/careflow` on Grafana. Require a valid certificate, authenticated dashboard access and an anonymous 401 on `/api/dashboards/uid/careflow`. Confirm a different principal cannot connect. Verify no public load balancer appeared. DNS or certificate issuance can lag registration. Inspect operator events and effective permissions before retrying.
+Use the three assigned HTTPS addresses on the enrolled client. Check `/` on Web, `/health/ready` and `/docs` on the API, and `/d/careflow` on Grafana. Require a valid certificate, authenticated dashboard access and an anonymous 401 on `/api/dashboards/uid/careflow`. Confirm a different principal cannot connect. Verify no public load balancer appeared. DNS or certificate issuance can lag registration. Inspect operator events and effective permissions before retrying.
 
 ## Revoke and remove
 
-For urgent revocation, remove the relevant grants first and verify the effective policy. Keep the controller running during cleanup. Remove the Argo Application without cascading, delete the two Ingress resources explicitly, wait for both proxy devices to disappear and remove the AppProject. Uninstall the Helm release `tailscale-operator` in `tailscale`. Remove the operator device, federated identity and unused dedicated tags. Check for shared CRDs before any removal. Finish this before the [Dev teardown](dev-delivery.md#promote-and-recover). Recreating EKS requires a fresh issuer binding.
+For urgent revocation, remove the relevant grants first and verify the effective policy. Keep the controller running during cleanup. Remove the Argo Application without cascading, delete the three Ingress resources explicitly, wait for all three ingress proxy devices to disappear and remove the AppProject. Uninstall the Helm release `tailscale-operator` in `tailscale`. Remove the operator device, federated identity and unused dedicated tags. Check for shared CRDs before any removal. Finish this before the [Dev teardown](dev-delivery.md#promote-and-recover). Recreating EKS requires a fresh issuer binding.

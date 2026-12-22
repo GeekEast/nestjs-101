@@ -27,6 +27,19 @@ const project = manifest('AppProject', {
     { group: 'networking.k8s.io', kind: 'NetworkPolicy' },
   ],
 });
+const source = (path, extra = {}) => ({
+  repoURL,
+  targetRevision: 'main',
+  path,
+  helm: {
+    valuesObject: {
+      repository,
+      number: '{{ .number }}',
+      revision: '{{ .head_sha }}',
+      ...extra,
+    },
+  },
+});
 const set = manifest('ApplicationSet', {
   goTemplate: true,
   goTemplateOptions: ['missingkey=error'],
@@ -49,14 +62,7 @@ const set = manifest('ApplicationSet', {
     spec: {
       project: name,
       destination,
-      source: {
-        repoURL,
-        targetRevision: 'main',
-        path: 'infra/preview',
-        helm: {
-          valuesObject: { repository, number: '{{ .number }}', revision: '{{ .head_sha }}' },
-        },
-      },
+      sources: [source('infra/preview'), source('infra/web', { preview: true })],
       syncPolicy: { automated: { prune: true, selfHeal: true } },
     },
   },

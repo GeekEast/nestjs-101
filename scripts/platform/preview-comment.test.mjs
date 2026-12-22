@@ -41,6 +41,7 @@ test('publish one clickable comment, ignore imitations and update the bot commen
   send();
   assert.equal(writes.length, 1);
   assert.equal(writes[0].method, 'POST');
+  assert.ok(writes[0].body.includes('[Open Web](https://pr-18.preview.example.org/)'));
   assert.match(writes[0].body, /\(https:\/\/pr-18\.preview\.example\.org\/docs\)/);
   assert.match(writes[0].body, /Tailscale/);
   pr.head.sha = 'b'.repeat(40);

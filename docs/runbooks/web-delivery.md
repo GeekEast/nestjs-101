@@ -1,0 +1,52 @@
+# Build and release the Web client
+
+## Local exercise
+
+Run `pnpm install --frozen-lockfile`, start `pnpm lab` and run `pnpm dev:web` in a second terminal. Open the printed loopback URL. Search the live API directory for appointments. Select an endpoint to inspect it in Swagger. Use only synthetic inputs. Stop the API and reload the directory to exercise its unavailable state. Restart and retry.
+
+```mermaid
+flowchart LR
+  Vite --> Dist[dist with hashed assets]
+  Dist --> Web[Web image by digest]
+  Web --> Nginx[Nginx on EKS]
+  Web -->|extract without execution| S3[Private S3 assets]
+  Browser -->|HTML and API| Nginx
+  Nginx -->|strip /api prefix| Nest[NestJS API]
+  Browser -->|optional production JS and CSS| CF[CloudFront]
+  CF -->|signed origin requests| S3
+```
+
+Use `pnpm build:web` for static output and `pnpm image:web` for a clean container build. Local Vite proxies `/api/` and `/docs` to the lab. Nginx also passes legacy API paths through so Swagger can exercise the same endpoints. Reserve `/`, `/app/`, `/index.html` and `/assets/` for the SPA. Keep missing assets as 404s. Make HTML and API responses non-cacheable. Only fingerprinted files receive a long immutable lifetime.
+
+## Dev and review environments
+
+Run `pnpm cloud:check` with Docker, Helm, kind and kubectl. It deploys both charts and switches Web from a synthetic CDN hostname to local URLs. It checks that the backend Deployment generation stays fixed. `pnpm cloud:preview` also exercises the isolated PR database and opens the local Web tunnel. Review [private PR access](private-previews.md) before enabling an owner preview.
+
+1. Use the Dev backend and the verified cluster context from [Dev delivery](dev-delivery.md). Render the additional Web project and ApplicationSet with the same registry input. Inspect the destination, image template and Git file path before applying. Keep rendered data out of Git.
+2. Install the updated [preview edge](../../infra/preview-edge) using its existing private values, then reconcile the two-source preview ApplicationSet using [the preview procedure](private-previews.md). Preserve the owner-only Tailscale tag and the existing API and Grafana routes.
+3. [Publish Web](../../.github/workflows/publish-web.yml) runs for Web sources, chart and shared build inputs. It creates a PR for `infra/environments/dev/web-release.json`. Validate the main ancestor, registry digest, successful checks and exact diff. Merge only the intended promotion. Leave the backend record untouched. Revert the Web record alone to roll back.
+4. Check the application, Deployment, API directory and authenticated boundary. Verify the API generation and image digest stayed fixed. For private access use `careflow-dev-web` on the tailnet. Fall back to a loopback tunnel if needed.
+
+```sh
+terraform -chdir=infra/environments/dev output -json sandbox | node scripts/platform/release.mjs --gitops --web | kubectl --context "$CTX" apply -f -
+kubectl --context "$CTX" -n argocd get application careflow-web
+kubectl --context "$CTX" -n careflow rollout status deployment/careflow-web
+kubectl --context "$CTX" -n careflow port-forward --address=127.0.0.1 svc/careflow-web 18080:8080
+```
+
+Stop the Web ApplicationSet before the Application during teardown. Check for preserved resources and the separate Web ingress before removing workloads. Never remove the shared registry as part of a Web rollback.
+
+## Optional production CDN
+
+Production has no active deployment pipeline. Keep `cdnHost` empty until a production operator verifies these steps. The [separate Terraform root](../../infra/web-cdn/main.tf) has its own S3 state key. Use a production backend with an independent allowlist, verify the production identity and review a saved plan with the project owner. Applying requires separate approval. The regional origin stays in Sydney. CloudFront uses its default TLS hostname. Storage, requests and delivery may incur costs.
+
+- Test with `terraform -chdir=infra/web-cdn init -backend=false -lockfile=readonly` and `terraform -chdir=infra/web-cdn test` in a clean checkout. These tests use a mock provider.
+- Promote the reviewed Web image to the production registry with its manifest digest preserved. Verify the recorded digest first. Use temporary credentials limited to reading that image and reading and conditionally putting objects under the approved asset prefix. Verify the bucket name and owner. Do not use Dev credentials.
+- With the approved root initialized, run the following operator step **before** setting the production Web chart's `image` and `cdnHost`. Use a digest reference in `WEB_IMAGE`. The helper extracts the image without executing it. It rejects unrecognized filenames and differing bytes at an existing key. It verifies the response body, immutable caching, MIME and CORS through CloudFront. This command writes production assets.
+
+```sh
+terraform -chdir=infra/web-cdn output -json cdn | node scripts/platform/web-assets.mjs publish "$WEB_IMAGE"
+```
+
+- Confirm anonymous reads from S3 are denied. Check CloudFront allows only the intended JS and CSS bundles. Inspect the bundle contents for private information before publication. A public URL remains public even after the HTML stops linking to it.
+- On failure keep the prior digest. Retry the same upload safely. For a CDN outage clear `cdnHost` on the same image and reload. Retain old keys for cached clients and rollback. No automated asset deletion or invalidation is required. Review storage and retention before dedicated CDN teardown.
