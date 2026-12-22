@@ -31,6 +31,8 @@
     "build": "tsc -b && pnpm build:web",
     "build:web": "pnpm --filter @careflow/web build",
     "dev:web": "pnpm --filter @careflow/web dev",
+    "dev:links": "node scripts/platform/developer.mjs links",
+    "dev:doctor": "node scripts/platform/developer.mjs doctor",
     "image:web": "docker build -f apps/web/Dockerfile -t careflow-web:preflight .",
     "clean": "tsc -b --clean",
     "intro": "pnpm --filter @careflow/api intro",

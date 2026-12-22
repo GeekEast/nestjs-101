@@ -1,0 +1,41 @@
+apiVersion: backstage.io/v1alpha1
+kind: Group
+metadata:
+  name: careflow-maintainers
+spec:
+  type: team
+  children: []
+---
+apiVersion: backstage.io/v1alpha1
+kind: System
+metadata:
+  name: careflow
+spec:
+  owner: group:careflow-maintainers
+---
+apiVersion: backstage.io/v1alpha1
+kind: Resource
+metadata:
+  name: careflow-postgres
+spec:
+  type: database
+  owner: group:careflow-maintainers
+  system: careflow
+---
+apiVersion: backstage.io/v1alpha1
+kind: Resource
+metadata:
+  name: careflow-sqs
+spec:
+  type: queue
+  owner: group:careflow-maintainers
+  system: careflow
+---
+apiVersion: backstage.io/v1alpha1
+kind: Resource
+metadata:
+  name: careflow-secrets
+spec:
+  type: secret-store
+  owner: group:careflow-maintainers
+  system: careflow

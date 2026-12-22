@@ -6,6 +6,8 @@ on:
     paths:
       - 'apps/web/**'
       - 'packages/api-client/**'
+      - '!apps/web/catalog-info.yaml'
+      - '!packages/api-client/catalog-info.yaml'
       - 'infra/web/**'
       - 'tsconfig.base.json'
       - 'package.json'

@@ -16,6 +16,9 @@ permissions:
 
 env:
   CONTEXT_PAGES: |-
+    docs/generated/environments.md
+    docs/generated/software-catalog.md
+    docs/generated/system-dependencies.md
     docs/generated/workspaces.md
     docs/domain/business-rules.md
     docs/domain/event-catalog.md

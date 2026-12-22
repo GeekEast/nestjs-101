@@ -1,0 +1,9 @@
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: careflow-contracts
+spec:
+  type: library
+  lifecycle: experimental
+  owner: group:careflow-maintainers
+  system: careflow

@@ -1,0 +1,43 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { catalog, diagram } from './catalog.mjs';
+import { eligible } from './semantic.mjs';
+
+function repo(replace = (s) => s) {
+  const read = (file) => replace(readFileSync(file, 'utf8').replaceAll('\r\n', '\n'), file);
+  const files = JSON.parse(read('tsconfig.json')).references.map(
+    (r) => r.path.replace(/^\.\//, '') + '/package.json',
+  );
+  return { read, files };
+}
+test('the directory covers shipping workspaces and the REST relationship', () => {
+  const graph = diagram(repo());
+  assert.match(graph, /careflow-web/);
+  assert.match(graph, /consumes/);
+  assert.match(graph, /provides/);
+  assert.match(graph, /careflow-postgres/);
+  assert.ok(eligible('apps/web/catalog-info.yaml'));
+  assert.ok(eligible('infra/tailscale/ingress/services.yaml'));
+  assert.ok(!eligible('docs/generated/environments.md'));
+});
+test('reject omitted workspaces, duplicates, invalid owners and dangling references', () => {
+  const missing = repo();
+  missing.files.push('apps/admin/package.json');
+  assert.throws(() => catalog(missing), /apps\/admin/);
+  for (const [find, replacement, error] of [
+    ['careflow-sqs', 'careflow-postgres', /duplicate/i],
+    ['group:careflow-maintainers', 'group:missing', /group:missing/],
+    ['resource:careflow-sqs', 'resource:missing', /resource:missing/],
+    ['providesApis: [careflow-rest]', 'providesApis: []', /provider/],
+    ['lifecycle: experimental', 'lifecycle: ""', /lifecycle/],
+  ]) {
+    const broken = repo((s, f) =>
+      f ===
+      (find === 'careflow-sqs' ? 'infra/catalog/resources.yaml' : 'apps/api/catalog-info.yaml')
+        ? s.replace(find, replacement)
+        : s,
+    );
+    assert.throws(() => catalog(broken), error);
+  }
+});

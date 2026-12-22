@@ -1,0 +1,11 @@
+apiVersion: backstage.io/v1alpha1
+kind: Location
+metadata:
+  name: careflow
+spec:
+  targets:
+    - ./infra/catalog/resources.yaml
+    - ./apps/api/catalog-info.yaml
+    - ./apps/web/catalog-info.yaml
+    - ./packages/api-client/catalog-info.yaml
+    - ./packages/contracts/catalog-info.yaml
