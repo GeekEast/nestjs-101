@@ -71,6 +71,8 @@ terraform -chdir=infra/environments/dev plan -out=sandbox.tfplan
 
 Stop and review the plan. Proceed only after separate approval for its cost, scope and teardown window.
 
+These commands assume a fresh cluster. For an existing cluster with the built-in general-purpose pool, [stage the workload pool first](runbooks/sandbox.md#switch-the-workload-pool). Removing that pool drains its nodes.
+
 ```sh
 terraform -chdir=infra/environments/dev apply sandbox.tfplan
 terraform -chdir=infra/environments/dev output -json sandbox
@@ -78,6 +80,8 @@ export KUBECONFIG="$(mktemp -d)/config"
 REGION=$(terraform -chdir=infra/environments/dev output -json sandbox | jq -r .region)
 aws eks update-kubeconfig --region "$REGION" --name careflow-sandbox
 CTX=$(kubectl config current-context)
+kubectl --context "$CTX" apply -f infra/eks/workloads.yaml
+kubectl --context "$CTX" wait --for=condition=Ready nodepool/careflow-workloads --timeout=3m
 kubectl --context "$CTX" create namespace careflow
 terraform -chdir=infra/environments/dev output -json sandbox | node scripts/platform/bootstrap.mjs "$CTX"
 ```

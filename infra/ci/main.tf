@@ -50,6 +50,7 @@ locals {
         "ec2:DescribeRouteTables", "ec2:DescribeSecurityGroups", "ec2:DescribeSecurityGroupRules",
         "ec2:DescribeSubnets", "ec2:DescribeTags", "ec2:DescribeVpcAttribute", "ec2:DescribeVpcs",
         "ec2:DescribeNetworkAcls", "ec2:DescribeVpcBlockPublicAccessOptions",
+        "ec2:DescribeVpcEndpoints", "ec2:DescribePrefixLists",
         "rds:DescribeDBInstances", "rds:DescribeDBSubnetGroups", "rds:ListTagsForResource",
         "ecr:DescribeRepositories", "ecr:ListTagsForResource",
         "eks:DescribeCluster", "eks:DescribePodIdentityAssociation", "eks:ListTagsForResource",

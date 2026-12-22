@@ -57,13 +57,42 @@ test('inventory checks identity before reading any infrastructure and counts lef
     repositories: [],
     Vpcs: [],
     NatGateways: [{ State: 'deleted' }, { State: 'available' }],
+    VpcEndpoints: [{ State: 'available' }, { State: 'deleted' }],
     Reservations: [],
     Volumes: [],
     Addresses: [],
     NetworkInterfaces: [],
   }));
   assert.equal(result.gateways, 1);
+  assert.equal(result.endpoints, 1);
   assert.equal(result.queues, 0);
+});
+test('the EKS workload pool keeps occupied nodes and uses the built-in default class', () => {
+  const pool = parse(readFileSync('infra/eks/workloads.yaml', 'utf8'));
+  assert.equal(pool.apiVersion, 'karpenter.sh/v1');
+  assert.equal(pool.kind, 'NodePool');
+  assert.equal(pool.metadata.name, 'careflow-workloads');
+  const { disruption, template } = pool.spec;
+  assert.equal(disruption.consolidationPolicy, 'WhenEmpty');
+  assert.equal(disruption.consolidateAfter, '10m');
+  assert.deepEqual(template.spec.nodeClassRef, {
+    group: 'eks.amazonaws.com',
+    kind: 'NodeClass',
+    name: 'default',
+  });
+  for (const [key, value] of [
+    ['kubernetes.io/arch', 'amd64'],
+    ['karpenter.sh/capacity-type', 'on-demand'],
+  ]) {
+    assert.deepEqual(
+      template.spec.requirements.find((r) => r.key === key),
+      {
+        key,
+        operator: 'In',
+        values: [value],
+      },
+    );
+  }
 });
 test('every observability image is pinned and ports are loopback-only', () => {
   const { services } = parse(readFileSync('infra/observe/compose.yaml', 'utf8'));

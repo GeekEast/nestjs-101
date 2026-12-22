@@ -67,6 +67,7 @@ variable "github_provider_arn" {
 module "platform" {
   source              = "../../modules/platform"
   environment         = "dev"
+  region              = var.region
   admin_cidr          = var.admin_cidr
   github_subject      = var.github_subject
   github_provider_arn = var.github_provider_arn

@@ -32,6 +32,13 @@ const privateSubnets = instances('aws_subnet', 'private', zones);
 const egress = instances('aws_subnet', 'egress', exits);
 instances('aws_nat_gateway', 'lab', exits);
 instances('aws_route_table', 'private', exits);
+const s3 = single('aws_vpc_endpoint', 's3');
+assert.equal(s3.vpc_endpoint_type, 'Gateway');
+assert.equal(s3.service_name, 'com.amazonaws.ap-southeast-2.s3');
+assert.deepEqual(
+  s3.route_table_ids.toSorted(),
+  exits.map((zone) => 'rtb-' + zone),
+);
 const associations = instances('aws_route_table_association', 'private', zones);
 for (const zone of zones) {
   const exit = dev ? 'a' : zone;
@@ -54,6 +61,7 @@ assert.equal(db.skip_final_snapshot, dev);
 const cluster = single('aws_eks_cluster');
 assert.equal(cluster.version, '1.36');
 assert.ok(cluster.compute_config[0].enabled && cluster.vpc_config[0].endpoint_private_access);
+assert.deepEqual(cluster.compute_config[0].node_pools, ['system']);
 assert.deepEqual(cluster.vpc_config[0].public_access_cidrs, ['192.0.2.5/32']);
 const registry = single('aws_ecr_repository');
 assert.equal(registry.image_tag_mutability, 'IMMUTABLE');

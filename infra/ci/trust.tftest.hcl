@@ -6,6 +6,13 @@ variables {
 run "separate_environment_trust" {
   command = plan
   assert {
+    condition = alltrue([for role in ["plan", "apply"] : alltrue([
+      for action in ["ec2:DescribeVpcEndpoints", "ec2:DescribePrefixLists"] :
+      strcontains(aws_iam_role_policy.ci[role].policy, action)
+    ]) && !strcontains(aws_iam_role_policy.ci[role].policy, "ec2:CreateVpcEndpoint")])
+    error_message = "CI can refresh the S3 route but cannot provision endpoints."
+  }
+  assert {
     condition     = alltrue([for k in ["plan", "apply"] : jsondecode(aws_iam_role.ci[k].assume_role_policy).Statement[0].Condition.StringEquals["token.actions.githubusercontent.com:sub"] == "${var.github_prefix}:environment:dev-${k}"])
     error_message = "Bind each role to a different protected environment."
   }
