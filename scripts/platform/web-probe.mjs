@@ -1,11 +1,25 @@
 // Executed in a kind API pod. Check the actual Nginx response, including error paths.
 import assert from 'node:assert/strict';
+import { setTimeout as delay } from 'node:timers/promises';
 const cdn = process.argv[2] === 'cdn';
 const get = async (path, status = 200) => {
   const r = await globalThis.fetch('http://careflow-web:8080' + path);
   assert.equal(r.status, status, path);
   return r;
 };
+// A ready Deployment can precede the Service route on the caller's node.
+// Retry only connection failures. HTTP and cache assertions must fail immediately.
+const deadline = Date.now() + 30000;
+for (;;) {
+  try {
+    await get('/healthz', 204);
+    break;
+  } catch (error) {
+    if (Date.now() >= deadline || !['ECONNREFUSED', 'ECONNRESET'].includes(error.cause?.code))
+      throw error;
+    await delay(500);
+  }
+}
 const html = await get('/app/directory');
 assert.equal(html.headers.get('cache-control'), 'no-store');
 const body = await html.text();

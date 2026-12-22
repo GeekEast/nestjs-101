@@ -263,6 +263,7 @@ try {
         '--timeout',
         '3m',
       ]);
+      kube(['rollout', 'status', 'deploy/careflow-web', '--timeout=120s']);
       kube(
         [
           'exec',
