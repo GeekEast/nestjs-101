@@ -84,6 +84,8 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: pnpm context:policy "$BASE"
       - run: pnpm check
+        env:
+          CAREFLOW_PR_BASE: ${{ github.event.pull_request.base.sha }}
       - run: pnpm model:check
       - run: pnpm proof:check
       - run: pnpm infra

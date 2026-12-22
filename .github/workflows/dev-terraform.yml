@@ -1,0 +1,71 @@
+name: Dev Terraform
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: Review a plan or request an approved Dev update
+        type: choice
+        options: [plan, apply]
+        default: plan
+        required: true
+
+concurrency:
+  group: careflow-dev-terraform
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write
+
+env:
+  AWS_REGION: ap-southeast-2
+  TF_VAR_account_id: ${{ secrets.CAREFLOW_ACCOUNT_ID }}
+  TF_VAR_admin_cidr: ${{ secrets.DEV_ADMIN_CIDR }}
+  TF_VAR_github_subject: repo:${{ github.repository_owner }}@${{ github.repository_owner_id }}/${{ github.event.repository.name }}@${{ github.repository_id }}:ref:refs/heads/main
+
+jobs:
+  plan:
+    if: github.ref == 'refs/heads/main' && github.run_attempt == 1
+    environment: dev-plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      digest: ${{ steps.plan.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: aws-actions/configure-aws-credentials@61815dcd50bd041e203e49132bacad1fd04d2708 # v5
+        with:
+          role-to-assume: arn:aws:iam::${{ secrets.CAREFLOW_ACCOUNT_ID }}:role/careflow-dev-plan
+          aws-region: ap-southeast-2
+          allowed-account-ids: ${{ secrets.CAREFLOW_ACCOUNT_ID }}
+          mask-aws-account-id: true
+      - id: plan
+        env:
+          OPERATION: ${{ inputs.operation }}
+        run: bash scripts/platform/terraform-ci.sh plan
+
+  apply:
+    needs: plan
+    if: github.ref == 'refs/heads/main' && github.run_attempt == 1 && inputs.operation == 'apply' && needs.plan.outputs.digest != ''
+    environment: dev-apply
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Reject a superseded revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
+      - uses: aws-actions/configure-aws-credentials@61815dcd50bd041e203e49132bacad1fd04d2708 # v5
+        with:
+          role-to-assume: arn:aws:iam::${{ secrets.CAREFLOW_ACCOUNT_ID }}:role/careflow-dev-apply
+          aws-region: ap-southeast-2
+          allowed-account-ids: ${{ secrets.CAREFLOW_ACCOUNT_ID }}
+          mask-aws-account-id: true
+      - env:
+          PLAN_SHA256: ${{ needs.plan.outputs.digest }}
+        run: bash scripts/platform/terraform-ci.sh apply

@@ -24,7 +24,7 @@ The [harness](../scripts/platform/kind.mjs) creates a random cluster with its ow
 
 ## 10. GitOps
 
-Run `pnpm cloud:gitops`. Inspect [the release renderer](../scripts/platform/release.mjs) and [the controller test](../scripts/platform/gitops.mjs). The test runs a checksum-verified Argo CD Core installation with an AppProject restricted to the temporary source and destination. A local registry serves two digests. The second image changes a label so the rollout has a real image change with no extra business code. The harness promotes an Application by applying a revision and digest together.
+Run `pnpm cloud:gitops`. Inspect [the release renderer](../scripts/platform/release.mjs) and [the controller test](../scripts/platform/gitops.mjs). The test runs a checksum-verified Argo CD Core installation with an AppProject restricted to the temporary source and destination. A local registry serves two digests. The second image changes a label so the rollout has a real image change with no extra business code. The GitOps drill commits a revision and digest to the temporary repository and asks the ApplicationSet to refresh. The combined fault drills keep direct control of their isolated Application. See [Dev delivery](runbooks/dev-delivery.md) for the live flow.
 
 1. Observe a successful PreSync migration and a booking reaching its timeline.
 2. Scale the API to one replica. Argo restores the desired count.

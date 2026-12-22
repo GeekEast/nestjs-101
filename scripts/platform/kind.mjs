@@ -6,7 +6,7 @@ import { URL } from 'node:url';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { provision } from './database.mjs';
-import { parse } from 'yaml';
+import { parse, parseAllDocuments } from 'yaml';
 
 const mode = process.argv[2] ?? 'helm';
 if (!['helm', 'all', 'drills', 'gitops', 'load', 'observe'].includes(mode))
@@ -114,6 +114,12 @@ const rendered = execFileSync(
   { input: JSON.stringify(sandbox), encoding: 'utf8' },
 );
 const application = parse(rendered);
+const gitops = parseAllDocuments(
+  execFileSync(process.execPath, ['scripts/platform/release.mjs', '--gitops'], {
+    input: JSON.stringify(sandbox),
+    encoding: 'utf8',
+  }),
+).map((doc) => doc.toJS());
 for (const overrides of [[], ['-f', 'infra/environments/prod/values.yaml']]) {
   run(
     'helm',
@@ -178,7 +184,7 @@ try {
     '-ec',
     'export PGUSER=postgres PGDATABASE=postgres PGSSLROOTCERT=/cert/server.crt PGSSLMODE=verify-full PGPASSWORD="$POSTGRES_PASSWORD"; psql -h db -c "select 1"; if psql -h 127.0.0.1 -c "select 1" 2>/tmp/rejected; then exit 1; fi; grep -E "does not match|not match" /tmp/rejected',
   ]);
-  const lab = { work, name, env, kube, get, probe, application, run, read };
+  const lab = { work, name, env, kube, get, probe, application, gitops, run, read };
   const extended = mode !== 'helm';
   if (extended) await (await import('./drills.mjs')).proxy(lab);
   const queues = provisionQueues();

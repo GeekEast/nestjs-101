@@ -15,6 +15,7 @@ Use these defaults in new work. The [baseline review](baseline.md) separates cur
 | Verification | Choose checks by failure mode. Pair protocol models and proofs with executable tests at the implementation boundary. | [Selection guide](testing.md#choosing-verification) and [verification map](testing.md#verification-map) |
 | Local AWS | Use the pinned AWS Emulator with per-run credentials for AWS API tests. Exercise the actual operation and failure cases. Verify cloud permissions separately. | [Local AWS testing](../cloud.md#local-aws-testing) |
 | Environment parity | Share infrastructure modules, service choices, permissions and release mechanics across Dev and Prod. Scale capacity and redundancy through reviewed profiles. | [ADR 0010](../decisions/0010-environment-parity.md) and [plan checks](../../scripts/platform/terraform-plan.mjs) |
+| Dev delivery | Promote the chart revision and image digest together by PR. Keep cluster credentials out of CI. Require approval for live Terraform changes. | [ADR 0011](../decisions/0011-dev-delivery.md) and [operator guide](../runbooks/dev-delivery.md) |
 | Changes | Prefer focused Conventional Commits such as `feat(scheduling): enforce slot ownership`. Link changed rule IDs and decisions in review. | [PR template](../../.github/pull_request_template.md) |
 
 Start with [architecture principles](architecture-principles.md), [API design](api-design.md), [database rules](database.md), [testing](testing.md) and [observability](observability.md) as relevant. Run `pnpm check` before the full Docker suite.

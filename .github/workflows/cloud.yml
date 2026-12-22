@@ -13,6 +13,8 @@ on:
       - 'package.json'
       - 'pnpm-*.yaml'
       - '.github/workflows/cloud.yml'
+      - '.github/workflows/dev-terraform.yml'
+      - '.github/workflows/publish-cloud.yml'
 
 permissions:
   contents: read
@@ -38,10 +40,11 @@ jobs:
           }
           root=.
           tf fmt -check -recursive
-          for root in bootstrap environments/dev environments/prod; do
+          bash -n scripts/platform/terraform-ci.sh
+          for root in bootstrap ci environments/dev environments/prod; do
             tf init -backend=false -lockfile=readonly
             tf validate
-            if [[ "$root" == bootstrap ]]; then
+            if [[ "$root" == bootstrap || "$root" == ci ]]; then
               tf test
             else
               tf test -json -verbose | node scripts/platform/terraform-plan.mjs "${root##*/}"

@@ -8,11 +8,11 @@ Run the following checks from the repository root. Use a clean checkout without 
 
 ```sh
 terraform fmt -check -recursive infra
-for root in bootstrap environments/dev environments/prod; do
+for root in bootstrap ci environments/dev environments/prod; do
   echo "$root"
   terraform -chdir="infra/$root" init -backend=false -lockfile=readonly
   terraform -chdir="infra/$root" validate
-  if [ "$root" = bootstrap ]; then
+  if [ "$root" = bootstrap ] || [ "$root" = ci ]; then
     terraform -chdir="infra/$root" test
   else
     terraform -chdir="infra/$root" test -json -verbose | node scripts/platform/terraform-plan.mjs "${root##*/}"
@@ -56,13 +56,13 @@ Set `AWS_PROFILE` to a signed-in named profile and `TF_VAR_account_id` to the in
 | Command | How to interpret the result |
 |---|---|
 | `pnpm cloud:inventory` | Compare named and tagged CareFlow resources before and after the session. Shared GitHub OIDC and project-wide log group and WAF counts can include unrelated resources. Zero counts cannot rule out untagged resources or charges. Keep using the saved-VPC residue check below. |
-| `pnpm cloud:doctor` | Checks local tools first. With a verified target it checks the plan, Region, service versions, quota ceilings, budget thresholds, state protections, OIDC trust and publish variables. Expect a blocked result on a fresh project. |
+| `pnpm cloud:doctor` | Checks local tools first. With a verified target it checks the plan, Region, service versions, quota ceilings, budget thresholds, state protections, OIDC trust and the presence of the publisher project secret. Expect a blocked result on a fresh project. |
 
 Both commands stop on a project mismatch. Failed or incomplete reads produce a nonzero exit. `UNKNOWN` can indicate an absent resource, denied access or a transport error. Compare inventory counts before investigating permissions. Neither command repairs anything. The checks cannot prove quota headroom, actual write access, notification delivery, live backend access or successful workload startup.
 
 AWS Budgets sometimes omits the threshold type from its notification list. In that case the doctor queries each ambiguous rule explicitly as a percentage and checks for an email subscription. The CLI returns only channel types. A denied lookup leaves the check unknown. A matching dollar amount alone cannot satisfy a percentage alert.
 
-For the doctor, sign in to GitHub CLI with read access to this repository's Actions settings. Set `TF_VAR_github_subject` privately to the immutable `sub_claim_prefix` from `gh api repos/GeekEast/nestjs-101/actions/oidc/customization/sub --jq .sub_claim_prefix` followed by `:ref:refs/heads/main`. The budget and state checks depend on bootstrap. Publish checks depend on the [sandbox stack and repository variables](../cloud.md#promote-a-release). Review the results by phase. A passing check never authorizes an apply.
+For the doctor, sign in to GitHub CLI with read access to this repository's Actions settings. Set `TF_VAR_github_subject` privately to the immutable `sub_claim_prefix` from `gh api repos/GeekEast/nestjs-101/actions/oidc/customization/sub --jq .sub_claim_prefix` followed by `:ref:refs/heads/main`. The budget and state checks depend on bootstrap. Publish checks depend on the [sandbox stack and Actions secrets](../cloud.md#promote-a-release). Review the results by phase. A passing check never authorizes an apply.
 
 ## After account approval only
 
@@ -78,6 +78,6 @@ If setup loses the post-commit acknowledgement, the database outcome is unknown.
 
 ## Close the experiment
 
-Follow [the teardown order](../cloud.md#promote-a-release). Save the reviewed destroy plan privately and apply that exact plan. The sandbox DB skips its final snapshot. Confirm this is acceptable **before** destruction. No automatic destroy is configured.
+Follow [the teardown order](dev-delivery.md#promote-and-recover). Save the reviewed destroy plan privately and apply that exact plan. The sandbox DB skips its final snapshot. Confirm this is acceptable **before** destruction. No automatic destroy is configured.
 
 Run `node scripts/platform/residue.mjs "$TF_VAR_account_id" "$SAVED_VPC_ID"` with read-only AWS permissions. [The inventory](../../scripts/platform/residue.mjs) checks the caller first, then reports counts for the expected names, VPC and tags. A nonzero exit requires investigation. Recheck after eventual consistency. A zero result cannot rule out untagged disks, other regions, retained snapshots or continuing charges. Review billing separately, including the intentionally retained bootstrap bucket, versions and budget. Never empty shared resources.
