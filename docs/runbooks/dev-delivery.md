@@ -42,6 +42,8 @@ Merge reviewed application changes to main to publish automatically. Check migra
 
 Install a private GitHub App only on this repository with contents and pull requests write access. Disable webhooks. Set the repository variable `DEV_PROMOTION_BOT` to the App slug followed by `[bot]`. Limit the `dev-promotion` environment to the main branch and store `PROMOTION_CLIENT_ID` and `PROMOTION_PRIVATE_KEY` there. Rotate the key in that environment and confirm a successful release before revoking the old key. Keep the App out of all bypass lists.
 
+The [Web caller](../../.github/workflows/publish-web.yml) must explicitly pass the two environment secret names declared by the reusable publisher. [GitHub resolves the values in the job that selects the environment](https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows). Keep the key out of repository secrets and the image build job.
+
 The two builds can overlap. A shared promotion lock serializes PR updates and merges. Only a peer release file may change between build and promotion. The publisher uses the App token to open or update the PR and uses the repository token for the protected merge. It compares the bot PR with the ECR result and waits for both jobs from the App-triggered [pull request workflow](../../.github/workflows/dev-promotion.yml). It repeats the comparison before merging the exact head.
 
 - Ordinary and mixed changes run full verification and the kind preview. The [focused release checks](../decisions/0017-dev-pr-checks.md) cover a single Dev record. Keep API and Web pins in separate PRs. Dispatching checks manually cannot satisfy branch protection.
