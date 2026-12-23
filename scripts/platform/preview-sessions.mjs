@@ -80,6 +80,9 @@ try {
     'run',
     '--rm',
     '-d',
+    // On Linux, the temporary directory and key are private to the runner UID.
+    '--user',
+    process.platform === 'linux' ? process.getuid() + ':' + process.getgid() : '101:101',
     '-v',
     directory + ':/tls:ro',
     '-p',

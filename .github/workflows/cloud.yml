@@ -65,7 +65,7 @@ jobs:
         run: |
           {
             echo "### CareFlow preview for PR #$PR_NUMBER"
-            echo "Merge revision `$GITHUB_SHA` · result **$RESULT**"
+            printf 'Merge revision `%s` · result **%s**\n' "$GITHUB_SHA" "$RESULT"
             echo 'Runner-only kind, PostgreSQL with TLS and SQS emulator. No public endpoint.'
             echo 'Pass requires readiness, booking to patient timeline, upgrade, API restart, second booking, preview database reset and cluster cleanup.'
             echo 'Reproduce from this revision with `pnpm cloud:preview`.'
