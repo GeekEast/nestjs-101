@@ -12,6 +12,10 @@ For fixed UTC half-hour slots, use two partial unique indexes. Exclude cancelled
 
 ## Consequences
 
+Clinician availability adds a publication flag. A second foreign key pairs the appointment slot ID with a stored generated value, true for non-cancelled visits and null after cancellation. PostgreSQL checks the pair against the slot and its publication flag. The original composite key still preserves clinic, time, practitioner and history. A stale booking or reschedule and a withdrawal cannot both commit. Checking availability only in the browser would allow both writers through.
+
+The generated column rewrites the appointments table and requires a table lock. This is acceptable at lab scale. Plan a phased migration for a large database. Apply before the API rollout. An older replica may list a withdrawn slot or report a generic error, but the database still blocks the write. Roll back Web first, leave the additive schema installed and prefer a forward fix. Dropping the flag would reopen withdrawn slots.
+
 Conflict is a normal 409. A blocked transaction can wait behind a competing write. Two valid moves can serialize and both succeed. [Reconciliation](../../apps/api/src/db/reconcile.ts) compares facts and snapshots without repairing either.
 
 ## Revisit

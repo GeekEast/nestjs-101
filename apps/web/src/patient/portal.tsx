@@ -13,9 +13,10 @@ import {
   type Access,
   type Clinic,
 } from './identity';
+import { ClinicianSchedule } from '../clinician/schedule';
 import './portal.css';
 
-export function Portal() {
+export function Portal({ clinician }: { clinician: boolean }) {
   const [access, setAccess] = useState<Access>({ state: 'checking' });
   const [ending, setEnding] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -55,7 +56,7 @@ export function Portal() {
   }, [check]);
 
   useEffect(() => {
-    if (access.state !== 'patient' || ending || failed) return;
+    if (!('session' in access) || ending || failed) return;
     const recheck = () => {
       if (document.visibilityState === 'visible')
         void check('Your session has ended. Sign in again.');
@@ -101,7 +102,9 @@ export function Portal() {
     }
   }
 
-  const patient = access.state === 'patient' && !failed && !ending ? access.session : undefined;
+  const session = 'session' in access && !failed && !ending ? access.session : undefined;
+  const patient = !clinician && session?.role === 'patient' ? session : undefined;
+  const practitioner = clinician && session?.role === 'practitioner' ? session : undefined;
   const scheduling = new URLSearchParams(location.search).get('view') === 'appointments';
   const account = useCallback(() => {
     selectClinic(clinicFromUrl());
@@ -111,9 +114,9 @@ export function Portal() {
     <header>
       <div className="row">
         <Brand />
-        <span className="badge">Patient portal</span>
+        <span className="badge">{clinician ? 'Clinician workspace' : 'Patient portal'}</span>
         <Badge>Training only</Badge>
-        {scheduling && patient && (
+        {((scheduling && patient) || practitioner) && (
           <Button
             variant="ghost"
             className="portal-exit"
@@ -128,6 +131,13 @@ export function Portal() {
     </header>
   );
 
+  if (practitioner)
+    return (
+      <div className="portal">
+        {header}
+        <ClinicianSchedule practitioner={practitioner} recheck={account} />
+      </div>
+    );
   if (scheduling && patient)
     return (
       <div className="portal">
@@ -140,11 +150,19 @@ export function Portal() {
       {header}
       <main>
         <div className="welcome">
-          <div className="cf-title">{patient ? 'Your account' : 'Your care, in one place'}</div>
+          <div className="cf-title">
+            {clinician
+              ? 'Your schedule, in one place'
+              : patient
+                ? 'Your account'
+                : 'Your care, in one place'}
+          </div>
           <p>
-            {patient
-              ? 'You are signed in to your clinic.'
-              : 'Use your clinic account to access the CareFlow patient portal.'}
+            {clinician
+              ? 'Sign in with your clinic-issued account to manage appointments and availability.'
+              : patient
+                ? 'You are signed in to your clinic.'
+                : 'Use your clinic account to access the CareFlow patient portal.'}
           </p>
           <Hills />
         </div>
@@ -160,7 +178,7 @@ export function Portal() {
               <Button onClick={() => void check()}>Try again</Button>
             </>
           ) : access.state === 'guest' ? (
-            <Credentials notice={access.notice} signedIn={signedIn} />
+            <Credentials clinician={clinician} notice={access.notice} signedIn={signedIn} />
           ) : (
             <>
               {patient ? (
@@ -209,7 +227,9 @@ export function Portal() {
                 </>
               ) : (
                 <Alert tone="warning">
-                  This is a staff session. Sign out to use a patient account.
+                  {clinician
+                    ? 'Sign out and use a clinician account to manage availability.'
+                    : 'This is a staff session. Sign out to use a patient account.'}
                 </Alert>
               )}
               <Button variant="secondary" disabled={ending} onClick={() => void signOut()}>
@@ -220,7 +240,9 @@ export function Portal() {
           )}
           <div className="privacy-note">
             <ShieldCheck aria-hidden size={18} />
-            Use fictional details and a test password only.
+            {clinician
+              ? 'Training only. Use a test clinician account.'
+              : 'Use fictional details and a test password only.'}
           </div>
         </Card>
       </main>

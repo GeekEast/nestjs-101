@@ -217,3 +217,31 @@ export const Feedback: Story = {
     </Page>
   ),
 };
+export const AvailabilityStates: Story = {
+  render: () => (
+    <Page title="Clinician availability">
+      <Card className="grid gap-4 p-5">
+        <h2 className="cf-heading">Tuesday · Sydney time</h2>
+        <div>
+          <Badge tone="success">Available</Badge> 9:00 am
+        </div>
+        <Dialog
+          title="Withdraw this time?"
+          description="Patients will no longer see this opening."
+          confirm="Withdraw time"
+          cancel="Keep available"
+          destructive
+          onConfirm={() => {}}
+          trigger={<Button variant="secondary">Withdraw 9:00 am</Button>}
+        >
+          <p>North clinic · 9:00 am</p>
+        </Dialog>
+        <div>
+          <Badge>Booked</Badge> 9:30 am · River Demo
+        </div>
+        <Alert tone="warning">This range overlaps your schedule. Choose another time.</Alert>
+        <Alert tone="success">Availability published.</Alert>
+      </Card>
+    </Page>
+  ),
+};

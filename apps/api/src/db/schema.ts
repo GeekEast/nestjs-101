@@ -153,6 +153,28 @@ export class DeliverySignals1780000000003 implements MigrationInterface {
   }
 }
 
+export class Availability1780000000004 implements MigrationInterface {
+  async up(q: QueryRunner) {
+    // Existing rows remain published. Cancelled visits keep the original slot FK
+    // but no longer require that slot to stay open for booking.
+    await q.query(`
+      ALTER TABLE slots ADD COLUMN published boolean NOT NULL DEFAULT true,
+        ADD CONSTRAINT slot_publication UNIQUE (id, published);
+      ALTER TABLE appointments ADD COLUMN requires_publication boolean
+        GENERATED ALWAYS AS (CASE WHEN status <> 'cancelled' THEN true END) STORED,
+        ADD CONSTRAINT active_visit_requires_publication
+        FOREIGN KEY ("slotId", requires_publication) REFERENCES slots(id, published);
+    `);
+  }
+  async down(q: QueryRunner) {
+    await q.query(`
+      ALTER TABLE appointments DROP CONSTRAINT active_visit_requires_publication,
+        DROP COLUMN requires_publication;
+      ALTER TABLE slots DROP CONSTRAINT slot_publication, DROP COLUMN published;
+    `);
+  }
+}
+
 export function databaseOptions(url: string) {
   return {
     type: 'postgres' as const,
@@ -163,6 +185,7 @@ export function databaseOptions(url: string) {
       Consultations1780000000001,
       CloudRuntime1780000000002,
       DeliverySignals1780000000003,
+      Availability1780000000004,
     ],
     poolSize: 5,
     connectTimeoutMS: 3000,

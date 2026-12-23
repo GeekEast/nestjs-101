@@ -4,6 +4,7 @@ import { CqrsModule } from '@nestjs/cqrs';
 import { JwtModule } from '@nestjs/jwt';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AccessGuard, Identity } from './access/access';
+import { Availability, AvailabilityController } from './availability';
 import { AuthController } from './access/auth.controller';
 import { ClinicPolicy } from './access/clinic';
 import { AppointmentsController } from './appointments/controller';
@@ -59,7 +60,7 @@ export class AppModule {
       ],
       controllers: [
         ...(cloud ? [Health, CloudWaiting] : []),
-        ...(secure ? [AuthController, PrivacyController] : []),
+        ...(secure ? [AuthController, PrivacyController, AvailabilityController] : []),
         ...(timeline || cloud ? [DocumentsController, TimelineController] : []),
       ],
       providers: [
@@ -67,6 +68,7 @@ export class AppModule {
         ...(cloud ? [DrainState] : []),
         ...(timeline || cloud ? [{ provide: Breaker, useFactory: () => new Breaker() }] : []),
         Identity,
+        ...(secure ? [Availability] : []),
         { provide: APP_GUARD, useClass: AccessGuard },
       ],
     };

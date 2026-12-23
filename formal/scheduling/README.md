@@ -10,12 +10,13 @@ The [TLA+ specification](Scheduling.tla) explores three independent booking requ
 |---|---|---|---|
 | SCH-001 | `UniqueSlot` | `one_per_slot` | Two API instances race eight patients for one slot |
 | SCH-002 | `UniquePatient` | `one_per_patient` | Two API instances race one patient across practitioners |
+| SCH-005 | `ActivePublished` | `active_visit_requires_publication` | Two API instances race booking and withdrawing slot 1 |
 
 See [the index definitions](../../apps/api/src/db/schema.ts), [the transaction](../../apps/api/src/db/appointments.ts), [database tests](../../test/postgres.test.ts) and [ADR 0003](../../docs/decisions/0003-postgresql.md). Run `pnpm infra` then `pnpm test:db` to exercise the real implementation.
 
 ## Read a counterexample
 
-The [runner](../check.sh) first requires both invariants to hold with both indexes. It then turns off one modeled index at a time. Each negative case must produce the specific invariant violation. A parser failure or an unexpected success fails verification.
+The [runner](../check.sh) requires all three invariants to hold, then disables one constraint at a time. With the publication key disabled, a withdrawal can race a booking that read an open time. TLC must find an active visit on a withdrawn slot. A parser failure or an unexpected success fails verification. The model includes one withdrawal and allows stuttering once no request can proceed. Republication and clinic authorization are covered by database tests.
 
 ```mermaid
 sequenceDiagram

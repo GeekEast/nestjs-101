@@ -26,6 +26,9 @@ main {
 }
 .patient-link {
   margin-left: auto;
+}
+.patient-link,
+.patient-link + a {
   color: var(--color-primary);
   font-weight: 600;
   font-size: 14px;

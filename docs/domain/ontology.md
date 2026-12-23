@@ -18,7 +18,7 @@ erDiagram
 
 ## Interpret the relationships
 
-- A slot may be referenced by many cancelled appointments and at most one non-cancelled appointment. A move changes the snapshot's slot. Earlier slots remain in the ordered facts. The slot's publisher is the appointment's practitioner.
+- A slot may be referenced by many cancelled appointments and at most one non-cancelled appointment. A move changes the snapshot's slot. Earlier slots remain in the ordered facts. Every active visit requires a published slot. The clinician can withdraw an unoccupied future time and republish it with the same ID.
 - A patient member and a practitioner member are distinct roles. A practitioner signing into another clinic gets a distinct identity. No global patient or practitioner identifier links the two sites.
 - The chart exists on booking. The consultation begins on `started`. Clinical edits require an assigned actor and an in-progress visit. Completing it freezes edits and creates the invoice. Payment does not reopen care.
 - Each fact has a publication intent, including during earlier labs with no relay. An activity may be absent while delivery lags. A waiting ticket references a member by clinic and patient. A successful match deletes that ticket and reuses its UUID in one transaction.

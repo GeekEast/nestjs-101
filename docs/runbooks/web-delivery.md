@@ -11,6 +11,15 @@ After installing dependencies, run `pnpm lab:patient` and start `pnpm dev:web` i
 
 The portal shares the same-origin `sid` cookie with the lab. Use separate browser profiles for simultaneous actors. The [clinic boundary](../decisions/0002-multi-tenancy.md) is enforced on the API. Changing the clinic query parameter only selects a tenant. Release the API first when coordinating independent pins. Until the new GET endpoint is available the portal reports an unavailable service. The directory and existing authentication endpoints continue to work.
 
+## Clinician availability
+
+1. Use two browser profiles. The clinician and patient share the host session cookie within a profile. Open `/app/clinician` in the first profile. Use the clinic-issued test username and password. The patient lab accepts `doctor` with the local `DOCTOR_PASSWORD`. A private preview needs a separate disposable practitioner provisioned by the reviewer. Do not use Dev credentials or put passwords in PRs.
+2. Choose a week and **Add availability**. Select a date and a free interval such as 9 am to noon. **Publish 6 slots** creates all six 30-minute times together. An overlap rejects the entire change. Sydney clock changes skip nonexistent times and distinguish repeated ones by zone. The end time is exclusive.
+3. In the second profile, register a synthetic patient at the same clinic and book a time with that clinician. Refresh the clinician schedule. Check the booked name appears without a withdrawal action. Cancel as the patient, refresh as the clinician and withdraw the released time. Refresh as the patient to confirm it disappeared.
+4. Simulate a stale view by leaving a withdrawal dialog open while the patient books. Confirm the conflict and reload. A lost response calls for checking the schedule before retrying. No write is replayed automatically.
+
+The weekly view reads seven Sydney dates from PostgreSQL. The API takes the practitioner and clinic from the verified session. Slot edits write audit records in the same transaction. Appointment facts, outbox delivery and patient bookings continue through the existing appointment commands. See [ADR 0003](../decisions/0003-postgresql.md) for rollout and rollback.
+
 ## Patient booking
 
 1. Run the patient lab above or open a disposable PR preview. Each clinic starts with three fictional clinicians and five openings per clinician across two days. One time overlaps to exercise the patient conflict rule. In Dev, [publish a future slot](../labs.md) as a practitioner.

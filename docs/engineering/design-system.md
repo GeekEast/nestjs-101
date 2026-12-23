@@ -23,6 +23,8 @@ Keep clinic, scheduling, API and persistence concerns out of UI. Prefer existing
 
 ## Verification
 
+The [clinician workspace](../runbooks/web-delivery.md#clinician-availability) uses the shared session shell and form controls. The week becomes a daily list on narrow screens. Available times expose a withdrawal dialog, booked times show the assigned patient's display name and past openings have no action. Check the [availability states](http://127.0.0.1:6006/?path=/story/careflow-system--availability-states) and test a full week with the live API.
+
 Run `pnpm exec playwright install --only-shell chromium` once. Run `pnpm storybook:build` followed by `pnpm test:ui`. Tests serve the static gallery and Web on isolated loopback ports. axe checks selected WCAG A and AA rules. Keyboard tests cover radio navigation, dialog dismissal and focus return. Manually review zoom, screen readers, contrast and touch layouts before claiming conformance.
 
 Visual baselines cover the [palette](../../apps/web/test/visual/palette.png) and [illustration](../../apps/web/test/visual/landscape.png). Full-page screenshots are review evidence because system fonts vary across platforms. Inspect differences before using `pnpm test:ui --update-snapshots`. Commit intended baseline changes with the rationale. The verify workflow retains the static gallery and browser captures in the design-review artifact for seven days when UI inputs change. Serve the gallery over local HTTP. Keep it out of the release image.

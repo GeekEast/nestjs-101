@@ -1,0 +1,151 @@
+import {
+  BadRequestException,
+  Body,
+  ConflictException,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Injectable,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Query,
+} from '@nestjs/common';
+import {
+  ApiConflictResponse,
+  ApiCreatedResponse,
+  ApiNoContentResponse,
+  ApiOkResponse,
+  ApiProperty,
+  ApiTags,
+} from '@nestjs/swagger';
+import { IsDateString, Matches } from 'class-validator';
+import { DataSource } from 'typeorm';
+import { randomUUID } from 'node:crypto';
+import { Current, Roles } from './access/access';
+import { Actor, RuleViolation } from './appointments/domain';
+import { audit } from './db/audit';
+
+class Week {
+  @ApiProperty({ format: 'date', description: 'First Sydney calendar date, inclusive' })
+  @IsDateString({ strict: true })
+  @Matches(/^[1-9]\d{3}-\d\d-\d\d$/)
+  from!: string;
+}
+const grid = /^[1-9]\d{3}-\d\d-\d\dT(?:[01]\d|2[0-3]):(?:00|30):00Z$/;
+class RangeInput {
+  @ApiProperty({ format: 'date-time', example: '2035-02-01T22:00:00Z' })
+  @IsDateString({ strict: true })
+  @Matches(grid)
+  startsAt!: string;
+  @ApiProperty({
+    format: 'date-time',
+    description: 'Exclusive end',
+    example: '2035-02-02T01:00:00Z',
+  })
+  @IsDateString({ strict: true })
+  @Matches(grid)
+  endsAt!: string;
+}
+class Published {
+  @ApiProperty() count!: number;
+}
+class ScheduleEntry {
+  @ApiProperty({ format: 'uuid' }) id!: string;
+  @ApiProperty() startsAt!: Date;
+  @ApiProperty({ type: String, nullable: true }) patientName!: string | null;
+}
+
+const day = new Intl.DateTimeFormat('en-AU', { timeZone: 'Australia/Sydney' });
+const halfHour = 1800000;
+export function splitRange({ startsAt, endsAt }: RangeInput) {
+  const start = Date.parse(startsAt),
+    end = Date.parse(endsAt);
+  if (start >= end || day.format(start) !== day.format(end - 1))
+    throw new BadRequestException('Choose a range within one Sydney day');
+  if (start <= Date.now()) throw new RuleViolation('past');
+  return Array.from(
+    { length: (end - start) / halfHour },
+    (_, i) => new Date(start + i * halfHour),
+  );
+}
+
+@Injectable()
+export class Availability {
+  constructor(private readonly db: DataSource) {}
+  week({ id, clinic }: Actor, from: string): Promise<ScheduleEntry[]> {
+    return this.db.query(
+      `SELECT s.id,s."startsAt",p.name AS "patientName"
+ FROM slots s
+ LEFT JOIN appointments a ON a.clinic=s.clinic AND a."slotId"=s.id
+   AND a."doctorId"=s."doctorId" AND a.status<>'cancelled'
+ LEFT JOIN members p ON p.clinic=a.clinic AND p.id=a."patientId"
+ WHERE s.clinic=$1 AND s."doctorId"=$2 AND s.published
+   AND s."startsAt">=($3::date::timestamp AT TIME ZONE 'Australia/Sydney')
+   AND s."startsAt"<(($3::date+7)::timestamp AT TIME ZONE 'Australia/Sydney')
+ ORDER BY s."startsAt"`,
+      [clinic, id, from],
+    );
+  }
+  publish(actor: Actor, range: RangeInput) {
+    const times = splitRange(range);
+    return this.db.transaction(async (tx) => {
+      // Acquire keys in time order. An overlap rolls back every slot and audit entry.
+      const rows: { id: string }[] = await tx.query(
+        `INSERT INTO slots(id,clinic,"doctorId","startsAt")
+ SELECT id,$1,$2,t FROM unnest($3::uuid[],$4::timestamptz[]) AS input(id,t) ORDER BY t
+ ON CONFLICT (clinic,"doctorId","startsAt") DO UPDATE SET published=true
+ WHERE NOT slots.published RETURNING id`,
+        [actor.clinic, actor.id, times.map(() => randomUUID()), times],
+      );
+      if (rows.length !== times.length)
+        throw new ConflictException('Range overlaps a published slot');
+      for (const row of rows) await audit(tx, actor, 'slot.published', row.id);
+      return { count: rows.length };
+    });
+  }
+  withdraw(actor: Actor, id: string) {
+    return this.db.transaction(async (tx) => {
+      const [slot] = await tx.query(
+        `SELECT "startsAt" FROM slots WHERE clinic=$1 AND "doctorId"=$2 AND id=$3 AND published FOR UPDATE`,
+        [actor.clinic, actor.id, id],
+      );
+      if (!slot) throw new RuleViolation('missing');
+      if (+slot.startsAt <= Date.now()) throw new RuleViolation('past');
+      // The publication foreign key also checks concurrent bookings and reschedules.
+      await tx.query(
+        'UPDATE slots SET published=false WHERE clinic=$1 AND "doctorId"=$2 AND id=$3',
+        [actor.clinic, actor.id, id],
+      );
+      await audit(tx, actor, 'slot.withdrawn', id);
+    });
+  }
+}
+
+@ApiTags('Clinician')
+@Controller('clinician/availability')
+export class AvailabilityController {
+  constructor(private readonly service: Availability) {}
+  @Get()
+  @Roles('practitioner')
+  @ApiOkResponse({ type: [ScheduleEntry] })
+  week(@Current() actor: Actor, @Query() query: Week) {
+    return this.service.week(actor, query.from);
+  }
+  @Post()
+  @Roles('practitioner')
+  @ApiCreatedResponse({ type: Published })
+  @ApiConflictResponse({ description: 'Overlap. No changes applied.' })
+  publish(@Current() actor: Actor, @Body() range: RangeInput) {
+    return this.service.publish(actor, range);
+  }
+  @Delete(':id')
+  @HttpCode(204)
+  @Roles('practitioner')
+  @ApiNoContentResponse()
+  @ApiConflictResponse({ description: 'An active visit owns this time.' })
+  withdraw(@Current() actor: Actor, @Param('id', ParseUUIDPipe) id: string) {
+    return this.service.withdraw(actor, id);
+  }
+}

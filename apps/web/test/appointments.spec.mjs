@@ -171,6 +171,7 @@ test('clinician cards keep keyboard focus and earliest selection identifies the 
   await button(page, 'Review booking').click();
   await expect(page.getByRole('dialog')).toContainText('Dr Arjun Patel');
   await button(page, 'Change selection').click();
+  await expect(button(page, 'Review booking')).toBeFocused();
   await any.focus();
   for (const { name } of team) {
     const radio = page.getByRole('radio', { name: new RegExp(name) });

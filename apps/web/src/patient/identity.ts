@@ -10,7 +10,7 @@ export function clinicFromUrl(): Clinic {
 }
 
 export function selectClinic(clinic: Clinic) {
-  history.replaceState(null, '', '/app/patient?clinic=' + clinic);
+  history.replaceState(null, '', location.pathname + '?clinic=' + clinic);
 }
 
 function options(clinic: Clinic) {
@@ -38,7 +38,7 @@ export type Access =
   | { state: 'unavailable' }
   | { state: 'mismatch' }
   | { state: 'staff' }
-  | { state: 'patient'; session: Session };
+  | { state: 'patient' | 'practitioner'; session: Session };
 
 export async function restore(clinic: Clinic, signal: AbortSignal): Promise<Access> {
   const request = options(clinic);
@@ -55,6 +55,6 @@ export async function restore(clinic: Clinic, signal: AbortSignal): Promise<Acce
     !Number.isFinite(Date.parse(data.expiresAt))
   )
     return { state: 'unavailable' };
-  if (data.role !== 'patient') return { state: 'staff' };
-  return { state: 'patient', session: data };
+  if (data.role !== 'patient' && data.role !== 'practitioner') return { state: 'staff' };
+  return { state: data.role, session: data };
 }
