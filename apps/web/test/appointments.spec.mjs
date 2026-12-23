@@ -153,9 +153,7 @@ for (const mode of ['move-lost', 'move-conflict']) {
     await reviewChange(page);
     await button(page, 'Confirm reschedule').click();
     await expect(
-      page.getByText(
-        mode === 'move-lost' ? /could not confirm the change/ : /new time has changed/,
-      ),
+      page.getByText(mode === 'move-lost' ? /Appointment rescheduled/ : /new time has changed/),
     ).toBeVisible();
     await expect(page.locator('.scheduled-visit time')).toHaveAttribute(
       'datetime',
@@ -176,7 +174,7 @@ test('no alternatives keeps the current visit and a refresh detects an edit in a
   await expect(button(page, 'Cancel appointment')).toHaveCount(0);
   await page.screenshot({ path: info.outputPath('reschedule-empty.png'), fullPage: true });
   const { violations } = await new AxeBuilder({ page })
-    .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
     .analyze();
   expect(violations.map((v) => v.id)).toEqual([]);
   await page.route('**/api/appointments?*', (route) =>
@@ -209,15 +207,14 @@ test('patient books, restores a scheduled visit and releases the time on mobile'
   await page.setViewportSize({ width: 390, height: 844 });
   const writes = await mock(page);
   await page.goto(portal);
-  await page.getByRole('link', { name: 'Book or manage appointments' }).click();
-  await expect(page).toHaveURL(booking);
+  await expect(page.getByRole('heading', { name: 'Welcome, River Demo' })).toBeVisible();
   await first(page).waitFor();
   await page.screenshot({ path: info.outputPath('appointments.png'), fullPage: true });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
     true,
   );
   const { violations } = await new AxeBuilder({ page })
-    .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
     .analyze();
   expect(violations.map((v) => v.id)).toEqual([]);
   await first(page).press('Space');
@@ -229,6 +226,8 @@ test('patient books, restores a scheduled visit and releases the time on mobile'
   await button(page, 'Confirm booking').click();
   await expect(page.getByText('Appointment booked.')).toBeVisible();
   await expect(page.getByRole('button', { name: /already booked/ })).toBeDisabled();
+  await expect(button(page, 'Reschedule')).toBeInViewport({ ratio: 1 });
+  await page.screenshot({ path: info.outputPath('patient-booked.png') });
   await page.reload();
   await button(page, 'Cancel appointment').click();
   await button(page, 'Keep appointment').click();
@@ -244,6 +243,7 @@ test('a competing booking invalidates the selection and reloads filtered availab
   const writes = await mock(page, 'conflict');
   await page.goto(booking);
   await first(page).click();
+  await page.locator('.clinician-picker summary').click();
   await page.getByRole('radio', { name: /Dr Hill/ }).click();
   await expect(first(page)).toHaveCount(0);
   await expect(button(page, 'Review booking')).toBeDisabled();
@@ -273,14 +273,19 @@ test('clinician cards keep keyboard focus and earliest selection identifies the 
   }));
   const writes = await mock(page, 'normal', team, slots);
   await page.goto(booking);
+  await page.locator('.clinician-picker summary').click();
   const any = page.getByRole('radio', { name: /Any available clinician/ });
   await expect(any).toBeChecked();
   await expect(page.getByRole('radio')).toHaveCount(4);
   await expect(page.getByRole('radio', { name: /Dr Isla Bennett.*French/ })).toBeVisible();
-  const portraits = page.locator('.clinician-avatar img');
+  const portraits = page.locator('.clinician-options .clinician-avatar img');
   await expect(portraits).toHaveCount(3);
   for (const portrait of await portraits.all())
     await portrait.evaluate((image) => image.decode());
+  await expect(page.locator('.first-opening .clinician-avatar')).toHaveScreenshot(
+    'next-clinician.png',
+    { maxDiffPixelRatio: 0.01 },
+  );
   await page.screenshot({ path: info.outputPath('clinicians.png'), fullPage: true });
   await button(page, 'Select earliest').click();
   await expect(
@@ -316,7 +321,7 @@ test('lost booking response refreshes the patient schedule without repeating the
   const writes = await mock(page, 'lost');
   await page.goto(booking);
   await confirm(page);
-  await expect(page.getByText(/could not confirm the change/)).toBeVisible();
+  await expect(page.getByText(/Appointment booked/)).toBeVisible();
   await expect(button(page, 'Cancel appointment')).toBeVisible();
   expect(writes).toHaveLength(1);
 });
@@ -380,4 +385,148 @@ test('expired session at confirmation returns to sign-in without replay', async 
   await expect(page.getByText(/your session has ended/i)).toBeVisible();
   await expect(page.getByRole('heading', { name: 'My appointments' })).toHaveCount(0);
   expect(attempts).toBe(1);
+});
+
+test('mobile selection stays in reach, refreshes and restores the same review', async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const slots = Array.from({ length: 15 }, (_, i) => ({
+    ...times[0],
+    id: 'time' + i,
+    startsAt: new Date(Date.parse(times[0].startsAt) + i * 1800000).toISOString(),
+  }));
+  const writes = await mock(page, 'normal', doctors, slots);
+  await page.goto(portal);
+  await button(page, 'Select earliest').press('Enter');
+  const review = button(page, 'Review booking');
+  await expect(review).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press('Tab');
+  await expect(review).toBeFocused();
+  await page.screenshot({ path: info.outputPath('booking-dock.png') });
+  await review.press('Enter');
+  await revisit(page);
+  await expect(page.getByRole('dialog')).toContainText('Dr Lee');
+  await page.keyboard.press('Escape');
+  await expect(review).toBeFocused();
+  await page.route('**/api/slots?*', (r) => r.fulfill({ json: slots.slice(1) }));
+  await revisit(page);
+  await expect(page.getByText(/selected time is no longer available/i)).toBeVisible();
+  await expect(review).toBeDisabled();
+  expect(writes).toEqual([]);
+});
+
+async function revisit(page) {
+  const loaded = page.waitForResponse((r) => r.url().includes('/api/slots?'));
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await loaded;
+}
+
+test('a verified change of patient discards an open review', async ({ page }) => {
+  const writes = await mock(page);
+  await page.goto(portal);
+  await first(page).click();
+  await button(page, 'Review booking').click();
+  await page.route('**/api/auth/session', (r) =>
+    r.fulfill({
+      json: {
+        ...patient,
+        id: 'other',
+        name: 'Another patient',
+        expiresAt: new Date(Date.now() + 900000).toISOString(),
+      },
+    }),
+  );
+  await revisit(page);
+  await expect(page.getByRole('heading', { name: /Another patient/ })).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(button(page, 'Review booking')).toBeDisabled();
+  expect(writes).toEqual([]);
+});
+
+test('recheck after a lost move only reads and does not claim a later edit', async ({
+  page,
+}) => {
+  const writes = await mock(page, 'move-lost', doctors, [...times, later]);
+  await page.goto(portal);
+  await confirm(page);
+  await reviewChange(page);
+  await revisit(page);
+  await expect(page.getByRole('dialog')).toContainText('Current time');
+  await page.route('**/api/appointments?*', (r) =>
+    r.fulfill({
+      json: [
+        {
+          ...later,
+          id: 'visit',
+          slotId: later.id,
+          patientId: patient.id,
+          status: 'scheduled',
+          version: 3,
+        },
+      ],
+    }),
+  );
+  await page.route('**/api/appointments?*', (r) => r.abort(), { times: 1 });
+  await button(page, 'Confirm reschedule').click();
+  await button(page, 'Check again').click();
+  await expect(page.getByText(/could not confirm/i)).toBeVisible();
+  await expect(page.getByText('Appointment rescheduled.')).toHaveCount(0);
+  await expect(page.locator('.scheduled-visit time')).toHaveAttribute(
+    'datetime',
+    later.startsAt,
+  );
+  expect(writes).toEqual(['/api/appointments', movePath]);
+});
+
+test('the last slot and its review stay visible at narrow widths', async ({ page }) => {
+  const slots = Array.from({ length: 18 }, (_, i) => ({
+    ...times[0],
+    id: 'time' + i,
+    startsAt: new Date(Date.parse(times[0].startsAt) + i * 1800000).toISOString(),
+  }));
+  await mock(page, 'normal', doctors, slots);
+  await page.goto(portal);
+  const last = page.locator('.opening-times button').last();
+  for (const width of [320, 390, 1366]) {
+    await page.setViewportSize({ width, height: 640 });
+    await last.click();
+    const review = button(page, 'Review booking');
+    await expect(review).toBeInViewport({ ratio: 1 });
+    await expect(last).toBeInViewport({ ratio: 1 });
+    expect((await last.boundingBox()).y + (await last.boundingBox()).height).toBeLessThan(
+      (await review.boundingBox()).y,
+    );
+    await page.keyboard.press('Tab');
+    await expect(review).toBeFocused();
+    await last.click();
+  }
+});
+
+test('an unsuccessful session recheck hides and discards the booking review', async ({
+  page,
+}) => {
+  await mock(page);
+  await page.goto(portal);
+  await first(page).click();
+  await button(page, 'Review booking').click();
+  let resume;
+  const waiting = new Promise((resolve) => {
+    resume = resolve;
+  });
+  await page.route(
+    '**/api/auth/session',
+    async (r) => {
+      await waiting;
+      await r.fulfill({ status: 503, json: {} });
+    },
+    { times: 1 },
+  );
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect(page.getByText('Checking your session')).toBeAttached();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByText(/River Demo/)).toHaveCount(0);
+  resume();
+  await button(page, 'Try again').click();
+  await expect(button(page, 'Review booking')).toBeDisabled();
 });

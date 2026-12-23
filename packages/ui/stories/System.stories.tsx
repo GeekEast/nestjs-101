@@ -274,3 +274,78 @@ export const AvailabilityStates: Story = {
     </Page>
   ),
 };
+
+function BookingReview() {
+  const [open, setOpen] = useState(false);
+  const [state, setState] = useState<'selected' | 'unknown' | 'verified'>('selected');
+  return (
+    <Page title="Booking review and recovery">
+      <Card className="grid gap-4 p-5">
+        <h2 className="cf-heading">My appointments</h2>
+        <div>
+          <Badge tone={state === 'verified' ? 'success' : 'neutral'}>
+            {state === 'verified' ? 'Next appointment' : 'Selected time'}
+          </Badge>
+        </div>
+        <strong>Dr Mia Chen</strong>
+        <p>Friday, 25 Dec · 11:00 am AEDT</p>
+        {state === 'selected' ? (
+          <Dialog
+            open={open}
+            onOpenChange={setOpen}
+            trigger={
+              <Button>
+                Review booking <ArrowRight size={17} aria-hidden />
+              </Button>
+            }
+            title="Review your booking"
+            description="Book a 30-minute visit at North clinic for River Demo?"
+            confirm="Confirm booking"
+            cancel="Change selection"
+            onConfirm={() => setState('unknown')}
+          >
+            <p>Dr Mia Chen · Friday, 25 Dec · 11:00 am AEDT</p>
+          </Dialog>
+        ) : state === 'unknown' ? (
+          <>
+            <Alert tone="warning">We could not confirm the change or load your schedule.</Alert>
+            <Button variant="secondary" onClick={() => setState('verified')}>
+              Check again
+            </Button>
+          </>
+        ) : (
+          <>
+            <Alert tone="success">Appointment booked.</Alert>
+            <Button variant="ghost" onClick={() => setState('selected')}>
+              Reset example
+            </Button>
+          </>
+        )}
+      </Card>
+    </Page>
+  );
+}
+export const BookingRecovery: Story = { render: () => <BookingReview /> };
+
+export const ScheduleOverview: Story = {
+  render: () => (
+    <Page title="My schedule">
+      <Card className="grid gap-4 p-5">
+        <h2 className="cf-heading">Today · Sydney time</h2>
+        <p>1 booked · 4 available</p>
+        <div>
+          <Badge tone="success">Next patient</Badge> River Demo
+        </div>
+        <strong>Friday, 25 Dec · 11:00 am AEDT</strong>
+        <a href="#booking">View in schedule</a>
+        <div id="booking">
+          <Badge>Booked</Badge> 11:00 am · River Demo
+        </div>
+      </Card>
+      <Card className="grid gap-4 p-5">
+        <h2 className="cf-heading">Next week</h2>
+        <p>No times published this week.</p>
+      </Card>
+    </Page>
+  ),
+};

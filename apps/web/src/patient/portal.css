@@ -40,18 +40,6 @@
   padding: 0;
   margin: 0;
 }
-.identity-card dl {
-  display: grid;
-  gap: 6px;
-}
-.identity-card dt {
-  font-size: 0.875rem;
-  color: var(--color-muted);
-}
-.identity-card dd {
-  font-weight: 600;
-  margin-bottom: 10px;
-}
 .identity-card .password {
   position: relative;
 }
@@ -135,11 +123,4 @@
   .portal-exit span {
     display: none;
   }
-}
-
-.identity-card .launch {
-  margin: 0;
-  display: flex;
-  justify-content: center;
-  text-align: center;
 }

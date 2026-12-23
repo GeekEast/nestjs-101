@@ -61,7 +61,7 @@ test('clinician signs in, publishes Sydney time, withdraws and changes weeks', a
     '/api/clinician/availability',
     { startsAt: '2028-01-03T22:00:00Z', endsAt: '2028-01-04T01:00:00Z' },
   ]);
-  const withdraw = page.getByRole('button', { name: /Withdraw 9:00 am/ });
+  const withdraw = page.getByRole('button', { name: /9:00 am .*Withdraw/ });
   await withdraw.click();
   await button(page, 'Keep available').click();
   expect(writes.length).toBe(1);
@@ -83,8 +83,8 @@ test('booked times show only the name and never offer withdrawal, overlaps are b
     patientName: i === 1 ? 'River Demo' : null,
   }));
   await mock(page, { rows });
-  await expect(page.getByText('River Demo')).toBeVisible();
-  await expect(page.getByRole('button', { name: /Withdraw 9:30 am/ })).toHaveCount(0);
+  await expect(page.locator('.reserved').getByText('River Demo')).toBeVisible();
+  await expect(page.getByRole('button', { name: /9:30 am .*Withdraw/ })).toHaveCount(0);
   await button(page, 'Add availability').click();
   await expect(button(page, 'Publish 6 slots')).toBeDisabled();
   await expect(page.getByText(/range overlaps/)).toBeVisible();
@@ -96,7 +96,7 @@ test('booked times show only the name and never offer withdrawal, overlaps are b
     );
   }
   const { violations } = await new AxeBuilder({ page })
-    .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
     .analyze();
   expect(violations.map((v) => [v.id, v.nodes[0].target])).toEqual([]);
 });
@@ -128,4 +128,48 @@ test('Sydney spring gap and autumn fold use real UTC options', async ({ page }) 
     await expect(options).toHaveCount(count);
     await expect(options.filter({ hasText: /^2:00 am/ })).toHaveCount(count === 46 ? 0 : 2);
   }
+});
+
+test('mobile prioritises the next patient and preserves an unpublished range', async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  const writes = await mock(page, {
+    rows: [{ id: 'late', startsAt: '2028-01-06T22:00:00Z', patientName: 'River Demo' }],
+  });
+  const next = page.getByRole('region', { name: 'Next patient' });
+  await expect(next).toBeInViewport({ ratio: 1 });
+  await expect(next).toContainText('River Demo');
+  await expect(page.locator('.empty-day:visible')).toHaveCount(0);
+  await page.screenshot({ path: info.outputPath('next-patient.png') });
+  await button(page, 'Show empty days').click();
+  await expect(page.locator('.empty-day:visible')).toHaveCount(6);
+  const add = button(page, 'Add availability');
+  await add.press('Enter');
+  await expect(page.getByLabel('Date', { exact: true })).toBeFocused();
+  const start = page.getByLabel('Start time');
+  await start.selectOption({ index: 20 });
+  const value = await start.inputValue();
+  await button(page, 'Refresh').click();
+  await expect(start).toHaveValue(value);
+  const loaded = page.waitForResponse((r) => r.url().includes('/api/clinician/availability'));
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await loaded;
+  await expect(start).toHaveValue(value);
+  await button(page, 'Close availability form').click();
+  await expect(add).toBeFocused();
+  expect(writes).toEqual([]);
+});
+
+test('a new overlapping slot blocks a restored draft', async ({ page }) => {
+  const writes = await mock(page);
+  await button(page, 'Add availability').click();
+  await expect(button(page, 'Publish 6 slots')).toBeEnabled();
+  await page.route('**/api/clinician/availability?*', (r) =>
+    r.fulfill({ json: [{ id: 'new', startsAt: '2028-01-03T22:00:00Z', patientName: null }] }),
+  );
+  await button(page, 'Refresh').click();
+  await expect(button(page, 'Publish 6 slots')).toBeDisabled();
+  await expect(page.getByText(/range overlaps/)).toBeVisible();
+  expect(writes).toEqual([]);
 });

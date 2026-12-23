@@ -16,12 +16,17 @@ import { boundaries, dateLabel, localDate, monday, shift, timeLabel } from './ca
 import './schedule.css';
 
 type Notice = { tone: 'success' | 'warning' | 'danger'; text: string };
+type Draft = { date: string; start?: string; end?: string };
 function AddAvailability({
+  draft,
+  update,
   days,
   entries,
   submit,
   close,
 }: {
+  draft: Draft;
+  update: (value: Draft) => void;
   days: string[];
   entries: Entry[];
   submit: (edit: Edit) => void;
@@ -29,10 +34,10 @@ function AddAvailability({
 }) {
   const now = Date.now();
   const today = localDate(now);
-  const [date, setDate] = useState(days.find((d) => d > today) ?? today);
+  const { date, start, end } = draft;
+  const expired = date < today || (start && Date.parse(start) <= now);
   const options = boundaries(date).filter((v) => Date.parse(v) > now);
-  const [start, setStart] = useState('');
-  const [end, setEnd] = useState('');
+
   const starts = options.slice(0, -1);
   const startsAt =
     starts.find((s) => s === start) ??
@@ -62,13 +67,17 @@ function AddAvailability({
       <div className="range-fields">
         <SelectField
           label="Date"
+          autoFocus
           value={date}
           onChange={(e) => {
-            setDate(e.target.value);
-            setStart('');
-            setEnd('');
+            update({ date: e.target.value });
           }}
         >
+          {date < today && (
+            <option value={date} disabled>
+              {dateLabel(date)} (past)
+            </option>
+          )}
           {days
             .filter((d) => d >= today)
             .map((d) => (
@@ -83,8 +92,7 @@ function AddAvailability({
               label="Start time"
               value={startsAt}
               onChange={(e) => {
-                setStart(e.target.value);
-                setEnd('');
+                update({ date, start: e.target.value });
               }}
             >
               {starts.map((s) => (
@@ -96,7 +104,7 @@ function AddAvailability({
             <SelectField
               label="End time"
               value={endsAt}
-              onChange={(e) => setEnd(e.target.value)}
+              onChange={(e) => update({ date, start: startsAt, end: e.target.value })}
             >
               {ends.map((s) => (
                 <option value={s} key={s}>
@@ -105,13 +113,18 @@ function AddAvailability({
                 </option>
               ))}
             </SelectField>
-            <Button disabled={overlaps} onClick={() => submit({ startsAt, endsAt })}>
+            <Button
+              disabled={!!expired || overlaps}
+              onClick={() => submit({ startsAt, endsAt })}
+            >
               Publish {count} {count === 1 ? 'slot' : 'slots'}
             </Button>
           </>
         )}
       </div>
-      {!starts.length ? (
+      {expired ? (
+        <Alert tone="warning">This range has passed. Select a new date or start time.</Alert>
+      ) : !starts.length ? (
         <Alert>No future times remain on this date.</Alert>
       ) : overlaps ? (
         <Alert tone="warning">This range overlaps your schedule. Choose another time.</Alert>
@@ -124,9 +137,11 @@ function AddAvailability({
 
 export function ClinicianSchedule({
   practitioner,
+  checking,
   recheck,
 }: {
   practitioner: Session;
+  checking: boolean;
   recheck: () => void;
 }) {
   const now = Date.now();
@@ -142,9 +157,12 @@ export function ClinicianSchedule({
       : current;
   });
   const [revision, refresh] = useState(0);
-  const [entries, setEntries] = useState<Entry[]>();
+  const [snapshot, setSnapshot] = useState<{ owner: Session; rows: Entry[] }>();
+  const entries = snapshot?.owner === practitioner ? snapshot.rows : undefined;
+  const add = useRef<HTMLButtonElement>(null);
+  const [showEmpty, setShowEmpty] = useState(false);
   const [failed, setFailed] = useState(false);
-  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState<Draft>();
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<Notice>();
   const busy = useRef(false);
@@ -156,11 +174,24 @@ export function ClinicianSchedule({
   const clinic = practitioner.clinic;
 
   useEffect(() => {
-    const ctrl = new AbortController();
     active.current = true;
+    return () => {
+      active.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (checking) return;
+    const ctrl = new AbortController();
     week(clinic, from, ctrl.signal)
       .then((rows) => {
-        if (!ctrl.signal.aborted) setEntries(rows);
+        if (!ctrl.signal.aborted) {
+          setSnapshot({
+            owner: practitioner,
+            rows: rows.sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt)),
+          });
+          setFailed(false);
+        }
       })
       .catch((error) => {
         if (ctrl.signal.aborted) return;
@@ -168,14 +199,13 @@ export function ClinicianSchedule({
         else setFailed(true);
       });
     return () => {
-      active.current = false;
       ctrl.abort();
     };
-  }, [clinic, from, revision, recheck]);
+  }, [clinic, practitioner, checking, from, revision, recheck]);
 
   function load(date: string, message?: Notice) {
-    setEditing(false);
-    setEntries(undefined);
+    if (date !== from || message?.tone === 'success') setDraft(undefined);
+    setSnapshot(undefined);
     setFailed(false);
     setNotice(message);
     const url = new URL(location.href);
@@ -222,6 +252,21 @@ export function ClinicianSchedule({
     }
     if (active.current) load(from, message);
   }
+  if (checking)
+    return (
+      <main className="clinician-schedule">
+        <Skeleton label="Checking your session" />
+      </main>
+    );
+  const next = entries?.find(
+    (row) => row.patientName !== null && Date.parse(row.startsAt) >= now,
+  );
+  const todayRows =
+    entries?.filter((row) => localDate(Date.parse(row.startsAt)) === today) ?? [];
+  const todayBooked = todayRows.filter((row) => row.patientName !== null).length;
+  const todayOpen = todayRows.filter(
+    (row) => row.patientName === null && Date.parse(row.startsAt) > now,
+  ).length;
   return (
     <main className="clinician-schedule">
       <div className="schedule-tools schedule-heading">
@@ -235,13 +280,45 @@ export function ClinicianSchedule({
           </p>
         </div>
         <Button
-          disabled={!entries || saving || editing || from < current}
-          onClick={() => setEditing(true)}
+          ref={add}
+          disabled={!entries || saving || !!draft || from < current}
+          onClick={() => setDraft({ date: days.find((d) => d > today) ?? today })}
         >
           <Plus aria-hidden size={18} />
           Add availability
         </Button>
       </div>
+      {entries &&
+        !saving &&
+        !failed &&
+        !draft &&
+        from >= current &&
+        (from === current || next) && (
+          <Card className="schedule-brief">
+            {from === current && (
+              <div className="today-count">
+                <strong>Today · {dateLabel(today)}</strong>
+                <p>
+                  {todayBooked} booked · {todayOpen} available
+                </p>
+              </div>
+            )}
+            {next ? (
+              <section aria-label="Next patient" className="next-patient">
+                <div>
+                  <Badge tone="success">Next patient</Badge>
+                  <strong>{next.patientName}</strong>
+                </div>
+                <time dateTime={next.startsAt}>
+                  {dateLabel(localDate(Date.parse(next.startsAt)))} · {timeLabel(next.startsAt)}
+                </time>
+                <a href="#next-booking">View in schedule</a>
+              </section>
+            ) : (
+              <p>No upcoming patients this week.</p>
+            )}
+          </Card>
+        )}
       <div className="schedule-tools week-controls">
         <div className="week-heading">
           <Button
@@ -287,81 +364,107 @@ export function ClinicianSchedule({
         <Skeleton label={saving ? 'Saving changes' : 'Loading schedule'} />
       ) : (
         <>
-          {editing && (
+          {draft && (
             <AddAvailability
+              draft={draft}
+              update={setDraft}
               entries={entries}
               days={days}
               submit={(edit) => void save(edit)}
-              close={() => setEditing(false)}
+              close={() => {
+                setDraft(undefined);
+                requestAnimationFrame(() => add.current?.focus());
+              }}
             />
           )}
           <Card className="week-board" aria-label="Weekly schedule">
             <div className="week-legend">
               <span>{open} available</span>
               <span>{booked} booked</span>
+              {entries.length > 0 &&
+                days.some(
+                  (date) =>
+                    !entries.some((row) => localDate(Date.parse(row.startsAt)) === date),
+                ) && (
+                  <Button
+                    variant="ghost"
+                    className="empty-switch"
+                    aria-expanded={showEmpty}
+                    aria-controls="week-days"
+                    onClick={() => setShowEmpty(!showEmpty)}
+                  >
+                    {showEmpty ? 'Hide empty days' : 'Show empty days'}
+                  </Button>
+                )}
             </div>
             {entries.length === 0 && (
               <p className="week-empty">No times published this week.</p>
             )}
-            <div className="week-days">
-              {days.map((date) => {
-                const items = entries.filter((s) => localDate(Date.parse(s.startsAt)) === date);
-                return (
-                  <section key={date} aria-label={dateLabel(date)}>
-                    <h3 aria-current={date === today ? 'date' : undefined}>
-                      {dateLabel(date)}
-                    </h3>
-                    {!items.length && <p className="empty-day">No slots</p>}
-                    {items.map((slot) => {
-                      const time = timeLabel(slot.startsAt);
-                      if (slot.patientName !== null)
-                        return (
-                          <div className="time-tile reserved" key={slot.id}>
-                            <strong>{time}</strong>
-                            <span>Booked</span>
-                            <b>{slot.patientName}</b>
-                          </div>
-                        );
-                      if (Date.parse(slot.startsAt) <= now)
-                        return (
-                          <div className="time-tile elapsed" key={slot.id}>
-                            <strong>{time}</strong>Past
-                          </div>
-                        );
-                      return (
-                        <Dialog
-                          key={slot.id}
-                          title="Withdraw this time?"
-                          description="Patients will no longer see this opening. A booked visit cannot be withdrawn."
-                          confirm="Withdraw time"
-                          cancel="Keep available"
-                          destructive
-                          onConfirm={() => void save({ id: slot.id })}
-                          trigger={
-                            <button
-                              type="button"
-                              className="time-tile available"
-                              aria-label={'Withdraw ' + time + ' on ' + dateLabel(date)}
+            {entries.length > 0 && (
+              <div id="week-days" className="week-days" data-expanded={showEmpty}>
+                {days.map((date) => {
+                  const items = entries.filter(
+                    (s) => localDate(Date.parse(s.startsAt)) === date,
+                  );
+                  return (
+                    <section key={date} aria-label={dateLabel(date)}>
+                      <h3 aria-current={date === today ? 'date' : undefined}>
+                        {dateLabel(date)}
+                      </h3>
+                      {!items.length && <p className="empty-day">No slots</p>}
+                      {items.map((slot) => {
+                        const time = timeLabel(slot.startsAt);
+                        if (slot.patientName !== null)
+                          return (
+                            <div
+                              className="time-tile reserved"
+                              key={slot.id}
+                              id={next === slot ? 'next-booking' : undefined}
+                              tabIndex={next === slot ? -1 : undefined}
                             >
                               <strong>{time}</strong>
-                              <span>Available</span>
-                              <span className="withdraw-action">Withdraw</span>
-                            </button>
-                          }
-                        >
-                          <div>
-                            <Badge>{clinics[clinic]}</Badge>
-                            <p>
-                              {dateLabel(date)} · {time}
-                            </p>
-                          </div>
-                        </Dialog>
-                      );
-                    })}
-                  </section>
-                );
-              })}
-            </div>
+                              <span>Booked</span>
+                              <b>{slot.patientName}</b>
+                            </div>
+                          );
+                        if (Date.parse(slot.startsAt) <= now)
+                          return (
+                            <div className="time-tile elapsed" key={slot.id}>
+                              <strong>{time}</strong>Past
+                            </div>
+                          );
+                        return (
+                          <Dialog
+                            key={slot.id}
+                            title="Withdraw this time?"
+                            description="Patients will no longer see this opening. A booked visit cannot be withdrawn."
+                            confirm="Withdraw time"
+                            cancel="Keep available"
+                            destructive
+                            onConfirm={() => void save({ id: slot.id })}
+                            trigger={
+                              <button type="button" className="time-tile available">
+                                <strong>{time}</strong>
+                                <span>Available</span>
+                                <span className="withdraw-action">Withdraw</span>
+                                <span className="sr-only"> on {dateLabel(date)}</span>
+                              </button>
+                            }
+                          >
+                            <div>
+                              <Badge>{clinics[clinic]}</Badge>
+                              <p>
+                                {dateLabel(date)} · {time}
+                              </p>
+                            </div>
+                          </Dialog>
+                        );
+                      })}
+                    </section>
+                  );
+                })}
+              </div>
+            )}
           </Card>
         </>
       )}

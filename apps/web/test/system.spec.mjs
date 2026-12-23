@@ -18,6 +18,9 @@ for (const example of [
   'feedback',
   'appointment-states',
   'availability-states',
+  'reschedule-states',
+  'booking-recovery',
+  'schedule-overview',
 ]) {
   test('Storybook · ' + example, async ({ page }) => {
     await page.goto(
@@ -31,6 +34,12 @@ for (const example of [
       await time('9:30 am').press('Space');
       await expect(time('9:30 am')).toHaveAttribute('aria-pressed', 'true');
       await expect(time('9:00 am')).toHaveAttribute('aria-pressed', 'false');
+    }
+    if (example === 'booking-recovery') {
+      await page.getByRole('button', { name: 'Review booking' }).click();
+      await page.getByRole('button', { name: 'Confirm booking' }).click();
+      await page.getByRole('button', { name: 'Check again' }).click();
+      await expect(page.getByText('Appointment booked.')).toBeVisible();
     }
     if (example === 'foundations') {
       // Compare the actual swatches independent of OS font rasterization.

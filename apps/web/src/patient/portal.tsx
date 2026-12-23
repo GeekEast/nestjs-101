@@ -1,13 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Badge, Brand, Button, Card, Skeleton } from '@careflow/ui';
-import { CalendarDays, LogOut, ShieldCheck } from 'lucide-react';
+import { LogOut, ShieldCheck } from 'lucide-react';
 import { Hills } from '../design/art';
 import { Appointments } from './appointments';
 import { Credentials } from './credentials';
 import {
   currentPortal,
   clinicFromUrl,
-  clinics,
   logout,
   restore,
   selectClinic,
@@ -19,6 +18,7 @@ import './portal.css';
 
 export function Portal({ clinician }: { clinician: boolean }) {
   const [access, setAccess] = useState<Access>({ state: 'checking' });
+  const [checking, setChecking] = useState(false);
   const [ending, setEnding] = useState(false);
   const [failed, setFailed] = useState(false);
   const pending = useRef<AbortController | null>(null);
@@ -28,7 +28,8 @@ export function Portal({ clinician }: { clinician: boolean }) {
     pending.current?.abort();
     const ctrl = new AbortController();
     pending.current = ctrl;
-    setAccess({ state: 'checking' });
+    setChecking(true);
+    setAccess((prior) => ('session' in prior ? prior : { state: 'checking' }));
     setFailed(false);
     try {
       const next = await restore(clinicFromUrl(), ctrl.signal);
@@ -36,6 +37,8 @@ export function Portal({ clinician }: { clinician: boolean }) {
         setAccess(next.state === 'guest' ? { state: 'guest', notice } : next);
     } catch {
       if (!ctrl.signal.aborted) setAccess({ state: 'unavailable' });
+    } finally {
+      if (!ctrl.signal.aborted) setChecking(false);
     }
   }, []);
 
@@ -90,6 +93,7 @@ export function Portal({ clinician }: { clinician: boolean }) {
   async function signOut() {
     if (ending) return;
     setEnding(true);
+    setChecking(false);
     pending.current?.abort();
     try {
       if (!(await logout(clinicFromUrl()))) throw Error('Sign-out not confirmed');
@@ -106,9 +110,9 @@ export function Portal({ clinician }: { clinician: boolean }) {
   const session = 'session' in access && !failed && !ending ? access.session : undefined;
   const patient = !clinician && session?.role === 'patient' ? session : undefined;
   const practitioner = clinician && session?.role === 'practitioner' ? session : undefined;
-  const scheduling = new URLSearchParams(location.search).get('view') === 'appointments';
+  // A different actor, role or clinic must never inherit in-memory drafts.
+  const actor = session && JSON.stringify([session.clinic, session.role, session.id]);
   const account = useCallback(() => {
-    selectClinic(clinicFromUrl());
     void check('Your session has ended. Sign in again.');
   }, [check]);
   const header = (
@@ -117,7 +121,7 @@ export function Portal({ clinician }: { clinician: boolean }) {
         <Brand />
         <span className="badge">{clinician ? 'Clinician workspace' : 'Patient portal'}</span>
         <Badge>Training only</Badge>
-        {((scheduling && patient) || practitioner) && (
+        {(patient || practitioner) && (
           <Button
             variant="ghost"
             className="portal-exit"
@@ -136,14 +140,19 @@ export function Portal({ clinician }: { clinician: boolean }) {
     return (
       <div className="portal">
         {header}
-        <ClinicianSchedule practitioner={practitioner} recheck={account} />
+        <ClinicianSchedule
+          practitioner={practitioner}
+          key={actor}
+          checking={checking}
+          recheck={account}
+        />
       </div>
     );
-  if (scheduling && patient)
+  if (patient)
     return (
       <div className="portal">
         {header}
-        <Appointments patient={patient} recheck={account} />
+        <Appointments patient={patient} key={actor} checking={checking} recheck={account} />
       </div>
     );
   return (
@@ -152,18 +161,12 @@ export function Portal({ clinician }: { clinician: boolean }) {
       <main>
         <div className="welcome">
           <div className="cf-title">
-            {clinician
-              ? 'Your schedule, in one place'
-              : patient
-                ? 'Your account'
-                : 'Your care, in one place'}
+            {clinician ? 'Your schedule, in one place' : 'Your care, in one place'}
           </div>
           <p>
             {clinician
               ? 'Sign in with your clinic-issued account to manage appointments and availability.'
-              : patient
-                ? 'You are signed in to your clinic.'
-                : 'Use your clinic account to access the CareFlow patient portal.'}
+              : 'Use your clinic account to access the CareFlow patient portal.'}
           </p>
           <Hills />
         </div>
@@ -182,32 +185,7 @@ export function Portal({ clinician }: { clinician: boolean }) {
             <Credentials clinician={clinician} notice={access.notice} signedIn={signedIn} />
           ) : (
             <>
-              {patient ? (
-                <>
-                  <h1 className="cf-heading">Welcome, {patient.name}</h1>
-                  <dl>
-                    <dt>Clinic</dt>
-                    <dd>{clinics[patient.clinic]}</dd>
-                    <dt>Patient username</dt>
-                    <dd>{patient.handle}</dd>
-                    <dt>Session ends</dt>
-                    <dd>
-                      {new Date(patient.expiresAt).toLocaleTimeString('en-AU', {
-                        hour: 'numeric',
-                        minute: '2-digit',
-                      })}{' '}
-                      local time
-                    </dd>
-                  </dl>
-                  <a
-                    className="launch"
-                    href={'?clinic=' + patient.clinic + '&view=appointments'}
-                  >
-                    <CalendarDays size={18} aria-hidden />
-                    Book or manage appointments
-                  </a>
-                </>
-              ) : failed ? (
+              {failed ? (
                 <Alert tone="danger">
                   Sign-out could not be confirmed. Try again before leaving this device.
                 </Alert>

@@ -2,7 +2,7 @@
   display: block;
   min-height: 0;
   max-width: 1100px;
-  padding-block: 36px 80px;
+  padding-block: 26px 60px;
   overflow-wrap: anywhere;
 }
 .booking-intro,
@@ -13,27 +13,14 @@
   gap: 14px;
 }
 .booking-intro {
-  align-items: end;
-  margin-bottom: 28px;
-}
-.booking-intro a {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-weight: 600;
-  font-size: 0.9rem;
-  min-height: 44px;
-  color: var(--color-primary);
-}
-.booking-intro a:hover {
-  text-decoration: underline;
+  margin-bottom: 22px;
 }
 .booking-intro .cf-title {
-  font-size: clamp(2.35rem, 6vw, 4.6rem);
-  margin: 12px 0;
+  font-size: clamp(2rem, 4vw, 3.25rem);
+  margin: 6px 0;
 }
 .booking-intro .landscape {
-  width: min(36%, 355px);
+  width: min(30%, 270px);
 }
 .patient-schedule p {
   margin: 0;
@@ -43,7 +30,7 @@
 .booking-layout {
   display: grid;
   align-items: start;
-  grid-template-columns: minmax(0, 1.75fr) minmax(300px, 1fr);
+  grid-template-columns: minmax(300px, 1fr) minmax(0, 1.75fr);
   gap: 24px;
 }
 .opening-card,
@@ -98,8 +85,30 @@
 .scheduled-visit button {
   width: 100%;
 }
-.scheduled-visit button:first-of-type {
-  margin-top: 4px;
+.visit-actions {
+  display: grid;
+  width: 100%;
+  gap: 8px;
+  margin-top: 6px;
+}
+.scheduled-visit strong {
+  font-size: 1.15rem;
+}
+.scheduled-visit time {
+  font-variant-numeric: tabular-nums;
+}
+.patient-schedule .patient-account {
+  font-weight: 600;
+  color: var(--color-primary);
+}
+.booking-layout:not(:has(.scheduled-card)) {
+  grid-template-columns: minmax(0, 1fr);
+}
+.portal main.patient-schedule:not(:has(.scheduled-card)) {
+  max-width: 900px;
+}
+.booking-status [role='status'] button {
+  flex-shrink: 0;
 }
 .booking-status {
   scroll-margin-top: 24px;
@@ -162,12 +171,28 @@
 .booking-status:not(:empty) {
   margin-bottom: 18px;
 }
-.clinician-picker {
-  margin-bottom: 24px;
+.clinician-picker summary {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 1fr auto auto;
+  gap: 4px 10px;
+  min-height: 48px;
+  color: var(--color-primary);
+  font-size: 0.94rem;
+  cursor: pointer;
+}
+.clinician-picker summary::-webkit-details-marker {
+  display: none;
+}
+.clinician-picker[open] summary svg {
+  transform: rotate(180deg);
+}
+.clinician-picker summary:hover span {
+  text-decoration: underline;
 }
 .clinician-options {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
   gap: 12px;
   margin-top: 14px;
 }
@@ -244,24 +269,22 @@
 .booking-review button {
   flex-shrink: 0;
 }
-.schedule-jump {
-  display: none;
+.booking-review[data-selected='true'] {
+  position: sticky;
+  bottom: 10px;
+  z-index: 2;
+  padding: 12px 16px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-control);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow-panel);
+}
+.opening-card :is(button, summary) {
+  scroll-margin-block: 16px 160px;
 }
 @media (max-width: 860px) {
   .clinician-options {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .schedule-jump {
-    display: inline-flex;
-    align-items: center;
-    justify-self: start;
-    min-height: 44px;
-    gap: 6px;
-    color: var(--color-primary);
-    font-weight: 600;
-  }
-  .schedule-jump svg {
-    transform: rotate(90deg);
   }
   .booking-intro {
     margin-bottom: 8px;
@@ -300,6 +323,12 @@
   .clinician-options .cf-choice > :last-child {
     grid-area: 1 / 3;
   }
+  .clinician-picker summary {
+    grid-template-columns: 1fr auto;
+  }
+  .clinician-picker summary svg {
+    grid-area: 1 / 2 / 3;
+  }
   .first-opening {
     display: grid;
   }
@@ -308,8 +337,45 @@
   }
   .booking-review {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  .booking-review[data-selected='true'] {
+    bottom: max(6px, env(safe-area-inset-bottom));
+    margin-inline: -10px;
+    padding: 10px;
+    font-size: 0.85rem;
+  }
+  .booking-review strong {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .booking-status [role='status'] {
+    flex-wrap: wrap;
   }
   .booking-line button {
     padding-inline: 12px;
+  }
+}
+
+.visit-doctor {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.visit-doctor .clinician-avatar {
+  flex: none;
+  width: 46px;
+}
+.visit-doctor time {
+  display: block;
+}
+@media (max-width: 375px) {
+  .visit-doctor {
+    gap: 8px;
+  }
+  .visit-doctor .clinician-avatar {
+    width: 36px;
   }
 }
