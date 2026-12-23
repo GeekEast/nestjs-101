@@ -18,6 +18,7 @@ import { promisify } from 'node:util';
 import { Request } from 'express';
 import { DataSource } from 'typeorm';
 import { Member } from '../db/schema';
+import { seedSampleSchedule } from '../db/sample-schedule';
 import type { Clinic } from '@careflow/contracts';
 import { Actor, Claim, Role } from '../appointments/domain';
 import { SETTINGS, Settings } from '../settings';
@@ -75,7 +76,10 @@ export class Identity implements OnApplicationBootstrap {
         : ['north', 'south']
       : ['sandbox'];
     for (const clinic of clinics) {
+      if (this.config.sampleSchedule) await seedSampleSchedule(this.db, clinic);
       for (const handle of ['doctor', 'second', 'desk', 'admin'] as const) {
+        if (this.config.sampleSchedule && (handle === 'doctor' || handle === 'second'))
+          continue;
         const role =
           handle === 'desk' ? 'receptionist' : handle === 'admin' ? 'admin' : 'practitioner';
         await this.db

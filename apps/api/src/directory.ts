@@ -9,13 +9,21 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
-import { ApiTags, ApiCreatedResponse, ApiProperty, ApiConflictResponse } from '@nestjs/swagger';
+import {
+  ApiTags,
+  ApiOkResponse,
+  ApiPropertyOptional,
+  ApiCreatedResponse,
+  ApiProperty,
+  ApiConflictResponse,
+} from '@nestjs/swagger';
 import { randomUUID } from 'node:crypto';
 import { DataSource } from 'typeorm';
 import { Current, encode, Needs, Public, Roles, Site } from './access/access';
 import type { Clinic } from '@careflow/contracts';
 import { Actor, RuleViolation } from './appointments/domain';
 import { Member, Slot, Visit } from './db/schema';
+import { sampleClinicians } from './db/sample-schedule';
 import { audit } from './db/audit';
 import { DoctorInput, Page, PatientInput, SlotFilter, SlotInput } from './dto';
 
@@ -42,12 +50,19 @@ export class Directory {
       .insert({ id, clinic, handle, name, password, ...details });
     return { id, clinic, name, handle, role: details.role };
   }
-  doctors(clinic: Clinic, page: Page) {
-    return this.db.getRepository(Member).find({
+  async doctors(clinic: Clinic, page: Page) {
+    const doctors = await this.db.getRepository(Member).find({
       where: { clinic, role: 'practitioner' },
       take: page.limit,
       skip: page.offset,
       order: { handle: 'ASC' },
+    });
+    return doctors.map((doctor) => {
+      const sample = sampleClinicians.get(doctor.handle);
+      if (!sample) return doctor;
+      // Also cover existing lab databases without overwriting stored member records.
+      const { name, specialty, qualification, languages } = sample;
+      return { ...doctor, name, specialty, qualification, languages };
     });
   }
   async profile(actor: Actor, id: string) {
@@ -115,6 +130,24 @@ class RegisteredPatient {
   @ApiProperty() name!: string;
 }
 
+class PractitionerView {
+  @ApiPropertyOptional({ type: [String] }) languages?: string[];
+  @ApiProperty({ format: 'uuid' }) id!: string;
+  @ApiProperty() clinic!: string;
+  @ApiProperty({ enum: ['practitioner'] }) role!: 'practitioner';
+  @ApiProperty() name!: string;
+  @ApiProperty() handle!: string;
+  @ApiProperty() specialty!: string;
+  @ApiProperty() qualification!: string;
+}
+
+class SlotView {
+  @ApiProperty({ format: 'uuid' }) id!: string;
+  @ApiProperty() clinic!: string;
+  @ApiProperty({ format: 'uuid' }) doctorId!: string;
+  @ApiProperty() startsAt!: Date;
+}
+
 @ApiTags('Directory')
 @Controller()
 export class DirectoryController {
@@ -132,7 +165,9 @@ export class DirectoryController {
   ) {
     return this.directory.register(clinic, input);
   }
-  @Get('practitioners') list(@Site() clinic: Clinic, @Query() page: Page) {
+  @ApiOkResponse({ type: [PractitionerView] })
+  @Get('practitioners')
+  list(@Site() clinic: Clinic, @Query() page: Page) {
     return this.directory.doctors(clinic, page);
   }
   @Roles('admin', 'practitioner', 'receptionist') @Post('slots') publish(
@@ -141,7 +176,9 @@ export class DirectoryController {
   ) {
     return this.directory.publish(actor, body);
   }
-  @Get('slots') slots(@Site() clinic: Clinic, @Query() filter: SlotFilter) {
+  @ApiOkResponse({ type: [SlotView] })
+  @Get('slots')
+  slots(@Site() clinic: Clinic, @Query() filter: SlotFilter) {
     return this.directory.available(clinic, filter);
   }
 }

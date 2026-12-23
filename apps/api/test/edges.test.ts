@@ -13,6 +13,26 @@ import { AccessGuard, Identity, Needs, Roles } from '../src/access/access';
 import { Page, SlotInput } from '../src/dto';
 import { settings } from '../src/settings';
 
+test('only the local patient lab and disposable previews opt in to sample slots', () => {
+  const env = {
+    DATABASE_URL: 'postgres://127.0.0.1/lab',
+    JWT_SECRET: randomUUID(),
+    DOCTOR_PASSWORD: randomUUID(),
+    SECOND_PASSWORD: randomUUID(),
+    DESK_PASSWORD: randomUUID(),
+    ADMIN_PASSWORD: randomUUID(),
+  };
+  const flag = ['--sample-schedule'];
+  assert.equal(settings('clinics', env, []).sampleSchedule, false);
+  assert.equal(settings('clinics', env, flag).sampleSchedule, true);
+  assert.equal(settings('cloud', env, flag).sampleSchedule, false);
+  const preview = { ...env, PREVIEW_ROLE: 'api' };
+  assert.equal(settings('cloud', preview, []).sampleSchedule, true);
+  const remote = { ...preview, DATABASE_URL: 'postgres://db.example.test/lab' };
+  assert.equal(settings('cloud', remote, []).sampleSchedule, false);
+  assert.equal(settings('clinics', remote, flag).sampleSchedule, false);
+});
+
 test('page DTO transforms decimal digits and enforces bounds, slots use the UTC grid', () => {
   const page = plainToInstance(Page, { limit: '100', offset: '0' });
   assert.equal(page.limit, 100);

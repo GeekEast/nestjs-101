@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Badge, Brand, Button, Card, Skeleton } from '@careflow/ui';
-import { LogOut, ShieldCheck } from 'lucide-react';
+import { CalendarDays, LogOut, ShieldCheck } from 'lucide-react';
 import { Hills } from '../design/art';
+import { Appointments } from './appointments';
 import { Credentials } from './credentials';
 import {
   clinicFromUrl,
@@ -101,15 +102,42 @@ export function Portal() {
   }
 
   const patient = access.state === 'patient' && !failed && !ending ? access.session : undefined;
+  const scheduling = new URLSearchParams(location.search).get('view') === 'appointments';
+  const account = useCallback(() => {
+    selectClinic(clinicFromUrl());
+    void check('Your session has ended. Sign in again.');
+  }, [check]);
+  const header = (
+    <header>
+      <div className="row">
+        <Brand />
+        <span className="badge">Patient portal</span>
+        <Badge>Training only</Badge>
+        {scheduling && patient && (
+          <Button
+            variant="ghost"
+            className="portal-exit"
+            aria-label="Sign out"
+            onClick={() => void signOut()}
+          >
+            <LogOut size={16} aria-hidden />
+            <span>Sign out</span>
+          </Button>
+        )}
+      </div>
+    </header>
+  );
+
+  if (scheduling && patient)
+    return (
+      <div className="portal">
+        {header}
+        <Appointments patient={patient} recheck={account} />
+      </div>
+    );
   return (
     <div className="portal">
-      <header>
-        <div className="row">
-          <Brand />
-          <span className="badge">Patient portal</span>
-          <Badge>Training only</Badge>
-        </div>
-      </header>
+      {header}
       <main>
         <div className="welcome">
           <div className="cf-title">{patient ? 'Your account' : 'Your care, in one place'}</div>
@@ -152,6 +180,13 @@ export function Portal() {
                       local time
                     </dd>
                   </dl>
+                  <a
+                    className="launch"
+                    href={'?clinic=' + patient.clinic + '&view=appointments'}
+                  >
+                    <CalendarDays size={18} aria-hidden />
+                    Book or manage appointments
+                  </a>
                 </>
               ) : failed ? (
                 <Alert tone="danger">

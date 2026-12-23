@@ -103,9 +103,6 @@ spec:
           {{- if eq $role "api" }}
           args: ["-r", /preview/runtime.cjs, dist/src/main.js, cloud]
           ports: [{name: http, containerPort: 3100}]
-          lifecycle:
-            postStart:
-              exec: {command: [node, -r, /preview/runtime.cjs, /preview/slots.cjs]}
           readinessProbe:
             httpGet: {path: /health/ready, port: http}
             periodSeconds: 4

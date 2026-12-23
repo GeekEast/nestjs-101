@@ -25,6 +25,10 @@ assert.equal(html.headers.get('cache-control'), 'no-store');
 const body = await html.text();
 assert.ok(body.includes('CareFlow'));
 assert.equal(await (await get('/')).text(), body);
+const portraits = await get('/app/portraits/practitioners.webp');
+assert.equal(portraits.headers.get('content-type'), 'image/webp');
+assert.equal(portraits.headers.get('cache-control'), 'no-cache');
+await get('/app/portraits/missing.webp', 404);
 const assets = [...body.matchAll(/(?:href|src)="([^"]+\/assets\/[^"]+|\/assets\/[^"]+)"/g)];
 assert.equal(assets.length, 2);
 for (const [, link] of assets) {

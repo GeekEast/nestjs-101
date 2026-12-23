@@ -3,6 +3,13 @@ import { createApiClient } from '../src/index.js';
 // Compile only. No HTTP requests are sent.
 export async function schedule(patientId: string, slotId: string) {
   const client = createApiClient();
+  const doctors = await client.GET('/practitioners', {
+    params: { header: { 'x-clinic': 'north' } },
+  });
+  const slots = await client.GET('/slots', {
+    params: { query: { doctorId: doctors.data?.[0]?.id } },
+  });
+  slots.data?.map((slot) => Date.parse(slot.startsAt));
   const result = await client.POST('/appointments', {
     params: { header: { 'x-clinic': 'north' } },
     body: { patientId, slotId },

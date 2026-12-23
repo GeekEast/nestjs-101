@@ -497,7 +497,17 @@
         ],
         "responses": {
           "200": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PractitionerView"
+                  }
+                }
+              }
+            }
           }
         },
         "tags": [
@@ -591,7 +601,17 @@
         ],
         "responses": {
           "200": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SlotView"
+                  }
+                }
+              }
+            }
           }
         },
         "tags": [
@@ -1486,6 +1506,51 @@
           "qualification"
         ]
       },
+      "PractitionerView": {
+        "type": "object",
+        "properties": {
+          "languages": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "clinic": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "practitioner"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "handle": {
+            "type": "string"
+          },
+          "specialty": {
+            "type": "string"
+          },
+          "qualification": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "clinic",
+          "role",
+          "name",
+          "handle",
+          "specialty",
+          "qualification"
+        ]
+      },
       "SlotInput": {
         "type": "object",
         "properties": {
@@ -1499,6 +1564,32 @@
           }
         },
         "required": [
+          "doctorId",
+          "startsAt"
+        ]
+      },
+      "SlotView": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "clinic": {
+            "type": "string"
+          },
+          "doctorId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "startsAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "clinic",
           "doctorId",
           "startsAt"
         ]

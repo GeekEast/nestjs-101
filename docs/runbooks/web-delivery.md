@@ -11,6 +11,19 @@ After installing dependencies, run `pnpm lab:patient` and start `pnpm dev:web` i
 
 The portal shares the same-origin `sid` cookie with the lab. Use separate browser profiles for simultaneous actors. The [clinic boundary](../decisions/0002-multi-tenancy.md) is enforced on the API. Changing the clinic query parameter only selects a tenant. Release the API first when coordinating independent pins. Until the new GET endpoint is available the portal reports an unavailable service. The directory and existing authentication endpoints continue to work.
 
+## Patient booking
+
+1. Run the patient lab above or open a disposable PR preview. Each clinic starts with three fictional clinicians and five openings per clinician across two days. One time overlaps to exercise the patient conflict rule. In Dev, [publish a future slot](../labs.md) as a practitioner.
+2. Sign in, open **Book or manage appointments** and select a clinician card. Check that switching clinicians clears the time selection. Try **Any available clinician** and **Select earliest** to compare across the clinic. Review the patient, clinic, clinician and Sydney time before confirming. Reload and check **My appointments**. Only scheduled visits appear here.
+3. In separate browser profiles, have two synthetic patients review the same opening. Confirm one first. The other must see a conflict and fresh availability. The database decides who booked the slot. A lost response triggers a fresh read without resubmitting the change. If the read fails, retry the read and check the scheduled visits before taking further action.
+4. Cancel the scheduled appointment and refresh the other profile. Check that the slot returns. Repeat with a different clinic and verify no appointments carry over.
+
+The API prepares sample schedules only with a loopback database and either `clinics --sample-schedule` (the patient lab) or `cloud` with `PREVIEW_ROLE=api` (the preview). Startup skips clinicians with future slots, including booked ones. The third clinician has no staff login. Schedules and bookings remain in PostgreSQL.
+
+The portal reads the existing practitioner, slot and appointment APIs. Languages are optional so the Web and API images can roll independently. Revert the Web release record to remove the entry point.
+
+Nginx serves the synthetic portrait sheet under `/app/portraits/` with revalidation. The browser loads it from the Web origin even when the bundles use CloudFront. Only hashed JS and CSS enter the CDN inventory.
+
 ## Local booking design preview
 
 Run `pnpm dev:web` and open [the appointment preview](http://127.0.0.1:5173/design.html) on the printed port. No backend is needed. Choose a practitioner, compare the week and confirm a visit. Cancel from My appointments and check that the slot reappears. The [design system guide](../engineering/design-system.md) describes the shared components, visual checks and Storybook.

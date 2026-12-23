@@ -1,6 +1,6 @@
 # CareFlow design system
 
-The [decision](../decisions/0021-design-system.md) combines warm patient branding with a compact schedule. The patient portal, directory and booking preview share the [public entry](../../packages/ui/src/index.ts). The portal and directory ship together. The booking preview stays local.
+The [decision](../decisions/0021-design-system.md) combines warm patient branding with a compact schedule. The patient portal, directory and booking preview share the [public entry](../../packages/ui/src/index.ts). The portal and directory ship together. The [patient appointment screen](../runbooks/web-delivery.md#patient-booking) uses live clinic availability. The separate design preview uses in-memory fixtures and stays local.
 
 ## Try it locally
 

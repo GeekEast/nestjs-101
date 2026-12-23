@@ -100,7 +100,7 @@ i {
   margin-top: 24px;
 }
 .portrait {
-  background: url('./practitioners.webp') 0 26%/300% auto;
+  background: url('/app/portraits/practitioners.webp') 0 26%/300% auto;
   border-radius: 50%;
   width: 62px;
   aspect-ratio: 1;

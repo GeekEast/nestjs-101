@@ -505,6 +505,18 @@ export interface components {
       /** @enum {string} */
       channel: 'card' | 'medicare';
     };
+    PractitionerView: {
+      clinic: string;
+      handle: string;
+      /** Format: uuid */
+      id: string;
+      languages?: string[];
+      name: string;
+      qualification: string;
+      /** @enum {string} */
+      role: 'practitioner';
+      specialty: string;
+    };
     RegisteredPatient: {
       /** @enum {string} */
       clinic: 'north' | 'south' | 'sandbox';
@@ -531,6 +543,15 @@ export interface components {
       /** Format: uuid */
       doctorId: string;
       /** @example 2035-02-01T09:30:00Z */
+      startsAt: string;
+    };
+    SlotView: {
+      clinic: string;
+      /** Format: uuid */
+      doctorId: string;
+      /** Format: uuid */
+      id: string;
+      /** Format: date-time */
       startsAt: string;
     };
   };
@@ -1126,7 +1147,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['PractitionerView'][];
+        };
       };
     };
   };
@@ -1172,7 +1195,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['SlotView'][];
+        };
       };
     };
   };
