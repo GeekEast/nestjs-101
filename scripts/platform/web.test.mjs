@@ -112,9 +112,17 @@ test('the Web generator pins only its own chart, image and promotion path', () =
   const workflow = (name) =>
     parse(readFileSync('.github/workflows/publish-' + name + '.yml', 'utf8'));
   assert.ok(workflow('web').jobs.web.with.web);
+  for (const file of ['apps/web/src/style.css', 'apps/web/src/design/preview.css']) {
+    const css = readFileSync(file, 'utf8');
+    assert.doesNotMatch(
+      css,
+      /#[\da-f]{3,8}\b|\b(?:rgb|hsl|oklch)a?\(/i,
+      file + ' must use semantic colours',
+    );
+  }
   assert.ok(workflow('web').on.push.paths.includes('apps/web/**'));
   for (const [name, dirs] of [
-    ['web', ['apps/web', 'packages/api-client']],
+    ['web', ['apps/web', 'packages/api-client', 'packages/ui']],
     ['cloud', ['apps/api', 'packages/contracts']],
   ]) {
     const paths = workflow(name).on.push.paths;
@@ -125,7 +133,13 @@ test('the Web generator pins only its own chart, image and promotion path', () =
   }
   assert.ok(
     !workflow('cloud').on.push.paths.some((p) =>
-      ['apps/**', 'packages/**', 'apps/web/**', 'packages/api-client/**'].includes(p),
+      [
+        'apps/**',
+        'packages/**',
+        'apps/web/**',
+        'packages/api-client/**',
+        'packages/ui/**',
+      ].includes(p),
     ),
   );
   assert.ok(

@@ -1,0 +1,60 @@
+import * as Modal from '@radix-ui/react-dialog';
+import type { ReactElement, ReactNode } from 'react';
+import { X } from 'lucide-react';
+import { Button } from './controls.js';
+
+interface DialogProps {
+  trigger: ReactElement;
+  title: string;
+  description: string;
+  children: ReactNode;
+  confirm: string;
+  cancel: string;
+  destructive?: boolean;
+  onConfirm: () => void;
+}
+
+export function Dialog({
+  trigger,
+  title,
+  description,
+  children,
+  confirm,
+  cancel,
+  destructive,
+  onConfirm,
+}: DialogProps) {
+  return (
+    <Modal.Root>
+      <Modal.Trigger asChild>{trigger}</Modal.Trigger>
+      <Modal.Portal>
+        <Modal.Overlay className="fixed inset-0 z-40 bg-ink/50" />
+        <Modal.Content className="fixed left-1/2 top-1/2 z-50 grid max-h-[90dvh] w-[min(92vw,28rem)] -translate-x-1/2 -translate-y-1/2 gap-5 overflow-auto rounded-panel bg-surface p-6 shadow-panel">
+          <Modal.Title className="cf-heading pr-10">{title}</Modal.Title>
+          <Modal.Close asChild>
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Close"
+              className="absolute top-3 right-3"
+            >
+              <X aria-hidden size={20} />
+            </Button>
+          </Modal.Close>
+          <Modal.Description className="text-sm text-muted">{description}</Modal.Description>
+          {children}
+          <div className="grid gap-2">
+            <Modal.Close asChild>
+              <Button variant={destructive ? 'danger' : 'primary'} onClick={onConfirm}>
+                {confirm}
+              </Button>
+            </Modal.Close>
+            <Modal.Close asChild>
+              <Button variant="secondary">{cancel}</Button>
+            </Modal.Close>
+          </div>
+        </Modal.Content>
+      </Modal.Portal>
+    </Modal.Root>
+  );
+}

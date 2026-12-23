@@ -15,12 +15,14 @@ flowchart LR
   N4["careflow-rest"]
   N5["careflow-web"]
   N6["careflow-api-client"]
-  N7["careflow-contracts"]
+  N7["careflow-ui"]
+  N8["careflow-contracts"]
   N3 -->|uses| N0
   N3 -->|uses| N1
   N3 -->|uses| N2
   N3 -->|provides| N4
-  N3 -->|imports| N7
+  N3 -->|imports| N8
   N5 -->|consumes| N4
   N5 -->|imports| N6
+  N5 -->|imports| N7
 ```

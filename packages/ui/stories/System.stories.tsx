@@ -1,0 +1,163 @@
+import type { Meta, StoryObj } from '@storybook/react-vite';
+import { ArrowRight, ChevronRight } from 'lucide-react';
+import {
+  Alert,
+  Badge,
+  Brand,
+  Button,
+  Card,
+  Choice,
+  ChoiceGroup,
+  Dialog,
+  SelectField,
+  Skeleton,
+  TextField,
+  Toggle,
+} from '../src';
+import { useState, type ReactNode } from 'react';
+import './stories.css';
+
+export default { title: 'CareFlow/System' } satisfies Meta;
+type Story = StoryObj;
+
+const colors = [
+  'canvas',
+  'surface',
+  'ink',
+  'muted',
+  'primary',
+  'accent',
+  'tint',
+  'selected',
+  'focus',
+  'danger',
+  'success',
+  'warning',
+];
+
+function Page({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <main className="gallery">
+      <Brand />
+      <h1 className="cf-title">{title}</h1>
+      {children}
+    </main>
+  );
+}
+
+export const Foundations: Story = {
+  render: () => (
+    <Page title="Warm, clear, compact">
+      <p>Use display type for page titles and plain, tabular text for repeated choices.</p>
+      <Card>
+        <h2 className="cf-heading">Semantic colours</h2>
+        <div className="swatches">
+          {colors.map((name) => (
+            <div key={name}>
+              <div style={{ backgroundColor: `var(--color-${name})` }} />
+              {name}
+            </div>
+          ))}
+        </div>
+      </Card>
+      <Card>
+        <h2 className="cf-heading">Rhythm and emphasis</h2>
+        <p>4 px spacing unit · 8 px compact radius · 12 px fields · 20 px panels</p>
+        <div className="examples">
+          <Button>
+            Continue <ArrowRight aria-hidden size={18} />
+          </Button>
+          <Button variant="secondary">Go back</Button>
+          <Badge tone="success">Complete</Badge>
+        </div>
+      </Card>
+    </Page>
+  ),
+};
+
+export const Actions: Story = {
+  render: () => (
+    <Page title="Actions">
+      <Card>
+        <div className="examples">
+          <Button>Continue</Button>
+          <Button variant="secondary">Back</Button>
+          <Button variant="ghost">Edit</Button>
+          <Button variant="danger">Remove</Button>
+          <Button disabled>Unavailable</Button>
+          <Button aria-label="Next" size="icon">
+            <ChevronRight aria-hidden />
+          </Button>
+        </div>
+      </Card>
+      <ToggleExample />
+      <Dialog
+        trigger={<Button variant="secondary">Review changes</Button>}
+        title="Discard changes?"
+        description="Your draft will be removed."
+        confirm="Discard"
+        cancel="Keep editing"
+        destructive
+        onConfirm={() => {}}
+      >
+        <p>This action cannot be undone.</p>
+      </Dialog>
+    </Page>
+  ),
+};
+
+function ToggleExample() {
+  const [pressed, press] = useState(false);
+  return (
+    <Toggle pressed={pressed} onClick={() => press(!pressed)}>
+      Compact view
+    </Toggle>
+  );
+}
+
+export const Fields: Story = {
+  render: () => (
+    <Page title="Form controls">
+      <Card>
+        <TextField
+          label="Full name"
+          hint="Enter your preferred name."
+          placeholder="Jamie Davis"
+        />
+        <TextField
+          label="Email address"
+          error="Enter a valid email address."
+          type="email"
+          defaultValue="example"
+        />
+        <SelectField label="Language">
+          <option>English</option>
+          <option>French</option>
+        </SelectField>
+        <ChoiceGroup aria-label="Choose a layout" defaultValue="standard" className="options">
+          <Choice value="standard">Standard</Choice>
+          <Choice value="compact">Compact</Choice>
+        </ChoiceGroup>
+      </Card>
+    </Page>
+  ),
+};
+
+export const Feedback: Story = {
+  render: () => (
+    <Page title="Feedback">
+      <div className="examples">
+        {(['neutral', 'success', 'warning', 'danger'] as const).map((tone, i) => (
+          <Badge key={tone} tone={tone}>
+            {['Draft', 'Complete', 'Pending', 'Failed'][i]}
+          </Badge>
+        ))}
+      </div>
+      <Alert>Updates appear here.</Alert>
+      <Alert tone="success">Changes saved.</Alert>
+      <Alert tone="warning">Reconnect to refresh.</Alert>
+      <Alert tone="danger">Could not load this page. Try again.</Alert>
+      <Skeleton label="Loading results" />
+    </Page>
+  ),
+};

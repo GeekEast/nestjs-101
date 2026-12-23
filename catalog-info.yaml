@@ -8,4 +8,5 @@ spec:
     - ./apps/api/catalog-info.yaml
     - ./apps/web/catalog-info.yaml
     - ./packages/api-client/catalog-info.yaml
+    - ./packages/ui/catalog-info.yaml
     - ./packages/contracts/catalog-info.yaml

@@ -26,3 +26,4 @@ Keep accepted history. Record a replacement in a new [decision](template.md) and
 | 0018 | [Keep occupied Auto Mode nodes and route regional S3 traffic privately](0018-workload-capacity.md) | Accepted |
 | 0019 | [Run Backstage as a local reader of the engineering directory](0019-local-portal.md) | Superseded |
 | 0020 | [Keep the engineering directory and inspect Dev on demand](0020-developer-cli.md) | Accepted |
+| 0021 | [Share CareFlow presentation components across Web surfaces](0021-design-system.md) | Accepted |

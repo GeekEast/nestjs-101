@@ -1,0 +1,28 @@
+# CareFlow design system
+
+The [decision](../decisions/0021-design-system.md) combines warm patient branding with a compact schedule. Both Web pages import the same [public entry](../../packages/ui/src/index.ts). Only the developer directory ships today.
+
+## Try it locally
+
+1. Run `pnpm install --frozen-lockfile` at the repository root.
+2. Run `pnpm storybook` and open [Foundations](http://127.0.0.1:6006/?path=/story/careflow-system--foundations). Try button variants and field errors in Controls. Inspect keyboard focus and run the Accessibility panel.
+3. In another terminal run `pnpm dev:web`. Open [the appointment preview](http://127.0.0.1:5173/design.html) on the printed port. Book a synthetic visit, try the same time with a different doctor, then cancel and check the slot returns. Reload to clear all visits. The [directory](../runbooks/web-delivery.md) needs a running API for live results.
+
+## Choose the smallest component
+
+| Need | Use | Keep in Web |
+|---|---|---|
+| Brand and hierarchy | Brand, cf-title, cf-heading, Card | Illustration, page structure, copy |
+| Actions | Button, Toggle, Dialog | Whether a change is safe and when to confirm |
+| Input | TextField, SelectField, ChoiceGroup and Choice | Validation and practitioner profiles |
+| Feedback | Alert, Skeleton, Badge | Recovery actions, status labels and domain meaning |
+
+Use the [theme](../../packages/ui/src/theme.css) for colour, spacing, type, focus and radii. Keep raw palette values there except illustration artwork. Cream is the canvas, plum carries text and actions, coral highlights orientation. Use the display face for headings, sans serif and tabular figures for dense controls. Preserve the 44 px control minimum on phones. Use visible text alongside state colour. Every icon-only action needs an accessible name. Native links navigate. Buttons perform actions.
+
+Keep clinic, scheduling, API and persistence concerns out of UI. Prefer existing controls. Add a shared abstraction after a second use or when a complex interaction needs a single accessible implementation. Export through the package root and add examples for normal, unavailable, error and recovery states where applicable.
+
+## Verification
+
+Run `pnpm exec playwright install --only-shell chromium` once. Run `pnpm storybook:build` followed by `pnpm test:ui`. Tests serve the static gallery and Web on isolated loopback ports. axe checks selected WCAG A and AA rules. Keyboard tests cover radio navigation, dialog dismissal and focus return. Manually review zoom, screen readers, contrast and touch layouts before claiming conformance.
+
+Visual baselines cover the [palette](../../apps/web/test/visual/palette.png) and [illustration](../../apps/web/test/visual/landscape.png). Full-page screenshots are review evidence because system fonts vary across platforms. Inspect differences before using `pnpm test:ui --update-snapshots`. Commit intended baseline changes with the rationale. The verify workflow retains the static gallery and browser captures in the design-review artifact for seven days when UI inputs change. Serve the gallery over local HTTP. Keep it out of the release image.

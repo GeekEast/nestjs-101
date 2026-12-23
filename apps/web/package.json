@@ -5,18 +5,22 @@
   "type": "module",
   "main": "dist/index.html",
   "scripts": {
-    "dev": "tsc -b ../../packages/api-client && vite --host 127.0.0.1",
+    "test": "node --test booking.test.mjs",
+    "dev": "tsc -b ../../packages/api-client ../../packages/ui && vite --host 127.0.0.1",
     "build": "tsc -b && vite build"
   },
   "dependencies": {
     "@careflow/api-client": "workspace:*",
-    "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "@careflow/ui": "workspace:*",
+    "lucide-react": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:"
   },
   "devDependencies": {
-    "@types/react": "19.3.4",
-    "@types/react-dom": "19.3.0",
+    "@tailwindcss/vite": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
     "typescript": "catalog:",
-    "vite": "8.4.4"
+    "vite": "catalog:"
   }
 }

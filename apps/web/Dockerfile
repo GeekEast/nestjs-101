@@ -3,10 +3,12 @@ WORKDIR /src
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
 COPY apps/web/package.json apps/web/
 COPY packages/api-client/package.json packages/api-client/
+COPY packages/ui/package.json packages/ui/
 RUN npm install -g --ignore-scripts "$(node -p 'require("./package.json").packageManager')" \
     && pnpm install --frozen-lockfile --filter @careflow/web...
 COPY apps/web/ apps/web/
 COPY packages/api-client/ packages/api-client/
+COPY packages/ui/ packages/ui/
 RUN --network=none pnpm build:web
 
 FROM nginx:stable-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce

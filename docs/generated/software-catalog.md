@@ -15,6 +15,7 @@ Register the [root location](../../catalog-info.yaml) to discover these descript
 | [api:careflow-rest](../../apps/api/catalog-info.yaml) | openapi | group:careflow-maintainers | careflow | experimental |
 | [component:careflow-web](../../apps/web/catalog-info.yaml) | website | group:careflow-maintainers | careflow | experimental |
 | [component:careflow-api-client](../../packages/api-client/catalog-info.yaml) | library | group:careflow-maintainers | careflow | experimental |
+| [component:careflow-ui](../../packages/ui/catalog-info.yaml) | library | group:careflow-maintainers | careflow | experimental |
 | [component:careflow-contracts](../../packages/contracts/catalog-info.yaml) | library | group:careflow-maintainers | careflow | experimental |
 
 ## Dev releases

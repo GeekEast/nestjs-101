@@ -1,0 +1,347 @@
+.wrap {
+  width: min(1216px, 93%);
+  margin: auto;
+}
+header {
+  border-bottom: 1px solid var(--color-border);
+}
+header .wrap,
+nav,
+nav button,
+.intro,
+.intro p,
+.week,
+.pager,
+.summary,
+.person,
+.visit p,
+.appointment {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+header .wrap {
+  height: 72px;
+  gap: 38px;
+}
+nav {
+  height: 100%;
+  margin-left: auto;
+  gap: 32px;
+}
+nav button {
+  height: 100%;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--color-muted);
+  border-bottom: 3px solid transparent;
+  padding-top: 3px;
+}
+nav button[aria-pressed='true'],
+nav button:hover {
+  color: var(--color-primary);
+  border-color: var(--color-accent);
+}
+.intro,
+.week,
+.summary,
+.appointment {
+  justify-content: space-between;
+}
+.intro {
+  margin: 24px 0 32px;
+}
+.intro h1:focus {
+  outline: none;
+}
+.landscape {
+  width: min(31%, 340px);
+  align-self: flex-end;
+}
+p,
+.identity,
+small,
+.summary {
+  color: var(--color-muted);
+  font-size: 14px;
+}
+.intro p {
+  margin-top: 14px;
+  flex-wrap: wrap;
+}
+p svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+i {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.55;
+  margin: 0 4px;
+}
+.booking {
+  display: grid;
+  grid-template-columns: minmax(300px, 28%) 1fr;
+  gap: 3%;
+}
+.practitioners {
+  padding-top: 23px;
+}
+.profiles,
+.appointments,
+.visit {
+  display: grid;
+  gap: 12px;
+}
+.profiles {
+  margin-top: 24px;
+}
+.portrait {
+  background: url('./practitioners.webp') 0 26%/300% auto;
+  border-radius: 50%;
+  width: 62px;
+  aspect-ratio: 1;
+  flex: none;
+}
+.identity {
+  display: grid;
+  gap: 2px;
+}
+strong {
+  color: var(--color-ink);
+  font-weight: 600;
+}
+.identity strong {
+  font-size: 17px;
+  letter-spacing: -0.025em;
+}
+small {
+  font-size: 13px;
+}
+.schedule {
+  padding: 16px 24px 20px;
+  min-width: 0;
+}
+.pager {
+  gap: 4px;
+}
+.pager strong {
+  font-size: 14px;
+  text-align: center;
+  min-width: 118px;
+}
+.pager button:disabled {
+  background: transparent;
+  opacity: 0.5;
+}
+.matrix {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  margin-top: 14px;
+}
+.matrix section {
+  display: grid;
+  align-content: start;
+  gap: 7px;
+  text-align: center;
+}
+.matrix h3 {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 14px;
+  min-height: 40px;
+  background: var(--color-canvas);
+  border-radius: var(--radius-compact);
+  margin-bottom: 3px;
+}
+.matrix button {
+  scroll-margin-bottom: 100px;
+}
+.matrix button:nth-of-type(5) {
+  margin-top: 6px;
+}
+.summary {
+  position: sticky;
+  bottom: 0;
+  background: var(--color-surface);
+  border-top: 1px solid var(--color-border);
+  padding: 16px 0 8px;
+  margin-top: 18px;
+}
+.visit .person {
+  margin-bottom: 6px;
+}
+.appointments {
+  max-width: 720px;
+}
+.appointment {
+  padding: 24px;
+}
+.appointments > button {
+  justify-self: start;
+}
+main.wrap {
+  padding-bottom: 40px;
+}
+@media (max-width: 1050px) {
+  .booking {
+    display: block;
+  }
+  .practitioners {
+    padding-top: 0;
+  }
+  .profiles {
+    grid-template-columns: repeat(3, 1fr);
+    margin: 14px 0 22px;
+    gap: 8px;
+  }
+  .profiles button {
+    padding: 12px;
+    gap: 8px;
+  }
+  .portrait {
+    width: 46px;
+  }
+  .identity strong {
+    font-size: 15px;
+  }
+  .identity,
+  small {
+    font-size: 12px;
+  }
+}
+@media (max-width: 850px) {
+  .profiles button {
+    flex-direction: column;
+    text-align: center;
+    position: relative;
+  }
+  .profiles button > span:last-child {
+    position: absolute;
+    right: 10px;
+    top: 10px;
+  }
+  .schedule {
+    padding: 16px;
+  }
+  .matrix button {
+    font-size: 13px;
+  }
+}
+@media (max-width: 700px) {
+  header .wrap {
+    height: auto;
+    gap: 0;
+    flex-wrap: wrap;
+    padding-top: 12px;
+    justify-content: space-between;
+  }
+  nav {
+    order: 3;
+    width: 100%;
+    height: 48px;
+    justify-content: center;
+  }
+  nav button {
+    font-size: 14px;
+  }
+  .intro {
+    margin: 22px 0;
+    position: relative;
+  }
+  .intro p {
+    font-size: 13px;
+    gap: 5px;
+  }
+  i {
+    margin: 0 2px;
+  }
+  .intro p svg {
+    width: 15px;
+  }
+  .landscape {
+    position: absolute;
+    right: 0;
+    top: 0;
+    width: 24%;
+  }
+  .cf-title {
+    font-size: clamp(27px, 7.5vw, 40px);
+  }
+  .cf-heading {
+    font-size: 22px;
+  }
+  .profiles {
+    grid-template-columns: 1fr;
+  }
+  .profiles button {
+    padding: 10px 14px;
+    flex-direction: row;
+    text-align: start;
+    gap: 14px;
+  }
+  .profiles button > span:last-child {
+    position: static;
+  }
+  .specialty {
+    display: none;
+  }
+  .schedule {
+    padding: 16px 12px;
+  }
+  .week {
+    display: block;
+  }
+  .pager {
+    justify-content: space-between;
+    margin-top: 8px;
+  }
+  .summary,
+  .appointment {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+  .summary {
+    text-align: center;
+    margin-top: 16px;
+    padding: 10px 0;
+  }
+  .matrix {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+  .matrix section {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .matrix h3 {
+    grid-column: 1/-1;
+    justify-content: start;
+    padding-left: 12px;
+    min-height: 32px;
+  }
+  .matrix button:nth-of-type(5) {
+    margin-top: 0;
+  }
+  .matrix button {
+    scroll-margin-bottom: 130px;
+  }
+  .appointment {
+    padding: 20px;
+  }
+}
+@media (max-width: 374px) {
+  .landscape,
+  .intro p svg {
+    display: none;
+  }
+  .matrix section {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

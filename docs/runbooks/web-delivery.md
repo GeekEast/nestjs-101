@@ -1,5 +1,11 @@
 # Build and release the Web client
 
+## Local booking design preview
+
+Run `pnpm dev:web` and open [the appointment preview](http://127.0.0.1:5173/design.html) on the printed port. No backend is needed. Choose a practitioner, compare the week and confirm a visit. Cancel from My appointments and check that the slot reappears. The [design system guide](../engineering/design-system.md) describes the shared components, visual checks and Storybook.
+
+The portraits and schedules are synthetic. Times use Sydney local time. Reloading clears every visit. Vite serves this separate HTML entry during development only. The release build still serves the API directory.
+
 ## Local exercise
 
 Run `pnpm install --frozen-lockfile`, start `pnpm lab` and run `pnpm dev:web` in a second terminal. Open the printed loopback URL. Search the live API directory for appointments. Select an endpoint to inspect it in Swagger. Use only synthetic inputs. Stop the API and reload the directory to exercise its unavailable state. Restart and retry.

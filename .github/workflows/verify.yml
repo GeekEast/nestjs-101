@@ -93,6 +93,29 @@ jobs:
       - run: pnpm check
         env:
           CAREFLOW_PR_BASE: ${{ github.event.pull_request.base.sha }}
+      - name: Select design system checks
+        id: ui
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [[ -z "$BASE" ]] || ! git diff --quiet "$BASE" HEAD -- apps/web packages/ui packages/api-client package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json playwright.config.mjs .github/workflows/verify.yml; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Build the component gallery and test browser behaviour
+        if: steps.ui.outputs.changed == 'true'
+        run: |
+          pnpm storybook:build
+          pnpm exec playwright install --with-deps --only-shell chromium
+          pnpm test:ui
+      - name: Keep the static gallery and visual evidence
+        if: always() && steps.ui.outputs.changed == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: design-review
+          path: |
+            packages/ui/dist/storybook/
+            dist/ui-results/**/*.png
+          retention-days: 7
       - name: Check Cloud API compatibility against the PR base
         if: github.event_name == 'pull_request'
         env:

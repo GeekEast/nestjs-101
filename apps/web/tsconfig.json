@@ -11,5 +11,5 @@
     "tsBuildInfoFile": "node_modules/.cache/web.tsbuildinfo"
   },
   "include": ["src"],
-  "references": [{ "path": "../../packages/api-client" }]
+  "references": [{ "path": "../../packages/api-client" }, { "path": "../../packages/ui" }]
 }

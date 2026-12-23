@@ -15,6 +15,7 @@ CareFlow is a public NestJS and TypeScript engineering lab for a synthetic multi
 - `apps/api` owns HTTP, identity, schedules, consultations, mock finance, TypeORM migrations and the relay. The same workspace owns the waiting room, queue consumption and migrations. Build one image and pin all process roles to it.
 - `packages/contracts` holds dependency-free wire definitions. The API serves both timelines from PostgreSQL. Only the local timeline lab projects directly from the outbox. Integration tests import the app through its package entry point.
 - Preserve clinic scope and object authorization. Apply appointment changes, invoice creation when applicable, audit and outbox writes in the same SQL transaction. Keep broker calls outside it. A stale timeline is never booking authority.
+- For Web changes read the [design system](docs/engineering/design-system.md). Use the public UI entry point and semantic tokens. Keep domain logic in the app. Add stories for new states and run `pnpm storybook:build` and `pnpm test:ui`.
 - Prefer local rules and explicit boundaries. Add shared runtime abstractions only when two consumers require identical behavior.
 
 ## Finishing a change
