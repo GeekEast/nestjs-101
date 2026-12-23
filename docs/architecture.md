@@ -50,7 +50,7 @@ A directory read is a conventional controller → service → repository path. S
 | Completion creates one invoice | Same transaction and invoice primary key | Failed completion rolls back. Payment and refund use conditional updates |
 | An actor cannot choose a tenant by header alone | Guard compares requested clinic to verified identity, then scoped lookups and composite foreign keys | Wrong tenant header gives 403. Out-of-scope appointment ID gives 404 |
 
-Fixed starts reduce overlap detection to equality. Variable-duration visits would need range overlap protection. Two concurrent moves to different free slots are serialized and both may succeed. Add an expected version if clients must detect stale edits.
+Fixed starts reduce overlap detection to equality. Variable-duration visits would need range overlap protection. The patient portal submits the reviewed appointment version with a reschedule. The transaction checks it after locking and authorizing the visit. Two moves from the same version cannot both commit. Legacy clients that omit the version retain serialized last-write behavior.
 
 The [offline rehearsal](rehearsal.md) exercises the delivery boundary through Argo CD and SQS. Nullable Outbox trace context and timestamps provide operational evidence. They do not participate in publication, receipt identity or authorization.
 

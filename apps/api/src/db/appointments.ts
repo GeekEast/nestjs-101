@@ -51,6 +51,13 @@ export class SqlAppointments implements Appointments {
           change.kind === 'booked' ? undefined : await visit(tx, actor, change.id, true);
         const patientId = change.kind === 'booked' ? change.patientId : previous!.patientId;
         if (actor.role === 'patient' && actor.id !== patientId) throw new ForbiddenException();
+        // Compare under the visit lock, after checking access and before reading the new slot.
+        if (
+          change.kind === 'rescheduled' &&
+          change.expectedVersion !== undefined &&
+          previous!.version !== change.expectedVersion
+        )
+          throw new RuleViolation('stale');
         if (
           change.kind === 'booked' &&
           !(await tx.existsBy(Member, { clinic, id: patientId, role: 'patient' }))

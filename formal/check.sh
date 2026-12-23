@@ -65,6 +65,8 @@ case "$target" in
 esac
 if [ "$target" = all ] || [ "$target" = scheduling ]; then
   scheduling TRUE TRUE TRUE safe
+  protocol Reschedule guarded OneMovePerReview safe
+  protocol Reschedule unchecked OneMovePerReview OneMovePerReview
   scheduling TRUE TRUE FALSE ActivePublished
   scheduling FALSE TRUE TRUE UniqueSlot
   scheduling TRUE FALSE TRUE UniquePatient

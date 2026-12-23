@@ -23,6 +23,8 @@ Keep clinic, scheduling, API and persistence concerns out of UI. Prefer existing
 
 ## Verification
 
+For [patient rescheduling](../runbooks/web-delivery.md#reschedule-a-visit), check the [review and recovery states](http://127.0.0.1:6006/?path=/story/careflow-system--reschedule-states). Keep the current and proposed times explicitly labelled. Dismissing the dialog must not release a slot.
+
 The [clinician workspace](../runbooks/web-delivery.md#clinician-availability) uses the shared session shell and form controls. The week becomes a daily list on narrow screens. Available times expose a withdrawal dialog, booked times show the assigned patient's display name and past openings have no action. Check the [availability states](http://127.0.0.1:6006/?path=/story/careflow-system--availability-states) and test a full week with the live API.
 
 Run `pnpm exec playwright install --only-shell chromium` once. Run `pnpm storybook:build` followed by `pnpm test:ui`. Tests serve the static gallery and Web on isolated loopback ports. axe checks selected WCAG A and AA rules. Keyboard tests cover radio navigation, dialog dismissal and focus return. Manually review zoom, screen readers, contrast and touch layouts before claiming conformance.

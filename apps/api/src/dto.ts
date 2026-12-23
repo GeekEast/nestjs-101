@@ -45,6 +45,19 @@ export class SlotInput {
 export class MoveInput {
   @ApiProperty({ format: 'uuid' }) @IsUUID() slotId!: string;
 }
+export class RescheduleInput extends MoveInput {
+  @ApiPropertyOptional({
+    type: 'integer',
+    minimum: 1,
+    description:
+      'Version of the appointment reviewed by the caller. A stale version returns 409.',
+  })
+  @ValidateIf((_, value) => value !== undefined)
+  @IsInt()
+  @Min(1)
+  @Max(Number.MAX_SAFE_INTEGER)
+  expectedVersion?: number;
+}
 export class BookInput extends MoveInput {
   @ApiProperty({ format: 'uuid' }) @IsUUID() patientId!: string;
 }

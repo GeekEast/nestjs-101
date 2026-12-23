@@ -946,7 +946,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/MoveInput"
+                "$ref": "#/components/schemas/RescheduleInput"
               }
             }
           }
@@ -961,6 +961,9 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "Appointment changed or the new time is unavailable"
           }
         },
         "tags": [
@@ -1924,6 +1927,23 @@
         "required": [
           "state",
           "events"
+        ]
+      },
+      "RescheduleInput": {
+        "type": "object",
+        "properties": {
+          "slotId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expectedVersion": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Version of the appointment reviewed by the caller. A stale version returns 409."
+          }
+        },
+        "required": [
+          "slotId"
         ]
       },
       "Notes": {

@@ -19,6 +19,10 @@ SCH-005:
   rule: Only a published slot can have a non-cancelled visit. A practitioner can withdraw only their own future openings in the verified clinic.
   source: apps/api/src/db/schema.ts
   anchor: ADD CONSTRAINT active_visit_requires_publication
+SCH-006:
+  rule: A reschedule carrying a reviewed version may commit only if it matches the locked appointment. A stale request changes no appointment, fact, audit or outbox entry.
+  source: apps/api/src/db/appointments.ts
+  anchor: previous!.version !== change.expectedVersion
 IAM-001:
   rule: In protected labs the selected clinic must equal the authenticated actor's clinic.
   source: apps/api/src/access/access.ts

@@ -575,6 +575,12 @@ export interface components {
       /** @enum {string} */
       role: 'patient';
     };
+    RescheduleInput: {
+      /** @description Version of the appointment reviewed by the caller. A stale version returns 409. */
+      expectedVersion?: number;
+      /** Format: uuid */
+      slotId: string;
+    };
     ScheduleEntry: {
       /** Format: uuid */
       id: string;
@@ -893,7 +899,7 @@ export interface operations {
     };
     requestBody: {
       content: {
-        'application/json': components['schemas']['MoveInput'];
+        'application/json': components['schemas']['RescheduleInput'];
       };
     };
     responses: {
@@ -904,6 +910,13 @@ export interface operations {
         content: {
           'application/json': components['schemas']['AppointmentView'];
         };
+      };
+      /** @description Appointment changed or the new time is unavailable */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
     };
   };

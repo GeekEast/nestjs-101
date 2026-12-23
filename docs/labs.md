@@ -73,7 +73,7 @@ Starting from the step 1 requests with appropriate identities, use `/appointment
 
 Admin can simulate `POST /invoices/{id}/pay` with `{"channel":"card"}` or `{"channel":"medicare"}`, then `POST /invoices/{id}/refund`. Here the ID is the appointment ID. Repeating either transition returns 409.
 
-**Design exercise.** Add `If-Match` to rescheduling. Make two clients read v1 and propose different slots. One move succeeds, the stale request gets 412 and writes no event. Compare this to the existing serialized last-write behavior.
+**Concurrency exercise.** Open one booking in two tabs and review two different times with the same clinician. Confirm both. Inspect `POST /appointments/{id}/reschedule`. Both send `expectedVersion: 1`. Only one succeeds and the other receives 409 with code `stale`. Check for one reschedule fact. Compare the [two-tab model](../formal/scheduling/Reschedule.tla) with the legacy API behavior when the version is omitted. As an extension, design an HTTP `If-Match` variant using 412 and decide how to handle conflicting preconditions.
 
 ## 6. Extract a read model
 
