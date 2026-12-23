@@ -1,3 +1,4 @@
+{{- $uuid := "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}" -}}
 {{- if not (and (regexMatch "^preview[.][a-z0-9-]+([.][a-z0-9-]+)+$" (.Values.domain | default "")) (regexMatch "^Z[A-Z0-9]+$" (.Values.zoneId | default ""))) }}{{ fail "Supply the delegated domain and hosted zone ID" }}{{ end }}
 apiVersion: cert-manager.io/v1
 kind: ClusterIssuer
@@ -55,6 +56,31 @@ data:
       resolver RESOLVER valid=5s ipv6=off;
       # Reopen projected files on new handshakes after renewal.
       map $ssl_server_name $certfile { default tls; }
+      # Browser sessions belong to one HTTPS host. Drop raw sid and parent-domain cookies.
+      map $http_cookie $preview_session {
+        default "";
+        "~(?:^|;[ ]*)__Host-careflow-preview=(?<browser_sid>{{ $uuid }})(?:;|$)" "sid=$browser_sid";
+      }
+      map $http_origin $allowed_origin {
+        "" "";
+        default "https://$host";
+      }
+      map $http_sec_fetch_site $foreign_request {
+        default 1;
+        "" 0;
+        none 0;
+        same-origin 0;
+      }
+      # Rebuild the header. Never relay an upstream Domain, Path or second cookie.
+      map $request_uri $session_endpoint {
+        default 0;
+        /api/auth/session 1;
+      }
+      map "$request_method:$session_endpoint:$upstream_status:$upstream_http_set_cookie" $issued_cookie {
+        default "";
+        "~^POST:1:201:sid=(?<issued_sid>{{ $uuid }});" "__Host-careflow-preview=$issued_sid; Path=/; Max-Age=900; Secure; HttpOnly; SameSite=Strict";
+        "~^DELETE:1:204:" "__Host-careflow-preview=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Strict";
+      }
       server {
         listen 8443 ssl default_server;
         ssl_reject_handshake on;
@@ -71,12 +97,20 @@ data:
         proxy_set_header X-Forwarded-Proto https;
         proxy_set_header X-Forwarded-For $remote_addr;
         proxy_hide_header Set-Cookie;
-        proxy_set_header Cookie "";
+        set $forward_cookie "";
+        proxy_set_header Cookie $forward_cookie;
         location ~ ^/($|app/|assets/|index[.]html$) {
           proxy_pass http://$service-web.careflow-previews.svc.cluster.local:8080;
         }
-        location / {
+        location ^~ /api/ {
+          if ($http_origin != $allowed_origin) { return 403; }
+          if ($foreign_request) { return 403; }
+          set $forward_cookie $preview_session;
+          add_header Set-Cookie $issued_cookie always;
           rewrite ^/api/(.*)$ /$1 break;
+          proxy_pass http://$service.careflow-previews.svc.cluster.local:3100;
+        }
+        location / {
           proxy_pass http://$service.careflow-previews.svc.cluster.local:3100;
         }
       }
