@@ -108,7 +108,7 @@ export class Directory {
     const query = this.db
       .getRepository(Slot)
       .createQueryBuilder('s')
-      .where('s.clinic=:clinic AND s.startsAt > now()', { clinic })
+      .where('s.clinic=:clinic AND s.published AND s.startsAt > now()', { clinic })
       .andWhere(
         `NOT EXISTS (SELECT 1 FROM appointments a WHERE a.clinic=s.clinic AND a."slotId"=s.id AND a.status <> 'cancelled')`,
       );

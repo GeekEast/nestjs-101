@@ -42,6 +42,7 @@ A directory read is a conventional controller → service → repository path. S
 | Invariant | Authority | Contention behavior |
 |---|---|---|
 | A practitioner has one slot per half-hour | Unique clinic, practitioner and start time plus UTC grid check | Duplicate publication returns 409 |
+| Active visits require published slots | [Publication foreign key](decisions/0003-postgresql.md) and clinician-scoped writes | A stale booking, move or withdrawal loses with 409. The cancelled appointment retains its original slot. |
 | A non-cancelled visit owns its slot | Partial unique index `one_per_slot` | The competing insert waits on the unique key and loses if the winner commits |
 | A patient has one visit per start time per clinic | Partial unique index `one_per_patient` | A different practitioner does not bypass it |
 | Rescheduling preserves identity | Locked visit and immutable practitioner in [apply](../apps/api/src/appointments/domain.ts) | The old slot is freed only when the update commits |

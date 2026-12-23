@@ -1,0 +1,217 @@
+.portal main.clinician-schedule {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+  align-content: start;
+  width: min(1240px, 94%);
+  padding-block: 42px 80px;
+  min-height: 0;
+}
+.clinician-schedule p {
+  padding: 0;
+  margin: 0;
+  color: var(--color-muted);
+}
+.schedule-tools,
+.week-heading,
+.week-controls > div,
+.schedule-heading p,
+.week-legend,
+.week-legend span {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.schedule-tools {
+  justify-content: space-between;
+  gap: 14px;
+}
+.schedule-heading {
+  margin-bottom: 10px;
+}
+.schedule-heading .cf-title {
+  font-size: clamp(2.7rem, 6vw, 4.5rem);
+  margin: 6px 0 12px;
+}
+
+.schedule-heading .clinician-name {
+  color: var(--color-primary);
+  font-weight: 600;
+}
+.week-heading .cf-heading {
+  font-size: clamp(1.2rem, 2.3vw, 1.65rem);
+  margin: 0 0 0 6px;
+}
+.week-board {
+  padding: 0;
+  overflow: hidden;
+  min-width: 0;
+}
+.week-legend {
+  padding: 18px 22px;
+  font-size: 0.9rem;
+  font-weight: 600;
+  gap: 24px;
+}
+.week-legend span:before {
+  content: '';
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--color-success);
+}
+.week-legend span + span:before {
+  background: var(--color-accent);
+}
+.clinician-schedule .week-empty {
+  padding: 0 22px 16px;
+}
+.week-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  border-top: 1px solid var(--color-border);
+  min-height: 315px;
+}
+.week-days section {
+  padding: 0 10px 16px;
+  min-width: 0;
+}
+.week-days section + section {
+  border-left: 1px solid var(--color-border);
+}
+.week-days h3 {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  background: var(--color-canvas);
+  padding: 14px 0;
+  margin: 0 -10px 12px;
+  font-size: 0.92rem;
+  font-weight: 600;
+}
+.week-days [aria-current] {
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+}
+.empty-day {
+  text-align: center;
+  font-size: 0.85rem;
+}
+.time-tile {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  text-align: left;
+  font-size: 0.82rem;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+  border-radius: var(--radius-field);
+  padding: 12px 10px;
+  margin-top: 8px;
+  min-height: 68px;
+}
+.time-tile strong {
+  grid-column: 1 / -1;
+  font-size: 0.88rem;
+}
+.time-tile.available {
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  font-size: 0.77rem;
+  background: var(--color-success-soft);
+  color: var(--color-success);
+}
+.time-tile.available:hover {
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+.withdraw-action {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.time-tile.reserved {
+  background: var(--color-tint);
+  color: var(--color-primary);
+}
+.time-tile.elapsed {
+  background: var(--color-canvas);
+  color: var(--color-muted);
+}
+.add-hours,
+.schedule-error {
+  padding: 22px;
+  display: grid;
+  gap: 16px;
+}
+.range-fields {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+  align-items: end;
+  gap: 14px;
+}
+@media (max-width: 1190px) {
+  .time-tile.available {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 1000px) {
+  .week-days {
+    display: block;
+  }
+  .week-days section {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(144px, 1fr));
+    column-gap: 8px;
+  }
+  .week-days h3 {
+    grid-column: 1/-1;
+    justify-content: start;
+    padding: 10px 16px;
+    margin-bottom: 4px;
+  }
+  .week-days section + section {
+    border-left: none;
+  }
+  .empty-day {
+    text-align: left;
+    margin-left: 6px;
+  }
+  .range-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 580px) {
+  .portal main.clinician-schedule {
+    width: 91%;
+    padding-block: 24px 52px;
+    gap: 16px;
+  }
+  .week-heading .cf-heading {
+    order: -1;
+    flex-basis: 100%;
+    margin: 0;
+  }
+  .range-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .week-controls > div {
+    gap: 6px;
+  }
+  .week-controls .week-heading {
+    display: contents;
+  }
+  .week-controls h2 {
+    flex-basis: 100%;
+  }
+  .week-controls {
+    justify-content: start;
+    gap: 6px;
+  }
+  .week-controls > div button {
+    padding-inline: 10px;
+  }
+  .week-days section {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

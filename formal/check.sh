@@ -27,13 +27,14 @@ check() {
 }
 
 scheduling() {
-  echo "Scheduling SlotIndex=$1 PatientIndex=$2"
-  check Scheduling "$3" <<EOF
+  echo "Scheduling SlotIndex=$1 PatientIndex=$2 PublicationFK=$3"
+  check Scheduling "$4" <<EOF
 INIT Init
 NEXT Next
 CONSTANTS SlotIndex = $1
           PatientIndex = $2
-INVARIANTS UniqueSlot UniquePatient
+          PublicationFK = $3
+INVARIANTS UniqueSlot UniquePatient ActivePublished
 EOF
 }
 
@@ -63,9 +64,10 @@ case "$target" in
   *) echo "Expected scheduling, delivery, waiting, breaker or all" >&2; exit 2 ;;
 esac
 if [ "$target" = all ] || [ "$target" = scheduling ]; then
-  scheduling TRUE TRUE safe
-  scheduling FALSE TRUE UniqueSlot
-  scheduling TRUE FALSE UniquePatient
+  scheduling TRUE TRUE TRUE safe
+  scheduling TRUE TRUE FALSE ActivePublished
+  scheduling FALSE TRUE TRUE UniqueSlot
+  scheduling TRUE FALSE TRUE UniquePatient
 fi
 if [ "$target" = all ] || [ "$target" = delivery ]; then
   protocol Lease normal 'Fenced OneEffect' safe

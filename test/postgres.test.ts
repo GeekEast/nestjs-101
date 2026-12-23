@@ -391,3 +391,123 @@ test('[IAM-001 SCH-001] sample schedules survive restart and remain clinic-speci
   cleanups.push(() => replica.close());
   assert.deepEqual(await db.query('SELECT id FROM slots ORDER BY id'), before);
 });
+
+test('[SCH-005 IAM-001 SCH-003] only the owning practitioner publishes and withdraws a whole available range', async (t) => {
+  const { http, staff, patient, db } = await clinic(t, 'clinics');
+  const doctor = await staff('doctor'),
+    other = await staff('second'),
+    p = await patient();
+  const path = '/clinician/availability';
+  const range = { startsAt: '2099-01-05T22:00:00Z', endsAt: '2099-01-06T01:00:00Z' };
+  const publish = () => http.post(path).set(doctor.headers);
+  const week = () => http.get(path + '?from=2099-01-05').set(doctor.headers);
+  await http.get(path + '?from=2099-01-05').expect(401);
+  for (const user of [p, await staff('desk'), await staff('admin')]) {
+    await http
+      .get(path + '?from=2099-01-05')
+      .set(user.headers)
+      .expect(403);
+    await http.post(path).set(user.headers).send(range).expect(403);
+  }
+  await publish().set('x-clinic', 'south').send(range).expect(403);
+  await publish()
+    .send({ ...range, doctorId: other.id })
+    .expect(400);
+  await publish()
+    .send({ ...range, endsAt: range.startsAt })
+    .expect(400);
+  await publish()
+    .send({ ...range, startsAt: '2099-01-05T22:15:00Z' })
+    .expect(400);
+  await publish()
+    .send({ ...range, endsAt: '2099-01-06T14:00:00Z' })
+    .expect(400);
+  await publish()
+    .send({ startsAt: '2020-01-01T01:00:00Z', endsAt: '2020-01-01T02:00:00Z' })
+    .expect(422);
+  await publish().send(range).expect(201, { count: 6 });
+  await publish()
+    .send({ ...range, startsAt: '2099-01-05T21:00:00Z' })
+    .expect(409);
+  const slots = (await week().expect(200)).body;
+  assert.equal(slots.length, 6);
+  assert.deepEqual((await http.get(path + '?from=2099-01-05').set(other.headers)).body, []);
+  const id = slots[0].id;
+  const withdraw = () => http.delete(path + '/' + id);
+  await withdraw().set(other.headers).expect(404);
+  await withdraw().set(p.headers).expect(403);
+  await withdraw()
+    .set((await staff('doctor', 'south')).headers)
+    .expect(404);
+  const book = () =>
+    http.post('/appointments').set(p.headers).send({ patientId: p.id, slotId: id });
+  const appt = (await book().expect(201)).body;
+  await withdraw().set(doctor.headers).expect(409);
+  const booked = (await week()).body[0];
+  assert.deepEqual(booked, { id, startsAt: '2099-01-05T22:00:00.000Z', patientName: 'Test' });
+  await http
+    .post('/appointments/' + appt.id + '/cancel')
+    .set(p.headers)
+    .expect(201);
+  await withdraw().set(doctor.headers).expect(204);
+  await book().expect(409);
+  assert.equal((await http.get('/slots').set(p.headers)).body.length, 5);
+  assert.equal((await week()).body.length, 5);
+  await publish()
+    .send({ ...range, endsAt: '2099-01-05T22:30:00Z' })
+    .expect(201, { count: 1 });
+  assert.equal((await week()).body.length, 6);
+  assert.equal(
+    (await db.query("SELECT * FROM appointments WHERE status='cancelled'")).length,
+    1,
+  );
+  assert.equal((await db.query("SELECT * FROM audit WHERE action='slot.published'")).length, 7);
+});
+
+test('[SCH-005 SCH-001] competing API replicas cannot book and withdraw the same opening', async (t) => {
+  const { config, cleanups, staff, patient, http, slot, db } = await clinic(t, 'clinics');
+  const replica = await api(config);
+  cleanups.push(() => replica.close());
+  const d = await staff('doctor'),
+    p = await patient();
+  const slotId = await slot(d);
+  const responses = await Promise.all([
+    http.post('/appointments').set(p.headers).send({ slotId, patientId: p.id }),
+    request(replica.getHttpServer())
+      .delete('/clinician/availability/' + slotId)
+      .set(d.headers),
+  ]);
+  const [a, b] = responses.map((r) => r.status);
+  assert.ok((a === 201 && b === 409) || (a === 409 && b === 204), [a, b].join(','));
+  const [row] = await db.query('SELECT published FROM slots WHERE id=$1', [slotId]);
+  assert.equal(row.published, a === 201);
+  assert.equal((await db.query('SELECT * FROM facts')).length, a === 201 ? 1 : 0);
+});
+
+test('[SCH-005 EVT-002] moving to a withdrawn time preserves the original visit and outbox', async (t) => {
+  const { http, staff, patient, slot, db } = await clinic(t, 'clinics');
+  const doctor = await staff('doctor'),
+    p = await patient();
+  const original = await slot(doctor),
+    target = await slot(doctor, '2099-01-01T09:30:00Z');
+  const visit = await http
+    .post('/appointments')
+    .set(p.headers)
+    .send({ slotId: original, patientId: p.id })
+    .expect(201);
+  await http
+    .delete('/clinician/availability/' + target)
+    .set(doctor.headers)
+    .expect(204);
+  await http
+    .post('/appointments/' + visit.body.id + '/reschedule')
+    .set(p.headers)
+    .send({ slotId: target })
+    .expect(409);
+  assert.deepEqual(await db.query('SELECT "slotId", version FROM appointments'), [
+    { slotId: original, version: 1 },
+  ]);
+  for (const table of ['facts', 'outbox']) {
+    assert.equal((await db.query('SELECT * FROM ' + table)).length, 1);
+  }
+});

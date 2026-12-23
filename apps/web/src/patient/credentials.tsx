@@ -6,9 +6,11 @@ import { clinicFromUrl, clinics, login, register, type Clinic } from './identity
 type Problems = { name?: string; handle?: string; password?: string; form?: string };
 
 export function Credentials({
+  clinician,
   notice,
   signedIn,
 }: {
+  clinician: boolean;
   notice?: string;
   signedIn: (clinic: Clinic) => void;
 }) {
@@ -29,7 +31,9 @@ export function Credentials({
     const password = String(values.get('password') ?? '');
     const errors: Problems = {};
     if (create && !name) errors.name = 'Enter a display name.';
-    if (!/^p_[a-z0-9_]{2,40}$/.test(handle))
+    if (clinician && !/^(doctor|second|dr_[a-z0-9_]{2,40})$/.test(handle))
+      errors.handle = 'Enter your clinic-issued username.';
+    if (!clinician && !/^p_[a-z0-9_]{2,40}$/.test(handle))
       errors.handle = 'Start with p_ and add 2–40 lowercase letters, numbers or underscores.';
     if (!password || (create && [...password].length < 12))
       errors.password = create ? 'Use at least 12 characters.' : 'Enter your password.';
@@ -114,12 +118,12 @@ export function Credentials({
       )}
       <TextField
         name="handle"
-        label="Patient username"
-        placeholder="p_jamie"
+        label={clinician ? 'Clinician username' : 'Patient username'}
+        placeholder={clinician ? 'dr_lee' : 'p_jamie'}
         autoCapitalize="none"
         spellCheck={false}
         autoComplete="username"
-        maxLength={42}
+        maxLength={clinician ? 43 : 42}
         required
         disabled={busy}
         hint={
@@ -156,21 +160,23 @@ export function Credentials({
         {busy ? 'Please wait…' : create ? 'Create account' : 'Sign in'}
         <ArrowRight size={18} aria-hidden />
       </Button>
-      <div className="switch-form">
-        {create ? 'Already registered?' : 'New to CareFlow?'}
-        <button
-          disabled={busy}
-          type="button"
-          onClick={() => {
-            setCreate(!create);
-            show({});
-            reveal(false);
-            setMessage(undefined);
-          }}
-        >
-          {create ? 'Sign in' : 'Create account'}
-        </button>
-      </div>
+      {!clinician && (
+        <div className="switch-form">
+          {create ? 'Already registered?' : 'New to CareFlow?'}
+          <button
+            disabled={busy}
+            type="button"
+            onClick={() => {
+              setCreate(!create);
+              show({});
+              reveal(false);
+              setMessage(undefined);
+            }}
+          >
+            {create ? 'Sign in' : 'Create account'}
+          </button>
+        </div>
+      )}
     </form>
   );
 }

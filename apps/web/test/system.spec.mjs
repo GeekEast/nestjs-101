@@ -11,7 +11,14 @@ async function checkAccess(page, scope) {
   ).toEqual([]);
 }
 
-for (const example of ['foundations', 'actions', 'fields', 'feedback', 'appointment-states']) {
+for (const example of [
+  'foundations',
+  'actions',
+  'fields',
+  'feedback',
+  'appointment-states',
+  'availability-states',
+]) {
   test('Storybook · ' + example, async ({ page }) => {
     await page.goto(
       'http://127.0.0.1:6196/iframe.html?id=careflow-system--' + example + '&viewMode=story',

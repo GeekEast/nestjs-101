@@ -240,6 +240,38 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/clinician/availability': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['AvailabilityController_week'];
+    put?: never;
+    post: operations['AvailabilityController_publish'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/clinician/availability/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete: operations['AvailabilityController_withdraw'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/invoices/{id}': {
     parameters: {
       query?: never;
@@ -517,6 +549,22 @@ export interface components {
       role: 'practitioner';
       specialty: string;
     };
+    Published: {
+      count: number;
+    };
+    RangeInput: {
+      /**
+       * Format: date-time
+       * @description Exclusive end
+       * @example 2035-02-02T01:00:00Z
+       */
+      endsAt: string;
+      /**
+       * Format: date-time
+       * @example 2035-02-01T22:00:00Z
+       */
+      startsAt: string;
+    };
     RegisteredPatient: {
       /** @enum {string} */
       clinic: 'north' | 'south' | 'sandbox';
@@ -526,6 +574,13 @@ export interface components {
       name: string;
       /** @enum {string} */
       role: 'patient';
+    };
+    ScheduleEntry: {
+      /** Format: uuid */
+      id: string;
+      patientName: string | null;
+      /** Format: date-time */
+      startsAt: string;
     };
     SessionView: {
       /** @enum {string} */
@@ -983,6 +1038,90 @@ export interface operations {
     };
     responses: {
       201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  AvailabilityController_week: {
+    parameters: {
+      query: {
+        /** @description First Sydney calendar date, inclusive */
+        from: string;
+      };
+      header?: {
+        'x-clinic'?: 'north' | 'south';
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ScheduleEntry'][];
+        };
+      };
+    };
+  };
+  AvailabilityController_publish: {
+    parameters: {
+      query?: never;
+      header?: {
+        'x-clinic'?: 'north' | 'south';
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['RangeInput'];
+      };
+    };
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Published'];
+        };
+      };
+      /** @description Overlap. No changes applied. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  AvailabilityController_withdraw: {
+    parameters: {
+      query?: never;
+      header?: {
+        'x-clinic'?: 'north' | 'south';
+      };
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description An active visit owns this time. */
+      409: {
         headers: {
           [name: string]: unknown;
         };

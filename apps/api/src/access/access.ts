@@ -18,7 +18,7 @@ import { promisify } from 'node:util';
 import { Request } from 'express';
 import { DataSource } from 'typeorm';
 import { Member } from '../db/schema';
-import { seedSampleSchedule } from '../db/sample-schedule';
+import { sampleClinicians, seedSampleSchedule } from '../db/sample-schedule';
 import type { Clinic } from '@careflow/contracts';
 import { Actor, Claim, Role } from '../appointments/domain';
 import { SETTINGS, Settings } from '../settings';
@@ -159,6 +159,8 @@ export class Identity implements OnApplicationBootstrap {
       [digest(id)],
     );
     if (!member) throw new UnauthorizedException();
+    if (member.role === 'practitioner')
+      member.name = sampleClinicians.get(member.handle)?.name ?? member.name;
     req.currentSession = member;
     const { id: memberId, clinic, role } = member;
     return { id: memberId, clinic, role, claims: claims[role] };

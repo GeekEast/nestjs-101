@@ -31,7 +31,7 @@ In review, link the rule, failure case and evidence. If the implementation chang
 |---|---|---|
 | Domain transitions, credential configuration, DTO validation | Node tests with literal fixtures and controlled clocks | `pnpm test` |
 | Assignment, constraints, rollback and concurrent writes | Two Nest application instances and a real PostgreSQL database | `pnpm test:db` |
-| Interleavings of simultaneous bookings | [TLA+ scheduling model](../../formal/scheduling/README.md) with each uniqueness constraint disabled in turn | `pnpm model:check` |
+| Concurrent bookings and withdrawal | [TLA+ scheduling model](../../formal/scheduling/README.md) with each uniqueness constraint and publication check disabled in turn | `pnpm model:check` |
 | Crash windows and duplicate delivery | [TLA+ delivery model](../../formal/delivery/README.md) with safety, recovery and counterexample checks | `pnpm model:check delivery` |
 | Different retry histories on a real database | Seeded fast-check plans with a queue model and PostgreSQL | `pnpm test:property` |
 | Inbox membership, replay, amounts and access | Lean proofs, offline after the first Docker build | `pnpm proof:check` |
@@ -57,7 +57,7 @@ The baseline is [57a8266](https://github.com/GeekEast/nestjs-101/commit/57a8266)
 | JWT guard | HTTP and session cases | [Guard unit test](../../apps/api/test/edges.test.ts) for expiry, clinic, roles and claims plus [HTTP denials](../../test/postgres.test.ts) |
 | Transaction rollback | Covered | [SQL fault injection](../../test/postgres.test.ts) fails the outbox insert and checks five tables |
 | Patient booking flow | Separate steps | [HTTP E2E](../../test/postgres.test.ts) discovers slots, books, moves, cancels and reads history on a loopback port |
-| Multi-instance scheduling | Covered | [Two server races](../../test/postgres.test.ts) and [TLA+](../../formal/scheduling/Scheduling.tla) for both unique indexes |
+| Multi-instance scheduling | Covered | [Replica races](../../test/postgres.test.ts) and [TLA+](../../formal/scheduling/Scheduling.tla) for both unique indexes and the publication foreign key. [Generated ranges](../../apps/api/test/availability.property.test.ts) cover both Sydney clock changes. |
 | Outbox and Inbox | Fixed retries and TLC | [Generated retries](../../test/delivery.property.test.ts), [TLA+](../../formal/delivery/Delivery.tla) and [Lean](../../formal/lean/CareFlow.lean) for unique stored IDs |
 | Worker crash | Covered | [Real child exits](../../test/crash-worker.ts) before and after SQL commit, [system recovery](../../test/system.test.ts) and TLC crash cycles |
 | Relay takeover | Expired claim | [Lease model](../../formal/delivery/Lease.tla) and [SQL race](../../test/cloud.test.ts) fence an old confirmation |

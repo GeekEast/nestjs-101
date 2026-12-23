@@ -39,8 +39,9 @@ class SqlErrors implements ExceptionFilter {
   catch(error: QueryFailedError, host: ArgumentsHost) {
     const db = error.driverError as Error & { code?: string; constraint?: string };
     if (
-      db.code === '23505' &&
-      ['one_per_slot', 'one_per_patient'].includes(db.constraint ?? '')
+      (db.code === '23505' &&
+        ['one_per_slot', 'one_per_patient'].includes(db.constraint ?? '')) ||
+      (db.code === '23503' && db.constraint === 'active_visit_requires_publication')
     ) {
       return new ClinicalErrors().catch(new RuleViolation('occupied'), host);
     }
