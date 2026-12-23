@@ -44,6 +44,10 @@ test('publish one clickable comment, ignore imitations and update the bot commen
   assert.equal(writes[0].method, 'POST');
   assert.ok(writes[0].body.includes('[Open Web](https://pr-18.preview.example.org/)'));
   assert.match(writes[0].body, /\(https:\/\/pr-18\.preview\.example\.org\/docs\)/);
+  assert.ok(
+    writes[0].body.includes('[Clinician](https://pr-18.preview.example.org/clinician)'),
+  );
+  assert.ok(writes[0].body.includes('[Patient](https://pr-18.preview.example.org/patient)'));
   assert.match(writes[0].body, /Tailscale/);
   assert.equal(publication(pr, pages.flat()), 'https://pr-18.preview.example.org');
   assert.equal(publication(pr, pages[0]), undefined);

@@ -7,9 +7,10 @@ const dir = 'infra/tailscale/ingress';
 const routes = read(dir + '/services.yaml');
 
 function check(items) {
-  assert.equal(items.length, 3);
+  assert.equal(items.length, 4);
   for (const [id, name, number] of [
     ['api', 'careflow-api', 3100],
+    ['clinician', 'careflow-web', 8080],
     ['web', 'careflow-web', 8080],
     ['grafana', 'grafana', 3000],
   ]) {

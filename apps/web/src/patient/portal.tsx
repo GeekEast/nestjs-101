@@ -5,6 +5,7 @@ import { Hills } from '../design/art';
 import { Appointments } from './appointments';
 import { Credentials } from './credentials';
 import {
+  currentPortal,
   clinicFromUrl,
   clinics,
   logout,
@@ -41,7 +42,7 @@ export function Portal({ clinician }: { clinician: boolean }) {
   useEffect(() => {
     void check();
     if ('BroadcastChannel' in window) {
-      channel.current = new BroadcastChannel('careflow-session');
+      channel.current = new BroadcastChannel('careflow-session-' + currentPortal);
       channel.current.onmessage = () => void check('Your session changed in another tab.');
     }
     const onShow = (event: PageTransitionEvent) => {

@@ -31,6 +31,10 @@ IAM-002:
   rule: Only the patient and the assigned practitioner can read that appointment's chart. Notes stay out of event payloads and audit entries.
   source: apps/api/src/appointments/domain.ts
   anchor: function canReadChart
+IAM-003:
+  rule: A browser portal may issue, use and revoke sessions only for its designated role. Patient and clinician sessions have independent lifetimes.
+  source: apps/api/src/access/access.ts
+  anchor: function portalRole
 CLN-001:
   rule: Only the assigned practitioner can complete an in-progress consultation.
   source: apps/api/src/care/consultations.ts

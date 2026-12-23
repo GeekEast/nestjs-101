@@ -4,7 +4,7 @@ import { SessionChanged } from '../patient/schedule';
 
 export type Entry = components['schemas']['ScheduleEntry'];
 export type Edit = components['schemas']['RangeInput'] | { id: string };
-const api = createApiClient();
+const api = createApiClient('clinician');
 const path = '/clinician/availability';
 const params = (clinic: Clinic) => ({ header: { 'x-clinic': clinic } });
 function check(status: number) {

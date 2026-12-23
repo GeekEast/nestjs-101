@@ -35,6 +35,14 @@ test('only declared Dev ingresses are used and unhealthy or missing deployments 
   assert.ok(
     result.links.some((l) => l.url === 'https://' + fqdn('careflow-dev-api') + '/docs'),
   );
+  assert.ok(
+    result.links.some(
+      (l) => l.url === 'https://' + fqdn('careflow-dev-clinician') + '/clinician',
+    ),
+  );
+  assert.ok(
+    result.links.some((l) => l.url === 'https://' + fqdn('careflow-dev-web') + '/patient'),
+  );
   const checks = await diagnose(result, 'dev', mock, async (url, opts) => {
     assert.equal(opts.redirect, 'manual');
     return { status: url.endsWith('/health/ready') ? 503 : 200 };
@@ -80,9 +88,9 @@ test('unknown Kubernetes contexts are never queried and matching peers can still
     return 'other-cluster';
   });
   assert.deepEqual(calls.at(-1), ['kubectl', 'config', 'current-context']);
-  assert.equal(r.links.length, 1);
+  assert.equal(r.links.length, 2);
   assert.equal(r.links[0].source, 'tailscale');
-  assert.equal(r.missing.length, 2);
+  assert.equal(r.missing.length, 3);
 });
 
 test('reject off-tailnet addresses, redirects and timeout responses', async () => {

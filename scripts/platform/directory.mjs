@@ -9,7 +9,7 @@ const api = [
 const web = ['Web', '/'];
 const grafana = ['Grafana', '/d/careflow', '/api/health'];
 const endpoints = {
-  'careflow-web': [web],
+  'careflow-web': [web, ['Patient', '/patient']],
   'careflow-api': [...api, ['API readiness', '/health/ready']],
   grafana: [grafana],
 };
@@ -24,11 +24,17 @@ export function directory(read) {
     assert.equal(spec.ingressClassName, 'tailscale');
     assert.match(host, /^careflow-dev-[a-z0-9-]+$/);
     assert.ok(Object.hasOwn(endpoints, service), 'Register links for ' + service);
-    return { name: metadata.name, host, service, links: endpoints[service] };
+    return {
+      name: metadata.name,
+      host,
+      service,
+      links:
+        host === 'careflow-dev-clinician' ? [['Clinician', '/clinician']] : endpoints[service],
+    };
   });
   assert.deepEqual(
     routes.map((r) => r.service).sort(),
-    Object.keys(endpoints).sort(),
+    [...Object.keys(endpoints), 'careflow-web'].sort(),
     'Review the Dev ingress directory',
   );
   assert.equal(
@@ -88,7 +94,7 @@ export function environments({ read }) {
     '',
     '## PR previews',
     '',
-    'Use `pnpm dev:links --env preview` or the [published PR comment](../runbooks/private-previews.md) for Web and Swagger. Keep Tailscale connected. Publication can precede readiness.',
+    'Use `pnpm dev:links --env preview` or the [published PR comment](../runbooks/private-previews.md) for Patient, Clinician, Web and Swagger. Keep Tailscale connected. Publication can precede readiness.',
     '',
     '## Operations',
     '',

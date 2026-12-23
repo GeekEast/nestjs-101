@@ -37,6 +37,62 @@ test('[WRM-001 EVT-002] cloud matching consumes a ticket only if the booking com
   assert.equal((await db.query('SELECT * FROM outbox')).length, 2);
 });
 
+test('[IAM-003] a portal can only issue, use and revoke its own role sessions', async (t) => {
+  const { http, config, register, staff, db } = await clinic(t, 'cloud');
+  const { handle, password } = await register();
+  const patient: { handle: string; password: string } = { handle, password };
+  const clinician = { handle: 'doctor', password: config.passwords.doctor };
+  const header = 'x-careflow-portal';
+  const path = '/auth/session';
+  const login = (portal: string, input: typeof patient) =>
+    http.post(path).set(header, portal).send(input);
+  await login('patient', clinician).expect(403);
+  await login('clinician', patient).expect(403);
+  await login('clinician', { handle: 'admin', password: config.passwords.admin }).expect(403);
+  await login('unknown', patient).expect(400);
+  await http.post('/auth/token').set(header, 'clinician').send(patient).expect(403);
+  await http.post('/auth/token').set(header, 'patient').send(patient).expect(201);
+  assert.equal((await db.query('SELECT 1 FROM sessions')).length, 0);
+  const enter = async (portal: string, input: typeof patient) => {
+    const response = await login(portal, input).expect(201);
+    const raw = response.headers['set-cookie'][0];
+    assert.ok(raw.startsWith('__Host-careflow-' + portal + '='));
+    assert.match(raw, /^__Host-careflow-\w+=.*; Path=\/; .*HttpOnly; Secure; SameSite=Strict/);
+    assert.doesNotMatch(raw, /Domain=/i);
+    return { [header]: portal, Cookie: raw.split(';')[0] as string };
+  };
+  const p = await enter('patient', patient);
+  const c = await enter('clinician', clinician);
+  for (const [own, other] of [
+    [p, c],
+    [c, p],
+  ]) {
+    await http
+      .get(path)
+      .set({ ...own, Cookie: other.Cookie })
+      .expect(401);
+    const wrong = {
+      ...own,
+      Cookie: own.Cookie.split('=')[0] + '=' + other.Cookie.split('=')[1],
+    };
+    await http.get(path).set(wrong).expect(403);
+    await http.get('/practitioners').set(wrong).expect(403);
+    await http.delete(path).set(wrong).expect(204);
+    await http.get(path).set(other).expect(200);
+  }
+  await http
+    .get('/practitioners')
+    .set((await staff('doctor')).headers)
+    .set(header, 'patient')
+    .expect(403);
+  await http.get(path).set(p).set('x-clinic', 'south').expect(403);
+  await http.delete(path).set(p).expect(204);
+  await http.get(path).set(p).expect(401);
+  await http.get(path).set(c).expect(200);
+  await http.delete(path).set(c).expect(204);
+  await http.get(path).set(c).expect(401);
+});
+
 test('[IAM-001] cloud replicas share expiry, clinic checks and logout without sticky routing', async (t) => {
   const { http, config, cleanups, db } = await clinic(t, 'cloud');
   const peer = await api(config);

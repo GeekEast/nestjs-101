@@ -48,8 +48,32 @@ export async function encode(password: string, salt: string = randomUUID()) {
   return salt + ':' + key.toString('hex');
 }
 
-function sid(req: Request) {
-  return req.headers.cookie?.match(/(?:^|;\s*)sid=([a-f0-9-]{36})(?:;|$)/)?.[1];
+// Dev Web replaces this header. It can narrow access but never grant a role.
+export function portalRole(req: Request) {
+  const portal = req.header('x-careflow-portal');
+  if (portal === undefined) return undefined;
+  if (portal === 'patient') return 'patient';
+  if (portal === 'clinician') return 'practitioner';
+  throw new BadRequestException('Unknown portal');
+}
+
+export function sessionName(req: Request, config: Settings) {
+  const role = portalRole(req);
+  if (!role) return 'sid';
+  return (
+    (config.lab === 'cloud' ? '__Host-careflow-' : 'sid-') +
+    (role === 'patient' ? 'patient' : 'clinician')
+  );
+}
+
+function sid(req: Request, config: Settings) {
+  const name = sessionName(req, config);
+  return req.headers.cookie
+    ?.split(';')
+    .map((pair) => pair.trim())
+    .find((pair) => pair.startsWith(name + '='))
+    ?.slice(name.length + 1)
+    .match(/^[a-f0-9-]{36}$/)?.[0];
 }
 
 const digest = (id: string) => createHash('sha256').update(id).digest('hex');
@@ -137,8 +161,12 @@ export class Identity implements OnApplicationBootstrap {
     return id;
   }
   async logout(req: Request) {
-    const id = sid(req);
-    if (id) await this.db.query('DELETE FROM sessions WHERE digest=$1', [digest(id)]);
+    const id = sid(req, this.config);
+    if (id)
+      await this.db.query(
+        'DELETE FROM sessions s USING members m WHERE s.digest=$1 AND m.id=s.member_id AND m.clinic=s.clinic AND ($2::text IS NULL OR m.role=$2)',
+        [digest(id), portalRole(req) ?? null],
+      );
   }
   async authenticate(req: SessionRequest): Promise<Actor> {
     const auth = req.header('authorization');
@@ -150,7 +178,7 @@ export class Identity implements OnApplicationBootstrap {
         throw new UnauthorizedException();
       }
     }
-    const id = sid(req);
+    const id = sid(req, this.config);
     if (!id) throw new UnauthorizedException();
     const [member]: SessionRequest['currentSession'][] = await this.db.query(
       `SELECT m.clinic,m.id,m.role,m.name,m.handle,s.expires_at AS "expiresAt" FROM sessions s
@@ -194,10 +222,12 @@ export class AccessGuard implements CanActivate {
     req.selected = clinic;
     if (this.reflector.get('public', route)) return true;
     const actor = (req.actor = await this.identity.authenticate(req));
+    const required = portalRole(req);
     const roles = this.reflector.get<Role[]>('roles', route);
     const claim = this.reflector.get<Claim>('claim', route);
     if (
       actor.clinic !== clinic ||
+      (required && actor.role !== required) ||
       (roles && !roles.includes(actor.role)) ||
       (claim && !actor.claims.includes(claim))
     )

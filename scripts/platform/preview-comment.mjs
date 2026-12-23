@@ -61,6 +61,16 @@ export function updatePreviewComment({ number, revision, zone, mode }, api = git
       throw Error('Set PREVIEW_ZONE to the delegated preview hostname');
     const url = 'https://pr-' + number + '.' + zone + '/docs';
     lines.push(
+      '[Patient](https://pr-' +
+        number +
+        '.' +
+        zone +
+        '/patient) · [Clinician](https://pr-' +
+        number +
+        '.' +
+        zone +
+        '/clinician)',
+      '',
       '[Open Web](https://pr-' +
         number +
         '.' +

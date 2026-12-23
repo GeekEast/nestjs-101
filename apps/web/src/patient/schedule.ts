@@ -6,7 +6,7 @@ export type Doctor = components['schemas']['PractitionerView'];
 export type Visit = components['schemas']['AppointmentView'];
 export type Change = { book: Slot } | { cancel: Visit } | { move: Visit; to: Slot };
 export const pageSize = 24;
-const api = createApiClient();
+const api = createApiClient('patient');
 
 export class SessionChanged extends Error {}
 

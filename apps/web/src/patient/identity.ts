@@ -3,7 +3,10 @@ import { createApiClient, type components } from '@careflow/api-client';
 export type Session = components['schemas']['SessionView'];
 export type Clinic = Session['clinic'];
 export const clinics = { north: 'North clinic', south: 'South clinic' };
-const api = createApiClient();
+export const currentPortal = /^\/clinician\/?$/.test(location.pathname)
+  ? 'clinician'
+  : 'patient';
+const api = createApiClient(currentPortal);
 
 export function clinicFromUrl(): Clinic {
   return new URLSearchParams(location.search).get('clinic') === 'south' ? 'south' : 'north';

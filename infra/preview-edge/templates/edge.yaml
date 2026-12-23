@@ -57,9 +57,12 @@ data:
       # Reopen projected files on new handshakes after renewal.
       map $ssl_server_name $certfile { default tls; }
       # Browser sessions belong to one HTTPS host. Drop raw sid and parent-domain cookies.
-      map $http_cookie $preview_session {
+      # One PR origin. Forward only the cookie selected by the browser client.
+      map "$http_x_careflow_portal:$http_cookie" $preview_session {
         default "";
-        "~(?:^|;[ ]*)__Host-careflow-preview=(?<browser_sid>{{ $uuid }})(?:;|$)" "sid=$browser_sid";
+        {{- range $portal := list "patient" "clinician" }}
+        "~^{{ $portal }}:(?:.*;[ ]*)?__Host-careflow-{{ $portal }}=(?<{{ $portal }}_sid>{{ $uuid }})(?:;|$)" "__Host-careflow-{{ $portal }}=${{ $portal }}_sid";
+        {{- end }}
       }
       map $http_origin $allowed_origin {
         "" "";
@@ -76,10 +79,12 @@ data:
         default 0;
         /api/auth/session 1;
       }
-      map "$request_method:$session_endpoint:$upstream_status:$upstream_http_set_cookie" $issued_cookie {
+      map "$http_x_careflow_portal:$request_method:$session_endpoint:$upstream_status:$upstream_http_set_cookie" $issued_cookie {
         default "";
-        "~^POST:1:201:sid=(?<issued_sid>{{ $uuid }});" "__Host-careflow-preview=$issued_sid; Path=/; Max-Age=900; Secure; HttpOnly; SameSite=Strict";
-        "~^DELETE:1:204:" "__Host-careflow-preview=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Strict";
+        {{- range $portal := list "patient" "clinician" }}
+        "~^{{ $portal }}:POST:1:201:__Host-careflow-{{ $portal }}=(?<issued_{{ $portal }}>{{ $uuid }});" "__Host-careflow-{{ $portal }}=$issued_{{ $portal }}; Path=/; Max-Age=900; Secure; HttpOnly; SameSite=Strict";
+        "~^{{ $portal }}:DELETE:1:204:" "__Host-careflow-{{ $portal }}=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Strict";
+        {{- end }}
       }
       server {
         listen 8443 ssl default_server;

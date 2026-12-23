@@ -10,7 +10,8 @@ import { parseAllDocuments } from 'yaml';
 
 const host = 'pr-43.preview.example.test';
 const id = '00000000-0000-4000-8000-000000000001';
-const name = '__Host-careflow-preview';
+const name = '__Host-careflow-patient';
+const staff = '__Host-careflow-clinician';
 const run = (cmd, ...args) => execFileSync(cmd, args, { encoding: 'utf8' }).trim();
 const objects = parseAllDocuments(
   run(
@@ -43,7 +44,9 @@ const config = objects
       listen 3100;
       set $value "${id}";
       if ($http_x_bad) { set $value "invalid"; }
-      add_header Set-Cookie "sid=$value; Domain=example.test; Path=/other" always;
+      set $role $http_x_careflow_portal;
+      if ($http_x_wrong) { set $role clinician; }
+      add_header Set-Cookie "__Host-careflow-$role=$value; Domain=example.test; Path=/other" always;
       add_header Set-Cookie "tracking=api" always;
       if ($request_method = DELETE) { return 204; }
       if ($http_x_denied) { return 401 'denied'; }
@@ -108,7 +111,7 @@ try {
           agent: false,
           path,
           method,
-          headers: { host, ...headers },
+          headers: { host, 'x-careflow-portal': 'patient', ...headers },
         },
         (res) => {
           let body = '';
@@ -148,7 +151,7 @@ try {
   ]);
   assert.deepEqual(await send(session, 'GET', { cookie, 'sec-fetch-site': 'same-origin' }), [
     200,
-    'api:sid=' + id,
+    'api:' + name + '=' + id,
     [],
   ]);
   assert.deepEqual(await send(session, 'DELETE', { cookie }), [
@@ -156,7 +159,43 @@ try {
     '',
     [name + '=; Path=/; Max-Age=0' + attrs],
   ]);
+  const both = cookie + '; ' + staff + '=' + id;
+  const doctor = { 'x-careflow-portal': 'clinician', cookie: both };
+  assert.deepEqual(await send(session, 'GET', { cookie: both }), [
+    200,
+    'api:' + name + '=' + id,
+    [],
+  ]);
+  assert.deepEqual(await send(session, 'GET', doctor), [200, 'api:' + staff + '=' + id, []]);
+  assert.deepEqual(await send(session, 'POST', doctor), [
+    201,
+    '/auth/session',
+    [staff + '=' + id + '; Path=/; Max-Age=900' + attrs],
+  ]);
+  assert.deepEqual(await send(session, 'DELETE', doctor), [
+    204,
+    '',
+    [staff + '=; Path=/; Max-Age=0' + attrs],
+  ]);
+  assert.deepEqual(await send(session, 'POST', { 'x-wrong': 'yes' }), [
+    201,
+    '/auth/session',
+    [],
+  ]);
+  for (const portal of ['', 'support', 'patient,clinician']) {
+    assert.deepEqual(
+      await send(session, 'GET', { 'x-careflow-portal': portal, cookie: both }),
+      [200, 'api:', []],
+    );
+    assert.deepEqual(await send(session, 'POST', { 'x-careflow-portal': portal }), [
+      201,
+      '/auth/session',
+      [],
+    ]);
+  }
   for (const value of [
+    staff + '=' + id,
+    '__Host-careflow-preview=' + id,
     'sid=' + id,
     name + '=bad',
     'prefix' + name + '=' + id,
@@ -185,9 +224,9 @@ try {
     '/clinician?clinic=south',
     [],
   ]);
-  assert.deepEqual(await send('/api/clinician/availability', 'GET', { cookie }), [
+  assert.deepEqual(await send('/api/clinician/availability', 'GET', doctor), [
     200,
-    'api:sid=' + id,
+    'api:' + staff + '=' + id,
     [],
   ]);
   assert.deepEqual(await send('/docs', 'GET', { cookie }), [200, 'api:', []]);
