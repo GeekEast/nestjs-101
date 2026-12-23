@@ -115,6 +115,45 @@ function ToggleExample() {
   );
 }
 
+export const AppointmentStates: Story = {
+  render: () => (
+    <Page title="Appointment states">
+      <Card>
+        <h2 className="cf-heading">Sydney time</h2>
+        <TimeChoices />
+      </Card>
+      <Alert tone="success">Appointment booked.</Alert>
+      <Alert tone="warning">
+        That time is no longer available. Check your appointments or choose another time.
+      </Alert>
+      <Alert tone="warning">
+        We could not confirm the change. Check My appointments before trying again.
+      </Alert>
+      <Alert tone="danger">We could not load your clinic schedule.</Alert>
+    </Page>
+  ),
+};
+
+function TimeChoices() {
+  const [selected, select] = useState('9:00 am');
+  return (
+    <div className="examples">
+      {['9:00 am', '9:30 am'].map((time) => (
+        <Toggle
+          key={time}
+          pressed={selected === time}
+          onClick={() => select(selected === time ? '' : time)}
+        >
+          {time}
+        </Toggle>
+      ))}
+      <Toggle pressed={false} disabled>
+        10:00 am · Busy
+      </Toggle>
+    </div>
+  );
+}
+
 export const Fields: Story = {
   render: () => (
     <Page title="Form controls">

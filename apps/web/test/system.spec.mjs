@@ -11,13 +11,20 @@ async function checkAccess(page, scope) {
   ).toEqual([]);
 }
 
-for (const example of ['foundations', 'actions', 'fields', 'feedback']) {
+for (const example of ['foundations', 'actions', 'fields', 'feedback', 'appointment-states']) {
   test('Storybook · ' + example, async ({ page }) => {
     await page.goto(
       'http://127.0.0.1:6196/iframe.html?id=careflow-system--' + example + '&viewMode=story',
     );
     await expect(page.getByRole('main')).toBeVisible();
     await checkAccess(page, 'main');
+    if (example === 'appointment-states') {
+      const time = (name) => page.getByRole('button', { name, exact: true });
+      await expect(time('10:00 am · Busy')).toBeDisabled();
+      await time('9:30 am').press('Space');
+      await expect(time('9:30 am')).toHaveAttribute('aria-pressed', 'true');
+      await expect(time('9:00 am')).toHaveAttribute('aria-pressed', 'false');
+    }
     if (example === 'foundations') {
       // Compare the actual swatches independent of OS font rasterization.
       await page.addStyleTag({ content: '.swatches {font-size:0!important}' });
