@@ -1,6 +1,8 @@
 # Share a synthetic PR preview over the tailnet
 
-Status · Accepted
+Status · Superseded
+
+[ADR 0022](0022-preview-sessions.md) retains this lifecycle and changes the bearer-only restriction.
 
 ## Context
 

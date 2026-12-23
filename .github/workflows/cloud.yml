@@ -52,6 +52,8 @@ jobs:
           tar xzf helm.tar.gz linux-amd64/helm
           install -D -t "$RUNNER_TEMP/bin" kind linux-amd64/helm
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: Check private preview session isolation
+        run: node scripts/platform/preview-sessions.mjs
       - name: Start private preview and exercise booking, upgrade and recovery
         id: preview
         run: pnpm cloud:preview

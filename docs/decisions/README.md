@@ -19,7 +19,7 @@ Keep accepted history. Record a replacement in a new [decision](template.md) and
 | 0011 | [Promote the Dev application through the monorepo](0011-dev-delivery.md) | Accepted |
 | 0012 | [Separate disposable previews from Dev operations](0012-dev-operations.md) | Accepted |
 | 0013 | [Give two Dev applications private HTTPS names](0013-private-dev-ingress.md) | Accepted |
-| 0014 | [Share a synthetic PR preview over the tailnet](0014-private-previews.md) | Accepted |
+| 0014 | [Share a synthetic PR preview over the tailnet](0014-private-previews.md) | Superseded |
 | 0015 | [Release the Web client independently and mirror versioned assets](0015-web-delivery.md) | Accepted |
 | 0016 | [Automate independently verified Dev promotions](0016-dev-auto-promotion.md) | Superseded |
 | 0017 | [Run Dev release checks on pull request events](0017-dev-pr-checks.md) | Accepted |
@@ -27,3 +27,4 @@ Keep accepted history. Record a replacement in a new [decision](template.md) and
 | 0019 | [Run Backstage as a local reader of the engineering directory](0019-local-portal.md) | Superseded |
 | 0020 | [Keep the engineering directory and inspect Dev on demand](0020-developer-cli.md) | Accepted |
 | 0021 | [Share CareFlow presentation components across Web surfaces](0021-design-system.md) | Accepted |
+| 0022 | [Isolate browser sessions by preview host](0022-preview-sessions.md) | Accepted |
