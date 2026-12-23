@@ -11,6 +11,9 @@ The [TLA+ specification](Scheduling.tla) explores three independent booking requ
 | SCH-001 | `UniqueSlot` | `one_per_slot` | Two API instances race eight patients for one slot |
 | SCH-002 | `UniquePatient` | `one_per_patient` | Two API instances race one patient across practitioners |
 | SCH-005 | `ActivePublished` | `active_visit_requires_publication` | Two API instances race booking and withdrawing slot 1 |
+| SCH-006 | `OneMovePerReview` | Compare the reviewed version under the visit lock | Two API instances propose different new slots from the same version |
+
+[Reschedule](Reschedule.tla) isolates two reviewers of one scheduled visit. Both alternatives are free. A review may happen before or after the other tab commits. The guarded model admits at most one change per reviewed version. Removing the comparison lets both tabs read version one and both commit. This bounded model covers stale writes. The replica test also checks facts, audit entries, free slots and outbox rows.
 
 See [the index definitions](../../apps/api/src/db/schema.ts), [the transaction](../../apps/api/src/db/appointments.ts), [database tests](../../test/postgres.test.ts) and [ADR 0003](../../docs/decisions/0003-postgresql.md). Run `pnpm infra` then `pnpm test:db` to exercise the real implementation.
 

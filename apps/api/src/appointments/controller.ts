@@ -8,7 +8,7 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { Current, Needs } from '../access/access';
-import { AppointmentFilter, BookInput, MoveInput } from '../dto';
+import { AppointmentFilter, BookInput, RescheduleInput } from '../dto';
 import { kinds } from '@careflow/contracts';
 import { Actor } from './domain';
 import { AppointmentHistory, ChangeAppointment } from './handlers';
@@ -70,15 +70,21 @@ export class AppointmentsController {
     return this.queries.execute(new AppointmentHistory(actor, id));
   }
   @Post(':id/reschedule')
+  @ApiConflictResponse({ description: 'Appointment changed or the new time is unavailable' })
   @ApiCreatedResponse({ type: AppointmentView })
   @Needs('schedule')
   move(
     @Current() actor: Actor,
     @Param('id', ParseUUIDPipe) id: string,
-    @Body() body: MoveInput,
+    @Body() body: RescheduleInput,
   ) {
     return this.commands.execute(
-      new ChangeAppointment(actor, { kind: 'rescheduled', id, slotId: body.slotId }),
+      new ChangeAppointment(actor, {
+        kind: 'rescheduled',
+        id,
+        slotId: body.slotId,
+        expectedVersion: body.expectedVersion,
+      }),
     );
   }
   @Post(':id/cancel')

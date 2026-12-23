@@ -57,6 +57,13 @@
 .scheduled-card .cf-heading {
   line-height: 44px;
 }
+.opening-card > .booking-line:first-child button {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.visit-details:has(.move-comparison) {
+  justify-items: stretch;
+}
 .opening-row,
 .scheduled-visit,
 .booking-review {
@@ -89,7 +96,60 @@
   justify-items: start;
 }
 .scheduled-visit button {
+  width: 100%;
+}
+.scheduled-visit button:first-of-type {
+  margin-top: 4px;
+}
+.booking-status {
+  scroll-margin-top: 24px;
+}
+.move-summary {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 16px;
+  padding: clamp(16px, 3vw, 24px);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-panel);
+  background: var(--color-surface);
+}
+.move-icon {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--color-tint);
+  color: var(--color-primary);
+}
+.move-summary time,
+.move-comparison time {
+  display: block;
+  margin-top: 4px;
+  font-variant-numeric: tabular-nums;
+}
+.move-summary p {
   margin-top: 6px;
+  font-size: 0.9rem;
+}
+.move-comparison {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+}
+.move-comparison > div {
+  border-radius: var(--radius-field);
+  padding: 12px 16px;
+  background: var(--color-canvas);
+}
+.move-comparison > div:last-child {
+  background: var(--color-success-soft);
+  color: var(--color-success);
+}
+.move-comparison span {
+  font-size: 0.875rem;
+  font-weight: 600;
 }
 .no-times {
   background: var(--color-canvas);
@@ -214,6 +274,17 @@
   }
 }
 @media (max-width: 580px) {
+  .move-summary {
+    grid-template-columns: auto 1fr;
+    align-items: start;
+    gap: 12px;
+  }
+  .move-icon {
+    width: 36px;
+  }
+  .move-summary button {
+    grid-column: 1 / -1;
+  }
   .clinician-options {
     grid-template-columns: minmax(0, 1fr);
     gap: 8px;

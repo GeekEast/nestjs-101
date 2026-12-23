@@ -15,6 +15,12 @@ export async function schedule(patientId: string, slotId: string) {
     body: { patientId, slotId },
   });
   await client.GET('/appointments', { params: { query: { limit: 10, offset: 0 } } });
+  if (result.data) {
+    await client.POST('/appointments/{id}/reschedule', {
+      params: { path: { id: result.data.id } },
+      body: { slotId: 'another-slot', expectedVersion: result.data.version },
+    });
+  }
   // @ts-expect-error Every booking must specify its slot.
   await client.POST('/appointments', { body: { patientId } });
   // @ts-expect-error Unsupported HTTP method.

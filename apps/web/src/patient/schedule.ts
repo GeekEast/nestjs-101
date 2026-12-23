@@ -4,7 +4,7 @@ import type { Session } from './identity';
 export type Slot = components['schemas']['SlotView'];
 export type Doctor = components['schemas']['PractitionerView'];
 export type Visit = components['schemas']['AppointmentView'];
-export type Change = { book: Slot } | { cancel: Visit };
+export type Change = { book: Slot } | { cancel: Visit } | { move: Visit; to: Slot };
 export const pageSize = 24;
 const api = createApiClient();
 
@@ -67,7 +67,12 @@ export async function schedule(
   if (
     doctors.some((d) => d.clinic !== patient.clinic || d.role !== 'practitioner' || !d.name) ||
     visits.some(
-      (v) => !validTime(v) || v.patientId !== patient.id || v.status !== 'scheduled',
+      (v) =>
+        !validTime(v) ||
+        v.patientId !== patient.id ||
+        v.status !== 'scheduled' ||
+        !Number.isSafeInteger(v.version) ||
+        v.version < 1,
     ) ||
     slots.some((s) => !validTime(s) || (doctorId && s.doctorId !== doctorId))
   )
@@ -85,10 +90,16 @@ export async function changeAppointment(patient: Session, change: Change) {
           params: { header },
           body: { patientId: patient.id, slotId: change.book.id },
         })
-      : await api.POST('/appointments/{id}/cancel', {
-          signal,
-          params: { header, path: { id: change.cancel.id } },
-        });
+      : 'move' in change
+        ? await api.POST('/appointments/{id}/reschedule', {
+            signal,
+            params: { header, path: { id: change.move.id } },
+            body: { slotId: change.to.id, expectedVersion: change.move.version },
+          })
+        : await api.POST('/appointments/{id}/cancel', {
+            signal,
+            params: { header, path: { id: change.cancel.id } },
+          });
   checkAccess(response);
   if ([404, 409, 422].includes(response.status)) return 'conflict';
   if (
@@ -96,9 +107,15 @@ export async function changeAppointment(patient: Session, change: Change) {
     !data ||
     data.patientId !== patient.id ||
     data.clinic !== patient.clinic ||
-    ('book' in change
-      ? data.slotId !== change.book.id || data.status !== 'scheduled'
-      : data.id !== change.cancel.id || data.status !== 'cancelled')
+    ('cancel' in change
+      ? data.id !== change.cancel.id || data.status !== 'cancelled'
+      : data.status !== 'scheduled' ||
+        data.slotId !== ('book' in change ? change.book.id : change.to.id)) ||
+    ('move' in change &&
+      (data.id !== change.move.id ||
+        data.doctorId !== change.move.doctorId ||
+        data.version !== change.move.version + 1 ||
+        Date.parse(data.startsAt) !== Date.parse(change.to.startsAt)))
   )
     throw Error('Unconfirmed change');
   return 'confirmed';

@@ -29,6 +29,14 @@ The weekly view reads seven Sydney dates from PostgreSQL. The API takes the prac
 
 The API prepares sample schedules only with a loopback database and either `clinics --sample-schedule` (the patient lab) or `cloud` with `PREVIEW_ROLE=api` (the preview). Startup skips clinicians with future slots, including booked ones. The third clinician has no staff login. Schedules and bookings remain in PostgreSQL.
 
+### Reschedule a visit
+
+1. In **My appointments**, choose **Reschedule** on a future visit. Only the current clinician's openings are shown. **Keep current time** discards the selection without writing.
+2. Choose another time, then **Review change**. Verify the two Sydney dates and times before confirming. Reload to check the new time. The original slot is released in the same transaction. The appointment ID stays the same.
+3. Try the [two-tab exercise](../labs.md). A stale review or occupied slot triggers a schedule refresh. After a lost response check **My appointments** before making another change. Never cancel the visit to retry a move.
+
+The portal sends `slotId` and `expectedVersion` in the same request. A pre-upgrade API rejects the unknown field. Deploy the API first where possible and verify both independent release records. Older clients may still omit the version. Never retry by dropping it.
+
 The portal reads the existing practitioner, slot and appointment APIs. Languages are optional so the Web and API images can roll independently. Revert the Web release record to remove the entry point.
 
 Nginx serves the synthetic portrait sheet under `/portraits/` with revalidation. The browser loads it from the Web origin even when the bundles use CloudFront. Only hashed JS and CSS enter the CDN inventory.

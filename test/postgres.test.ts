@@ -134,6 +134,61 @@ test('[SCH-002] two API instances cannot book the same patient at the same insta
   assert.deepEqual(await reconcile(db), { appointments: 1, events: 1, pending: 1, issues: [] });
 });
 
+test('[SCH-006 EVT-002] two replicas cannot move the same reviewed appointment twice', async (t) => {
+  const { http, patient, staff, slot, db, cleanups, config } = await clinic(t, 'secure');
+  const other = await api(config);
+  cleanups.push(() => other.close());
+  const peer = request(other.getHttpServer());
+  const owner = await patient();
+  const doctor = await staff('doctor');
+  const original = await slot(doctor);
+  const a = await slot(doctor, '2099-01-01T09:30:00Z');
+  const b = await slot(doctor, '2099-01-01T10:00:00Z');
+  const { body: booked } = await http
+    .post('/appointments')
+    .set(owner.headers)
+    .send({ slotId: original, patientId: owner.id })
+    .expect(201);
+  const path = '/appointments/' + booked.id + '/reschedule';
+  for (const expectedVersion of [0, -1, 1.5, '1', null]) {
+    await http.post(path).set(owner.headers).send({ slotId: a, expectedVersion }).expect(400);
+  }
+  await http
+    .post(path)
+    .set((await patient()).headers)
+    .send({ slotId: a, expectedVersion: 999 })
+    .expect(404);
+  const results = await Promise.all([
+    http.post(path).set(owner.headers).send({ slotId: a, expectedVersion: booked.version }),
+    peer.post(path).set(owner.headers).send({ slotId: b, expectedVersion: booked.version }),
+  ]);
+  assert.deepEqual(results.map((r) => r.status).sort(), [201, 409]);
+  assert.equal(results.find((r) => r.status === 409)!.body.code, 'stale');
+  const winner = results.find((r) => r.status === 201)!.body;
+  assert.equal(winner.id, booked.id);
+  assert.equal(winner.version, 2);
+  assert.equal(winner.doctorId, doctor.id);
+  const current = await peer
+    .get('/appointments/' + booked.id)
+    .set(owner.headers)
+    .expect(200);
+  assert.deepEqual(current.body.state, winner);
+  assert.deepEqual(
+    current.body.events.map((e: { kind: string }) => e.kind),
+    ['booked', 'rescheduled'],
+  );
+  assert.deepEqual(await reconcile(db), { appointments: 1, events: 2, pending: 2, issues: [] });
+  const audit = await db.query('SELECT action FROM audit WHERE target=$1 ORDER BY seq', [
+    booked.id,
+  ]);
+  assert.deepEqual(audit, [{ action: 'booked' }, { action: 'rescheduled' }]);
+  const free = await http.get('/slots').set(owner.headers).expect(200);
+  assert.deepEqual(
+    free.body.map((s: { id: string }) => s.id),
+    [original, winner.slotId === a ? b : a],
+  );
+});
+
 test('[SCH-002] patient time conflicts across practitioners and moves preserve history', async (t) => {
   const { http, patient, staff, slot } = await clinic(t, 'secure');
   const p = await patient();

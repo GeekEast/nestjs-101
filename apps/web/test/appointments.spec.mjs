@@ -26,6 +26,8 @@ const portal = '/patient?clinic=north';
 const booking = portal + '&view=appointments';
 const button = (page, name) => page.getByRole('button', { name, exact: true });
 const first = (page) => page.getByRole('button', { name: /11:00 am .*Dr Lee/i });
+const later = { ...times[0], id: 'later', startsAt: '2099-01-02T03:00:00.000Z' };
+const movePath = '/api/appointments/visit/reschedule';
 
 async function mock(page, mode = 'normal', team = doctors, openings = times) {
   const writes = [];
@@ -53,6 +55,22 @@ async function mock(page, mode = 'normal', team = doctors, openings = times) {
       return reply(appointments);
     }
     writes.push(url.pathname);
+    if (url.pathname === movePath) {
+      expect(req.method()).toBe('POST');
+      expect(req.postDataJSON()).toEqual({ slotId: later.id, expectedVersion: 1 });
+      if (mode === 'move-conflict') {
+        slots = times;
+        return reply({ code: 'occupied' }, 409);
+      }
+      appointments[0] = {
+        ...appointments[0],
+        slotId: later.id,
+        startsAt: later.startsAt,
+        version: 2,
+      };
+      if (mode === 'move-lost') return route.abort();
+      return reply(appointments[0], 201);
+    }
     if (url.pathname === '/api/appointments/visit/cancel') {
       const previous = appointments[0];
       appointments = [];
@@ -84,6 +102,106 @@ async function confirm(page) {
   await button(page, 'Review booking').click();
   await button(page, 'Confirm booking').click();
 }
+
+async function reviewChange(page) {
+  await button(page, 'Reschedule').click();
+  await expect(page.getByRole('radio')).toHaveCount(0);
+  await expect(page.locator('.opening-times button')).toHaveCount(1);
+  await expect(page.locator('.opening-times button')).toContainText('Dr Lee');
+  await expect(button(page, 'Refresh')).toHaveCSS('white-space', 'nowrap');
+  await button(page, 'Select earliest').click();
+  await button(page, 'Review change').press('Enter');
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.locator('time').first()).toHaveAttribute('datetime', times[0].startsAt);
+  await expect(dialog.locator('time').last()).toHaveAttribute('datetime', later.startsAt);
+}
+
+test('mobile patient reviews both times, keeps the original or moves it once', async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  const writes = await mock(page, 'normal', doctors, [...times, later]);
+  await page.goto(booking);
+  await confirm(page);
+  await reviewChange(page);
+  await page.screenshot({ path: info.outputPath('reschedule-review.png') });
+  await page.keyboard.press('Escape');
+  await expect(button(page, 'Review change')).toBeFocused();
+  await button(page, 'Keep current time').click();
+  await expect(page.locator('.scheduled-visit time')).toHaveAttribute(
+    'datetime',
+    times[0].startsAt,
+  );
+  expect(writes).toEqual(['/api/appointments']);
+  await reviewChange(page);
+  await button(page, 'Confirm reschedule').click();
+  await expect(page.getByText('Appointment rescheduled.')).toBeVisible();
+  await page.reload();
+  await expect(page.locator('.scheduled-visit time')).toHaveAttribute(
+    'datetime',
+    later.startsAt,
+  );
+  await expect(first(page)).toBeEnabled();
+  expect(writes).toEqual(['/api/appointments', movePath]);
+});
+
+for (const mode of ['move-lost', 'move-conflict']) {
+  test(mode + ' reconciles the schedule without cancel or replay', async ({ page }) => {
+    const writes = await mock(page, mode, doctors, [...times, later]);
+    await page.goto(booking);
+    await confirm(page);
+    await reviewChange(page);
+    await button(page, 'Confirm reschedule').click();
+    await expect(
+      page.getByText(
+        mode === 'move-lost' ? /could not confirm the change/ : /new time has changed/,
+      ),
+    ).toBeVisible();
+    await expect(page.locator('.scheduled-visit time')).toHaveAttribute(
+      'datetime',
+      mode === 'move-lost' ? later.startsAt : times[0].startsAt,
+    );
+    expect(writes).toEqual(['/api/appointments', movePath]);
+  });
+}
+
+test('no alternatives keeps the current visit and a refresh detects an edit in another tab', async ({
+  page,
+}, info) => {
+  const writes = await mock(page);
+  await page.goto(booking);
+  await confirm(page);
+  await button(page, 'Reschedule').click();
+  await expect(page.getByText(/Your appointment is still booked/)).toBeVisible();
+  await expect(button(page, 'Cancel appointment')).toHaveCount(0);
+  await page.screenshot({ path: info.outputPath('reschedule-empty.png'), fullPage: true });
+  const { violations } = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
+    .analyze();
+  expect(violations.map((v) => v.id)).toEqual([]);
+  await page.route('**/api/appointments?*', (route) =>
+    route.fulfill({
+      json: [
+        {
+          ...later,
+          id: 'visit',
+          slotId: later.id,
+          version: 2,
+          patientId: patient.id,
+          status: 'scheduled',
+        },
+      ],
+    }),
+  );
+  await button(page, 'Refresh').click();
+  await expect(page.getByText(/Check the latest time/)).toBeVisible();
+  await expect(page.locator('.scheduled-visit time')).toHaveAttribute(
+    'datetime',
+    later.startsAt,
+  );
+  await expect(button(page, 'Reschedule')).toBeEnabled();
+  expect(writes).toEqual(['/api/appointments']);
+});
 
 test('patient books, restores a scheduled visit and releases the time on mobile', async ({
   page,

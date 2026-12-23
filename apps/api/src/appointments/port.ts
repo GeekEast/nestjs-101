@@ -3,7 +3,7 @@ import type { Actor, Appointment } from './domain';
 
 export type Change =
   | { kind: 'booked'; patientId: string; slotId: string; ticketId?: string }
-  | { kind: 'rescheduled'; id: string; slotId: string }
+  | { kind: 'rescheduled'; id: string; slotId: string; expectedVersion?: number }
   | { kind: 'cancelled' | 'started'; id: string }
   | { kind: 'completed'; id: string; cents: number };
 

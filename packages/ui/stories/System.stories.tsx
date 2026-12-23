@@ -217,6 +217,35 @@ export const Feedback: Story = {
     </Page>
   ),
 };
+export const RescheduleStates: Story = {
+  render: () => (
+    <Page title="Reschedule an appointment">
+      <Card className="grid gap-4 p-5">
+        <Badge>Changing time</Badge>
+        <h2 className="cf-heading">Dr Mia Chen</h2>
+        <p>Current appointment · Monday at 9:00 am</p>
+        <Dialog
+          trigger={<Button>Review change</Button>}
+          title="Review your change"
+          description="Your clinician stays the same. Confirming releases your current time."
+          confirm="Confirm reschedule"
+          cancel="Change selection"
+          onConfirm={() => {}}
+        >
+          <strong>Dr Mia Chen</strong>
+          <p>Current time · Monday at 9:00 am</p>
+          <p>New time · Wednesday at 2:00 pm</p>
+        </Dialog>
+        <Button variant="secondary">Keep current time</Button>
+      </Card>
+      <Alert tone="warning">
+        This appointment has changed. Check the latest time in My appointments.
+      </Alert>
+      <Alert tone="success">Appointment rescheduled.</Alert>
+    </Page>
+  ),
+};
+
 export const AvailabilityStates: Story = {
   render: () => (
     <Page title="Clinician availability">

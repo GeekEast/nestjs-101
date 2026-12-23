@@ -14,6 +14,7 @@ import {
   ArrowLeft,
   ArrowRight,
   CalendarDays,
+  CalendarClock,
   Clock3,
   RefreshCw,
   UsersRound,
@@ -47,6 +48,7 @@ const time = new Intl.DateTimeFormat('en-AU', {
   timeZoneName: 'short',
 });
 type Schedule = Awaited<ReturnType<typeof schedule>>;
+type Filter = { doctorId: string; offset: number; moving?: Visit };
 type Message = { tone: 'warning' | 'success'; text: string };
 
 function groups(slots: Slot[]) {
@@ -98,7 +100,8 @@ function When({ item }: { item: Slot | Visit }) {
 }
 
 export function Appointments({ patient, recheck }: { patient: Session; recheck: () => void }) {
-  const [filter, setFilter] = useState({ doctorId: '', offset: 0 });
+  const [filter, setFilter] = useState<Filter>({ doctorId: '', offset: 0 });
+  const { moving } = filter;
   const [data, setData] = useState<Schedule>();
   const [loading, setLoading] = useState(true);
   const [choice, choose] = useState<Slot>();
@@ -114,10 +117,20 @@ export function Appointments({ patient, recheck }: { patient: Session; recheck: 
     const controller = new AbortController();
     schedule(patient, filter.doctorId, filter.offset, controller.signal)
       .then((result) => {
-        if (!controller.signal.aborted) {
-          setData(result);
-          setLoading(false);
+        if (controller.signal.aborted) return;
+        if (
+          moving &&
+          !result.visits.some((v) => v.id === moving.id && v.version === moving.version)
+        ) {
+          setNotice({
+            tone: 'warning',
+            text: 'This appointment has changed. Check the latest time in My appointments.',
+          });
+          setFilter({ doctorId: moving.doctorId, offset: 0 });
+          return;
         }
+        setData(result);
+        setLoading(false);
       })
       .catch((error) => {
         if (controller.signal.aborted) return;
@@ -128,13 +141,24 @@ export function Appointments({ patient, recheck }: { patient: Session; recheck: 
       active.current = false;
       controller.abort();
     };
-  }, [patient, filter, recheck]);
+  }, [patient, filter, moving, recheck]);
 
-  function refresh(doctorId = filter.doctorId, offset = 0) {
+  function load(next: Filter) {
     choose(undefined);
     setFailed(false);
     setLoading(true);
-    setFilter({ doctorId, offset });
+    setFilter(next);
+  }
+
+  function refresh(doctorId = filter.doctorId, offset = 0) {
+    load({ doctorId, offset, moving });
+  }
+
+  function changeMode(visit?: Visit) {
+    setNotice(undefined);
+    load({ doctorId: visit?.doctorId ?? filter.doctorId, offset: 0, moving: visit });
+    status.current?.focus();
+    status.current?.scrollIntoView({ block: 'start' });
   }
 
   async function submit(change: Change) {
@@ -149,14 +173,22 @@ export function Appointments({ patient, recheck }: { patient: Session; recheck: 
       if (outcome === 'conflict')
         setNotice({
           tone: 'warning',
-          text: booking
-            ? 'That time is no longer available. Check your appointments or choose another time.'
-            : 'This appointment has changed. Check your updated schedule.',
+          text:
+            'move' in change
+              ? 'The appointment or the new time has changed. Check My appointments before trying again.'
+              : booking
+                ? 'That time is no longer available. Check your appointments or choose another time.'
+                : 'This appointment has changed. Check your updated schedule.',
         });
       else
         setNotice({
           tone: 'success',
-          text: booking ? 'Appointment booked.' : 'Appointment cancelled.',
+          text:
+            'move' in change
+              ? 'Appointment rescheduled.'
+              : booking
+                ? 'Appointment booked.'
+                : 'Appointment cancelled.',
         });
     } catch (error) {
       if (!active.current) return;
@@ -173,7 +205,7 @@ export function Appointments({ patient, recheck }: { patient: Session; recheck: 
       if (active.current) setSaving(false);
     }
     // The server may have committed even when the response was lost. Never replay a write.
-    refresh();
+    load({ doctorId: filter.doctorId, offset: 0 });
     status.current?.focus();
   }
 
@@ -188,7 +220,7 @@ export function Appointments({ patient, recheck }: { patient: Session; recheck: 
             <ArrowLeft size={16} aria-hidden />
             Your account
           </a>
-          <h1 className="cf-title">Appointments</h1>
+          <h1 className="cf-title">{moving ? 'Reschedule' : 'Appointments'}</h1>
           <p>{clinics[patient.clinic]} · Sydney time · 30 minutes per visit</p>
         </div>
         <Hills />
@@ -199,8 +231,23 @@ export function Appointments({ patient, recheck }: { patient: Session; recheck: 
         ) : (
           notice && <Alert tone={notice.tone}>{notice.text}</Alert>
         )}
+        {moving && (
+          <section className="move-summary" aria-label="Current appointment">
+            <span className="move-icon">
+              <CalendarClock aria-hidden size={25} />
+            </span>
+            <div>
+              <strong>Current appointment · {name(moving)}</strong>
+              <When item={moving} />
+              <p>We'll keep this time until you confirm a new one.</p>
+            </div>
+            <Button variant="secondary" disabled={saving} onClick={() => changeMode()}>
+              Keep current time
+            </Button>
+          </section>
+        )}
       </div>
-      {data && !failed && (
+      {data && !failed && !moving && (
         <section className="clinician-picker" aria-labelledby="clinician-title">
           <h2 id="clinician-title" className="cf-heading">
             Choose a clinician
@@ -247,7 +294,7 @@ export function Appointments({ patient, recheck }: { patient: Session; recheck: 
           <Card className="opening-card" aria-labelledby="book-title">
             <div className="booking-line">
               <h2 id="book-title" className="cf-heading">
-                Choose a time
+                {moving ? 'Choose a new time' : 'Choose a time'}
               </h2>
               <Button
                 variant="ghost"
@@ -285,9 +332,11 @@ export function Appointments({ patient, recheck }: { patient: Session; recheck: 
                 <p>
                   {filter.offset
                     ? 'Return to earlier times.'
-                    : filter.doctorId
-                      ? 'Try another clinician or check back later.'
-                      : 'Your clinic has no published openings right now. Check back later.'}
+                    : moving
+                      ? 'Your appointment is still booked. Check back later for more times with this clinician.'
+                      : filter.doctorId
+                        ? 'Try another clinician or check back later.'
+                        : 'Your clinic has no published openings right now. Check back later.'}
                 </p>
               </div>
             )}
@@ -364,27 +413,44 @@ export function Appointments({ patient, recheck }: { patient: Session; recheck: 
                 <Dialog
                   trigger={
                     <Button disabled={!choice || saving}>
-                      Review booking <ArrowRight size={17} aria-hidden />
+                      {moving ? 'Review change' : 'Review booking'}{' '}
+                      <ArrowRight size={17} aria-hidden />
                     </Button>
                   }
-                  title="Review your booking"
+                  title={moving ? 'Review your change' : 'Review your booking'}
                   description={
-                    'Book a 30-minute visit at ' +
-                    clinics[patient.clinic] +
-                    ' for ' +
-                    patient.name +
-                    '?'
+                    moving
+                      ? 'Your clinician stays the same. Confirming releases your current time.'
+                      : 'Book a 30-minute visit at ' +
+                        clinics[patient.clinic] +
+                        ' for ' +
+                        patient.name +
+                        '?'
                   }
-                  confirm="Confirm booking"
+                  confirm={moving ? 'Confirm reschedule' : 'Confirm booking'}
                   cancel="Change selection"
                   onConfirm={() => {
-                    if (choice) void submit({ book: choice });
+                    if (choice)
+                      void submit(moving ? { move: moving, to: choice } : { book: choice });
                   }}
                 >
                   {choice && (
                     <div className="visit-details">
                       <strong>{name(choice)}</strong>
-                      <When item={choice} />
+                      {moving ? (
+                        <div className="move-comparison">
+                          <div>
+                            <span>Current time</span>
+                            <When item={moving} />
+                          </div>
+                          <div>
+                            <span>New time</span>
+                            <When item={choice} />
+                          </div>
+                        </div>
+                      ) : (
+                        <When item={choice} />
+                      )}
                     </div>
                   )}
                 </Dialog>
@@ -408,27 +474,40 @@ export function Appointments({ patient, recheck }: { patient: Session; recheck: 
             )}
             {data.visits.map((visit) => (
               <div className="scheduled-visit" key={visit.id}>
-                <Badge tone="success">Scheduled</Badge>
+                {moving?.id === visit.id ? (
+                  <Badge>Changing time</Badge>
+                ) : (
+                  <Badge tone="success">Scheduled</Badge>
+                )}
                 <strong>{name(visit)}</strong>
                 <When item={visit} />
-                <Dialog
-                  destructive
-                  trigger={
-                    <Button variant="secondary" disabled={saving}>
-                      Cancel appointment
-                    </Button>
-                  }
-                  title="Cancel this appointment?"
-                  description="This will release the time for another patient."
-                  confirm="Yes, cancel appointment"
-                  cancel="Keep appointment"
-                  onConfirm={() => void submit({ cancel: visit })}
-                >
-                  <div className="visit-details">
-                    <strong>{name(visit)}</strong>
-                    <When item={visit} />
-                  </div>
-                </Dialog>
+                {!moving && (
+                  <>
+                    {Date.parse(visit.startsAt) > Date.now() && (
+                      <Button disabled={saving} onClick={() => changeMode(visit)}>
+                        <CalendarClock size={17} aria-hidden /> Reschedule
+                      </Button>
+                    )}
+                    <Dialog
+                      destructive
+                      trigger={
+                        <Button variant="secondary" disabled={saving}>
+                          Cancel appointment
+                        </Button>
+                      }
+                      title="Cancel this appointment?"
+                      description="This will release the time for another patient."
+                      confirm="Yes, cancel appointment"
+                      cancel="Keep appointment"
+                      onConfirm={() => void submit({ cancel: visit })}
+                    >
+                      <div className="visit-details">
+                        <strong>{name(visit)}</strong>
+                        <When item={visit} />
+                      </div>
+                    </Dialog>
+                  </>
+                )}
               </div>
             ))}
           </Card>
