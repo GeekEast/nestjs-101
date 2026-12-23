@@ -1,0 +1,180 @@
+// Exercise the chart's TLS listener against disposable, deliberately noisy upstreams.
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { request } from 'node:https';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { parseAllDocuments } from 'yaml';
+
+const host = 'pr-43.preview.example.test';
+const id = '00000000-0000-4000-8000-000000000001';
+const name = '__Host-careflow-preview';
+const run = (cmd, ...args) => execFileSync(cmd, args, { encoding: 'utf8' }).trim();
+const objects = parseAllDocuments(
+  run(
+    'helm',
+    'template',
+    'preview-edge',
+    'infra/preview-edge',
+    '--set-string',
+    'domain=preview.example.test,zoneId=ZTEST',
+  ),
+).map((doc) => doc.toJS());
+const image = objects.find((o) => o.kind === 'Deployment').spec.template.spec.containers[0]
+  .image;
+const config = objects
+  .find((o) => o.kind === 'ConfigMap')
+  .data['nginx.conf'].replace('RESOLVER', '127.0.0.1')
+  .replaceAll('$service.careflow-previews.svc.cluster.local:3100', '127.0.0.1:3100')
+  .replace('$service-web.careflow-previews.svc.cluster.local:8080', '127.0.0.1:8080')
+  .replace(
+    'http {',
+    `http {
+    server {
+      listen 8080;
+      add_header Set-Cookie "tracking=web";
+      return 200 "web:$http_cookie";
+    }
+    server {
+      listen 3100;
+      set $value "${id}";
+      if ($http_x_bad) { set $value "invalid"; }
+      add_header Set-Cookie "sid=$value; Domain=example.test; Path=/other" always;
+      add_header Set-Cookie "tracking=api" always;
+      if ($request_method = DELETE) { return 204; }
+      if ($http_x_denied) { return 401 'denied'; }
+      if ($request_method = POST) { return 201 "$uri"; }
+      return 200 "api:$http_cookie";
+    }`,
+  );
+
+const directory = mkdtempSync(join(tmpdir(), 'preview-edge-'));
+let container;
+try {
+  const openssl =
+    process.platform === 'win32' ? 'C:/Program Files/Git/usr/bin/openssl.exe' : 'openssl';
+  run(
+    openssl,
+    'req',
+    '-x509',
+    '-newkey',
+    'rsa:2048',
+    '-nodes',
+    '-days',
+    '1',
+    '-keyout',
+    join(directory, 'tls.key'),
+    '-out',
+    join(directory, 'tls.crt'),
+    '-subj',
+    '/CN=' + host,
+    '-addext',
+    'subjectAltName=DNS:' + host,
+  );
+  writeFileSync(join(directory, 'nginx.conf'), config);
+  const ca = readFileSync(join(directory, 'tls.crt'));
+  container = run(
+    'docker',
+    'run',
+    '--rm',
+    '-d',
+    // On Linux, the temporary directory and key are private to the runner UID.
+    '--user',
+    process.platform === 'linux' ? process.getuid() + ':' + process.getgid() : '101:101',
+    '-v',
+    directory + ':/tls:ro',
+    '-p',
+    '127.0.0.1::8443',
+    image,
+    'nginx',
+    '-c',
+    '/tls/nginx.conf',
+    '-g',
+    'daemon off;',
+  );
+  const port = Number(run('docker', 'port', container, '8443/tcp').split(':').at(-1));
+  function send(path, method = 'GET', headers = {}) {
+    return new Promise((resolve, reject) => {
+      const req = request(
+        {
+          hostname: '127.0.0.1',
+          port,
+          servername: host,
+          ca,
+          agent: false,
+          path,
+          method,
+          headers: { host, ...headers },
+        },
+        (res) => {
+          let body = '';
+          res.on('data', (part) => {
+            body += part;
+          });
+          res.on('end', () => resolve([res.statusCode, body, res.headers['set-cookie'] ?? []]));
+        },
+      );
+      req.setTimeout(5000, () => req.destroy(new Error('Gateway timeout')));
+      req.on('error', reject);
+      req.end();
+    });
+  }
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await send('/');
+      break;
+    } catch (error) {
+      if (attempt >= 20) throw error;
+      await delay(250);
+    }
+  }
+  const session = '/api/auth/session';
+  const attrs = '; Secure; HttpOnly; SameSite=Strict';
+  const cookie = 'sid=' + id + '; other=ignore; ' + name + '=' + id + '; tracking=test';
+  assert.deepEqual(await send(session, 'POST', { origin: 'https://' + host }), [
+    201,
+    '/auth/session',
+    [name + '=' + id + '; Path=/; Max-Age=900' + attrs],
+  ]);
+  assert.deepEqual(await send(session, 'GET', { cookie, 'sec-fetch-site': 'same-origin' }), [
+    200,
+    'api:sid=' + id,
+    [],
+  ]);
+  assert.deepEqual(await send(session, 'DELETE', { cookie }), [
+    204,
+    '',
+    [name + '=; Path=/; Max-Age=0' + attrs],
+  ]);
+  for (const value of [
+    'sid=' + id,
+    name + '=bad',
+    'prefix' + name + '=' + id,
+    name + '=' + id + 'x',
+  ]) {
+    assert.deepEqual(await send(session, 'GET', { cookie: value }), [200, 'api:', []]);
+  }
+  for (const path of ['/app/patient', '/assets/site.js', '/api/../app/patient']) {
+    assert.deepEqual(await send(path, 'GET', { cookie }), [200, 'web:', []]);
+  }
+  assert.deepEqual(await send('/docs', 'GET', { cookie }), [200, 'api:', []]);
+  assert.deepEqual(await send('/api/patients', 'POST'), [201, '/patients', []]);
+  assert.deepEqual(await send(session, 'POST', { 'x-bad': '1' }), [201, '/auth/session', []]);
+  assert.deepEqual(await send(session, 'POST', { 'x-denied': '1' }), [401, 'denied', []]);
+  const [mismatch] = await send(session, 'GET', { host: 'pr-44.preview.example.test', cookie });
+  assert.equal(mismatch, 421);
+  for (const headers of [
+    { origin: 'https://pr-44.preview.example.test' },
+    { 'sec-fetch-site': 'same-site' },
+  ]) {
+    const [status, , cookies] = await send(session, 'POST', headers);
+    assert.equal(status, 403);
+    assert.deepEqual(cookies, []);
+  }
+  console.log('Preview session isolation passed over TLS.');
+} finally {
+  if (container) run('docker', 'rm', '-f', container);
+  rmSync(directory, { recursive: true, force: true });
+}

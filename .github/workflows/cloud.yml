@@ -52,6 +52,8 @@ jobs:
           tar xzf helm.tar.gz linux-amd64/helm
           install -D -t "$RUNNER_TEMP/bin" kind linux-amd64/helm
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: Check private preview session isolation
+        run: node scripts/platform/preview-sessions.mjs
       - name: Start private preview and exercise booking, upgrade and recovery
         id: preview
         run: pnpm cloud:preview
@@ -63,7 +65,7 @@ jobs:
         run: |
           {
             echo "### CareFlow preview for PR #$PR_NUMBER"
-            echo "Merge revision `$GITHUB_SHA` · result **$RESULT**"
+            printf 'Merge revision `%s` · result **%s**\n' "$GITHUB_SHA" "$RESULT"
             echo 'Runner-only kind, PostgreSQL with TLS and SQS emulator. No public endpoint.'
             echo 'Pass requires readiness, booking to patient timeline, upgrade, API restart, second booking, preview database reset and cluster cleanup.'
             echo 'Reproduce from this revision with `pnpm cloud:preview`.'

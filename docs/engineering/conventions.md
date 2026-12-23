@@ -39,3 +39,12 @@ Start with [architecture principles](architecture-principles.md), [API design](a
 - Build once per reviewed revision. Use separate digest and chart pins for Web and the backend. Shared inputs may rebuild both. Promote and revert them independently. Keep backend process roles on one digest. See [ADR 0015](../decisions/0015-web-delivery.md).
 - Use relative `/api/` URLs. No deployment hostnames or secrets in client builds. Keep UI state local by default. Use Zustand for shared client state when needed, TanStack Query for server state and the router for URL state. Do not introduce Redux.
 - Keep HTML and API responses out of caches. Only publish reviewed fingerprinted JS and CSS from the release image. Verify immutable keys before switching HTML, retain old assets for rollback and exercise both delivery modes. Keep Dev and review sites on the tailnet.
+
+## Product feature acceptance
+
+1. Exercise the user journey locally with synthetic data. Cover a happy path and a failure or isolation boundary. Open a draft PR and review CI, including the disposable kind check.
+2. For trusted owner branches, follow the [private preview runbook](../runbooks/private-previews.md). Smoke-test the current head over Tailscale, then obtain explicit user acceptance on that revision before merging. Repeat after a push. Keep untrusted changes in kind and arrange a supervised local review instead.
+3. Complete code review and required checks before merging. Follow automatic Dev promotion for each affected component. Verify the released revision with `pnpm dev:release`, run `pnpm dev:doctor --env dev` and repeat the feature smoke test through the Dev entry point.
+4. Record sanitized evidence and ask the user to confirm the Dev journey before marking the feature done. On failure, hold acceptance and fix forward or revert the affected release through a PR. Keep credentials, private hostnames and personal data out of GitHub.
+
+Documentation and platform changes should describe their own verification and rollback. Mark inapplicable product gates with a reason.
