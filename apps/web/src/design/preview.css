@@ -1,0 +1,864 @@
+* {
+  box-sizing: border-box;
+}
+body,
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+body {
+  font:
+    16px/1.45 'Segoe UI',
+    system-ui,
+    sans-serif;
+}
+button,
+a {
+  font: inherit;
+  cursor: pointer;
+  color: inherit;
+  transition: filter 0.16s;
+}
+button {
+  background: none;
+  padding: 0;
+  border: 0;
+  min-height: 44px;
+}
+svg {
+  flex: none;
+}
+a {
+  text-decoration: none;
+}
+:focus-visible {
+  outline: 3px solid #0372dc;
+  outline-offset: 3px;
+}
+h1:focus {
+  outline: none;
+}
+button:disabled {
+  cursor: default;
+}
+button,
+nav,
+aside,
+aside span,
+a,
+.brand,
+header .wrap,
+.intro,
+p,
+.radio,
+.month,
+.pager,
+h3,
+.actions,
+.person,
+.avatar,
+.appointments article {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+button,
+a,
+.radio,
+.avatar {
+  justify-content: center;
+}
+aside {
+  background: #23252b;
+  color: #dddfe6;
+  justify-content: space-between;
+  padding: 4px 3.5%;
+  font: 500 13px system-ui;
+  position: relative;
+}
+aside span {
+  flex: 1;
+}
+aside span:last-child {
+  justify-content: end;
+  color: #ccced6;
+}
+aside nav {
+  gap: 5px;
+}
+aside a {
+  padding: 0 14px;
+  min-height: 44px;
+  border-radius: 8px;
+}
+aside a:hover {
+  background: #383a42;
+}
+aside a[aria-current] {
+  background: #fff;
+  color: #191c21;
+  font-weight: 650;
+}
+aside b {
+  font-size: 11px;
+  border: 1px solid;
+  border-radius: 4px;
+  width: 18px;
+  text-align: center;
+}
+.Warm,
+.Modern,
+.Clinical {
+  --paper: #fff;
+  --canvas: #fcf7ef;
+  --ink: #402333;
+  --muted: #735f66;
+  --edge: #e4dcd5;
+  --brand: #592439;
+  --accent: #dc6549;
+  --wash: #ffede2;
+  --selected: #c35942;
+  --radius: 20px;
+  --field: 12px;
+  --heading: Georgia, serif;
+  --weight: 400;
+  --title: clamp(46px, 4.7vw, 68px);
+  --sub: 29px;
+  color: var(--ink);
+  background: var(--canvas);
+  min-height: calc(100vh - 52px);
+  padding-bottom: 50px;
+}
+.Modern {
+  --canvas: #f2f7fc;
+  --ink: #0e2c4b;
+  --muted: #4c637b;
+  --edge: #d2dfec;
+  --brand: #105fc3;
+  --selected: var(--brand);
+  --accent: #008278;
+  --wash: #e5efff;
+  --radius: 15px;
+  --field: 9px;
+  --heading: inherit;
+  --weight: 650;
+  --title: 38px;
+  --sub: 21px;
+}
+.Clinical {
+  --canvas: #fff;
+  --ink: #1d2028;
+  --muted: #5d6371;
+  --edge: #dcdfe7;
+  --brand: #473ec0;
+  --selected: var(--brand);
+  --accent: var(--brand);
+  --wash: #f0efff;
+  --radius: 8px;
+  --field: 6px;
+  --heading: inherit;
+  --weight: 600;
+  --title: 32px;
+  --sub: 18px;
+  font-size: 14px;
+}
+.wrap {
+  width: min(1120px, 91%);
+  margin: auto;
+}
+header {
+  border-bottom: 1px solid var(--edge);
+}
+header .wrap {
+  height: 76px;
+  gap: 42px;
+}
+header nav {
+  height: 100%;
+  gap: 30px;
+}
+header button {
+  font-size: 15px;
+  font-weight: 600;
+  height: 100%;
+  color: var(--muted);
+  border-bottom: 3px solid transparent;
+  padding-top: 3px;
+}
+header button[aria-pressed='true'],
+header button:hover {
+  color: var(--brand);
+  border-color: var(--accent);
+}
+header b {
+  background: var(--wash);
+  font-size: 13px;
+  padding: 2px 7px;
+  border-radius: 12px;
+}
+.brand {
+  font-size: 26px;
+  letter-spacing: -1.3px;
+  font-weight: 700;
+  margin-right: auto;
+}
+.brand svg {
+  color: var(--accent);
+}
+.avatar {
+  background: var(--wash);
+  color: var(--brand);
+  font-size: 14px;
+  border-radius: 50%;
+  font-weight: 650;
+  width: 40px;
+  height: 40px;
+}
+.Warm .avatar {
+  background: #f8d7bd;
+}
+.intro {
+  justify-content: space-between;
+  margin: 28px 0;
+}
+.landscape {
+  width: 36%;
+  align-self: flex-end;
+}
+h1,
+h2 {
+  font-family: var(--heading);
+  font-weight: var(--weight);
+  line-height: 1.15;
+  text-wrap: balance;
+}
+h1 {
+  font-size: var(--title);
+  letter-spacing: -0.045em;
+}
+.Warm h1:after {
+  content: '.';
+  color: var(--accent);
+}
+p,
+.details,
+small,
+.actions span {
+  color: var(--muted);
+}
+p {
+  font-size: 15px;
+  flex-wrap: wrap;
+}
+.intro p {
+  margin-top: 14px;
+}
+i {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.55;
+  margin: 0 5px;
+}
+h2 {
+  font-size: var(--sub);
+  letter-spacing: -0.025em;
+}
+h3 {
+  font-weight: 600;
+  font-size: 15px;
+}
+.booking {
+  display: grid;
+  grid-template-columns: 36% 1fr;
+  gap: 4%;
+}
+.doctors {
+  padding-top: 28px;
+}
+.profiles {
+  display: grid;
+  gap: 14px;
+  margin-top: 26px;
+}
+.person {
+  gap: 18px;
+  text-align: left;
+  justify-content: flex-start;
+}
+.profiles .person,
+.schedule,
+.appointments article {
+  border: 1px solid var(--edge);
+  background: var(--paper);
+  border-radius: var(--radius);
+  padding: 18px;
+}
+.profiles .person:hover,
+.slot:hover,
+.days button:hover,
+.pager button:enabled:hover,
+.secondary:hover {
+  background: var(--wash);
+  border-color: var(--selected);
+}
+.profiles button[aria-pressed='true'] {
+  background: var(--wash);
+  border-color: var(--selected);
+  box-shadow: inset 0 0 0 1px var(--selected);
+}
+.radio {
+  border: 1.5px solid #989191;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  margin-left: auto;
+  flex: none;
+}
+[aria-pressed='true'] .radio {
+  background: var(--brand);
+  color: white;
+  border-color: transparent;
+}
+.portrait {
+  background: url('./practitioners.webp') 0 26%/300% auto;
+  border-radius: 50%;
+  width: 76px;
+  aspect-ratio: 1;
+  flex: none;
+}
+.details,
+.actions span {
+  display: grid;
+  font-size: 14px;
+  gap: 2px;
+}
+strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+.details strong {
+  font-size: 18px;
+  letter-spacing: -0.025em;
+}
+small {
+  font-size: 13px;
+}
+.schedule {
+  padding: 20px 30px 24px;
+  box-shadow: 0 8px 24px #44201c06;
+  min-width: 0;
+}
+.month,
+.actions {
+  justify-content: space-between;
+}
+.pager {
+  gap: 2px;
+}
+.pager button,
+.close {
+  width: 44px;
+  border-radius: 50%;
+}
+.pager button:disabled {
+  opacity: 0.32;
+}
+.pager strong {
+  font-size: 14px;
+  text-align: center;
+  min-width: 115px;
+}
+.days,
+.matrix,
+.period div {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+.days,
+.matrix {
+  margin-top: 16px;
+}
+.days button,
+.slot,
+.secondary {
+  border: 1px solid var(--edge);
+  border-radius: var(--field);
+  background: var(--paper);
+  font-weight: 500;
+  font-size: 15px;
+}
+.days button {
+  flex-direction: column;
+  gap: 1px;
+  color: var(--muted);
+  font-size: 13px;
+  min-height: 74px;
+}
+.days strong {
+  font-size: 21px;
+}
+.days button[aria-pressed='true'],
+.slot[aria-pressed='true'],
+.primary {
+  background: var(--brand);
+  border-color: var(--brand);
+  color: white;
+}
+.days button[aria-pressed='true'] strong {
+  color: inherit;
+}
+.period {
+  margin-top: 20px;
+}
+.period svg {
+  color: var(--accent);
+}
+.period div {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin-top: 10px;
+}
+.actions {
+  border-top: 1px solid var(--edge);
+  padding-top: 18px;
+  margin-top: 24px;
+}
+.primary,
+.secondary {
+  font-size: 15px;
+  font-weight: 600;
+  gap: 14px;
+  border-radius: var(--field);
+  min-height: 48px;
+  padding: 0 22px;
+}
+.Warm .primary,
+.Warm .secondary {
+  border-radius: 28px;
+}
+.primary:enabled:hover {
+  filter: brightness(1.22);
+}
+.primary:disabled {
+  background: var(--edge);
+  color: var(--muted);
+}
+.Modern header {
+  background: white;
+}
+.Modern .booking {
+  display: block;
+}
+.Modern .profiles {
+  grid-template-columns: repeat(3, 1fr);
+  margin: 16px 0 22px;
+}
+.Modern .person {
+  gap: 12px;
+}
+.Modern .portrait {
+  width: 64px;
+  border-radius: 14px;
+}
+.Modern .doctors {
+  padding: 0;
+}
+.Modern .schedule {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: 28px;
+}
+.Modern .schedule > :not(.period) {
+  grid-column: 1/-1;
+}
+.Modern .days button {
+  flex-direction: row;
+  gap: 10px;
+  min-height: 58px;
+}
+.Clinical .wrap {
+  width: min(1350px, 93%);
+}
+.Clinical header .wrap {
+  height: 64px;
+}
+.Clinical .brand {
+  font-size: 23px;
+  margin-right: 22px;
+}
+.Clinical .avatar {
+  margin-left: auto;
+}
+.Clinical .intro {
+  padding: 12px 0 26px;
+  border-bottom: 1px solid var(--edge);
+}
+.Clinical .booking {
+  grid-template-columns: 300px 1fr;
+  gap: 3%;
+}
+.Clinical .doctors {
+  padding-top: 12px;
+}
+.Clinical .profiles {
+  margin-top: 24px;
+  gap: 8px;
+}
+.Clinical .person {
+  padding: 12px;
+  gap: 12px;
+}
+.Clinical .portrait {
+  width: 46px;
+}
+.Clinical .details,
+.Clinical small {
+  font-size: 13px;
+}
+.Clinical .details strong {
+  font-size: 15px;
+}
+.Clinical .schedule {
+  padding: 0;
+  box-shadow: none;
+  border: 0;
+}
+.matrix section {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+}
+.matrix h3 {
+  justify-content: center;
+  gap: 6px;
+  font-size: 14px;
+  min-height: 42px;
+  background: #f5f6fa;
+  border-radius: var(--field);
+  margin-bottom: 4px;
+}
+.matrix .slot {
+  font: 500 13px/1.4 system-ui;
+  font-variant-numeric: tabular-nums;
+}
+dialog {
+  background: var(--paper);
+  color: inherit;
+  max-width: min(440px, 92vw);
+  width: 100%;
+  padding: 32px;
+  border: 0;
+  border-radius: var(--radius);
+}
+dialog::backdrop {
+  background: #15111c75;
+}
+.close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+}
+dialog h2 {
+  padding-right: 24px;
+}
+dialog .primary,
+dialog .secondary {
+  width: 100%;
+  margin-top: 12px;
+}
+.visit {
+  display: grid;
+  gap: 12px;
+}
+dialog .visit {
+  margin: 22px 0;
+}
+.visit .person {
+  margin-bottom: 6px;
+}
+.appointments {
+  display: grid;
+  gap: 18px;
+  max-width: 700px;
+}
+.appointments article {
+  justify-content: space-between;
+  padding: 26px;
+}
+.appointments .primary {
+  justify-self: start;
+}
+.appointments p[role='status'] {
+  color: var(--ink);
+  background: var(--wash);
+  border-radius: var(--field);
+  padding: 14px;
+}
+@media (max-width: 1100px) {
+  .booking {
+    grid-template-columns: 37% 1fr;
+    gap: 2%;
+  }
+  .schedule,
+  .profiles .person {
+    padding: 15px;
+  }
+  .person,
+  .Modern .person {
+    gap: 10px;
+  }
+  .portrait,
+  .Modern .portrait {
+    width: 55px;
+  }
+  .Modern .profiles .person {
+    padding: 10px;
+  }
+  .details strong {
+    font-size: 16px;
+  }
+  .Clinical .booking {
+    grid-template-columns: 255px 1fr;
+    gap: 2%;
+  }
+  .matrix {
+    gap: 5px;
+  }
+  .matrix .slot {
+    font-size: 12px;
+  }
+  .month {
+    flex-wrap: wrap;
+  }
+}
+@media (max-width: 950px) {
+  .booking,
+  .Clinical .booking {
+    display: block;
+  }
+  .doctors,
+  .Clinical .doctors {
+    padding-top: 0;
+  }
+  .profiles,
+  .Modern .profiles,
+  .Clinical .profiles {
+    grid-template-columns: repeat(3, 1fr);
+    margin: 14px 0 22px;
+    gap: 8px;
+  }
+  .profiles .person {
+    flex-direction: column;
+    text-align: center;
+    position: relative;
+  }
+  .radio {
+    position: absolute;
+    right: 10px;
+    top: 10px;
+    width: 18px;
+    height: 18px;
+  }
+  .Modern .schedule {
+    display: block;
+  }
+  .Modern .days button {
+    flex-direction: column;
+    gap: 0;
+  }
+  .landscape {
+    width: 32%;
+  }
+}
+@media (max-width: 720px) {
+  aside {
+    justify-content: center;
+    padding: 4px;
+  }
+  aside span {
+    display: none;
+  }
+  aside a {
+    padding: 0 10px;
+    gap: 6px;
+  }
+  header .wrap,
+  .Clinical header .wrap {
+    height: auto;
+    gap: 0;
+    flex-wrap: wrap;
+    padding-top: 12px;
+  }
+  .brand,
+  .Clinical .brand {
+    font-size: 22px;
+  }
+  header nav {
+    order: 3;
+    width: 100%;
+    height: 50px;
+    justify-content: center;
+  }
+  header button {
+    font-size: 14px;
+  }
+  .wrap,
+  .Clinical .wrap {
+    width: 92%;
+  }
+  .intro,
+  .Clinical .intro {
+    margin: 22px 0;
+    padding: 0;
+    border: 0;
+    position: relative;
+  }
+  .intro p {
+    font-size: 13px;
+    gap: 5px;
+  }
+  i {
+    margin: 0 2px;
+  }
+  .intro svg:not(.landscape) {
+    width: 15px;
+  }
+  .landscape {
+    position: absolute;
+    right: 0;
+    top: 2px;
+    width: 25%;
+  }
+  h1 {
+    font-size: clamp(27px, 7.5vw, 40px);
+  }
+  h2 {
+    font-size: 22px;
+  }
+  .profiles,
+  .Modern .profiles,
+  .Clinical .profiles {
+    grid-template-columns: 1fr;
+  }
+  .profiles .person,
+  .Modern .profiles .person,
+  .Clinical .person {
+    padding: 10px 14px;
+    flex-direction: row;
+    text-align: left;
+    gap: 14px;
+  }
+  .radio {
+    position: static;
+    width: 20px;
+    height: 20px;
+  }
+  .portrait,
+  .Modern .portrait {
+    width: 50px;
+  }
+  .profiles .details {
+    font-size: 0;
+    gap: 0;
+  }
+  .schedule {
+    padding: 16px 12px;
+  }
+  .month {
+    display: block;
+  }
+  .pager {
+    justify-content: space-between;
+    margin-top: 8px;
+  }
+  .days {
+    gap: 4px;
+    margin: 6px 0 0;
+  }
+  .days button,
+  .Modern .days button {
+    border-radius: 8px;
+    font-size: 12px;
+    min-height: 58px;
+  }
+  .days strong {
+    font-size: 17px;
+  }
+  .period {
+    margin-top: 14px;
+  }
+  .period div {
+    gap: 6px;
+  }
+  .slot {
+    font-size: 13px;
+    border-radius: 8px;
+  }
+  .actions,
+  .appointments article {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+  }
+  .actions {
+    text-align: center;
+    margin-top: 16px;
+    padding-top: 12px;
+  }
+  .actions span {
+    display: block;
+  }
+  .actions strong {
+    margin-right: 10px;
+  }
+  .matrix {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+  .matrix section {
+    grid-template-columns: repeat(4, 1fr);
+  }
+  .matrix h3 {
+    grid-column: 1/-1;
+    justify-content: start;
+    padding-left: 10px;
+    min-height: 32px;
+  }
+  .Clinical .actions {
+    position: sticky;
+    bottom: 0;
+    background: white;
+    padding: 8px 0;
+    box-shadow: 0 -5px 8px #21213608;
+  }
+  .Clinical .slot {
+    scroll-margin-bottom: 112px;
+  }
+  .appointments article,
+  dialog {
+    padding: 20px;
+  }
+}
+@media (max-width: 360px) {
+  aside a {
+    padding: 0 5px;
+    font-size: 12px;
+  }
+  .landscape,
+  .intro p svg {
+    display: none;
+  }
+  .period div,
+  .matrix section {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none;
+  }
+}

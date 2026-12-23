@@ -20,7 +20,7 @@ flowchart TD
 | Workspace | Entry | Scripts |
 |---|---|---|
 | [@careflow/api](../../apps/api/package.json) | `./dist/src/index.js` | `build`, `start`, `intro`, `migrate`, `reconcile`, `test` |
-| [@careflow/web](../../apps/web/package.json) | `dist/index.html` | `dev`, `build` |
+| [@careflow/web](../../apps/web/package.json) | `dist/index.html` | `test`, `dev`, `build` |
 | [@careflow/api-client](../../packages/api-client/package.json) | `./dist/index.js` | `build`, `test` |
 | [@careflow/contracts](../../packages/contracts/package.json) | `./dist/src/index.js` | `build` |
 | [@careflow/integration](../../test/package.json) | Test suite | `build`, `test`, `test:db`, `test:property`, `test:system` |

@@ -5,6 +5,7 @@
   "type": "module",
   "main": "dist/index.html",
   "scripts": {
+    "test": "node --test booking.test.mjs",
     "dev": "tsc -b ../../packages/api-client && vite --host 127.0.0.1",
     "build": "tsc -b && vite build"
   },

@@ -1,5 +1,11 @@
 # Build and release the Web client
 
+## Local booking design preview
+
+Run `pnpm dev:web` and open [the comparison](http://127.0.0.1:5173/design.html#warm) on the printed port. No backend is needed. Choose a practitioner and a time, then switch between Modern (doctor comparison), Warm (guided booking) and Clinical (weekly availability). Review the same selection in each, confirm it and cancel from My appointments. The slot should reappear.
+
+The portraits and schedules are synthetic. Times use Sydney local time. Reloading clears every visit. Vite serves this separate HTML entry during development only. The release build still serves the API directory.
+
 ## Local exercise
 
 Run `pnpm install --frozen-lockfile`, start `pnpm lab` and run `pnpm dev:web` in a second terminal. Open the printed loopback URL. Search the live API directory for appointments. Select an endpoint to inspect it in Swagger. Use only synthetic inputs. Stop the API and reload the directory to exercise its unavailable state. Restart and retry.
