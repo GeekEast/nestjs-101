@@ -63,20 +63,20 @@ function groups(slots: Slot[]) {
 // The sprite belongs to the three reserved lab identities, never to list positions.
 const portraits = new Map([
   ['doctor', '0%'],
-  ['second', '50%'],
-  ['third', '100%'],
+  ['second', '-100%'],
+  ['third', '-200%'],
 ]);
 
 function Clinician({ doctor }: { doctor: Doctor }) {
   const position = portraits.get(doctor.handle);
   return (
     <>
-      <span
-        aria-hidden
-        className={'clinician-avatar' + (position ? ' has-portrait' : '')}
-        style={{ backgroundPositionX: position }}
-      >
-        {!position && doctor.name.trim().slice(0, 1)}
+      <span aria-hidden className="clinician-avatar">
+        {position ? (
+          <img src="/app/portraits/practitioners.webp" alt="" style={{ left: position }} />
+        ) : (
+          doctor.name.trim().slice(0, 1)
+        )}
       </span>
       <span className="clinician-info">
         <strong>{doctor.name}</strong>

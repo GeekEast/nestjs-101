@@ -22,6 +22,8 @@ The API prepares sample schedules only with a loopback database and either `clin
 
 The portal reads the existing practitioner, slot and appointment APIs. Languages are optional so the Web and API images can roll independently. Revert the Web release record to remove the entry point.
 
+Nginx serves the synthetic portrait sheet under `/app/portraits/` with revalidation. The browser loads it from the Web origin even when the bundles use CloudFront. Only hashed JS and CSS enter the CDN inventory.
+
 ## Local booking design preview
 
 Run `pnpm dev:web` and open [the appointment preview](http://127.0.0.1:5173/design.html) on the printed port. No backend is needed. Choose a practitioner, compare the week and confirm a visit. Cancel from My appointments and check that the slot reappears. The [design system guide](../engineering/design-system.md) describes the shared components, visual checks and Storybook.

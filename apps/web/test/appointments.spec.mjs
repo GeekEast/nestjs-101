@@ -159,6 +159,10 @@ test('clinician cards keep keyboard focus and earliest selection identifies the 
   await expect(any).toBeChecked();
   await expect(page.getByRole('radio')).toHaveCount(4);
   await expect(page.getByRole('radio', { name: /Dr Isla Bennett.*French/ })).toBeVisible();
+  const portraits = page.locator('.clinician-avatar img');
+  await expect(portraits).toHaveCount(3);
+  for (const portrait of await portraits.all())
+    await portrait.evaluate((image) => image.decode());
   await page.screenshot({ path: info.outputPath('clinicians.png'), fullPage: true });
   await button(page, 'Select earliest').click();
   await expect(

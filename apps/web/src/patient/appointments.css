@@ -123,6 +123,8 @@
   grid-area: 1 / 2;
 }
 .clinician-avatar {
+  position: relative;
+  overflow: hidden;
   display: grid;
   place-items: center;
   width: 54px;
@@ -131,8 +133,12 @@
   background: var(--color-canvas);
   color: var(--color-primary);
 }
-.clinician-avatar.has-portrait {
-  background: url('../design/practitioners.webp') 0 26% / 300% auto;
+.clinician-avatar img {
+  position: absolute;
+  width: 300%;
+  max-width: none;
+  top: 26%;
+  transform: translateY(-26%);
 }
 .clinician-info {
   display: grid;
