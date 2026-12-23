@@ -1,0 +1,105 @@
+import { createApiClient, type components } from '@careflow/api-client';
+import type { Session } from './identity';
+
+export type Slot = components['schemas']['SlotView'];
+export type Doctor = components['schemas']['PractitionerView'];
+export type Visit = components['schemas']['AppointmentView'];
+export type Change = { book: Slot } | { cancel: Visit };
+export const pageSize = 24;
+const api = createApiClient();
+
+export class SessionChanged extends Error {}
+
+function checkAccess(response: Response) {
+  if (response.status === 401 || response.status === 403) throw new SessionChanged();
+}
+
+// Both lookups must cover every page to resolve names and same-time conflicts.
+async function pages<T>(read: (offset: number) => Promise<{ data?: T[]; response: Response }>) {
+  const rows: T[] = [];
+  for (let offset = 0; offset <= 10000; offset += 100) {
+    const { data, response } = await read(offset);
+    checkAccess(response);
+    if (!response.ok || !Array.isArray(data)) throw Error('Invalid page');
+    rows.push(...data);
+    if (data.length < 100) return rows;
+  }
+  throw Error('Page limit reached');
+}
+
+export async function schedule(
+  patient: Session,
+  doctorId: string,
+  offset: number,
+  abort: AbortSignal,
+) {
+  const header = { 'x-clinic': patient.clinic };
+  const signal = AbortSignal.any([abort, AbortSignal.timeout(10000)]);
+  const [doctors, visits, openings] = await Promise.all([
+    pages<Doctor>((skip) =>
+      api.GET('/practitioners', {
+        signal,
+        params: { header, query: { limit: 100, offset: skip } },
+      }),
+    ),
+    pages<Visit>((skip) =>
+      api.GET('/appointments', {
+        signal,
+        params: { header, query: { status: 'scheduled', limit: 100, offset: skip } },
+      }),
+    ),
+    api.GET('/slots', {
+      signal,
+      params: {
+        header,
+        query: { doctorId: doctorId || undefined, offset, limit: pageSize + 1 },
+      },
+    }),
+  ]);
+  checkAccess(openings.response);
+  const slots = openings.data;
+  if (!openings.response.ok || !Array.isArray(slots)) throw Error('Invalid availability');
+  const directory = new Map(doctors.map((d) => [d.id, d]));
+  const validTime = (row: Slot | Visit) =>
+    row.clinic === patient.clinic &&
+    directory.has(row.doctorId) &&
+    Number.isFinite(Date.parse(row.startsAt));
+  if (
+    doctors.some((d) => d.clinic !== patient.clinic || d.role !== 'practitioner' || !d.name) ||
+    visits.some(
+      (v) => !validTime(v) || v.patientId !== patient.id || v.status !== 'scheduled',
+    ) ||
+    slots.some((s) => !validTime(s) || (doctorId && s.doctorId !== doctorId))
+  )
+    throw Error('Unexpected schedule');
+  return { directory, visits, slots: slots.slice(0, pageSize), more: slots.length > pageSize };
+}
+
+export async function changeAppointment(patient: Session, change: Change) {
+  const header = { 'x-clinic': patient.clinic };
+  const signal = AbortSignal.timeout(10000);
+  const { response, data } =
+    'book' in change
+      ? await api.POST('/appointments', {
+          signal,
+          params: { header },
+          body: { patientId: patient.id, slotId: change.book.id },
+        })
+      : await api.POST('/appointments/{id}/cancel', {
+          signal,
+          params: { header, path: { id: change.cancel.id } },
+        });
+  checkAccess(response);
+  if ([404, 409, 422].includes(response.status)) return 'conflict';
+  if (
+    response.status !== 201 ||
+    !data ||
+    data.patientId !== patient.id ||
+    data.clinic !== patient.clinic ||
+    ('book' in change
+      ? data.slotId !== change.book.id || data.status !== 'scheduled'
+      : data.id !== change.cancel.id || data.status !== 'cancelled')
+  )
+    throw Error('Unconfirmed change');
+  return 'confirmed';
+}

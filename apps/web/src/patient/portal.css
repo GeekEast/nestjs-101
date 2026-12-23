@@ -1,4 +1,4 @@
-.portal .row > :last-child {
+.portal .row > .badge + span {
   margin-left: auto;
 }
 .portal main {
@@ -122,4 +122,24 @@
     flex-wrap: wrap;
     gap: 0 6px;
   }
+}
+
+@media (max-width: 500px) {
+  .portal .row {
+    gap: 6px;
+  }
+  .portal .portal-exit {
+    width: 44px;
+    padding: 0;
+  }
+  .portal-exit span {
+    display: none;
+  }
+}
+
+.identity-card .launch {
+  margin: 0;
+  display: flex;
+  justify-content: center;
+  text-align: center;
 }

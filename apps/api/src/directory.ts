@@ -9,7 +9,13 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
-import { ApiTags, ApiCreatedResponse, ApiProperty, ApiConflictResponse } from '@nestjs/swagger';
+import {
+  ApiTags,
+  ApiOkResponse,
+  ApiCreatedResponse,
+  ApiProperty,
+  ApiConflictResponse,
+} from '@nestjs/swagger';
 import { randomUUID } from 'node:crypto';
 import { DataSource } from 'typeorm';
 import { Current, encode, Needs, Public, Roles, Site } from './access/access';
@@ -115,6 +121,23 @@ class RegisteredPatient {
   @ApiProperty() name!: string;
 }
 
+class PractitionerView {
+  @ApiProperty({ format: 'uuid' }) id!: string;
+  @ApiProperty() clinic!: string;
+  @ApiProperty({ enum: ['practitioner'] }) role!: 'practitioner';
+  @ApiProperty() name!: string;
+  @ApiProperty() handle!: string;
+  @ApiProperty() specialty!: string;
+  @ApiProperty() qualification!: string;
+}
+
+class SlotView {
+  @ApiProperty({ format: 'uuid' }) id!: string;
+  @ApiProperty() clinic!: string;
+  @ApiProperty({ format: 'uuid' }) doctorId!: string;
+  @ApiProperty() startsAt!: Date;
+}
+
 @ApiTags('Directory')
 @Controller()
 export class DirectoryController {
@@ -132,7 +155,9 @@ export class DirectoryController {
   ) {
     return this.directory.register(clinic, input);
   }
-  @Get('practitioners') list(@Site() clinic: Clinic, @Query() page: Page) {
+  @ApiOkResponse({ type: [PractitionerView] })
+  @Get('practitioners')
+  list(@Site() clinic: Clinic, @Query() page: Page) {
     return this.directory.doctors(clinic, page);
   }
   @Roles('admin', 'practitioner', 'receptionist') @Post('slots') publish(
@@ -141,7 +166,9 @@ export class DirectoryController {
   ) {
     return this.directory.publish(actor, body);
   }
-  @Get('slots') slots(@Site() clinic: Clinic, @Query() filter: SlotFilter) {
+  @ApiOkResponse({ type: [SlotView] })
+  @Get('slots')
+  slots(@Site() clinic: Clinic, @Query() filter: SlotFilter) {
     return this.directory.available(clinic, filter);
   }
 }

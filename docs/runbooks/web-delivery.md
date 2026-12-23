@@ -11,6 +11,15 @@ After installing dependencies, run `pnpm lab:patient` and start `pnpm dev:web` i
 
 The portal shares the same-origin `sid` cookie with the lab. Use separate browser profiles for simultaneous actors. The [clinic boundary](../decisions/0002-multi-tenancy.md) is enforced on the API. Changing the clinic query parameter only selects a tenant. Release the API first when coordinating independent pins. Until the new GET endpoint is available the portal reports an unavailable service. The directory and existing authentication endpoints continue to work.
 
+## Patient booking
+
+1. Run the patient lab above. The disposable EKS preview prepares a few North clinic openings on rollout. For a local clinic without future slots, run `pnpm exec node --env-file=.env infra/preview/slots.cjs` from the repository root while the local API is running. This uses the lab practitioner on loopback and leaves existing openings intact. For other clinics, [publish a future slot](../labs.md) as a practitioner.
+2. Sign in, open **Book or manage appointments**, filter by practitioner and choose a time. The portal shows Sydney dates and time zone abbreviations. Confirm the patient, clinic, practitioner and time in the dialog. Reload and check **My appointments**. Only scheduled visits appear here.
+3. In separate browser profiles, have two synthetic patients review the same opening. Confirm one first. The other must see a conflict and fresh availability. The database decides who booked the slot. A lost response triggers a fresh read without resubmitting the change. If the read fails, retry the read and check the scheduled visits before taking further action.
+4. Cancel the scheduled appointment and refresh the other profile. Check that the slot returns. Repeat with a different clinic and verify no appointments carry over.
+
+The portal reads the existing practitioner, slot and appointment APIs. The new OpenAPI response types document existing payloads. The Web and API images can roll independently. Revert the Web release record to remove the entry point. Existing appointments remain in PostgreSQL.
+
 ## Local booking design preview
 
 Run `pnpm dev:web` and open [the appointment preview](http://127.0.0.1:5173/design.html) on the printed port. No backend is needed. Choose a practitioner, compare the week and confirm a visit. Cancel from My appointments and check that the slot reappears. The [design system guide](../engineering/design-system.md) describes the shared components, visual checks and Storybook.

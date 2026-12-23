@@ -291,3 +291,54 @@ test('[CLN-001 CLN-002 BIL-001 BIL-002 IAM-002] assignment, closure, invoice and
   assert.equal((await db.query('SELECT * FROM invoices')).length, 3);
   assert.ok(!JSON.stringify(await db.query('SELECT * FROM facts')).includes('confidential'));
 });
+
+test('[IAM-001 SCH-001 SCH-003] patient session discovers clinic openings and recovers a committed booking', async (t) => {
+  const { http, register, staff, slot } = await clinic(t, 'clinics');
+  const north = await staff('doctor');
+  const second = await staff('second');
+  const slotId = await slot(north);
+  await slot(second);
+  await slot(await staff('doctor', 'south'));
+  const { id: patientId, handle, password } = await register();
+  const session = await http
+    .post('/auth/session')
+    .set('x-clinic', 'north')
+    .send({ handle, password })
+    .expect(201);
+  const headers = {
+    Cookie: session.headers['set-cookie'][0].split(';')[0],
+    'x-clinic': 'north',
+  };
+  const directory = await http.get('/practitioners').set(headers).expect(200);
+  assert.deepEqual(
+    directory.body.map((d: { id: string }) => d.id),
+    [north.id, second.id],
+  );
+  assert.deepEqual(Object.keys(directory.body[0]).sort(), [
+    'clinic',
+    'handle',
+    'id',
+    'name',
+    'qualification',
+    'role',
+    'specialty',
+  ]);
+  const openings = () =>
+    http.get('/slots').query({ doctorId: north.id }).set(headers).expect(200);
+  assert.deepEqual((await openings()).body, [
+    { id: slotId, doctorId: north.id, clinic: 'north', startsAt: '2099-01-01T09:00:00.000Z' },
+  ]);
+  await http.get('/slots').set(headers).set('x-clinic', 'south').expect(403);
+  await http.post('/appointments').set(headers).send({ patientId, slotId }).expect(201);
+  assert.deepEqual((await openings()).body, []);
+  const scheduled = () => http.get('/appointments?status=scheduled').set(headers).expect(200);
+  const [visit] = (await scheduled()).body;
+  assert.equal(visit.patientId, patientId);
+  assert.equal(visit.slotId, slotId);
+  await http
+    .post('/appointments/' + visit.id + '/cancel')
+    .set(headers)
+    .expect(201);
+  assert.deepEqual((await scheduled()).body, []);
+  assert.equal((await openings()).body[0].id, slotId);
+});
