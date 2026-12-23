@@ -107,6 +107,47 @@
       }
     },
     "/auth/session": {
+      "get": {
+        "operationId": "AuthController_current",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-clinic",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "north",
+                "south"
+              ],
+              "default": "north"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "An active browser session is required."
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "Identity"
+        ]
+      },
       "post": {
         "operationId": "AuthController_session",
         "parameters": [
@@ -136,7 +177,14 @@
         },
         "responses": {
           "201": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoginView"
+                }
+              }
+            }
           }
         },
         "tags": [
@@ -352,7 +400,17 @@
         },
         "responses": {
           "201": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegisteredPatient"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Handle already registered at this clinic."
           }
         },
         "tags": [
@@ -1252,6 +1310,86 @@
           "password"
         ]
       },
+      "SessionView": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "clinic": {
+            "type": "string",
+            "enum": [
+              "north",
+              "south"
+            ]
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "patient",
+              "practitioner",
+              "receptionist",
+              "admin"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "handle": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "clinic",
+          "role",
+          "name",
+          "handle",
+          "expiresAt"
+        ]
+      },
+      "LoginView": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "clinic": {
+            "type": "string",
+            "enum": [
+              "north",
+              "south"
+            ]
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "patient",
+              "practitioner",
+              "receptionist",
+              "admin"
+            ]
+          },
+          "claims": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "clinic",
+          "role",
+          "claims"
+        ]
+      },
       "PatientInput": {
         "type": "object",
         "properties": {
@@ -1279,6 +1417,42 @@
           "name",
           "password",
           "handle"
+        ]
+      },
+      "RegisteredPatient": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "clinic": {
+            "type": "string",
+            "enum": [
+              "north",
+              "south",
+              "sandbox"
+            ]
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "patient"
+            ]
+          },
+          "handle": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "clinic",
+          "role",
+          "handle",
+          "name"
         ]
       },
       "DoctorInput": {

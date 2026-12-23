@@ -1,6 +1,6 @@
 # CareFlow design system
 
-The [decision](../decisions/0021-design-system.md) combines warm patient branding with a compact schedule. Both Web pages import the same [public entry](../../packages/ui/src/index.ts). Only the developer directory ships today.
+The [decision](../decisions/0021-design-system.md) combines warm patient branding with a compact schedule. The patient portal, directory and booking preview share the [public entry](../../packages/ui/src/index.ts). The portal and directory ship together. The booking preview stays local.
 
 ## Try it locally
 

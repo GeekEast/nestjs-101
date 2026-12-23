@@ -1,10 +1,21 @@
 # Build and release the Web client
 
+## Patient identity
+
+After installing dependencies, run `pnpm lab:patient` and start `pnpm dev:web` in another terminal. The first command keeps existing local settings, starts Compose PostgreSQL, migrates the lab database and runs the protected clinics lab. Stop an existing API on port 3100 first. The introductory `pnpm lab` is anonymous and has no session routes.
+
+1. Follow **Patient portal** from the directory or open [the portal](http://127.0.0.1:5173/app/patient) on the printed port. Choose a clinic, a fictional display name, a handle such as `p_river` and a test password of 12–128 characters.
+2. Register. The browser signs in separately and reads back the cookie session. If the second request fails, try signing in before registering again. The username is unique within the clinic. Use only synthetic data.
+3. Reload to restore the account. Open the other clinic in a second tab and check that no name appears before you switch. Sign out and verify that reloading either tab requires sign-in. The lab retains the registered member.
+4. Try signing in with the wrong clinic. Observe how the UI distinguishes unavailable service, bad credentials and an expired session without printing backend errors.
+
+The portal shares the same-origin `sid` cookie with the lab. Use separate browser profiles for simultaneous actors. The [clinic boundary](../decisions/0002-multi-tenancy.md) is enforced on the API. Changing the clinic query parameter only selects a tenant. Release the API first when coordinating independent pins. Until the new GET endpoint is available the portal reports an unavailable service. The directory and existing authentication endpoints continue to work.
+
 ## Local booking design preview
 
 Run `pnpm dev:web` and open [the appointment preview](http://127.0.0.1:5173/design.html) on the printed port. No backend is needed. Choose a practitioner, compare the week and confirm a visit. Cancel from My appointments and check that the slot reappears. The [design system guide](../engineering/design-system.md) describes the shared components, visual checks and Storybook.
 
-The portraits and schedules are synthetic. Times use Sydney local time. Reloading clears every visit. Vite serves this separate HTML entry during development only. The release build still serves the API directory.
+The portraits and schedules are synthetic. Times use Sydney local time. Reloading clears every visit. Vite serves this separate HTML entry during development only. The release build serves the API directory and patient portal.
 
 ## Local exercise
 

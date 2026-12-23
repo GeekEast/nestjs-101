@@ -24,8 +24,16 @@ main {
   padding-left: 16px;
   font-size: 14px;
 }
-.launch {
+.patient-link {
   margin-left: auto;
+  color: var(--color-primary);
+  font-weight: 600;
+  font-size: 14px;
+  padding-block: 12px;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.launch {
   min-height: 44px;
   color: var(--color-on-primary);
   background: var(--color-primary);
@@ -93,6 +101,13 @@ code {
   font-size: 13px;
 }
 @media (max-width: 760px) {
+  .row {
+    flex-wrap: wrap;
+    padding: 8px 0;
+  }
+  .launch {
+    margin-left: auto;
+  }
   .badge,
   .endpoint small {
     display: none;

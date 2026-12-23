@@ -4,6 +4,7 @@ import { operations, type Operation } from '@careflow/api-client';
 import { Alert, Badge, Brand, Button, Card, Skeleton, TextField } from '@careflow/ui';
 import { ArrowUpRight, ArrowRight } from 'lucide-react';
 import './style.css';
+import { Portal } from './patient/portal';
 
 function Directory() {
   const [items, setItems] = useState<Operation[]>([]);
@@ -36,6 +37,9 @@ function Directory() {
         <div className="row">
           <Brand />
           <span className="badge">Developer workspace</span>
+          <a className="patient-link" href="/app/patient">
+            Patient portal
+          </a>
           <a className="launch" href="/docs">
             Open Swagger UI <ArrowUpRight size={18} aria-hidden />
           </a>
@@ -116,4 +120,6 @@ function Directory() {
     </>
   );
 }
-createRoot(document.getElementById('root')!).render(<Directory />);
+const patientRoute = location.pathname.replace(/\/$/, '') === '/app/patient';
+if (patientRoute) document.title = 'CareFlow · Patient portal';
+createRoot(document.getElementById('root')!).render(patientRoute ? <Portal /> : <Directory />);

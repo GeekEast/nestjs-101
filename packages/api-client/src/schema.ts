@@ -215,7 +215,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    get?: never;
+    get: operations['AuthController_current'];
     put?: never;
     post: operations['AuthController_session'];
     delete: operations['AuthController_logout'];
@@ -474,6 +474,15 @@ export interface components {
       events: components['schemas']['EventView'][];
       state: components['schemas']['AppointmentView'];
     };
+    LoginView: {
+      claims: string[];
+      /** @enum {string} */
+      clinic: 'north' | 'south';
+      /** Format: uuid */
+      id: string;
+      /** @enum {string} */
+      role: 'patient' | 'practitioner' | 'receptionist' | 'admin';
+    };
     MoveInput: {
       /** Format: uuid */
       slotId: string;
@@ -495,6 +504,28 @@ export interface components {
     Payment: {
       /** @enum {string} */
       channel: 'card' | 'medicare';
+    };
+    RegisteredPatient: {
+      /** @enum {string} */
+      clinic: 'north' | 'south' | 'sandbox';
+      handle: string;
+      /** Format: uuid */
+      id: string;
+      name: string;
+      /** @enum {string} */
+      role: 'patient';
+    };
+    SessionView: {
+      /** @enum {string} */
+      clinic: 'north' | 'south';
+      /** Format: date-time */
+      expiresAt: string;
+      handle: string;
+      /** Format: uuid */
+      id: string;
+      name: string;
+      /** @enum {string} */
+      role: 'patient' | 'practitioner' | 'receptionist' | 'admin';
     };
     SlotInput: {
       /** Format: uuid */
@@ -843,6 +874,34 @@ export interface operations {
       };
     };
   };
+  AuthController_current: {
+    parameters: {
+      query?: never;
+      header?: {
+        'x-clinic'?: 'north' | 'south';
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SessionView'];
+        };
+      };
+      /** @description An active browser session is required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
   AuthController_session: {
     parameters: {
       query?: never;
@@ -862,7 +921,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['LoginView'];
+        };
       };
     };
   };
@@ -1010,6 +1071,15 @@ export interface operations {
     };
     responses: {
       201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['RegisteredPatient'];
+        };
+      };
+      /** @description Handle already registered at this clinic. */
+      409: {
         headers: {
           [name: string]: unknown;
         };

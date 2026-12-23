@@ -1,0 +1,199 @@
+import { test, expect } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
+
+const portal = '/app/patient';
+const person = {
+  name: 'River Demo',
+  handle: 'p_river',
+  clinic: 'south',
+  role: 'patient',
+  id: '00000000-0000-4000-8000-000000000001',
+};
+const password = 'sample-only-value';
+const button = (page, name) => page.getByRole('button', { name, exact: true });
+
+async function credentials(page) {
+  await page.getByLabel('Clinic').selectOption('south');
+  await page.getByLabel('Patient username').fill(person.handle);
+  await page.getByLabel('Password', { exact: true }).fill(password);
+}
+
+async function session(page, clinic = 'south') {
+  await page.route('**/api/auth/session', (route) =>
+    route.fulfill({
+      json: { ...person, clinic, expiresAt: new Date(Date.now() + 900000).toISOString() },
+    }),
+  );
+}
+
+async function accessibility(page) {
+  const { violations } = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+    .analyze();
+  expect(violations.map((v) => [v.id, v.nodes.map((n) => n.target)])).toEqual([]);
+}
+
+test('mobile signup, patient session restoration, logout failure and retry', async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const log = [];
+  let active = false;
+  let failedOnce = false;
+  await page.route('**/api/**', async (route) => {
+    const request = route.request();
+    const clinic = request.headers()['x-clinic'];
+    const path = new URL(request.url()).pathname;
+    log.push([request.method(), path, clinic]);
+    if (request.method() === 'GET') {
+      if (!active) return route.fulfill({ status: 401, json: {} });
+      return route.fulfill({
+        json: { ...person, expiresAt: new Date(Date.now() + 900000).toISOString() },
+      });
+    }
+    if (request.method() === 'DELETE') {
+      if (!failedOnce) {
+        failedOnce = true;
+        return route.abort();
+      }
+      active = false;
+      return route.fulfill({ status: 204 });
+    }
+    const registration = path === '/api/patients';
+    expect(request.postDataJSON()).toEqual({
+      handle: person.handle,
+      password,
+      ...(registration ? { name: person.name } : {}),
+    });
+    active = !registration;
+    return route.fulfill({ status: 201, json: person });
+  });
+  await page.goto(portal);
+  await button(page, 'Create account').click();
+  await page.screenshot({ path: info.outputPath('registration.png'), fullPage: true });
+  await accessibility(page);
+  await button(page, 'Create account').click();
+  await expect(page.getByLabel('Display name')).toBeFocused();
+  await expect(page.getByLabel('Password', { exact: true })).toHaveAccessibleDescription(
+    'Use at least 12 characters.',
+  );
+  expect(log.length).toBe(1);
+  await page.getByLabel('Display name').fill(person.name);
+  await credentials(page);
+  await button(page, 'Create account').click();
+  await expect(page.getByRole('heading', { name: 'Welcome, River Demo' })).toBeVisible();
+  await expect(page).toHaveURL(/\/app\/patient\?clinic=south$/);
+  await page.reload();
+  await expect(page.getByText('South clinic')).toBeVisible();
+  expect(log).toEqual([
+    ['GET', '/api/auth/session', 'north'],
+    ['POST', '/api/patients', 'south'],
+    ['POST', '/api/auth/session', 'south'],
+    ['GET', '/api/auth/session', 'south'],
+    ['GET', '/api/auth/session', 'south'],
+  ]);
+  expect(await page.evaluate(() => [localStorage.length, sessionStorage.length])).toEqual([
+    0, 0,
+  ]);
+  await button(page, 'Sign out').click();
+  await expect(page.getByRole('alert')).toContainText('Sign-out could not be confirmed');
+  await expect(page.getByText(person.handle)).toHaveCount(0);
+  await button(page, 'Sign out').click();
+  await expect(page.getByText('You have signed out.')).toBeVisible();
+  await page.reload();
+  await expect(button(page, 'Sign in')).toBeVisible();
+});
+
+test('a conflict or lost sign-in response never replays account creation', async ({
+  page,
+}, info) => {
+  let registrations = 0;
+  await page.route('**/api/auth/session', (route) => route.fulfill({ status: 401, json: {} }));
+  await page.route('**/api/patients', (route) =>
+    route.fulfill({ status: ++registrations === 1 ? 409 : 201, json: {} }),
+  );
+  await page.goto(portal);
+  await expect(button(page, 'Sign in')).toBeVisible();
+  await page.screenshot({ path: info.outputPath('sign-in.png') });
+  await accessibility(page);
+  await credentials(page);
+  await button(page, 'Show password').click();
+  await expect(page.getByLabel('Password', { exact: true })).toHaveAttribute('type', 'text');
+  await button(page, 'Sign in').click();
+  await expect(page.getByRole('alert')).toContainText('Check your clinic');
+  await expect(page.getByLabel('Password', { exact: true })).toHaveAttribute(
+    'type',
+    'password',
+  );
+  await button(page, 'Create account').click();
+  await page.getByLabel('Display name').fill(person.name);
+  await credentials(page);
+  await button(page, 'Create account').click();
+  await expect(page.getByRole('alert')).toContainText('username is taken');
+  await page.route('**/api/auth/session', (route) => route.abort());
+  await button(page, 'Create account').click();
+  await expect(page.getByRole('alert')).toContainText('Account created');
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+  await expect(page.getByLabel('Patient username')).toHaveValue(person.handle);
+  expect(registrations).toBe(2);
+});
+
+test('clinic mismatch and staff sessions never render a patient account', async ({ page }) => {
+  await page.route('**/api/auth/session', (route) =>
+    route.request().headers()['x-clinic'] === 'north'
+      ? route.fulfill({ status: 403, json: {} })
+      : route.fulfill({
+          json: {
+            ...person,
+            role: 'admin',
+            expiresAt: new Date(Date.now() + 900000).toISOString(),
+          },
+        }),
+  );
+  await page.goto(portal);
+  await button(page, 'Switch clinic').click();
+  await expect(page.getByText(/staff session/)).toBeVisible();
+  await expect(page.getByText(person.handle)).toHaveCount(0);
+});
+
+test('recheck on expiration removes stale identity, with recovery after an outage', async ({
+  page,
+}) => {
+  await page.clock.install();
+  await session(page, 'north');
+  await page.route('**/api/auth/session', (route) => route.fulfill({ status: 503, json: {} }), {
+    times: 1,
+  });
+  await page.goto(portal);
+  await button(page, 'Try again').click();
+  await expect(page.getByText(person.handle)).toBeVisible();
+  await page.route('**/api/auth/session', (route) => route.fulfill({ status: 401, json: {} }));
+  await page.clock.fastForward(901000);
+  await expect(page.getByText(/session has ended/)).toBeVisible();
+  await expect(page.getByText(person.handle)).toHaveCount(0);
+});
+
+test('another tab signs out without passing patient details between tabs', async ({
+  page,
+  context,
+}) => {
+  let signedIn = true;
+  await context.route('**/api/auth/session', (route) => {
+    if (route.request().method() === 'DELETE') {
+      signedIn = false;
+      return route.fulfill({ status: 204 });
+    }
+    return signedIn
+      ? route.fulfill({
+          json: { ...person, expiresAt: new Date(Date.now() + 900000).toISOString() },
+        })
+      : route.fulfill({ status: 401, json: {} });
+  });
+  await page.goto(portal + '?clinic=south');
+  await expect(page.getByText(person.handle)).toBeVisible();
+  const peer = await context.newPage();
+  await peer.goto(portal + '?clinic=south');
+  await button(peer, 'Sign out').click();
+  await expect(button(page, 'Sign in')).toBeVisible();
+  await expect(page.getByText(person.handle)).toHaveCount(0);
+});

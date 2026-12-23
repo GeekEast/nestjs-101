@@ -4,13 +4,19 @@
 
 ## Workspace boundaries
 
-The [Web workspace](../apps/web) uses a browser-only client to read the API contract. Nginx serves the SPA independently of NestJS. API, migrations, relay and worker still share one backend release. See [delivery boundaries](decisions/0015-web-delivery.md) and [the rollout diagram](runbooks/web-delivery.md).
+The [Web workspace](../apps/web) uses a browser-only client to read the API contract and manage patient identity. Nginx serves the SPA independently of NestJS. API, migrations, relay and worker still share one backend release. See [delivery boundaries](decisions/0015-web-delivery.md) and [the rollout diagram](runbooks/web-delivery.md).
 
 The [generated workspace graph](generated/workspaces.md) shows internal package dependencies. The integration suite uses the public app entry point. See the [decision log](decisions/README.md) for alternatives and review triggers.
 
 The [contract](../packages/contracts/src/index.ts) describes persisted facts. The cloud queue carries a UUID. The [consumer](../apps/api/src/cloud/delivery.ts) checks its format and existence before accepting it. Both profiles read activity from the same SQL schema, scoped to the patient and clinic.
 
 Use `workspace:*` for internal dependencies and add the corresponding TypeScript project reference. Dependencies shared across projects take versions from the [pnpm catalog](../pnpm-workspace.yaml). The root [solution](../tsconfig.json) builds all projects with `tsc -b`. Package exports resolve to compiled JavaScript and declarations, so Node and the compiler use the same boundaries.
+
+## Patient session boundary
+
+The [portal](runbooks/web-delivery.md#patient-identity) uses the existing protected clinic labs. Creating a member and signing in are separate operations. A lost response must not cause an automatic replay of registration. The browser sends its HttpOnly cookie to the same origin, then reads `GET /auth/session` after sign-in, reload and return to the tab. The guard resolves the digest, checks expiry and verifies the selected clinic. The response contains member ID, clinic, role, display name, handle and a fixed expiry. It excludes the cookie, claims, credentials and intake data.
+
+JWT clients keep their existing endpoints. A bearer token alone cannot restore a browser session. Sign-out revokes the current digest before clearing the cookie. A failed request hides the account and offers a retry. Cross-tab notifications contain no identity and only trigger a fresh server check. Browser timers support presentation. PostgreSQL decides expiry. See [replica tests](../test/cloud.test.ts).
 
 ## Keep scheduling in one consistency boundary
 
