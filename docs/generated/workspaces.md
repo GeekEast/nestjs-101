@@ -10,11 +10,13 @@ flowchart TD
   P0 --> P3
   P1["@careflow/web"]
   P1 --> P2
+  P1 --> P4
   P2["@careflow/api-client"]
   P3["@careflow/contracts"]
-  P4["@careflow/integration"]
-  P4 --> P0
-  P4 --> P3
+  P4["@careflow/ui"]
+  P5["@careflow/integration"]
+  P5 --> P0
+  P5 --> P3
 ```
 
 | Workspace | Entry | Scripts |
@@ -23,6 +25,7 @@ flowchart TD
 | [@careflow/web](../../apps/web/package.json) | `dist/index.html` | `test`, `dev`, `build` |
 | [@careflow/api-client](../../packages/api-client/package.json) | `./dist/index.js` | `build`, `test` |
 | [@careflow/contracts](../../packages/contracts/package.json) | `./dist/src/index.js` | `build` |
+| [@careflow/ui](../../packages/ui/package.json) | `./dist/index.js` | `build`, `storybook`, `storybook:build` |
 | [@careflow/integration](../../test/package.json) | Test suite | `build`, `test`, `test:db`, `test:property`, `test:system` |
 
 See [dependency policy](../../scripts/workspaces.mjs) and [architecture](../architecture.md).

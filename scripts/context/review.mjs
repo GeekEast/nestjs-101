@@ -7,6 +7,11 @@ const changes = execFileSync('git', ['diff', '--name-only', '-z', base, '--'], {
 }).split('\0');
 const prompts = [
   [
+    /^(apps\/web\/|packages\/ui\/|playwright\.config\.mjs)/,
+    'Design system',
+    'Check docs/engineering/design-system.md. Exercise affected stories, keyboard behaviour and mobile layouts. Review visual changes before updating snapshots.',
+  ],
+  [
     /catalog-info\.yaml$|^infra\/(catalog|tailscale\/ingress|observe\/compose)|^scripts\/platform\/(directory|developer)\.mjs|^apps\/[^/]+\/package\.json/,
     'Developer directory',
     'Review ownership, runtime edges and access paths. Run pnpm context:sync. Keep live addresses out of generated pages.',

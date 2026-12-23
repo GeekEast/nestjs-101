@@ -1,0 +1,32 @@
+.gallery,
+.gallery section,
+.options {
+  display: grid;
+  gap: 1rem;
+}
+.gallery {
+  max-width: 52rem;
+  margin: 1rem auto;
+  gap: 1.5rem;
+}
+.gallery section {
+  padding: 1.5rem;
+}
+.examples {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  align-items: center;
+}
+.swatches {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+  gap: 1rem;
+  font-size: 0.875rem;
+}
+.swatches div div {
+  height: 4rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-field);
+  margin-bottom: 0.5rem;
+}

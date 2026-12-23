@@ -2,7 +2,7 @@
 
 ## Local booking design preview
 
-Run `pnpm dev:web` and open [the comparison](http://127.0.0.1:5173/design.html#warm) on the printed port. No backend is needed. Choose a practitioner and a time, then switch between Modern (doctor comparison), Warm (guided booking) and Clinical (weekly availability). Review the same selection in each, confirm it and cancel from My appointments. The slot should reappear.
+Run `pnpm dev:web` and open [the appointment preview](http://127.0.0.1:5173/design.html) on the printed port. No backend is needed. Choose a practitioner, compare the week and confirm a visit. Cancel from My appointments and check that the slot reappears. The [design system guide](../engineering/design-system.md) describes the shared components, visual checks and Storybook.
 
 The portraits and schedules are synthetic. Times use Sydney local time. Reloading clears every visit. Vite serves this separate HTML entry during development only. The release build still serves the API directory.
 

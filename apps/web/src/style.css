@@ -1,17 +1,5 @@
-* {
-  box-sizing: border-box;
-}
-body {
-  margin: 0;
-  background: #f6f8fa;
-  font:
-    15px/1.5 system-ui,
-    sans-serif;
-  color: #142e39;
-}
 header {
-  background: white;
-  border-bottom: 1px solid #e1e7ec;
+  border-bottom: 1px solid var(--color-border);
 }
 .row,
 main {
@@ -19,220 +7,119 @@ main {
   margin: auto;
 }
 .row,
-strong,
 .heading,
 .endpoint,
-button,
-label,
+.launch,
 .summary {
   display: flex;
   align-items: center;
   gap: 16px;
 }
 .row {
-  height: 78px;
-}
-strong {
-  font-size: 23px;
-  letter-spacing: -1px;
-  gap: 9px;
-}
-svg {
-  width: 36px;
+  min-height: 76px;
 }
 .badge {
-  color: #536773;
-  border-left: 1px solid #d9e0e5;
+  color: var(--color-muted);
+  border-left: 1px solid var(--color-border);
   padding-left: 16px;
   font-size: 14px;
 }
-a {
-  text-decoration: none;
-  color: inherit;
-}
 .launch {
   margin-left: auto;
-  color: white;
-  background: #07665c;
-  padding: 10px 17px;
-  border-radius: 9px;
+  min-height: 44px;
+  color: var(--color-on-primary);
+  background: var(--color-primary);
+  padding: 10px 18px;
+  border-radius: 999px;
   font-weight: 600;
   font-size: 14px;
-}
-.launch span {
-  margin-left: 6px;
+  gap: 8px;
 }
 .launch:hover {
-  background: #06534c;
+  background: var(--color-primary-hover);
 }
 .heading,
 .summary,
-button {
+nav button,
+.endpoint {
   justify-content: space-between;
 }
 .heading {
-  margin: 52px 0 32px;
+  margin: 48px 0 32px;
+  align-items: end;
 }
-h1 {
-  font-size: clamp(31px, 4vw, 42px);
-  letter-spacing: -0.045em;
-  line-height: 1.2;
-  margin: 0;
+.heading > div:last-child {
+  width: min(328px, 100%);
+}
+p,
+small,
+.summary span {
+  color: var(--color-muted);
 }
 p {
-  color: #576c79;
-  margin: 8px 0 0;
-}
-label,
-section {
-  background: #fff;
-  border: 1px solid #dce5ea;
-  border-radius: 14px;
-  box-shadow: 0 2px 5px #203e4f05;
-}
-label {
-  width: 340px;
-  max-width: 100%;
-  padding: 11px 14px;
-  gap: 10px;
-  border-radius: 9px;
-}
-label:focus-within {
-  outline: 2px solid teal;
-}
-label svg {
-  width: 20px;
-  color: #617784;
-}
-input {
-  border: 0;
-  font: inherit;
-  outline: 0;
-  min-width: 0;
-  width: 100%;
+  margin-top: 10px;
 }
 .layout {
   display: grid;
   grid-template-columns: 220px 1fr;
-  gap: 36px;
-  margin-bottom: 54px;
-  align-items: start;
+  gap: 32px;
+  padding-bottom: 40px;
 }
-button {
-  width: 100%;
-  font: inherit;
-  font-weight: 500;
-  border: 0;
-  color: #485d68;
-  background: transparent;
-  padding: 11px 14px;
-  border-radius: 9px;
-  cursor: pointer;
+nav {
+  display: grid;
+  align-content: start;
+  gap: 4px;
 }
-button span,
-.summary span,
-small {
-  font-size: 13px;
-  color: #586f7c;
-}
-button[aria-pressed='true'] {
-  background: #dcefe9;
-  color: #085c50;
-  font-weight: 650;
-}
-button:hover,
-.endpoint:hover {
-  background: #ecf7f3;
+nav button {
+  justify-content: space-between;
 }
 .summary,
 .endpoint,
-section p,
-section[role='alert'] {
-  padding: 18px 24px;
-}
-.summary {
-  font-size: 17px;
+section p {
+  padding: 16px 22px;
 }
 .endpoint {
-  border-top: 1px solid #e5ecef;
-}
-.endpoint b {
-  font:
-    bold 12px/24px ui-monospace,
-    monospace;
-  border-radius: 5px;
-  text-align: center;
-  min-width: 60px;
-  background: #f9e6dc;
-  color: #934416;
-}
-.endpoint .GET {
-  background: #e5effe;
-  color: #205697;
-}
-.endpoint .POST {
-  background: #def4eb;
-  color: #076550;
-}
-.endpoint .DELETE {
-  background: #fce8e7;
-  color: #ad3334;
-}
-.endpoint span {
-  color: #6b828e;
-  font-size: 19px;
-}
-small {
-  margin-left: auto;
-}
-code {
-  overflow-wrap: anywhere;
+  border-top: 1px solid var(--color-border);
   font-size: 14px;
 }
-section {
-  min-width: 0;
-  overflow: hidden;
+.endpoint:hover {
+  background: var(--color-canvas);
 }
-@media (max-width: 780px) {
-  .layout {
-    display: block;
+code {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.endpoint small {
+  font-size: 13px;
+}
+@media (max-width: 760px) {
+  .badge,
+  .endpoint small {
+    display: none;
   }
   .heading {
-    margin: 32px 0 20px;
-    align-items: stretch;
-    flex-direction: column;
+    display: grid;
+    margin: 28px 0;
   }
-  label {
-    width: auto;
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
   }
   nav {
     display: flex;
-    overflow: auto;
-    margin-bottom: 14px;
+    flex-wrap: wrap;
   }
-  button {
-    white-space: nowrap;
+  nav button {
+    padding-inline: 10px;
   }
-  .badge,
-  small {
-    display: none;
-  }
-  .row {
-    height: 68px;
-  }
-  .launch {
-    padding: 9px;
-    font-size: 13px;
-  }
+  .summary,
   .endpoint,
-  .summary {
-    padding: 13px;
-    gap: 10px;
-  }
-  .endpoint span {
-    margin-left: auto;
-  }
-  code {
+  .launch {
+    padding: 10px;
     font-size: 13px;
+  }
+  .row,
+  .endpoint {
+    gap: 6px;
   }
 }

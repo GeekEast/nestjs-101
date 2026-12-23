@@ -18,6 +18,8 @@ GitHub Actions provides a patch when generated documentation is stale on a pull 
 
 ## Start with PostgreSQL
 
+Explore the [design system](docs/engineering/design-system.md) with `pnpm storybook`. Run `pnpm dev:web` and open [the booking preview](http://127.0.0.1:5173/design.html) to try it with synthetic data and no backend.
+
 To browse the running lab from React, start the lab below, then run `pnpm dev:web` in a second terminal. See [Web builds, deployment and CDN](docs/runbooks/web-delivery.md).
 
 Use Docker Compose and the pnpm version specified by `packageManager` in [package.json](package.json). Run `pnpm --version` from the project root to confirm. The first install downloads the Node.js runtime pinned in the same file for workspace commands. Check it with `pnpm exec node --version`. The [Compose file](compose.yaml) pins the service images by digest.

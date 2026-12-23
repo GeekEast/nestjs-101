@@ -1,0 +1,12 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "rootDir": ".",
+    "composite": false,
+    "noEmit": true,
+    "declarationMap": false,
+    "incremental": true,
+    "tsBuildInfoFile": "dist/stories.tsbuildinfo"
+  },
+  "include": ["src", "stories", ".storybook"]
+}

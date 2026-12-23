@@ -38,6 +38,9 @@
     "build": "tsc -b && pnpm build:web",
     "build:web": "pnpm --filter @careflow/web build",
     "dev:web": "pnpm --filter @careflow/web dev",
+    "storybook": "pnpm --filter @careflow/ui storybook",
+    "storybook:build": "pnpm --filter @careflow/ui storybook:build",
+    "test:ui": "playwright test -c playwright.config.mjs",
     "dev:links": "node scripts/platform/developer.mjs links",
     "dev:doctor": "node scripts/platform/developer.mjs doctor",
     "image:web": "docker build -f apps/web/Dockerfile -t careflow-web:preflight .",
@@ -63,10 +66,12 @@
     "model:check": "docker build -t careflow-tlc formal && docker run --rm --network none careflow-tlc",
     "proof:check": "docker build --platform linux/amd64 -t careflow-lean formal/lean && docker run --platform linux/amd64 --rm --network none careflow-lean",
     "verify": "pnpm check && pnpm model:check && pnpm proof:check && pnpm build && pnpm -r test",
-    "format": "prettier --write \"{apps/*/{src,test},packages/*/src,test}/**/*.{ts,tsx}\" \"apps/web/*.mjs\" \"scripts/**/*.{mjs,cjs}\" eslint.config.mjs",
-    "format:check": "prettier --check \"{apps/*/{src,test},packages/*/src,test}/**/*.{ts,tsx}\" \"apps/web/*.mjs\" \"scripts/**/*.{mjs,cjs}\" eslint.config.mjs"
+    "format": "prettier --write \"{apps/*/{src,test},packages/*/src,packages/ui/stories,packages/ui/.storybook,test}/**/*.{ts,tsx}\" \"apps/web/*.mjs\" \"apps/web/test/*.mjs\" playwright.config.mjs \"scripts/**/*.{mjs,cjs}\" eslint.config.mjs",
+    "format:check": "prettier --check \"{apps/*/{src,test},packages/*/src,packages/ui/stories,packages/ui/.storybook,test}/**/*.{ts,tsx}\" \"apps/web/*.mjs\" \"apps/web/test/*.mjs\" playwright.config.mjs \"scripts/**/*.{mjs,cjs}\" eslint.config.mjs"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@playwright/test": "1.66.1",
     "@apidevtools/swagger-parser": "13.1.0",
     "@aws-sdk/client-secrets-manager": "3.1194.0",
     "@eslint/js": "^10.0.1",

@@ -1,52 +1,44 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Brand, Hills, Icon } from './art';
+import {
+  Alert,
+  Badge,
+  Brand,
+  Button,
+  Card,
+  Choice,
+  ChoiceGroup,
+  Dialog,
+  Toggle,
+} from '@careflow/ui';
+import {
+  ArrowRight,
+  CalendarDays,
+  ChevronLeft,
+  ChevronRight,
+  Clock3,
+  Globe2,
+  Video,
+} from 'lucide-react';
+import { Hills } from './art';
 import { chronological, dates, doctors, slots, type Visit } from './schedule';
 import './preview.css';
 
-const designs = ['Modern', 'Warm', 'Clinical'];
 const calendar = dates(new Date());
-const initial = { doctor: 0, day: 0, time: '' };
-
-function direction() {
-  return designs.find((name) => '#' + name.toLowerCase() === location.hash) ?? 'Warm';
-}
-
-function PreviewBar({ design }: { design: string }) {
-  return (
-    <aside>
-      <span>
-        <Icon name="layers" />
-        Design preview
-      </span>
-      <nav aria-label="Compare designs">
-        {designs.map((name, i) => (
-          <a
-            key={name}
-            href={'#' + name.toLowerCase()}
-            aria-current={design === name ? 'page' : undefined}
-          >
-            <b>{'ABC'[i]}</b>
-            {name}
-          </a>
-        ))}
-      </nav>
-      <span>Sample data only</span>
-    </aside>
-  );
-}
 
 function Profile({ index }: { index: number }) {
   const doctor = doctors[index];
   return (
     <>
       <span
-        aria-hidden="true"
+        aria-hidden
         className="portrait"
         style={{ backgroundPositionX: index * 50 + '%' }}
       />
-      <span className="details">
-        <strong>{doctor.name}</strong>General practitioner<small>{doctor.languages}</small>
+      <span className="identity">
+        <strong>{doctor.name}</strong>
+        <span className="specialty">General practitioner</span>
+        <small>{doctor.languages}</small>
       </span>
     </>
   );
@@ -59,41 +51,158 @@ function VisitInfo({ visit }: { visit: Visit }) {
         <Profile index={visit.doctor} />
       </div>
       <p>
-        <Icon name="calendar" />
+        <CalendarDays aria-hidden />
         {calendar[visit.day].label}
       </p>
       <p>
-        <Icon name="clock" />
+        <Clock3 aria-hidden />
         {visit.time} · Sydney time
       </p>
       <p>
-        <Icon name="video" />
+        <Video aria-hidden />
         Video visit · 30 min
       </p>
     </div>
   );
 }
 
-function App() {
-  const [design, setDesign] = useState(direction);
-  const [visits, setVisits] = useState<Visit[]>([]);
-  const [choice, choose] = useState(initial);
-  const [list, showList] = useState(false);
-  const [cancel, setCancel] = useState<Visit>();
-  const [notice, setNotice] = useState('');
-  const dialog = useRef<HTMLDialogElement>(null);
-  const heading = useRef<HTMLHeadingElement>(null);
-  useEffect(() => {
-    const change = () => setDesign(direction());
-    window.addEventListener('hashchange', change);
-    return () => window.removeEventListener('hashchange', change);
-  }, []);
-  const { day, doctor, time } = choice;
-  const start = day - (day % 7);
+function Booking({ visits, book }: { visits: Visit[]; book: (visit: Visit) => void }) {
+  const [doctor, setDoctor] = useState(0);
+  const [start, setStart] = useState(0);
+  const [choice, select] = useState<Visit>();
   const week = calendar.slice(start, start + 7);
-  const crossesMonth = week[0].month !== week[6].month;
-  const available = slots(doctor, day, visits);
-  const matrix = design === 'Clinical';
+  const range =
+    week[0].number +
+    ' ' +
+    week[0].shortMonth +
+    ' – ' +
+    week[6].number +
+    ' ' +
+    week[6].shortMonth;
+  function move(offset: number) {
+    setStart(start + offset);
+    select(undefined);
+  }
+  return (
+    <div className="booking">
+      <section className="practitioners">
+        <h2 className="cf-heading" id="choose">
+          Choose a doctor
+        </h2>
+        <ChoiceGroup
+          aria-labelledby="choose"
+          className="profiles"
+          value={String(doctor)}
+          onValueChange={(value) => {
+            setDoctor(Number(value));
+            select(undefined);
+          }}
+        >
+          {doctors.map((d, i) => (
+            <Choice key={d.name} value={String(i)}>
+              <Profile index={i} />
+            </Choice>
+          ))}
+        </ChoiceGroup>
+      </section>
+      <Card className="schedule" aria-labelledby="availability">
+        <div className="week">
+          <h2 className="cf-heading" id="availability">
+            Choose a time
+          </h2>
+          <div className="pager">
+            <Button
+              size="icon"
+              variant="ghost"
+              aria-label="Previous week"
+              disabled={!start}
+              onClick={() => move(-7)}
+            >
+              <ChevronLeft aria-hidden size={18} />
+            </Button>
+            <strong aria-live="polite">{range}</strong>
+            <Button
+              size="icon"
+              variant="ghost"
+              aria-label="Next week"
+              disabled={start + 7 >= calendar.length}
+              onClick={() => move(7)}
+            >
+              <ChevronRight aria-hidden size={18} />
+            </Button>
+          </div>
+        </div>
+        <div className="matrix">
+          {week.map((date, i) => {
+            const day = start + i;
+            const available = slots(doctor, day, visits);
+            return (
+              <section key={day} aria-label={date.label}>
+                <h3>
+                  {date.weekday} <strong>{date.number}</strong>
+                </h3>
+                {available.length === 0 && <span>Full</span>}
+                {available.map((time) => (
+                  <Toggle
+                    key={time}
+                    aria-label={time + ' on ' + date.label}
+                    pressed={choice?.day === day && choice.time === time}
+                    onClick={() =>
+                      select(
+                        choice?.day === day && choice.time === time
+                          ? undefined
+                          : { doctor, day, time },
+                      )
+                    }
+                  >
+                    {time}
+                  </Toggle>
+                ))}
+              </section>
+            );
+          })}
+        </div>
+        <div className="summary">
+          <div aria-live="polite">
+            {choice ? (
+              <>
+                <strong>
+                  {calendar[choice.day].weekday} {calendar[choice.day].number}{' '}
+                  {calendar[choice.day].shortMonth} · {choice.time}
+                </strong>{' '}
+                · {doctors[doctor].name}
+              </>
+            ) : (
+              'Select a time to continue'
+            )}
+          </div>
+          <Dialog
+            trigger={
+              <Button disabled={!choice}>
+                Review booking <ArrowRight aria-hidden size={18} />
+              </Button>
+            }
+            title="Review your booking"
+            description="This preview only saves visits until you reload."
+            confirm="Confirm booking"
+            cancel="Change selection"
+            onConfirm={() => {
+              if (choice) book(choice);
+            }}
+          >
+            {choice && <VisitInfo visit={choice} />}
+          </Dialog>
+        </div>
+      </Card>
+    </div>
+  );
+}
+
+function App() {
+  const [visits, setVisits] = useState<Visit[]>([]);
+  const [list, showList] = useState(false);
+  const [notice, setNotice] = useState('');
+  const heading = useRef<HTMLHeadingElement>(null);
 
   function go(toList: boolean, message = '') {
     showList(toList);
@@ -101,251 +210,81 @@ function App() {
     requestAnimationFrame(() => heading.current?.focus());
   }
 
-  function confirm() {
-    if (cancel) {
-      setVisits(visits.filter((v) => v !== cancel));
-      go(true, 'Appointment cancelled. The time is available again.');
-    } else {
-      setVisits([...visits, choice].sort(chronological));
-      choose({ ...choice, time: '' });
-      go(true, 'Your video visit is booked.');
-    }
-    dialog.current?.close();
-  }
-
-  function pickTime(index: number, value: string) {
-    return (
-      <button
-        className="slot"
-        key={value}
-        aria-pressed={day === index && time === value}
-        aria-label={value + ' on ' + calendar[index].label}
-        onClick={() => choose({ doctor, day: index, time: value })}
-      >
-        {value}
-      </button>
-    );
-  }
-
   return (
     <>
-      <PreviewBar design={design} />
-      <div className={design}>
-        <header>
-          <div className="wrap">
-            <Brand />
-            <nav aria-label="Patient portal">
-              <button aria-pressed={!list} onClick={() => go(false)}>
-                Book a visit
-              </button>
-              <button aria-pressed={list} onClick={() => go(true)}>
-                My appointments{visits.length > 0 && <b>{visits.length}</b>}
-              </button>
-            </nav>
-            <span className="avatar" aria-label="Jamie Davis">
-              JD
-            </span>
+      <header>
+        <div className="wrap">
+          <Brand />
+          <nav aria-label="Patient portal">
+            <button aria-pressed={!list} onClick={() => go(false)}>
+              Book a visit
+            </button>
+            <button aria-pressed={list} onClick={() => go(true)}>
+              My appointments{visits.length > 0 && <Badge>{visits.length}</Badge>}
+            </button>
+          </nav>
+          <Badge>Preview</Badge>
+        </div>
+      </header>
+      <main className="wrap">
+        <div className="intro">
+          <div>
+            <h1 tabIndex={-1} ref={heading} className="cf-title">
+              {list ? 'My appointments' : 'Book a video visit'}
+            </h1>
+            {!list && (
+              <p>
+                <Video aria-hidden />
+                General practice
+                <i />
+                <Clock3 aria-hidden />
+                30 min
+                <i />
+                <Globe2 aria-hidden />
+                Sydney time
+              </p>
+            )}
           </div>
-        </header>
-        <main className="wrap">
-          <div className="intro">
-            <div>
-              <h1 tabIndex={-1} ref={heading}>
-                {list ? 'My appointments' : 'Book a video visit'}
-              </h1>
-              {!list && (
-                <p>
-                  <Icon name="video" />
-                  General practice
-                  <i />
-                  <Icon name="clock" />
-                  30 min
-                  <i />
-                  <Icon name="globe" />
-                  Sydney time
-                </p>
-              )}
-            </div>
-            {design === 'Warm' && !list && <Hills />}
-          </div>
-
-          {list ? (
-            <section className="appointments">
-              {notice && (
-                <p role="status">
-                  <Icon name="check" />
-                  {notice}
-                </p>
-              )}
-              {!visits.length && <h2>No upcoming appointments</h2>}
-              {visits.map((v) => (
-                <article key={v.day + v.time}>
+          {!list && <Hills />}
+        </div>
+        {list ? (
+          <section className="appointments">
+            {notice && <Alert tone="success">{notice}</Alert>}
+            {!visits.length && <h2 className="cf-heading">No upcoming appointments</h2>}
+            {visits.map((v) => (
+              <Card key={v.day + v.time} className="appointment">
+                <VisitInfo visit={v} />
+                <Dialog
+                  trigger={<Button variant="secondary">Cancel visit</Button>}
+                  title="Cancel this visit?"
+                  description="This will release your time slot."
+                  destructive
+                  confirm="Confirm cancellation"
+                  cancel="Keep visit"
+                  onConfirm={() => {
+                    setVisits(visits.filter((item) => item !== v));
+                    go(true, 'Appointment cancelled. The time is available again.');
+                  }}
+                >
                   <VisitInfo visit={v} />
-                  <button
-                    className="secondary"
-                    onClick={() => {
-                      setCancel(v);
-                      dialog.current?.showModal();
-                    }}
-                  >
-                    Cancel visit
-                  </button>
-                </article>
-              ))}
-              <button className="primary" onClick={() => go(false)}>
-                Book a visit <Icon name="arrow" />
-              </button>
-            </section>
-          ) : (
-            <div className="booking">
-              <section className="doctors" aria-label="Choose a doctor">
-                <h2>Choose a doctor</h2>
-                <div className="profiles">
-                  {doctors.map((d, i) => (
-                    <button
-                      className="person"
-                      key={d.name}
-                      aria-pressed={doctor === i}
-                      onClick={() => {
-                        if (i !== doctor) choose({ doctor: i, day, time: '' });
-                      }}
-                    >
-                      <Profile index={i} />
-                      <span className="radio">{doctor === i && <Icon name="check" />}</span>
-                    </button>
-                  ))}
-                </div>
-              </section>
-              <section className="schedule" aria-label="Choose a time">
-                <div className="month">
-                  <h2>{matrix ? 'Weekly availability' : 'Choose a time'}</h2>
-                  <div className="pager">
-                    <button
-                      aria-label="Previous week"
-                      disabled={!start}
-                      onClick={() => choose({ doctor, day: day - 7, time: '' })}
-                    >
-                      <Icon name="left" />
-                    </button>
-                    <strong aria-live="polite">
-                      {crossesMonth
-                        ? week[0].shortMonth + ' – ' + week[6].shortMonth
-                        : week[0].month}
-                    </strong>
-                    <button
-                      aria-label="Next week"
-                      disabled={start + 7 >= calendar.length}
-                      onClick={() => choose({ doctor, day: day + 7, time: '' })}
-                    >
-                      <Icon name="right" />
-                    </button>
-                  </div>
-                </div>
-                <div className={matrix ? 'matrix' : 'days'}>
-                  {week.map((d, i) => {
-                    const index = start + i;
-                    const date = (
-                      <>
-                        {d.weekday}
-                        <strong>{d.number}</strong>
-                      </>
-                    );
-                    if (matrix) {
-                      const options = slots(doctor, index, visits);
-                      return (
-                        <section key={index} aria-label={d.label}>
-                          <h3>{date}</h3>
-                          {options.length ? (
-                            options.map((value) => pickTime(index, value))
-                          ) : (
-                            <small>Full</small>
-                          )}
-                        </section>
-                      );
-                    }
-                    return (
-                      <button
-                        key={index}
-                        aria-label={d.label}
-                        aria-pressed={day === index}
-                        onClick={() => {
-                          if (index !== day) choose({ doctor, day: index, time: '' });
-                        }}
-                      >
-                        {date}
-                      </button>
-                    );
-                  })}
-                </div>
-                {!matrix &&
-                  (available.length ? (
-                    ['am', 'pm'].map((part, i) => {
-                      const options = available.filter((value) => value.endsWith(part));
-                      return (
-                        options.length > 0 && (
-                          <div key={part} className="period">
-                            <h3>
-                              <Icon name={i ? 'sunset' : 'sun'} />
-                              {i ? 'Afternoon' : 'Morning'}
-                            </h3>
-                            <div>{options.map((t) => pickTime(day, t))}</div>
-                          </div>
-                        )
-                      );
-                    })
-                  ) : (
-                    <p>No times left. Try another day.</p>
-                  ))}
-                <div className="actions">
-                  <span aria-live="polite">
-                    {time ? (
-                      <>
-                        <strong>
-                          {calendar[day].weekday} {calendar[day].number}{' '}
-                          {calendar[day].shortMonth} · {time}
-                        </strong>
-                        {doctors[doctor].name}
-                      </>
-                    ) : (
-                      'Select a time to continue'
-                    )}
-                  </span>
-                  <button
-                    className="primary"
-                    disabled={!time}
-                    onClick={() => {
-                      setCancel(undefined);
-                      dialog.current?.showModal();
-                    }}
-                  >
-                    Review booking <Icon name="arrow" />
-                  </button>
-                </div>
-              </section>
-            </div>
-          )}
-        </main>
-        <dialog aria-labelledby="review" ref={dialog}>
-          <button className="close" onClick={() => dialog.current?.close()} aria-label="Close">
-            <Icon name="close" />
-          </button>
-          <h2 id="review">{cancel ? 'Cancel this visit?' : 'Review your booking'}</h2>
-          <VisitInfo visit={cancel ?? choice} />
-          <small>
-            {cancel
-              ? 'This will release your time slot.'
-              : 'This preview only saves visits until you reload.'}
-          </small>
-          <button className="primary" onClick={confirm}>
-            {cancel ? 'Confirm cancellation' : 'Confirm booking'}
-          </button>
-          <button className="secondary" onClick={() => dialog.current?.close()}>
-            {cancel ? 'Keep visit' : 'Change selection'}
-          </button>
-        </dialog>
-      </div>
+                </Dialog>
+              </Card>
+            ))}
+            <Button onClick={() => go(false)}>
+              Book a visit <ArrowRight aria-hidden size={18} />
+            </Button>
+          </section>
+        ) : (
+          <Booking
+            visits={visits}
+            book={(visit) => {
+              setVisits([...visits, visit].sort(chronological));
+              go(true, 'Your video visit is booked.');
+            }}
+          />
+        )}
+      </main>
     </>
   );
 }
-
 createRoot(document.getElementById('root')!).render(<App />);
