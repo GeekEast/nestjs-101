@@ -180,3 +180,6 @@ resource "aws_lb_listener_rule" "portal" {
 output "target_group_arn" { value = aws_lb_target_group.portal.arn }
 output "dns_target" { value = aws_lb.portal.dns_name }
 output "hostname" { value = var.hostname }
+output "cluster_dns" {
+  value = cidrhost(data.aws_eks_cluster.dev.kubernetes_network_config[0].service_ipv4_cidr, 10)
+}

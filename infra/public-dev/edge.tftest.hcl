@@ -1,7 +1,8 @@
 mock_provider "aws" {
   mock_data "aws_eks_cluster" {
     defaults = {
-      vpc_config = [{ vpc_id = "vpc-12345678", cluster_security_group_id = "sg-12345678" }]
+      vpc_config                = [{ vpc_id = "vpc-12345678", cluster_security_group_id = "sg-12345678" }]
+      kubernetes_network_config = [{ service_ipv4_cidr = "172.20.0.0/16" }]
     }
   }
   mock_data "aws_route_table" {
@@ -33,7 +34,7 @@ run "only_portal" {
   }
   assert {
     condition = (
-      !aws_subnet.second.map_public_ip_on_launch &&
+      !aws_subnet.second.map_public_ip_on_launch && output.cluster_dns == "172.20.0.10" &&
       aws_vpc_security_group_ingress_rule.https.from_port == 443 && aws_vpc_security_group_ingress_rule.https.to_port == 443 &&
       aws_vpc_security_group_egress_rule.proxy.referenced_security_group_id == "sg-12345678" &&
       aws_vpc_security_group_ingress_rule.proxy.security_group_id == "sg-12345678" &&

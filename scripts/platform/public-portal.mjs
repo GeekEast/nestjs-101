@@ -14,22 +14,24 @@ const arn =
   'arn:aws:elasticloadbalancing:ap-southeast-2:123456789012:targetgroup/careflow-dev-portal/0123456789abcdef';
 const run = (cmd, ...args) =>
   execFileSync(cmd, args, { encoding: 'utf8', stdio: 'pipe' }).trim();
-const render = (hostname, group) =>
+const render = (hostname, group, dns = '172.20.0.10') =>
   run(
     'helm',
     'template',
     'portal',
     'infra/public-dev/gateway',
     '--set-string',
-    'hostname=' + hostname + ',targetGroupArn=' + group,
+    'hostname=' + hostname + ',targetGroupArn=' + group + ',clusterDns=' + dns,
   );
 assert.throws(() => render('preview.example.test', arn));
+assert.throws(() => render(host, arn, '203.0.113.10'));
 assert.throws(() => render(host, arn.replace('dev-portal', 'admin')));
 const objects = parseAllDocuments(render(host, arn)).map((doc) => doc.toJS());
 const get = (kind) => objects.find((o) => o.kind === kind);
 const pod = get('Deployment').spec.template.spec;
 const policy = get('NetworkPolicy').spec;
 assert.deepEqual(policy.podSelector.matchLabels, get('Service').spec.selector);
+assert.deepEqual(policy.egress[2].to, [{ ipBlock: { cidr: '172.20.0.10/32' } }]);
 assert.deepEqual(policy.ingress[0].from, [{ ipBlock: { cidr: '10.47.0.0/23' } }]);
 assert.deepEqual(
   policy.egress.flatMap((rule) => rule.ports.map((p) => p.port)),

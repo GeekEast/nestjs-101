@@ -12,12 +12,13 @@ This is an optional operator deployment under [ADR 0023](../decisions/0023-publi
 ## Approved rollout
 
 1. Apply the reviewed saved plan only. During the ACM validation wait, inspect the certificate in the selected Region. Add only its validation CNAME at the external DNS provider. Keep it for renewal. The provider may append the parent domain automatically. Expect certificate names to appear in public transparency logs. If the wait times out, inspect partial state, re-plan and request fresh approval.
-2. Check the DNS target, hostname and target group ARN from private outputs. Confirm the target group belongs to the verified project and VPC. Install the separate gateway only after the approved ALB and role checks are ready.
+2. Check the DNS target, hostname and target group ARN from private outputs. Confirm the target group belongs to the verified project and VPC. Compare the `cluster_dns` output with the resolver in a Dev Web pod. Auto Mode can supply DNS without visible CoreDNS pods. Only the verified resolver may receive DNS traffic. Install the separate gateway only after the approved ALB and role checks are ready.
 
 ```sh
 helm upgrade --install public-portal infra/public-dev/gateway --kube-context "$CTX" \
   -n careflow --atomic --wait --timeout 4m \
-  --set-string hostname="$HOSTNAME_DEV" --set-string targetGroupArn="$TARGET_GROUP_ARN"
+  --set-string hostname="$HOSTNAME_DEV" --set-string targetGroupArn="$TARGET_GROUP_ARN" \
+  --set-string clusterDns="$CLUSTER_DNS"
 ```
 
 3. Check the binding and target health. Inspect network policy, DNS egress and security groups on failure. Use `curl --connect-to "$HOSTNAME_DEV:443:$ALB_DNS:443" "https://$HOSTNAME_DEV/patient"` to check TLS, SNI and routing before publishing DNS. The host header is routing, not an access control. The listener can already receive traffic when targets are healthy.
