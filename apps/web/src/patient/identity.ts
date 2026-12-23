@@ -1,0 +1,60 @@
+import { createApiClient, type components } from '@careflow/api-client';
+
+export type Session = components['schemas']['SessionView'];
+export type Clinic = Session['clinic'];
+export const clinics = { north: 'North clinic', south: 'South clinic' };
+const api = createApiClient();
+
+export function clinicFromUrl(): Clinic {
+  return new URLSearchParams(location.search).get('clinic') === 'south' ? 'south' : 'north';
+}
+
+export function selectClinic(clinic: Clinic) {
+  history.replaceState(null, '', '/app/patient?clinic=' + clinic);
+}
+
+function options(clinic: Clinic) {
+  return { params: { header: { 'x-clinic': clinic } }, signal: AbortSignal.timeout(10000) };
+}
+
+export async function register(clinic: Clinic, body: components['schemas']['PatientInput']) {
+  const { response } = await api.POST('/patients', { ...options(clinic), body });
+  return response.status;
+}
+
+export async function login(clinic: Clinic, body: components['schemas']['Credentials']) {
+  const { response } = await api.POST('/auth/session', { ...options(clinic), body });
+  return response.status;
+}
+
+export async function logout(clinic: Clinic) {
+  const { response } = await api.DELETE('/auth/session', options(clinic));
+  return response.status === 204;
+}
+
+export type Access =
+  | { state: 'checking' }
+  | { state: 'guest'; notice?: string }
+  | { state: 'unavailable' }
+  | { state: 'mismatch' }
+  | { state: 'staff' }
+  | { state: 'patient'; session: Session };
+
+export async function restore(clinic: Clinic, signal: AbortSignal): Promise<Access> {
+  const request = options(clinic);
+  const { data, response } = await api.GET('/auth/session', {
+    ...request,
+    signal: AbortSignal.any([signal, request.signal]),
+  });
+  if (response.status === 401) return { state: 'guest' };
+  if (response.status === 403) return { state: 'mismatch' };
+  if (
+    !response.ok ||
+    !data ||
+    data.clinic !== clinic ||
+    !Number.isFinite(Date.parse(data.expiresAt))
+  )
+    return { state: 'unavailable' };
+  if (data.role !== 'patient') return { state: 'staff' };
+  return { state: 'patient', session: data };
+}

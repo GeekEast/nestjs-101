@@ -9,7 +9,7 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
-import { ApiTags } from '@nestjs/swagger';
+import { ApiTags, ApiCreatedResponse, ApiProperty, ApiConflictResponse } from '@nestjs/swagger';
 import { randomUUID } from 'node:crypto';
 import { DataSource } from 'typeorm';
 import { Current, encode, Needs, Public, Roles, Site } from './access/access';
@@ -107,11 +107,23 @@ export class Directory {
   }
 }
 
+class RegisteredPatient {
+  @ApiProperty({ format: 'uuid' }) id!: string;
+  @ApiProperty({ enum: ['north', 'south', 'sandbox'] }) clinic!: Clinic;
+  @ApiProperty({ enum: ['patient'] }) role!: 'patient';
+  @ApiProperty() handle!: string;
+  @ApiProperty() name!: string;
+}
+
 @ApiTags('Directory')
 @Controller()
 export class DirectoryController {
   constructor(private readonly directory: Directory) {}
-  @Public() @Post('patients') patient(@Site() clinic: Clinic, @Body() input: PatientInput) {
+  @ApiCreatedResponse({ type: RegisteredPatient })
+  @ApiConflictResponse({ description: 'Handle already registered at this clinic.' })
+  @Public()
+  @Post('patients')
+  patient(@Site() clinic: Clinic, @Body() input: PatientInput) {
     return this.directory.register(clinic, input);
   }
   @Roles('admin') @Post('practitioners') practitioner(

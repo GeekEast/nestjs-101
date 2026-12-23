@@ -113,3 +113,62 @@ test('[EVT-002 EVT-003 EVT-004] relay lease recovery fences stale senders and a 
   assert.deepEqual(await read((await patient()).headers), []);
   assert.deepEqual(await read((await patient('south')).headers), []);
 });
+
+test('[IAM-001] patients restore a minimal cookie session on a peer and lose it on logout or expiry', async (t) => {
+  const { http, config, cleanups, db } = await clinic(t, 'cloud');
+  const peer = await api(config);
+  cleanups.push(() => peer.close());
+  const other = request(peer.getHttpServer());
+  const credentials = { handle: 'p_river', password: randomUUID() };
+  const registration = { ...credentials, name: 'River Demo', history: 'Synthetic history' };
+  const south = { 'x-clinic': 'south' };
+  const registered = await http.post('/patients').set(south).send(registration).expect(201);
+  const member = {
+    id: registered.body.id,
+    clinic: 'south',
+    role: 'patient',
+    handle: credentials.handle,
+    name: registration.name,
+  };
+  assert.deepEqual(registered.body, member);
+  await http.post('/patients').set(south).send(registration).expect(409);
+  await http.post('/auth/session').send(credentials).expect(401);
+  await http.get('/auth/session').set(south).expect(401);
+  const token = await http.post('/auth/token').set(south).send(credentials).expect(201);
+  await other
+    .get('/auth/session')
+    .set(south)
+    .set('Authorization', 'Bearer ' + token.body.token)
+    .expect(401);
+  const login = async () => {
+    const result = await http.post('/auth/session').set(south).send(credentials).expect(201);
+    assert.deepEqual(result.body, {
+      id: member.id,
+      clinic: 'south',
+      role: 'patient',
+      claims: ['schedule'],
+    });
+    const cookie = result.headers['set-cookie'][0];
+    for (const attribute of ['HttpOnly', 'SameSite=Strict', 'Secure', 'Max-Age=900'])
+      assert.ok(cookie.includes(attribute));
+    return cookie.split(';')[0];
+  };
+  const cookie = await login();
+  await other.get('/auth/session').set('Cookie', cookie).expect(403);
+  const session = await other
+    .get('/auth/session')
+    .set(south)
+    .set('Cookie', cookie)
+    .expect(200)
+    .expect('Cache-Control', 'no-store');
+  const { expiresAt, ...view } = session.body;
+  assert.deepEqual(view, member);
+  assert.ok(Date.parse(expiresAt) > Date.now());
+  const restored = await http.get('/auth/session').set(south).set('Cookie', cookie).expect(200);
+  assert.equal(restored.body.expiresAt, expiresAt);
+  await other.delete('/auth/session').set(south).set('Cookie', cookie).expect(204);
+  await http.get('/auth/session').set(south).set('Cookie', cookie).expect(401);
+  const expiring = await login();
+  await db.query('UPDATE sessions SET expires_at=now()');
+  await other.get('/auth/session').set(south).set('Cookie', expiring).expect(401);
+});

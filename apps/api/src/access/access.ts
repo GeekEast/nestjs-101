@@ -22,7 +22,15 @@ import type { Clinic } from '@careflow/contracts';
 import { Actor, Claim, Role } from '../appointments/domain';
 import { SETTINGS, Settings } from '../settings';
 
-type Context = Request & { actor: Actor; selected: Clinic };
+export type SessionRequest = Request & {
+  currentSession?: Pick<Actor, 'id' | 'role' | 'clinic'> & {
+    name: string;
+    handle: string;
+    expiresAt: Date;
+  };
+};
+
+type Context = SessionRequest & { actor: Actor; selected: Clinic };
 export const Public = () => SetMetadata('public', true);
 export const Roles = (...roles: Role[]) => SetMetadata('roles', roles);
 export const Needs = (claim: Claim) => SetMetadata('claim', claim);
@@ -128,7 +136,7 @@ export class Identity implements OnApplicationBootstrap {
     const id = sid(req);
     if (id) await this.db.query('DELETE FROM sessions WHERE digest=$1', [digest(id)]);
   }
-  async authenticate(req: Request): Promise<Actor> {
+  async authenticate(req: SessionRequest): Promise<Actor> {
     const auth = req.header('authorization');
     if (auth) {
       if (!auth.startsWith('Bearer ')) throw new UnauthorizedException();
@@ -140,14 +148,16 @@ export class Identity implements OnApplicationBootstrap {
     }
     const id = sid(req);
     if (!id) throw new UnauthorizedException();
-    const [member]: Pick<Actor, 'clinic' | 'id' | 'role'>[] = await this.db.query(
-      `SELECT m.clinic,m.id,m.role FROM sessions s
+    const [member]: SessionRequest['currentSession'][] = await this.db.query(
+      `SELECT m.clinic,m.id,m.role,m.name,m.handle,s.expires_at AS "expiresAt" FROM sessions s
        JOIN members m ON m.id=s.member_id AND m.clinic=s.clinic
        WHERE s.digest=$1 AND s.expires_at>now()`,
       [digest(id)],
     );
     if (!member) throw new UnauthorizedException();
-    return { ...member, claims: claims[member.role] };
+    req.currentSession = member;
+    const { id: memberId, clinic, role } = member;
+    return { id: memberId, clinic, role, claims: claims[role] };
   }
 }
 

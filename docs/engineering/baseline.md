@@ -5,7 +5,7 @@ The starting point is the [monorepo conversion](https://github.com/GeekEast/nest
 | Area | Observed gap | Next proof to require |
 |---|---|---|
 | Language | `Visit` persists Appointment, `doctorId` means practitioner and consultations have no separate ID | Preserve wire names until a compatible migration exists |
-| Access | Demo credentials are shared across sites. Session digests live in PostgreSQL. JWT logout still relies on expiry. Tenant predicates live in application code. Completed encounters retain profile access. | Define revocation policy and test cross-replica denial before broadening access |
+| Access | Demo credentials are shared across sites. Browser sessions use PostgreSQL digests and [restore across replicas](../../test/cloud.test.ts). JWT logout still relies on expiry. Tenant predicates live in application code. Completed encounters retain profile access. | Define revocation policy for JWTs and completed encounters before broadening access |
 | API | Generated types and a [consumer fixture](../../packages/api-client/test/usage.ts) cover documented shapes. Error envelopes vary and some Swagger responses are incomplete. HTTP retries lack a general idempotency key. | Runtime payload assertions and a lost-response retry test |
 | Scheduling | Equality assumes a fixed grid. Concurrent reschedules can both succeed serially. | Range and version conflict tests from [the labs](../labs.md) |
 | Billing | Demo cents have no currency field. Payment and refund mutate one status. | Require explicit currency, settlement evidence and reconciliation before any payment integration |
