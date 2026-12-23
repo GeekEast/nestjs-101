@@ -59,6 +59,14 @@ test('the directory can search and recover after an API error', async ({ page })
     route.fulfill({ path: 'apps/api/openapi.json' }),
   );
   await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(page.getByRole('link', { name: 'Patient portal' })).toHaveAttribute(
+    'href',
+    '/patient',
+  );
+  await expect(page.getByRole('link', { name: 'Clinician workspace' })).toHaveAttribute(
+    'href',
+    '/clinician',
+  );
   await page.getByLabel('Search operations').fill('/appointments');
   await expect(page.getByRole('link', { name: /POST \/appointments Scheduling/ })).toHaveCount(
     1,

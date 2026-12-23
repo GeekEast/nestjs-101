@@ -37,10 +37,10 @@ function Directory() {
         <div className="row">
           <Brand />
           <span className="badge">Developer workspace</span>
-          <a className="patient-link" href="/app/patient">
+          <a className="patient-link" href="/patient">
             Patient portal
           </a>
-          <a href="/app/clinician">Clinician workspace</a>
+          <a href="/clinician">Clinician workspace</a>
           <a className="launch" href="/docs">
             Open Swagger UI <ArrowUpRight size={18} aria-hidden />
           </a>
@@ -122,8 +122,8 @@ function Directory() {
   );
 }
 const route = location.pathname.replace(/\/$/, '');
-const clinician = route === '/app/clinician';
-const portal = clinician || route === '/app/patient';
+const clinician = route === '/clinician';
+const portal = clinician || route === '/patient';
 if (portal)
   document.title = clinician ? 'CareFlow · Clinician workspace' : 'CareFlow · Patient portal';
 createRoot(document.getElementById('root')!).render(

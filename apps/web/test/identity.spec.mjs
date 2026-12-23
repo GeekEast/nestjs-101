@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 
-const portal = '/app/patient';
+const portal = '/patient';
 const person = {
   name: 'River Demo',
   handle: 'p_river',
@@ -82,7 +82,7 @@ test('mobile signup, patient session restoration, logout failure and retry', asy
   await credentials(page);
   await button(page, 'Create account').click();
   await expect(page.getByRole('heading', { name: 'Welcome, River Demo' })).toBeVisible();
-  await expect(page).toHaveURL(/\/app\/patient\?clinic=south$/);
+  await expect(page).toHaveURL('/patient?clinic=south');
   await page.reload();
   await expect(page.getByText('South clinic')).toBeVisible();
   expect(log).toEqual([

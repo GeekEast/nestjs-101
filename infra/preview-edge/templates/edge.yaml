@@ -99,7 +99,9 @@ data:
         proxy_hide_header Set-Cookie;
         set $forward_cookie "";
         proxy_set_header Cookie $forward_cookie;
-        location ~ ^/($|app/|assets/|index[.]html$) {
+        # Keep relative Web redirects on the external HTTPS port.
+        absolute_redirect off;
+        location ~ ^/($|app$|app/|(patient|clinician)/?$|portraits/|assets/|index[.]html$) {
           proxy_pass http://$service-web.careflow-previews.svc.cluster.local:8080;
         }
         location ^~ /api/ {

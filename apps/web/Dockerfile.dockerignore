@@ -8,7 +8,7 @@
 !apps/web/vite.config.mjs
 !apps/web/index.html
 !apps/web/src/**
-!apps/web/public/app/portraits/practitioners.webp
+!apps/web/public/portraits/practitioners.webp
 !apps/web/nginx.conf
 !apps/web/start.sh
 !packages/api-client/package.json

@@ -22,7 +22,7 @@ const times = doctors.map((d, i) => ({
   clinic: 'north',
   startsAt: '2099-01-01T00:00:00.000Z',
 }));
-const portal = '/app/patient?clinic=north';
+const portal = '/patient?clinic=north';
 const booking = portal + '&view=appointments';
 const button = (page, name) => page.getByRole('button', { name, exact: true });
 const first = (page) => page.getByRole('button', { name: /11:00 am .*Dr Lee/i });

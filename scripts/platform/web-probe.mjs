@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { setTimeout as delay } from 'node:timers/promises';
 const cdn = process.argv[2] === 'cdn';
 const get = async (path, status = 200) => {
-  const r = await globalThis.fetch('http://careflow-web:8080' + path);
+  const r = await globalThis.fetch('http://careflow-web:8080' + path, { redirect: 'manual' });
   assert.equal(r.status, status, path);
   return r;
 };
@@ -20,15 +20,32 @@ for (;;) {
     await delay(500);
   }
 }
-const html = await get('/app/directory');
+const html = await get('/');
 assert.equal(html.headers.get('cache-control'), 'no-store');
 const body = await html.text();
 assert.ok(body.includes('CareFlow'));
-assert.equal(await (await get('/')).text(), body);
-const portraits = await get('/app/portraits/practitioners.webp');
+for (const page of ['/patient', '/clinician', '/patient/', '/clinician/']) {
+  assert.equal(await (await get(page)).text(), body);
+}
+for (const [old, canonical] of [
+  ['/app', '/'],
+  ['/app/', '/'],
+  ['/app/directory', '/'],
+  ['/app/patient?clinic=south&view=appointments', '/patient?clinic=south&view=appointments'],
+  ['/app/clinician/?clinic=north&week=2028-01-03', '/clinician?clinic=north&week=2028-01-03'],
+  ['/app/portraits/practitioners.webp', '/portraits/practitioners.webp'],
+]) {
+  const redirect = await get(old, 308);
+  assert.equal(redirect.headers.get('location'), canonical);
+  assert.equal(redirect.headers.get('cache-control'), 'no-store');
+}
+for (const api of ['/clinician/availability', '/api/clinician/availability']) {
+  assert.match((await get(api, 401)).headers.get('content-type'), /json/);
+}
+const portraits = await get('/portraits/practitioners.webp');
 assert.equal(portraits.headers.get('content-type'), 'image/webp');
 assert.equal(portraits.headers.get('cache-control'), 'no-cache');
-await get('/app/portraits/missing.webp', 404);
+await get('/portraits/missing.webp', 404);
 const assets = [...body.matchAll(/(?:href|src)="([^"]+\/assets\/[^"]+|\/assets\/[^"]+)"/g)];
 assert.equal(assets.length, 2);
 for (const [, link] of assets) {
