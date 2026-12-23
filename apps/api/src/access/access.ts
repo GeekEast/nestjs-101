@@ -32,6 +32,16 @@ export type SessionRequest = Request & {
 };
 
 type Context = SessionRequest & { actor: Actor; selected: Clinic };
+// The public proxy replaces this header. It can only narrow existing permissions.
+export function checkPortalRole(req: Request, actor: Actor) {
+  if (
+    req.header('x-careflow-portal') === 'public' &&
+    actor.role !== 'patient' &&
+    actor.role !== 'practitioner'
+  )
+    throw new UnauthorizedException();
+}
+
 export const Public = () => SetMetadata('public', true);
 export const Roles = (...roles: Role[]) => SetMetadata('roles', roles);
 export const Needs = (claim: Claim) => SetMetadata('claim', claim);
@@ -194,6 +204,7 @@ export class AccessGuard implements CanActivate {
     req.selected = clinic;
     if (this.reflector.get('public', route)) return true;
     const actor = (req.actor = await this.identity.authenticate(req));
+    checkPortalRole(req, actor);
     const roles = this.reflector.get<Role[]>('roles', route);
     const claim = this.reflector.get<Claim>('claim', route);
     if (

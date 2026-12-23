@@ -20,4 +20,6 @@ Explicit removal prevents an accidental Git deletion from disconnecting a develo
 
 ## Revisit
 
+[ADR 0023](0023-public-dev-portal.md) adds an independently approved public subset. These private operator routes stay unchanged.
+
 Reconsider this design if more users need differentiated access, the internal network becomes untrusted or single proxy downtime becomes unacceptable.

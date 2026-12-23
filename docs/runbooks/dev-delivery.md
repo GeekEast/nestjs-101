@@ -1,6 +1,6 @@
 # Dev delivery
 
-Use the [sandbox checklist](sandbox.md) for identity, cost and cleanup. Only the Dev root is automated. Initial platform creation, CI trust, cluster bootstrap and teardown are manual. Local contributors and pull requests use mocks.
+Use the [sandbox checklist](sandbox.md) for identity, cost and cleanup. Only the Dev root is automated. Initial platform creation, CI trust, cluster bootstrap and teardown are manual. Local contributors and pull requests use mocks. The optional [public Dev portal](public-dev.md) has a separate operator plan and traffic cutover.
 
 ## Establish CI trust once
 

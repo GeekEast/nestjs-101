@@ -43,7 +43,7 @@ kubectl --context "$CTX" apply -f infra/environments/dev/tailscale.yaml
 kubectl --context "$CTX" -n careflow get ingress -w
 ```
 
-Use the three assigned HTTPS addresses on the enrolled client. Check `/` on Web, `/health/ready` and `/docs` on the API, and `/d/careflow` on Grafana. Require a valid certificate, authenticated dashboard access and an anonymous 401 on `/api/dashboards/uid/careflow`. Confirm a different principal cannot connect. Verify no public load balancer appeared. DNS or certificate issuance can lag registration. Inspect operator events and effective permissions before retrying.
+Use the three assigned HTTPS addresses on the enrolled client. Check `/` on Web, `/health/ready` and `/docs` on the API, and `/d/careflow` on Grafana. Require a valid certificate, authenticated dashboard access and an anonymous 401 on `/api/dashboards/uid/careflow`. Confirm a different principal cannot connect. Verify the Tailscale install created no public load balancer. The [optional public portal](public-dev.md) has a separate lifecycle. DNS or certificate issuance can lag registration. Inspect operator events and effective permissions before retrying.
 
 ## Revoke and remove
 

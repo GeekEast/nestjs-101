@@ -1,0 +1,90 @@
+{{- $host := required "Supply the approved hostname" .Values.hostname }}
+{{- $arn := required "Supply the reviewed target group ARN" .Values.targetGroupArn }}
+{{- if not (regexMatch "^dev[.]([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?[.])+[a-z]{2,63}$" $host) }}{{ fail "Expected one dev host" }}{{ end }}
+{{- if not (regexMatch "^arn:aws:elasticloadbalancing:ap-southeast-2:[0-9]{12}:targetgroup/careflow-dev-portal/[a-f0-9]{16}$" $arn) }}{{ fail "Expected the dedicated portal group" }}{{ end }}
+{{- $config := .Files.Get "nginx.conf" | replace "PORTAL_HOST" $host }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: public-portal}
+spec:
+  podSelector: {matchLabels: {app: public-portal}}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - ipBlock: {cidr: 10.47.0.0/23}
+      ports: [{port: 8181, protocol: TCP}]
+  egress:
+    - to:
+        - podSelector: {matchLabels: {app: careflow-api}}
+      ports: [{port: 3100, protocol: TCP}]
+    - to:
+        - podSelector: {matchLabels: {app: careflow-web}}
+      ports: [{port: 8080, protocol: TCP}]
+    - to:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: kube-system}}
+          podSelector: {matchLabels: {k8s-app: kube-dns}}
+      ports: [{port: 53, protocol: UDP}, {port: 53, protocol: TCP}]
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: public-portal}
+data:
+  nginx.conf: |
+{{ $config | indent 4 }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: public-portal}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: public-portal}}
+  template:
+    metadata:
+      labels: {app: public-portal}
+      annotations:
+        config: {{ sha256sum $config | quote }}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101
+        runAsGroup: 101
+        fsGroup: 101
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: portal
+          image: nginx:stable-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce
+          command: [nginx, -g, "daemon off;", -c, /config/nginx.conf]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          ports: [{name: portal, containerPort: 8181}]
+          readinessProbe:
+            httpGet: {path: /readyz, port: portal}
+          resources:
+            requests: {cpu: 20m, memory: 32Mi}
+            limits: {cpu: 250m, memory: 96Mi}
+          volumeMounts:
+            - {name: config, mountPath: /config, readOnly: true}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - {name: config, configMap: {name: public-portal}}
+        - {name: tmp, emptyDir: {sizeLimit: 32Mi}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: public-portal}
+spec:
+  type: ClusterIP
+  selector: {app: public-portal}
+  ports: [{name: portal, port: 8181, targetPort: 8181}]
+---
+apiVersion: eks.amazonaws.com/v1
+kind: TargetGroupBinding
+metadata: {name: public-portal}
+spec:
+  targetGroupARN: {{ $arn | quote }}
+  targetType: ip
+  serviceRef: {name: public-portal, port: 8181}

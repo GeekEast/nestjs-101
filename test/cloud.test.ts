@@ -37,6 +37,34 @@ test('[WRM-001 EVT-002] cloud matching consumes a ticket only if the booking com
   assert.equal((await db.query('SELECT * FROM outbox')).length, 2);
 });
 
+test('[IAM-003] public sessions exclude internal staff, including existing private sessions', async (t) => {
+  const { http, config, db } = await clinic(t, 'cloud');
+  const portal = { 'x-careflow-portal': 'public' };
+  for (const handle of ['admin', 'desk'] as const) {
+    const credentials = { handle, password: config.passwords[handle] };
+    const denied = await http.post('/auth/session').set(portal).send(credentials).expect(401);
+    assert.equal(denied.headers['set-cookie'], undefined);
+    const privateLogin = await http.post('/auth/session').send(credentials).expect(201);
+    const cookie = privateLogin.headers['set-cookie'][0].split(';')[0];
+    await http.get('/auth/session').set(portal).set('Cookie', cookie).expect(401);
+    await http.get('/auth/session').set('Cookie', cookie).expect(200);
+  }
+  assert.equal((await db.query('SELECT digest FROM sessions')).length, 2);
+  const doctor = await http
+    .post('/auth/session')
+    .set(portal)
+    .send({ handle: 'doctor', password: config.passwords.doctor })
+    .expect(201);
+  const cookie = doctor.headers['set-cookie'][0].split(';')[0];
+  await http.get('/auth/session').set(portal).set('Cookie', cookie).expect(200);
+  await http
+    .get('/auth/session')
+    .set(portal)
+    .set('Cookie', cookie)
+    .set('x-clinic', 'south')
+    .expect(403);
+});
+
 test('[IAM-001] cloud replicas share expiry, clinic checks and logout without sticky routing', async (t) => {
   const { http, config, cleanups, db } = await clinic(t, 'cloud');
   const peer = await api(config);
@@ -121,7 +149,7 @@ test('[IAM-001] patients restore a minimal cookie session on a peer and lose it 
   const other = request(peer.getHttpServer());
   const credentials = { handle: 'p_river', password: randomUUID() };
   const registration = { ...credentials, name: 'River Demo', history: 'Synthetic history' };
-  const south = { 'x-clinic': 'south' };
+  const south = { 'x-clinic': 'south', 'x-careflow-portal': 'public' };
   const registered = await http.post('/patients').set(south).send(registration).expect(201);
   const member = {
     id: registered.body.id,

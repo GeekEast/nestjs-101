@@ -99,6 +99,8 @@ If setup loses the post-commit acknowledgement, the database outcome is unknown.
 
 ## Close the experiment
 
+If the [public portal](public-dev.md) is enabled, retire its DNS, gateway and separately managed network resources before removing the cluster or VPC.
+
 Follow [the teardown order](dev-delivery.md#promote-and-recover). Save the reviewed destroy plan privately and apply that exact plan. The sandbox DB skips its final snapshot. Confirm this is acceptable **before** destruction. No automatic destroy is configured.
 
 Run `node scripts/platform/residue.mjs "$TF_VAR_account_id" "$SAVED_VPC_ID"` with read-only AWS permissions. [The inventory](../../scripts/platform/residue.mjs) checks the caller first, then reports counts for the expected names, VPC and tags. A nonzero exit requires investigation. Recheck after eventual consistency. A zero result cannot rule out untagged disks, other regions, retained snapshots or continuing charges. Review billing separately, including the intentionally retained bootstrap bucket, versions and budget. Never empty shared resources.

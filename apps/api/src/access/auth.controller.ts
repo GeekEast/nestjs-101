@@ -21,7 +21,7 @@ import {
 } from '@nestjs/swagger';
 import { IsString, Length } from 'class-validator';
 import { Request, Response } from 'express';
-import { Public, Identity, Site, type SessionRequest } from './access';
+import { Public, Identity, Site, checkPortalRole, type SessionRequest } from './access';
 import type { Clinic } from '@careflow/contracts';
 
 class IdentityView {
@@ -72,9 +72,11 @@ export class AuthController {
   async session(
     @Site() clinic: Clinic,
     @Body() body: Credentials,
+    @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
     const actor = await this.identity.login(clinic, body.handle, body.password);
+    checkPortalRole(req, actor);
     res.cookie('sid', await this.identity.session(actor), {
       secure: this.config.lab === 'cloud',
       httpOnly: true,

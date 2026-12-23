@@ -28,3 +28,4 @@ Keep accepted history. Record a replacement in a new [decision](template.md) and
 | 0020 | [Keep the engineering directory and inspect Dev on demand](0020-developer-cli.md) | Accepted |
 | 0021 | [Share CareFlow presentation components across Web surfaces](0021-design-system.md) | Accepted |
 | 0022 | [Isolate browser sessions by preview host](0022-preview-sessions.md) | Accepted |
+| 0023 | [Expose only the Dev patient and clinician journeys](0023-public-dev-portal.md) | Accepted |

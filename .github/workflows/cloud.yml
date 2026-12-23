@@ -33,7 +33,7 @@ jobs:
           root=.
           tf fmt -check -recursive
           bash -n scripts/platform/terraform-ci.sh
-          for root in bootstrap ci operations preview-dns web-cdn environments/dev environments/prod; do
+          for root in bootstrap ci operations preview-dns public-dev web-cdn environments/dev environments/prod; do
             tf init -backend=false -lockfile=readonly
             tf validate
             if [[ "$root" != environments/* ]]; then
@@ -54,6 +54,8 @@ jobs:
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
       - name: Check private preview session isolation
         run: node scripts/platform/preview-sessions.mjs
+      - name: Check public portal boundaries
+        run: node scripts/platform/public-portal.mjs
       - name: Start private preview and exercise booking, upgrade and recovery
         id: preview
         run: pnpm cloud:preview

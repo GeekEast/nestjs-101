@@ -27,7 +27,7 @@ resource "aws_iam_role_policy_attachment" "node" {
   policy_arn = "arn:aws:iam::aws:policy/${each.key}"
 }
 # EKS provides envelope encryption by default for the pinned cluster version.
-# A single operator /32 can reach the public control plane. No public app ingress.
+# A single operator /32 can reach the public control plane. Portal ingress has separate state.
 #trivy:ignore:AVD-AWS-0039
 #trivy:ignore:AVD-AWS-0040
 resource "aws_eks_cluster" "lab" {
