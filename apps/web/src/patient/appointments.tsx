@@ -5,11 +5,19 @@ import {
   Button,
   Card,
   Dialog,
-  SelectField,
+  Choice,
+  ChoiceGroup,
   Skeleton,
   Toggle,
 } from '@careflow/ui';
-import { ArrowLeft, ArrowRight, CalendarDays, Clock3, RefreshCw } from 'lucide-react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  CalendarDays,
+  Clock3,
+  RefreshCw,
+  UsersRound,
+} from 'lucide-react';
 import { Hills } from '../design/art';
 import { clinics, type Session } from './identity';
 import {
@@ -18,6 +26,7 @@ import {
   schedule,
   SessionChanged,
   type Change,
+  type Doctor,
   type Slot,
   type Visit,
 } from './schedule';
@@ -43,12 +52,40 @@ type Message = { tone: 'warning' | 'success'; text: string };
 function groups(slots: Slot[]) {
   const result = new Map<string, Slot[]>();
   for (const slot of slots) {
-    const key = day.format(Date.parse(slot.startsAt)) + ' ' + slot.doctorId;
+    const key = day.format(Date.parse(slot.startsAt));
     const row = result.get(key) ?? [];
     row.push(slot);
     result.set(key, row);
   }
   return [...result.values()];
+}
+
+// The sprite belongs to the three reserved lab identities, never to list positions.
+const portraits = new Map([
+  ['doctor', '0%'],
+  ['second', '50%'],
+  ['third', '100%'],
+]);
+
+function Clinician({ doctor }: { doctor: Doctor }) {
+  const position = portraits.get(doctor.handle);
+  return (
+    <>
+      <span
+        aria-hidden
+        className={'clinician-avatar' + (position ? ' has-portrait' : '')}
+        style={{ backgroundPositionX: position }}
+      >
+        {!position && doctor.name.trim().slice(0, 1)}
+      </span>
+      <span className="clinician-info">
+        <strong>{doctor.name}</strong>
+        <span>{doctor.specialty}</span>
+        <small>{doctor.qualification}</small>
+        {doctor.languages?.length ? <small>{doctor.languages.join(', ')}</small> : null}
+      </span>
+    </>
+  );
 }
 
 function When({ item }: { item: Slot | Visit }) {
@@ -63,6 +100,7 @@ function When({ item }: { item: Slot | Visit }) {
 export function Appointments({ patient, recheck }: { patient: Session; recheck: () => void }) {
   const [filter, setFilter] = useState({ doctorId: '', offset: 0 });
   const [data, setData] = useState<Schedule>();
+  const [loading, setLoading] = useState(true);
   const [choice, choose] = useState<Slot>();
   const [failed, setFailed] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -76,7 +114,10 @@ export function Appointments({ patient, recheck }: { patient: Session; recheck: 
     const controller = new AbortController();
     schedule(patient, filter.doctorId, filter.offset, controller.signal)
       .then((result) => {
-        if (!controller.signal.aborted) setData(result);
+        if (!controller.signal.aborted) {
+          setData(result);
+          setLoading(false);
+        }
       })
       .catch((error) => {
         if (controller.signal.aborted) return;
@@ -92,7 +133,7 @@ export function Appointments({ patient, recheck }: { patient: Session; recheck: 
   function refresh(doctorId = filter.doctorId, offset = 0) {
     choose(undefined);
     setFailed(false);
-    setData(undefined);
+    setLoading(true);
     setFilter({ doctorId, offset });
   }
 
@@ -138,6 +179,7 @@ export function Appointments({ patient, recheck }: { patient: Session; recheck: 
 
   const name = (item: Slot | Visit) => data?.directory.get(item.doctorId)?.name;
   const occupied = new Set(data?.visits.map((v) => Date.parse(v.startsAt)));
+  const earliest = data?.slots.find((slot) => !occupied.has(Date.parse(slot.startsAt)));
   return (
     <main className="patient-schedule">
       <div className="booking-intro">
@@ -158,12 +200,44 @@ export function Appointments({ patient, recheck }: { patient: Session; recheck: 
           notice && <Alert tone={notice.tone}>{notice.text}</Alert>
         )}
       </div>
+      {data && !failed && (
+        <section className="clinician-picker" aria-labelledby="clinician-title">
+          <h2 id="clinician-title" className="cf-heading">
+            Choose a clinician
+          </h2>
+          <ChoiceGroup
+            className="clinician-options"
+            aria-labelledby="clinician-title"
+            value={filter.doctorId || 'any'}
+            disabled={saving}
+            onValueChange={(id) => {
+              setNotice(undefined);
+              refresh(id === 'any' ? '' : id);
+            }}
+          >
+            <Choice value="any">
+              <span className="clinician-avatar" aria-hidden>
+                <UsersRound size={24} />
+              </span>
+              <span className="clinician-info">
+                <strong>Any available clinician</strong>
+                <span>See the earliest times across the clinic</span>
+              </span>
+            </Choice>
+            {[...data.directory.values()].map((doctor) => (
+              <Choice key={doctor.id} value={doctor.id}>
+                <Clinician doctor={doctor} />
+              </Choice>
+            ))}
+          </ChoiceGroup>
+        </section>
+      )}
       {failed ? (
         <Card className="booking-failed">
           <Alert tone="danger">We could not load your clinic schedule.</Alert>
           <Button onClick={() => refresh()}>Try again</Button>
         </Card>
-      ) : !data ? (
+      ) : !data || loading ? (
         <Skeleton label="Loading appointments" />
       ) : (
         <div className="booking-layout">
@@ -173,7 +247,7 @@ export function Appointments({ patient, recheck }: { patient: Session; recheck: 
           <Card className="opening-card" aria-labelledby="book-title">
             <div className="booking-line">
               <h2 id="book-title" className="cf-heading">
-                Book a visit
+                Choose a time
               </h2>
               <Button
                 variant="ghost"
@@ -186,19 +260,24 @@ export function Appointments({ patient, recheck }: { patient: Session; recheck: 
                 <RefreshCw size={16} aria-hidden /> Refresh
               </Button>
             </div>
-            <SelectField
-              label="Practitioner"
-              value={filter.doctorId}
-              disabled={saving}
-              onChange={(e) => refresh(e.target.value)}
-            >
-              <option value="">All practitioners</option>
-              {[...data.directory.values()].map((d) => (
-                <option key={d.id} value={d.id}>
-                  {d.name} · {d.specialty}
-                </option>
-              ))}
-            </SelectField>
+            {earliest && !filter.offset && (
+              <div className="first-opening">
+                <div>
+                  <strong>Next available · {name(earliest)}</strong>
+                  <When item={earliest} />
+                </div>
+                <Button
+                  variant="secondary"
+                  disabled={saving}
+                  onClick={() => {
+                    choose(earliest);
+                    setNotice(undefined);
+                  }}
+                >
+                  {choice?.id === earliest.id ? 'Selected' : 'Select earliest'}
+                </Button>
+              </div>
+            )}
             {data.slots.length === 0 && (
               <div className="no-times">
                 <Clock3 aria-hidden size={25} />
@@ -207,7 +286,7 @@ export function Appointments({ patient, recheck }: { patient: Session; recheck: 
                   {filter.offset
                     ? 'Return to earlier times.'
                     : filter.doctorId
-                      ? 'Try another practitioner or check back later.'
+                      ? 'Try another clinician or check back later.'
                       : 'Your clinic has no published openings right now. Check back later.'}
                 </p>
               </div>
@@ -218,9 +297,6 @@ export function Appointments({ patient, recheck }: { patient: Session; recheck: 
               return (
                 <div key={first.id} className="opening-row">
                   <h3>{label}</h3>
-                  <p>
-                    {name(first)} · {data.directory.get(first.doctorId)?.qualification}
-                  </p>
                   <div className="opening-times">
                     {row.map((slot) => {
                       const start = Date.parse(slot.startsAt);
@@ -243,8 +319,11 @@ export function Appointments({ patient, recheck }: { patient: Session; recheck: 
                             setNotice(undefined);
                           }}
                         >
-                          {time.format(start)}
-                          {taken ? ' · Busy' : ''}
+                          <strong>
+                            {time.format(start)}
+                            {taken ? ' · Busy' : ''}
+                          </strong>
+                          <span>{name(slot)}</span>
                         </Toggle>
                       );
                     })}

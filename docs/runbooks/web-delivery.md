@@ -13,12 +13,14 @@ The portal shares the same-origin `sid` cookie with the lab. Use separate browse
 
 ## Patient booking
 
-1. Run the patient lab above. The disposable EKS preview prepares a few North clinic openings on rollout. For a local clinic without future slots, run `pnpm exec node --env-file=.env infra/preview/slots.cjs` from the repository root while the local API is running. This uses the lab practitioner on loopback and leaves existing openings intact. For other clinics, [publish a future slot](../labs.md) as a practitioner.
-2. Sign in, open **Book or manage appointments**, filter by practitioner and choose a time. The portal shows Sydney dates and time zone abbreviations. Confirm the patient, clinic, practitioner and time in the dialog. Reload and check **My appointments**. Only scheduled visits appear here.
+1. Run the patient lab above or open a disposable PR preview. Each clinic starts with three fictional clinicians and five openings per clinician across two days. One time overlaps to exercise the patient conflict rule. In Dev, [publish a future slot](../labs.md) as a practitioner.
+2. Sign in, open **Book or manage appointments** and select a clinician card. Check that switching clinicians clears the time selection. Try **Any available clinician** and **Select earliest** to compare across the clinic. Review the patient, clinic, clinician and Sydney time before confirming. Reload and check **My appointments**. Only scheduled visits appear here.
 3. In separate browser profiles, have two synthetic patients review the same opening. Confirm one first. The other must see a conflict and fresh availability. The database decides who booked the slot. A lost response triggers a fresh read without resubmitting the change. If the read fails, retry the read and check the scheduled visits before taking further action.
 4. Cancel the scheduled appointment and refresh the other profile. Check that the slot returns. Repeat with a different clinic and verify no appointments carry over.
 
-The portal reads the existing practitioner, slot and appointment APIs. The new OpenAPI response types document existing payloads. The Web and API images can roll independently. Revert the Web release record to remove the entry point. Existing appointments remain in PostgreSQL.
+The API prepares sample schedules only with a loopback database and either `clinics --sample-schedule` (the patient lab) or `cloud` with `PREVIEW_ROLE=api` (the preview). Startup skips clinicians with future slots, including booked ones. The third clinician has no staff login. Schedules and bookings remain in PostgreSQL.
+
+The portal reads the existing practitioner, slot and appointment APIs. Languages are optional so the Web and API images can roll independently. Revert the Web release record to remove the entry point.
 
 ## Local booking design preview
 

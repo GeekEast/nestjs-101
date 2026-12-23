@@ -510,6 +510,7 @@ export interface components {
       handle: string;
       /** Format: uuid */
       id: string;
+      languages?: string[];
       name: string;
       qualification: string;
       /** @enum {string} */

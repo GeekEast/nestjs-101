@@ -119,6 +119,23 @@ export const AppointmentStates: Story = {
   render: () => (
     <Page title="Appointment states">
       <Card>
+        <h2 className="cf-heading" id="choose-clinician">
+          Choose a clinician
+        </h2>
+        <ChoiceGroup aria-labelledby="choose-clinician" defaultValue="any" className="options">
+          <Choice value="any">Any available clinician</Choice>
+          <Choice value="mia">
+            <span>
+              <strong>Dr Mia Chen</strong>
+              <br />
+              General practice · MBBS, FRACGP
+              <br />
+              English, Mandarin
+            </span>
+          </Choice>
+        </ChoiceGroup>
+      </Card>
+      <Card>
         <h2 className="cf-heading">Sydney time</h2>
         <TimeChoices />
       </Card>

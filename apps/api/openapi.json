@@ -1509,6 +1509,12 @@
       "PractitionerView": {
         "type": "object",
         "properties": {
+          "languages": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "id": {
             "type": "string",
             "format": "uuid"

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import request from 'supertest';
 import { clinic } from './clinic';
-import { api } from './support';
+import { api, isolatedDatabase } from './support';
 import { reconcile } from '@careflow/api';
 
 test('reconciliation detects drift without repairing it or classifying backlog as corruption', async (t) => {
@@ -318,6 +318,7 @@ test('[IAM-001 SCH-001 SCH-003] patient session discovers clinic openings and re
     'clinic',
     'handle',
     'id',
+    'languages',
     'name',
     'qualification',
     'role',
@@ -341,4 +342,52 @@ test('[IAM-001 SCH-001 SCH-003] patient session discovers clinic openings and re
     .expect(201);
   assert.deepEqual((await scheduled()).body, []);
   assert.equal((await openings()).body[0].id, slotId);
+});
+
+test('[IAM-001 SCH-001] sample schedules survive restart and remain clinic-specific', async (t) => {
+  const { config, cleanups, db } = await isolatedDatabase(t, 'clinics');
+  const options = { ...config, sampleSchedule: true };
+  const first = await api(options);
+  cleanups.push(() => first.close());
+  const http = request(first.getHttpServer());
+  const read = async (site: string) => {
+    const { body } = await http
+      .post('/auth/token')
+      .set('x-clinic', site)
+      .send({ handle: 'doctor', password: config.passwords.doctor })
+      .expect(201);
+    const headers = { Authorization: 'Bearer ' + body.token, 'x-clinic': site };
+    const doctors = (await http.get('/practitioners').set(headers).expect(200)).body;
+    assert.deepEqual(
+      doctors.map((d: { name: string }) => d.name),
+      ['Dr Mia Chen', 'Dr Arjun Patel', 'Dr Isla Bennett'],
+    );
+    const schedules = new Set<string>();
+    for (const doctor of doctors) {
+      assert.equal(doctor.clinic, site);
+      assert.ok(doctor.languages.length && doctor.qualification && doctor.specialty);
+      const slots = (
+        await http.get('/slots').set(headers).query({ doctorId: doctor.id }).expect(200)
+      ).body;
+      assert.equal(slots.length, 5);
+      assert.ok(
+        slots.every(
+          (s: { clinic: string; doctorId: string }) =>
+            s.clinic === site && s.doctorId === doctor.id,
+        ),
+      );
+      schedules.add(slots.map((s: { startsAt: string }) => s.startsAt).join());
+    }
+    assert.equal(schedules.size, 3);
+    return doctors[0].id;
+  };
+  assert.notEqual(await read('north'), await read('south'));
+  await http
+    .post('/auth/token')
+    .send({ handle: 'third', password: config.passwords.doctor })
+    .expect(401);
+  const before = await db.query('SELECT id FROM slots ORDER BY id');
+  const replica = await api(options);
+  cleanups.push(() => replica.close());
+  assert.deepEqual(await db.query('SELECT id FROM slots ORDER BY id'), before);
 });

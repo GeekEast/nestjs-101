@@ -310,6 +310,11 @@ try {
           query,
         );
       review('install', 'a');
+      const roster = () =>
+        sql(
+          'SELECT count(*) FROM (SELECT clinic, "doctorId" FROM slots WHERE "startsAt" > now() GROUP BY clinic, "doctorId" HAVING count(*) = 5) AS opening_sets',
+        );
+      assert.equal(roster(), '6', 'three clinicians per preview clinic');
       kube(
         [
           'exec',
@@ -333,6 +338,7 @@ try {
       sql('CREATE TABLE preview_sentinel (id int)');
       assert.equal(sql("SELECT to_regclass('public.preview_sentinel')"), 'preview_sentinel');
       review('upgrade', 'b');
+      assert.equal(roster(), '6', 'new preview revision restores both clinic schedules');
       assert.equal(sql("SELECT to_regclass('public.preview_sentinel')"), '');
       console.log('Preview revision received a fresh database');
       run('helm', ['uninstall', 'review', '--wait']);

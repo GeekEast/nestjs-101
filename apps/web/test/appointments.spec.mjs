@@ -27,10 +27,10 @@ const booking = portal + '&view=appointments';
 const button = (page, name) => page.getByRole('button', { name, exact: true });
 const first = (page) => page.getByRole('button', { name: /11:00 am .*Dr Lee/i });
 
-async function mock(page, mode = 'normal') {
+async function mock(page, mode = 'normal', team = doctors, openings = times) {
   const writes = [];
   let appointments = [];
-  let slots = times;
+  let slots = openings;
   await page.route('**/api/**', async (route) => {
     const req = route.request();
     const url = new URL(req.url());
@@ -38,7 +38,7 @@ async function mock(page, mode = 'normal') {
     expect(req.headers()['x-clinic']).toBe('north');
     if (url.pathname === '/api/auth/session')
       return reply({ ...patient, expiresAt: new Date(Date.now() + 900000).toISOString() });
-    if (url.pathname === '/api/practitioners') return reply(doctors);
+    if (url.pathname === '/api/practitioners') return reply(team);
     if (url.pathname === '/api/slots') {
       const id = url.searchParams.get('doctorId');
       return reply(
@@ -126,14 +126,66 @@ test('a competing booking invalidates the selection and reloads filtered availab
   const writes = await mock(page, 'conflict');
   await page.goto(booking);
   await first(page).click();
-  await page.getByLabel('Practitioner', { exact: true }).selectOption('doc1');
+  await page.getByRole('radio', { name: /Dr Hill/ }).click();
   await expect(first(page)).toHaveCount(0);
   await expect(button(page, 'Review booking')).toBeDisabled();
-  await page.getByLabel('Practitioner', { exact: true }).selectOption('doc0');
+  await page.getByRole('radio', { name: /Dr Lee/ }).click();
   await confirm(page);
   await expect(page.getByText(/no longer available/)).toBeVisible();
   await expect(page.getByText('No available times')).toBeVisible();
   expect(writes).toHaveLength(1);
+});
+
+test('clinician cards keep keyboard focus and earliest selection identifies the actual slot', async ({
+  page,
+}, info) => {
+  const team = ['Dr Mia Chen', 'Dr Arjun Patel', 'Dr Isla Bennett'].map((name, i) => ({
+    ...doctors[0],
+    name,
+    id: 'doc' + i,
+    handle: ['doctor', 'second', 'third'][i],
+    qualification: 'MBBS, FRACGP',
+    languages: ['English', ['Mandarin', 'Hindi', 'French'][i]],
+  }));
+  const slots = [1, 2, 0].map((i, index) => ({
+    ...times[0],
+    id: 'time' + i,
+    doctorId: 'doc' + i,
+    startsAt: new Date(Date.parse(times[0].startsAt) + index * 1800000).toISOString(),
+  }));
+  const writes = await mock(page, 'normal', team, slots);
+  await page.goto(booking);
+  const any = page.getByRole('radio', { name: /Any available clinician/ });
+  await expect(any).toBeChecked();
+  await expect(page.getByRole('radio')).toHaveCount(4);
+  await expect(page.getByRole('radio', { name: /Dr Isla Bennett.*French/ })).toBeVisible();
+  await page.screenshot({ path: info.outputPath('clinicians.png'), fullPage: true });
+  await button(page, 'Select earliest').click();
+  await expect(
+    page.getByRole('button', { name: /11:00 am .*Dr Arjun Patel/i }),
+  ).toHaveAttribute('aria-pressed', 'true');
+  await button(page, 'Review booking').click();
+  await expect(page.getByRole('dialog')).toContainText('Dr Arjun Patel');
+  await button(page, 'Change selection').click();
+  await any.focus();
+  for (const { name } of team) {
+    const radio = page.getByRole('radio', { name: new RegExp(name) });
+    await page.keyboard.down('ArrowRight');
+    await expect(radio).toBeChecked();
+    await page.keyboard.up('ArrowRight');
+    await expect(page.locator('.opening-times button')).toHaveCount(1);
+    await expect(page.locator('.opening-times button')).toContainText(name);
+    await expect(radio).toBeFocused();
+    await expect(button(page, 'Review booking')).toBeDisabled();
+  }
+  await any.click();
+  await expect(page.locator('.opening-times button')).toHaveCount(3);
+  await page.setViewportSize({ width: 375, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+    true,
+  );
+  await page.screenshot({ path: info.outputPath('clinicians-mobile.png'), fullPage: true });
+  expect(writes).toHaveLength(0);
 });
 test('lost booking response refreshes the patient schedule without repeating the POST', async ({
   page,

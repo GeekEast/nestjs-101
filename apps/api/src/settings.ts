@@ -2,7 +2,11 @@ export const labs = ['postgres', 'secure', 'clinics', 'care', 'timeline', 'cloud
 export type Lab = (typeof labs)[number];
 export const SETTINGS = Symbol('careflow.settings');
 
-export function settings(mode = process.argv[2] ?? 'postgres', env = process.env) {
+export function settings(
+  mode = process.argv[2] ?? 'postgres',
+  env = process.env,
+  args = process.argv.slice(3),
+) {
   const lab = labs.find((x) => x === mode);
   if (!lab) throw new Error('Select a lab: ' + labs.join(', '));
   const port = Number(env.PORT ?? 3100);
@@ -18,13 +22,19 @@ export function settings(mode = process.argv[2] ?? 'postgres', env = process.env
   }
   const jwtSecret = value('JWT_SECRET', secure);
   if (secure && jwtSecret.length < 32) throw new Error('JWT_SECRET too short');
+  const database = value('DATABASE_URL');
+  const samplesRequested =
+    (lab === 'clinics' && args.includes('--sample-schedule')) ||
+    (lab === 'cloud' && env.PREVIEW_ROLE === 'api');
   return {
     lab,
     port,
     secure,
     care,
     timeline,
-    database: value('DATABASE_URL'),
+    database,
+    sampleSchedule:
+      samplesRequested && ['127.0.0.1', 'localhost'].includes(new URL(database).hostname),
     jwtSecret,
     passwords: {
       doctor: value('DOCTOR_PASSWORD', secure),
