@@ -78,7 +78,8 @@ try {
     '--tmpfs',
     '/tmp',
     '-v',
-    dir + ':/config:ro',
+    // Linux mkdtemp directories are 0700. Bind only the synthetic file for UID 101.
+    join(dir, 'nginx.conf') + ':/config/nginx.conf:ro',
     '-p',
     '127.0.0.1::8181',
     pod.containers[0].image,
