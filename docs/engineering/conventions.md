@@ -39,6 +39,7 @@ Start with [architecture principles](architecture-principles.md), [API design](a
 - Build once per reviewed revision. Use separate digest and chart pins for Web and the backend. Shared inputs may rebuild both. Promote and revert them independently. Keep backend process roles on one digest. See [ADR 0015](../decisions/0015-web-delivery.md).
 - Use relative `/api/` URLs. No deployment hostnames or secrets in client builds. Keep UI state local by default. Use Zustand for shared client state when needed, TanStack Query for server state and the router for URL state. Do not introduce Redux.
 - Keep HTML and API responses out of caches. Only publish reviewed fingerprinted JS and CSS from the release image. Verify immutable keys before switching HTML, retain old assets for rollback and exercise both delivery modes. Keep Dev and review sites on the tailnet.
+- Link to [canonical browser routes](../runbooks/web-delivery.md#browser-routes-and-saved-links) at `/patient` and `/clinician`. Keep replaced links working with same-origin redirects. Test route boundaries in Vite, Nginx and the shared preview gateway so browser routes cannot shadow API operations.
 
 ## Product feature acceptance
 

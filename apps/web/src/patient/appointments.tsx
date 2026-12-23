@@ -73,7 +73,7 @@ function Clinician({ doctor }: { doctor: Doctor }) {
     <>
       <span aria-hidden className="clinician-avatar">
         {position ? (
-          <img src="/app/portraits/practitioners.webp" alt="" style={{ left: position }} />
+          <img src="/portraits/practitioners.webp" alt="" style={{ left: position }} />
         ) : (
           doctor.name.trim().slice(0, 1)
         )}

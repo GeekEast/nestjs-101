@@ -4,7 +4,7 @@
 
 After installing dependencies, run `pnpm lab:patient` and start `pnpm dev:web` in another terminal. The first command keeps existing local settings, starts Compose PostgreSQL, migrates the lab database and runs the protected clinics lab. Stop an existing API on port 3100 first. The introductory `pnpm lab` is anonymous and has no session routes.
 
-1. Follow **Patient portal** from the directory or open [the portal](http://127.0.0.1:5173/app/patient) on the printed port. Choose a clinic, a fictional display name, a handle such as `p_river` and a test password of 12–128 characters.
+1. Follow **Patient portal** from the directory or open [the portal](http://127.0.0.1:5173/patient) on the printed port. Choose a clinic, a fictional display name, a handle such as `p_river` and a test password of 12–128 characters.
 2. Register. The browser signs in separately and reads back the cookie session. If the second request fails, try signing in before registering again. The username is unique within the clinic. Use only synthetic data.
 3. Reload to restore the account. Open the other clinic in a second tab and check that no name appears before you switch. Sign out and verify that reloading either tab requires sign-in. The lab retains the registered member.
 4. Try signing in with the wrong clinic. Observe how the UI distinguishes unavailable service, bad credentials and an expired session without printing backend errors.
@@ -13,7 +13,7 @@ The portal shares the same-origin `sid` cookie with the lab. Use separate browse
 
 ## Clinician availability
 
-1. Use two browser profiles. The clinician and patient share the host session cookie within a profile. Open `/app/clinician` in the first profile. Use the clinic-issued test username and password. The patient lab accepts `doctor` with the local `DOCTOR_PASSWORD`. A private preview needs a separate disposable practitioner provisioned by the reviewer. Do not use Dev credentials or put passwords in PRs.
+1. Use two browser profiles. The clinician and patient share the host session cookie within a profile. Open `/clinician` in the first profile. Use the clinic-issued test username and password. The patient lab accepts `doctor` with the local `DOCTOR_PASSWORD`. A private preview needs a separate disposable practitioner provisioned by the reviewer. Do not use Dev credentials or put passwords in PRs.
 2. Choose a week and **Add availability**. Select a date and a free interval such as 9 am to noon. **Publish 6 slots** creates all six 30-minute times together. An overlap rejects the entire change. Sydney clock changes skip nonexistent times and distinguish repeated ones by zone. The end time is exclusive.
 3. In the second profile, register a synthetic patient at the same clinic and book a time with that clinician. Refresh the clinician schedule. Check the booked name appears without a withdrawal action. Cancel as the patient, refresh as the clinician and withdraw the released time. Refresh as the patient to confirm it disappeared.
 4. Simulate a stale view by leaving a withdrawal dialog open while the patient books. Confirm the conflict and reload. A lost response calls for checking the schedule before retrying. No write is replayed automatically.
@@ -31,7 +31,7 @@ The API prepares sample schedules only with a loopback database and either `clin
 
 The portal reads the existing practitioner, slot and appointment APIs. Languages are optional so the Web and API images can roll independently. Revert the Web release record to remove the entry point.
 
-Nginx serves the synthetic portrait sheet under `/app/portraits/` with revalidation. The browser loads it from the Web origin even when the bundles use CloudFront. Only hashed JS and CSS enter the CDN inventory.
+Nginx serves the synthetic portrait sheet under `/portraits/` with revalidation. The browser loads it from the Web origin even when the bundles use CloudFront. Only hashed JS and CSS enter the CDN inventory.
 
 ## Local booking design preview
 
@@ -55,7 +55,20 @@ flowchart LR
   CF -->|signed origin requests| S3
 ```
 
-Use `pnpm build:web` for static output and `pnpm image:web` for a clean container build. Local Vite proxies `/api/` and `/docs` to the lab. Nginx also passes legacy API paths through so Swagger can exercise the same endpoints. Reserve `/`, `/app/`, `/index.html` and `/assets/` for the SPA. Keep missing assets as 404s. Make HTML and API responses non-cacheable. Only fingerprinted files receive a long immutable lifetime.
+Use `pnpm build:web` for static output and `pnpm image:web` for a clean container build. Local Vite proxies `/api/` and `/docs` to the lab. Nginx also passes legacy API paths through so Swagger can exercise the same endpoints. Keep missing assets as 404s. Make HTML and API responses non-cacheable. Only fingerprinted files receive a long immutable lifetime.
+
+### Browser routes and saved links
+
+| Destination | Canonical path | Older links |
+|---|---|---|
+| API directory | `/` | `/app`, `/app/`, `/app/directory` |
+| Patient portal | `/patient` | `/app/patient` |
+| Clinician workspace | `/clinician` | `/app/clinician` |
+| Synthetic portraits | `/portraits/practitioners.webp` | `/app/portraits/practitioners.webp` |
+
+Vite and Nginx return relative HTTP 308 redirects with `Cache-Control: no-store`. The original query string is preserved. Browsers keep the fragment when the redirect has none. Check `/app/patient?clinic=south&view=appointments#my-visits` and a clinician bookmark with a `week` parameter. Reload the resulting short URL and confirm the selected clinic.
+
+Match the exact portal paths with an optional trailing slash. Keep `/clinician/availability` and `/patients` on the API, including Swagger requests. Browser code uses `/api/` for sessions and data. The directory and portals share one origin and the existing private access controls.
 
 ## Dev and review environments
 

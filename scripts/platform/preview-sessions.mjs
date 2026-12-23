@@ -34,6 +34,8 @@ const config = objects
     `http {
     server {
       listen 8080;
+      absolute_redirect off;
+      if ($uri = /app/clinician) { return 308 /clinician$is_args$args; }
       add_header Set-Cookie "tracking=web";
       return 200 "web:$http_cookie";
     }
@@ -113,7 +115,13 @@ try {
           res.on('data', (part) => {
             body += part;
           });
-          res.on('end', () => resolve([res.statusCode, body, res.headers['set-cookie'] ?? []]));
+          res.on('end', () =>
+            resolve([
+              res.statusCode,
+              res.headers.location ?? body,
+              res.headers['set-cookie'] ?? [],
+            ]),
+          );
         },
       );
       req.setTimeout(5000, () => req.destroy(new Error('Gateway timeout')));
@@ -156,9 +164,32 @@ try {
   ]) {
     assert.deepEqual(await send(session, 'GET', { cookie: value }), [200, 'api:', []]);
   }
-  for (const path of ['/app/patient', '/assets/site.js', '/api/../app/patient']) {
+  for (const path of [
+    '/patient',
+    '/patient/?clinic=south',
+    '/clinician?week=2028-01-03',
+    '/clinician/',
+    '/app',
+    '/app/patient',
+    '/portraits/practitioners.webp',
+    '/assets/site.js',
+    '/api/../app/patient',
+  ]) {
     assert.deepEqual(await send(path, 'GET', { cookie }), [200, 'web:', []]);
   }
+  for (const path of ['/patients', '/clinician/availability', '/appointments']) {
+    assert.deepEqual(await send(path, 'GET', { cookie }), [200, 'api:', []]);
+  }
+  assert.deepEqual(await send('/app/clinician?clinic=south', 'GET', { cookie }), [
+    308,
+    '/clinician?clinic=south',
+    [],
+  ]);
+  assert.deepEqual(await send('/api/clinician/availability', 'GET', { cookie }), [
+    200,
+    'api:sid=' + id,
+    [],
+  ]);
   assert.deepEqual(await send('/docs', 'GET', { cookie }), [200, 'api:', []]);
   assert.deepEqual(await send('/api/patients', 'POST'), [201, '/patients', []]);
   assert.deepEqual(await send(session, 'POST', { 'x-bad': '1' }), [201, '/auth/session', []]);

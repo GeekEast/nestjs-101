@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 
-const path = '/app/clinician?clinic=north';
+const path = '/clinician?clinic=north';
 const button = (page, name) => page.getByRole('button', { name, exact: true });
 async function mock(page, options = {}) {
   await page.clock.setFixedTime(new Date(options.now ?? '2028-01-02T22:00:00Z'));

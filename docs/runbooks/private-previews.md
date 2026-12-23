@@ -8,9 +8,11 @@
 
 ## Browser acceptance
 
-For a patient identity change, open `/app/patient` on the current PR host. Create a new synthetic account, refresh, sign out and sign back in. Confirm a wrong clinic cannot use that account. The [host-only session](../decisions/0022-preview-sessions.md) is disposable. Local and Dev logins do not carry over. Record the tested commit and outcome without credentials. Ask for user acceptance before merge. Repeat the journey independently in Dev after promotion.
+For a patient identity change, open `/patient` on the current PR host. Create a new synthetic account, refresh, sign out and sign back in. Confirm a wrong clinic cannot use that account. The [host-only session](../decisions/0022-preview-sessions.md) is disposable. Local and Dev logins do not carry over. Record the tested commit and outcome without credentials. Ask for user acceptance before merge. Repeat the journey independently in Dev after promotion.
 
 For [patient booking](web-delivery.md#patient-booking), compare all three clinician cards and their available times. Review the earliest time across the clinic, book it, reload and cancel. A new API rollout replaces the preview database. Create a fresh synthetic account after the update.
+
+The shared gateway must recognize [both short portal paths](web-delivery.md#browser-routes-and-saved-links) before testing the Web image. It forwards the exact `/patient` and `/clinician` pages, `/portraits/` and older `/app` links to Web. Verify that redirects keep the private host and HTTPS port, that direct `/clinician/availability` remains an API route and that only `/api/` receives the translated session cookie.
 
 Before changing the shared gateway, run `node scripts/platform/preview-sessions.mjs` with Docker, Helm and OpenSSL. Review the rendered diff with existing values and bump the chart version to restart Nginx. Upgrade with `helm upgrade preview-edge infra/preview-edge -n careflow-edge --reuse-values --atomic --wait` in the verified context. Check the rollout and repeat the browser test. On failure inspect release history and roll back to the last verified revision with `helm rollback preview-edge <revision> -n careflow-edge --wait`.
 
