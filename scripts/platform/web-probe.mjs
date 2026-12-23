@@ -1,5 +1,6 @@
 // Executed in a kind API pod. Check the actual Nginx response, including error paths.
 import assert from 'node:assert/strict';
+import { request } from 'node:http';
 import { setTimeout as delay } from 'node:timers/promises';
 const cdn = process.argv[2] === 'cdn';
 const get = async (path, status = 200) => {
@@ -41,6 +42,65 @@ for (const [old, canonical] of [
 }
 for (const api of ['/clinician/availability', '/api/clinician/availability']) {
   assert.match((await get(api, 401)).headers.get('content-type'), /json/);
+}
+// Exercise both Host headers through the actual Web service, with no tailnet dependency.
+const patient = 'careflow-dev-web.example.ts.net';
+const clinician = 'careflow-dev-clinician.example.ts.net';
+function visit(host, path, headers = {}, body) {
+  return new Promise((resolve, reject) => {
+    const req = request(
+      {
+        hostname: 'careflow-web',
+        port: 8080,
+        path,
+        method: body ? 'POST' : 'GET',
+        headers: { host, ...headers },
+      },
+      (res) => {
+        res.resume();
+        resolve({
+          status: res.statusCode,
+          location: res.headers.location,
+          issued: res.headers['set-cookie']?.[0]?.startsWith('__Host-careflow-clinician='),
+        });
+      },
+    );
+    req.on('error', reject);
+    req.setTimeout(5000, () => req.destroy(new Error('Portal timeout')));
+    req.end(body);
+  });
+}
+for (const [from, path, to] of [
+  [patient, '/clinician?clinic=north', 'https://' + clinician + '/clinician?clinic=north'],
+  [clinician, '/patient', 'https://' + patient + '/patient'],
+  [clinician, '/', '/clinician'],
+]) {
+  const redirect = await visit(from, path);
+  assert.equal(redirect.status, 302);
+  assert.equal(redirect.location, to);
+}
+assert.equal(
+  (await visit(patient, '/api/auth/session', { origin: 'https://' + clinician })).status,
+  403,
+);
+assert.equal(
+  (await visit(clinician, '/api/auth/session', { 'sec-fetch-site': 'same-site' })).status,
+  403,
+);
+const credentials = JSON.stringify({ handle: 'doctor', password: process.env.DOCTOR_PASSWORD });
+for (const host of [patient, clinician]) {
+  const result = await visit(
+    host,
+    '/api/auth/session',
+    {
+      'content-type': 'application/json',
+      'x-careflow-portal': host === patient ? 'clinician' : 'patient',
+      origin: 'https://' + host,
+    },
+    credentials,
+  );
+  assert.equal(result.status, host === patient ? 403 : 201);
+  if (host === clinician) assert.equal(result.issued, true);
 }
 const portraits = await get('/portraits/practitioners.webp');
 assert.equal(portraits.headers.get('content-type'), 'image/webp');

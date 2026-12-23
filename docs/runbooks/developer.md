@@ -13,9 +13,15 @@ Start at the [environment directory](../generated/environments.md). It works wit
 | Find available links | `pnpm dev:links` | Local, Dev and published previews, grouped by source |
 | Find local ports | `pnpm dev:links --env local` | Web and API configuration plus running observation labs |
 | Get machine-readable Dev links | `pnpm --silent dev:links --env dev --json` | A JSON object with links, warnings and unresolved host labels |
-| Check a PR | `pnpm dev:links --env preview` | Web and Swagger for active, published preview heads |
+| Check a PR | `pnpm dev:links --env preview` | Both portals, Web and Swagger for active, published preview heads |
 | Diagnose Dev | `pnpm dev:doctor` | Tailscale, Kubernetes, desired and ready replicas, HTTP status and response time |
 | Diagnose the local lab | `pnpm dev:doctor --env local` | Probe the configured Web and API and any discovered observation services |
+
+## Reusable test accounts
+
+In Dev choose North clinic. Use `doctor` or `second` on the clinician host. On the patient host register a fictional member once with a unique handle such as `p_river` and keep the test password in your own password manager. Both accounts survive application releases in the same database. Sessions expire separately. Do not reuse credentials in a preview.
+
+On Windows an authorized operator can explicitly run `pnpm clinician:copy dev doctor` or `pnpm clinician:copy pr-59 doctor` (replace 59 with the current PR). Use `second` for the alternate practitioner. Check the target before pasting. Clear the clipboard afterwards. Dev reads one field from the synced API Secret. Preview needs pod exec access and reads only its disposable clinician credential inside the API container. A new preview rollout resets those credentials. The command refuses CI and other contexts. Never grant cluster access for a login or publish any credential in a PR.
 
 ## How to read the results
 

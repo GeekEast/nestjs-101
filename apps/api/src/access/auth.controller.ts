@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   Get,
+  ForbiddenException,
   UnauthorizedException,
   HttpCode,
   Post,
@@ -21,7 +22,7 @@ import {
 } from '@nestjs/swagger';
 import { IsString, Length } from 'class-validator';
 import { Request, Response } from 'express';
-import { Public, Identity, Site, type SessionRequest } from './access';
+import { Public, Identity, Site, portalRole, sessionName, type SessionRequest } from './access';
 import type { Clinic } from '@careflow/contracts';
 
 class IdentityView {
@@ -50,10 +51,16 @@ export class AuthController {
     private readonly identity: Identity,
     @Inject(SETTINGS) private readonly config: Settings,
   ) {}
+  private async login(req: Request, clinic: Clinic, body: Credentials) {
+    const required = portalRole(req);
+    const actor = await this.identity.login(clinic, body.handle, body.password);
+    if (required && actor.role !== required) throw new ForbiddenException();
+    return actor;
+  }
   @Post('token')
   @Public()
-  async token(@Site() clinic: Clinic, @Body() body: Credentials) {
-    const actor = await this.identity.login(clinic, body.handle, body.password);
+  async token(@Req() req: Request, @Site() clinic: Clinic, @Body() body: Credentials) {
+    const actor = await this.login(req, clinic, body);
     return { token: this.identity.token(actor), actor };
   }
   @Get('session')
@@ -70,12 +77,13 @@ export class AuthController {
   @ApiCreatedResponse({ type: LoginView })
   @Public()
   async session(
+    @Req() req: Request,
     @Site() clinic: Clinic,
     @Body() body: Credentials,
     @Res({ passthrough: true }) res: Response,
   ) {
-    const actor = await this.identity.login(clinic, body.handle, body.password);
-    res.cookie('sid', await this.identity.session(actor), {
+    const actor = await this.login(req, clinic, body);
+    res.cookie(sessionName(req, this.config), await this.identity.session(actor), {
       secure: this.config.lab === 'cloud',
       httpOnly: true,
       sameSite: 'strict',
@@ -88,6 +96,6 @@ export class AuthController {
   @HttpCode(204)
   async logout(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
     await this.identity.logout(req);
-    res.clearCookie('sid', { secure: this.config.lab === 'cloud' });
+    res.clearCookie(sessionName(req, this.config), { secure: this.config.lab === 'cloud' });
   }
 }

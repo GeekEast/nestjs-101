@@ -11,6 +11,8 @@ Connect your enrolled device. Use the discovered HTTPS names with their full DNS
 | Service | Private host label | Path |
 |---|---|---|
 | Web | `careflow-dev-web` | `/` |
+| Patient | `careflow-dev-web` | `/patient` |
+| Clinician | `careflow-dev-clinician` | `/clinician` |
 | Swagger | `careflow-dev-api` | `/docs` |
 | OpenAPI | `careflow-dev-api` | `/docs-json` |
 | API readiness | `careflow-dev-api` | `/health/ready` |
@@ -30,7 +32,7 @@ The [observation lab](../../infra/observe/compose.yaml) assigns loopback ports a
 
 ## PR previews
 
-Use `pnpm dev:links --env preview` or the [published PR comment](../runbooks/private-previews.md) for Web and Swagger. Keep Tailscale connected. Publication can precede readiness.
+Use `pnpm dev:links --env preview` or the [published PR comment](../runbooks/private-previews.md) for Patient, Clinician, Web and Swagger. Keep Tailscale connected. Publication can precede readiness.
 
 ## Operations
 

@@ -1,6 +1,8 @@
 # Isolate browser sessions by preview host
 
-Status · Accepted
+Status · Superseded
+
+[ADR 0023](0023-portal-sessions.md) retains host isolation and adds portal cookie selection.
 
 ## Context
 

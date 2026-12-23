@@ -176,10 +176,12 @@ async function previews(config, report, call) {
         '--slurp',
       );
       const url = publication(pr, comments.flat());
-      if (url)
+      if (url) {
+        add(report, 'preview', url, ['Patient', '/patient'], 'PR #' + number);
+        add(report, 'preview', url, ['Clinician', '/clinician'], 'PR #' + number);
         for (const link of [config.web, config.api[0]])
           add(report, 'preview', url, link, 'PR #' + number);
-      else report.warnings.push('PR #' + number + ' has no matching publication yet.');
+      } else report.warnings.push('PR #' + number + ' has no matching publication yet.');
     } catch {
       report.warnings.push('Preview publication unavailable. Check the PR.');
     }

@@ -110,6 +110,14 @@ export function configureHttp(app: INestApplication, secure: boolean) {
     });
   if (secure)
     builder
+      .addGlobalParameters({
+        in: 'header',
+        name: 'x-careflow-portal',
+        required: false,
+        description:
+          'Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid.',
+        schema: { type: 'string', enum: ['patient', 'clinician'] },
+      })
       .addBearerAuth()
       .addCookieAuth('sid')
       .addSecurityRequirements('bearer')

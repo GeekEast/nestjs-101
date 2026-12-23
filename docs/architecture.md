@@ -12,7 +12,20 @@ The [contract](../packages/contracts/src/index.ts) describes persisted facts. Th
 
 Use `workspace:*` for internal dependencies and add the corresponding TypeScript project reference. Dependencies shared across projects take versions from the [pnpm catalog](../pnpm-workspace.yaml). The root [solution](../tsconfig.json) builds all projects with `tsc -b`. Package exports resolve to compiled JavaScript and declarations, so Node and the compiler use the same boundaries.
 
-## Patient session boundary
+## Portal session boundary
+
+[ADR 0023](decisions/0023-portal-sessions.md) keeps one Web deployment and one identity service. A client selects a portal, the guard checks the verified role and the repository still enforces clinic and assignment. Only the matching session is revoked.
+
+```mermaid
+flowchart LR
+  P[Dev patient host] --> W[Web Nginx]
+  C[Dev clinician host] --> W
+  R[One preview host per PR] --> E[Preview edge]
+  W --> D[Dev Nest API]
+  E --> A[PR Nest API]
+  D --> S[(Dev sessions)]
+  A --> T[(Disposable sessions)]
+```
 
 The [portal](runbooks/web-delivery.md#patient-identity) uses the existing protected clinic labs. Creating a member and signing in are separate operations. A lost response must not cause an automatic replay of registration. The browser sends its HttpOnly cookie to the same origin, then reads `GET /auth/session` after sign-in, reload and return to the tab. The guard resolves the digest, checks expiry and verifies the selected clinic. The response contains member ID, clinic, role, display name, handle and a fixed expiry. It excludes the cookie, claims, credentials and intake data.
 

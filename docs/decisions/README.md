@@ -27,4 +27,5 @@ Keep accepted history. Record a replacement in a new [decision](template.md) and
 | 0019 | [Run Backstage as a local reader of the engineering directory](0019-local-portal.md) | Superseded |
 | 0020 | [Keep the engineering directory and inspect Dev on demand](0020-developer-cli.md) | Accepted |
 | 0021 | [Share CareFlow presentation components across Web surfaces](0021-design-system.md) | Accepted |
-| 0022 | [Isolate browser sessions by preview host](0022-preview-sessions.md) | Accepted |
+| 0022 | [Isolate browser sessions by preview host](0022-preview-sessions.md) | Superseded |
+| 0023 | [Separate patient and clinician browser sessions](0023-portal-sessions.md) | Accepted |
