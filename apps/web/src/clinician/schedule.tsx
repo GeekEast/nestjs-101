@@ -178,11 +178,13 @@ function Month({
         <button
           key={weekStart}
           type="button"
-          aria-label={'Week of ' + dateLabel(weekStart) + ' ' + weekStart.slice(0, 4)}
           aria-current={weekStart === from ? 'true' : undefined}
           disabled={disabled}
           onClick={() => load(weekStart)}
         >
+          <span className="sr-only">
+            Week of {dateLabel(weekStart)} {weekStart.slice(0, 4)} ·
+          </span>
           {Array.from({ length: 7 }, (_, i) => {
             const date = shift(weekStart, i);
             return (
