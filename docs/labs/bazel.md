@@ -95,7 +95,7 @@ pnpm --filter @careflow/contracts --filter @careflow/api-client --filter @carefl
 pnpm exec node scripts/bazel/compare.mjs
 ```
 
-Build all four workspaces both ways first. Expect matching file counts and a passing consumer for each library. The script compares both file lists and every byte, ignoring only `tsconfig.tsbuildinfo`. It checks the entry points in `package.json` and the files that the API containers start. For a library it installs the Bazel output in a temporary directory outside the repository, type-checks an import by package name and loads it. The UI consumer installs the `pkg` directory, renders a button with React and bundles it with Vite and Tailwind. The comparison ignores a Storybook gallery left in `packages/ui/dist/storybook`. For the API it deploys production dependencies as the image does, swaps in the Bazel output and exports the OpenAPI contract. Add an empty `extra.js` to `.bazel/bin/packages/contracts/dist/src` and run it again. Expect `only in Bazel src/extra.js`.
+Build all four workspaces both ways first. Expect matching file counts and a passing consumer for each library. The script compares both file lists and every byte, ignoring only `tsconfig.tsbuildinfo`. It checks the entry points in `package.json` and the files that the API containers start. For a library it installs the Bazel output in a temporary directory outside the repository, type-checks an import by package name and loads it. The UI consumer installs the `pkg` directory, renders a button with React, bundles it with Vite and Tailwind, and loads it through the Vite development server. The comparison ignores a Storybook gallery left in `packages/ui/dist/storybook`. For the API it deploys production dependencies as the image does, swaps in the Bazel output and exports the OpenAPI contract. Add an empty `extra.js` to `.bazel/bin/packages/contracts/dist/src` and run it again. Expect `only in Bazel src/extra.js`.
 
 ### 9. Rerun only the affected tests
 
@@ -152,7 +152,9 @@ bazelisk query "somepath(//packages/ui:stories, //packages/ui:node_modules/@stor
 
 The first prints nothing. The second prints a path. Then edit a story and build. Only `//packages/ui:stories` runs. Edit a component and both run. Edit `src/theme.css` and no compiler runs, because the compiler never reads it. The file still changes `//packages/ui:pkg`, which is what Web will consume.
 
-A component can render and still look wrong. Remove `glob(["src/*.tsx"])` from `pkg`, build it and run the comparison. The button renders, but the check reports `Missing styles bg-primary`. The theme turns off automatic detection and scans those files, so they are inputs of the consumer's build even though no code imports them.
+A component can render and still look wrong. Remove `"src/*.tsx"` from the `pkg` glob, build it and run the comparison. The button renders, but the check reports `Missing styles bg-primary`. The theme turns off automatic detection and scans those files, so they are inputs of the consumer's build even though no code imports them.
+
+Restore it and remove `"src/*.ts"` instead. Production bundling passes, because it follows `default` to `dist`. The development check fails to resolve the package, because `development` points to `src/index.ts`. Test each condition in `exports` that a real consumer uses.
 
 Now replace the component dependency list with `[":node_modules"]` and run the first query again. Explain what the shorter build file costs.
 

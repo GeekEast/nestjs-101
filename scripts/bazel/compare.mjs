@@ -107,6 +107,7 @@ if (typeof client.GET !== 'function') throw new Error('Unexpected client');
     extension: 'mts',
     types: ['@types/react', '@types/react-dom'],
     packaged: true,
+    developmentImport: '/node_modules/@careflow/ui/src/controls.tsx',
     styles: ['bg-primary', 'text-on-primary', 'rounded-full', 'min-h-11', 'inline-flex'],
     source: `import { createElement, type ComponentProps } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -134,20 +135,62 @@ function installDependencies({ dependencies = {} }, from, to) {
   }
 }
 
-// Bundle as Web does. Vite and its plugin are tools from the workspace. Tailwind itself and every
-// file it scans must come from the installed package.
-export function checkStyles(name, root, workspace) {
+// Set up Vite as Web does. Vite and its plugin are tools from the workspace. Tailwind itself and
+// every file it scans must come from the installed package.
+function configureVite(name, root, workspace) {
   const tool = (file) => path.resolve(workspace, 'node_modules', file);
-  const plugin = pathToFileURL(tool('@tailwindcss/vite/dist/index.mjs'));
   writeFileSync(path.join(root, 'bundle.js'), `export * from '@careflow/${name}';`);
   writeFileSync(
     path.join(root, 'vite.config.mjs'),
-    `import tailwindcss from '${plugin}';
+    `import tailwindcss from '${pathToFileURL(tool('@tailwindcss/vite/dist/index.mjs'))}';
 export default {
   plugins: [tailwindcss()],
-  build: { outDir: 'bundle', minify: false, lib: { entry: 'bundle.js', formats: ['es'], cssFileName: 'bundle' } },
+  build: {
+    outDir: 'bundle',
+    minify: false,
+    lib: { entry: 'bundle.js', formats: ['es'], cssFileName: 'bundle' },
+  },
 };`,
   );
+  return tool;
+}
+
+// The development server follows the "development" export into source, not dist.
+export function checkDevelopment(name, root, workspace) {
+  const tool = configureVite(name, root, workspace);
+  const installed = path.join(root, 'node_modules/@careflow', name);
+  const manifest = JSON.parse(readFileSync(path.join(installed, 'package.json'), 'utf8'));
+  const entry = path.posix.join(
+    '/node_modules/@careflow',
+    name,
+    manifest.exports['.'].development,
+  );
+  writeFileSync(
+    path.join(root, 'development.mjs'),
+    `import { createServer } from '${pathToFileURL(tool('vite/dist/node/index.js'))}';
+const server = await createServer({
+  server: { middlewareMode: true, ws: false },
+  optimizeDeps: { noDiscovery: true },
+});
+try {
+  for (const url of ['/bundle.js', '${entry}'])
+    console.log((await server.transformRequest(url)).code);
+} finally {
+  await server.close();
+}`,
+  );
+  const code = execFileSync(process.execPath, ['development.mjs'], {
+    cwd: root,
+    encoding: 'utf8',
+    stdio: 'pipe',
+  });
+  for (const file of [entry, consumers[name].developmentImport])
+    if (!code.includes(file)) throw new Error('Vite did not resolve ' + file);
+}
+
+// Tailwind only generates the utilities it finds in the files it scans.
+export function checkStyles(name, root, workspace) {
+  const tool = configureVite(name, root, workspace);
   execFileSync(process.execPath, [tool('vite/bin/vite.js'), 'build'], {
     cwd: root,
     stdio: 'pipe',
@@ -196,7 +239,10 @@ export function checkConsumer(name, output, workspace, manifest) {
       execFileSync(process.execPath, args, { cwd: root, encoding: 'utf8' });
     run(tsc, '--strict', '--module', 'node16', file);
     run('--import', stylesheets, file.replace('ts', 'js'));
-    if (styles) checkStyles(name, root, workspace);
+    if (styles) {
+      checkStyles(name, root, workspace);
+      checkDevelopment(name, root, workspace);
+    }
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

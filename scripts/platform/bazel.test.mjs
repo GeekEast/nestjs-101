@@ -12,7 +12,13 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { checkConsumer, checkStyles, differences, installConsumer } from '../bazel/compare.mjs';
+import {
+  checkConsumer,
+  checkDevelopment,
+  checkStyles,
+  differences,
+  installConsumer,
+} from '../bazel/compare.mjs';
 import { expected, notExecuted } from '../bazel/executed.mjs';
 
 const read = (file) => readFileSync(file, 'utf8');
@@ -136,7 +142,7 @@ test('the offline check names each compile or test that did not really run', () 
   }
 });
 
-test('the packaged UI files are enough to bundle component styles', (t) => {
+test('the packaged UI files are enough to bundle and develop with Vite', (t) => {
   const root = mkdtempSync(join(tmpdir(), 'careflow-ui-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const workspace = 'packages/ui';
@@ -147,7 +153,7 @@ test('the packaged UI files are enough to bundle component styles', (t) => {
     ...['--tsBuildInfoFile', join(root, 'ui.tsbuildinfo')],
   ]);
   mkdirSync(join(output, 'src'));
-  const sources = globSync('*.tsx', { cwd: workspace + '/src' });
+  const sources = globSync('*.{ts,tsx}', { cwd: workspace + '/src' });
   for (const file of ['package.json', 'src/theme.css', ...sources.map((s) => 'src/' + s)])
     writeFileSync(join(output, file), read(workspace + '/' + file));
   const manifest = JSON.parse(read(workspace + '/package.json'));
@@ -155,10 +161,17 @@ test('the packaged UI files are enough to bundle component styles', (t) => {
   installConsumer('ui', root, output, workspace, manifest);
   chmodSync(output, 0o755);
   checkStyles('ui', root, workspace);
+  checkDevelopment('ui', root, workspace);
 
   // The checkout still has these files. Only the installed package loses them.
   const installed = join(root, 'node_modules/@careflow/ui/src');
-  for (const file of sources) rmSync(join(installed, file));
+  rmSync(join(installed, 'index.ts'));
+  assert.throws(
+    () => checkDevelopment('ui', root, workspace),
+    /Failed to resolve import "@careflow\/ui"/,
+  );
+  checkStyles('ui', root, workspace);
+  for (const file of globSync('*.tsx', { cwd: installed })) rmSync(join(installed, file));
   assert.throws(() => checkStyles('ui', root, workspace), /Missing styles bg-primary/);
   rmSync(join(installed, 'theme.css'));
   assert.throws(() => checkStyles('ui', root, workspace), /theme\.css/);
