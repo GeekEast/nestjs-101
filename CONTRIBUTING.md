@@ -38,6 +38,7 @@ For a manual update or recovery from a failed lockfile refresh, follow these ste
 3. Fetch the latest base with `git fetch origin main`. Run `pnpm context:review origin/main` and review the affected guidance. Run `pnpm context:sync` and include the resulting changes. Check the [PR policy](docs/engineering/context.md#level-2-required-policy) with `pnpm context:policy origin/main` and run `pnpm check`.
 4. Start the isolated test dependencies with `pnpm infra` and run `pnpm verify`. A foreground API or worker is unnecessary. See [the lab exercises](docs/labs.md) for additional failure scenarios.
 5. Use focused Conventional Commits. Include the risk, verification and any migration or replay plan in the [pull request](.github/pull_request_template.md). Keep the branch current with `main` and wait for `verify` and Cloud preflight (`offline`). Review migrations and mixed-version compatibility here because approved application changes [promote automatically to Dev](docs/runbooks/dev-delivery.md). Check any [AI suggestions](docs/engineering/context.md#level-3-advisory-review) against the diff before acting on them.
+6. For visible changes, follow [PR demos](docs/runbooks/pr-demos.md) after private Preview smoke testing and before asking for [product acceptance](docs/engineering/conventions.md#product-feature-acceptance). Reassess the evidence on every update.
 
 ## Example
 
