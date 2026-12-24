@@ -14,8 +14,13 @@ npm = use_extension("@aspect_rules_js//npm:extensions.bzl", "npm")
 npm.npm_translate_lock(
     name = "npm",
     pnpm_lock = "//:pnpm-lock.yaml",
-    # @nestjs/platform-express imports rxjs without declaring it. pnpm hides that by hoisting.
-    public_hoist_packages = {"rxjs": [""]},
+    public_hoist_packages = {
+        # Peer dependencies of @careflow/ui. The lockfile does not record them for workspace packages.
+        "@types/react": [""],
+        "react": [""],
+        # @nestjs/platform-express imports rxjs without declaring it. pnpm hides that by hoisting.
+        "rxjs": [""],
+    },
 )
 use_repo(npm, "npm")
 
