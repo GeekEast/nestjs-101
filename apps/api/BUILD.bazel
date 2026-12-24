@@ -1,0 +1,56 @@
+load("@aspect_rules_js//js:defs.bzl", "js_test")
+load("@aspect_rules_ts//ts:defs.bzl", "ts_config", "ts_project")
+load("@npm//:defs.bzl", "npm_link_all_packages")
+
+npm_link_all_packages(name = "node_modules")
+
+ts_config(
+    name = "tsconfig",
+    src = "tsconfig.json",
+    deps = [
+        "//:tsconfig.base",
+        # The project reference in tsconfig.json.
+        "//packages/contracts:tsconfig",
+    ],
+)
+
+# The tsconfig compiles the application and its tests as one program, so this target does too.
+ts_project(
+    name = "api",
+    srcs = glob([
+        "src/**/*.ts",
+        "test/**/*.ts",
+    ]),
+    composite = True,
+    declaration = True,
+    declaration_map = True,
+    out_dir = "dist",
+    source_map = True,
+    transpiler = "tsc",
+    ts_build_info_file = "dist/tsconfig.tsbuildinfo",
+    tsconfig = ":tsconfig",
+    # See the Windows limit in docs/engineering/bazel.md.
+    validate = select({
+        "@platforms//os:windows": False,
+        "//conditions:default": True,
+    }),
+    visibility = ["//visibility:public"],
+    deps = [
+        ":node_modules",
+        "//:node_modules/rxjs",
+    ],
+)
+
+# One target per file, so tests run in parallel and cache separately.
+[
+    js_test(
+        name = file.removesuffix(".ts").removeprefix("test/").replace(".", "_"),
+        size = "small",
+        data = [
+            "package.json",
+            ":api",
+        ] + (["openapi.json"] if "openapi" in file else []),
+        entry_point = "dist/" + file.removesuffix(".ts") + ".js",
+    )
+    for file in glob(["test/**/*.test.ts"])
+]

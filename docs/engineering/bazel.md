@@ -1,17 +1,17 @@
 # Building with Bazel
 
-Bazel builds `packages/contracts` and `packages/api-client` beside the pnpm build, and runs the client tests. pnpm remains the release path and the everyday command set. See [ADR 0025](../decisions/0025-bazel-foundation.md) for the reasons and the [learning lab](../labs/bazel.md) for concepts and experiments.
+Bazel builds `packages/contracts`, `packages/api-client` and `apps/api` beside the pnpm build, and runs the client and API unit tests. pnpm remains the release path and the everyday command set. See [ADR 0025](../decisions/0025-bazel-foundation.md) for the reasons and the [learning lab](../labs/bazel.md) for concepts and experiments.
 
 ```mermaid
 flowchart LR
   Lock[pnpm-lock.yaml] --> RJ[rules_js]
   Mod[MODULE.bazel] --> Node[Node.js toolchain]
   RJ --> TS[TypeScript and type packages]
-  Src[Package sources and tsconfig chain] --> T["contracts and api-client targets"]
+  Src[Package sources and tsconfig chain] --> T["contracts, api-client and api targets"]
   Node --> T
   TS --> T
   T --> Out[.bazel/bin]
-  T --> Tests[client tests]
+  T --> Tests[client and API unit tests]
   Src --> P[pnpm build]
   P --> Dist[dist]
   Out --> C{compare.mjs}
@@ -26,10 +26,10 @@ You need Git and Bazelisk. Bazelisk reads `.bazelversion` and downloads that Baz
 On Windows use `winget install --id Bazel.Bazelisk` or `scoop install bazelisk`. Rules that run shell scripts need Git for Windows. WSL and administrator rights are unnecessary. On Linux or macOS install a [Bazelisk release](https://github.com/bazelbuild/bazelisk/releases) and check its hash. The [workflow](../../.github/workflows/bazel.yml) shows the hashes CI uses.
 
 ```sh
-bazelisk test //packages/...
+bazelisk test //apps/... //packages/...
 ```
 
-This builds every migrated package and runs its tests. Use `bazelisk build //packages/contracts:contracts` for one target. Outputs appear under `.bazel/bin/packages/<name>/dist`. The first run needs network access. Put personal flags in `user.bazelrc`, which Git ignores.
+This builds every migrated package and runs its tests. Use `bazelisk build //packages/contracts:contracts` for one target. Outputs appear under `.bazel/bin/<workspace>/dist`. Integration tests that need PostgreSQL or SQS still run through pnpm. The first run needs network access. Put personal flags in `user.bazelrc`, which Git ignores.
 
 ## Where each fact lives
 
@@ -49,10 +49,14 @@ This builds every migrated package and runs its tests. Use `bazelisk build //pac
 - Use `ts_project` with `transpiler = "tsc"`. Mirror the options that change outputs. Linux validates them against `tsconfig.json`.
 - Add npm dependencies to the workspace manifest with pnpm first. Then reference `:node_modules/<package>`.
 - List `package.json` in the `ts_config` deps when the package uses `NodeNext`. The compiler reads its `type` field.
+- Add every tsconfig named under `references` to the `ts_config` deps. Windows does not notice a missing one. Linux does.
 - Run an existing Node.js test with `js_test`. List the built package and `package.json` in `data`. Keep the pnpm test script working.
+- Expose a workspace package to others with a `js_library` named `pkg`. Consumers then depend on `:node_modules/@careflow/<name>`. A consumer compiles again only when the declarations change.
+- An application can depend on `:node_modules`, which holds exactly what its manifest declares. This avoids a second dependency list.
+- When a third-party package imports something it does not declare, add that one package to `public_hoist_packages` in `MODULE.bazel` with a comment. Bazel then supplies what pnpm hoisting hides, and the lockfile stays unchanged.
 - Never read `dist` or a host `node_modules`. Do not wrap a pnpm script in a `genrule`.
-- Add each migrated package to `scripts/bazel/compare.mjs` with a small consumer, and to the pnpm step in the workflow.
-- Build `//packages/...` for now. `//...` fails until every workspace package linked at the root has a Bazel package target.
+- Add each migrated workspace to `scripts/bazel/compare.mjs` and to the pnpm step in the workflow. Give a library a small consumer. List files that a container or worker starts directly. Add each compile and test target to `scripts/bazel/executed.mjs`, so a target that disappears fails the offline step. The API runs with production dependencies laid out as in its image.
+- Build `//apps/... //packages/...` for now. `//...` fails until every workspace package linked at the root has a Bazel package target.
 
 To change Node.js, update `package.json` as [CONTRIBUTING](../../CONTRIBUTING.md#updating-runtime-pins) describes, then set `node_version` in `MODULE.bazel` and run `bazelisk mod deps --lockfile_mode=update`. Commit both Bazel files. Update Bazel and rule sets by hand and review their release notes. Renovate does not track them.
 
@@ -64,6 +68,7 @@ To change Node.js, update `package.json` as [CONTRIBUTING](../../CONTRIBUTING.md
 - **Windows skips option validation.** The rule compares `dist\tsconfig.tsbuildinfo` with `dist/tsconfig.tsbuildinfo` and fails. Linux CI validates the same targets. Remove the `select` when upstream handles separators. `//packages/api-client:usage` skips validation everywhere, because the rule cannot match an `outDir` inherited by a nested tsconfig. That target emits nothing.
 - **Bootstrap trust.** Bazelisk downloads Bazel over HTTPS. The repository pins the version, not the Bazel binary hash. The Node.js hashes were recorded from nodejs.org on first use.
 - **Reproducibility is only partly tested.** CI proves parity with pnpm on each platform separately. It does not compare Linux output with Windows output. `tsconfig.tsbuildinfo` differs because it records compiler paths. It is never imported.
+- **API tests compile with the application.** Both belong to one TypeScript program, so editing a test compiles the API again. Splitting them needs a tsconfig change.
 - **Telemetry.** `rules_ts` includes a vendor usage reporter that is on by default. `.bazelrc` turns it off and a test checks the line.
 
 ## Troubleshooting
@@ -78,6 +83,8 @@ To change Node.js, update `package.json` as [CONTRIBUTING](../../CONTRIBUTING.md
 | Path too long on Windows | Enable Win32 long paths, or put `startup --output_user_root=C:/b` in `user.bazelrc` |
 | Permission denied while replacing outputs on Windows | An editor or scanner holds the file. Close it or run `bazelisk shutdown` and retry |
 | Windows passes and Linux CI reports a missing module or type | An undeclared dependency was left in the Windows output tree. Declare it, then confirm with `bazelisk clean` and `--disk_cache=` |
+| `No driver (HTTP) has been selected` or another package reports a missing peer that is installed | The real error is hidden. Require that package directly to see it. It is often an undeclared import, see [conventions](#conventions) |
+| Windows builds fail at random with a missing `tsconfig.json`, or `tar.exe` writes to an unrelated program directory | A tool that injects code into new processes can change their working directory. Font renderers such as MacType do this. Exclude `bash.exe`, `tar.exe` and `node.exe` in that tool, then retry |
 | Something looks stale | Run the build with `--explain=explain.log --verbose_explanations`. Use `bazelisk clean --expunge` last, since it discards evidence |
 
 The disk cache lives in `~/.cache/careflow-bazel` and has no size limit. Delete that directory at any time to reclaim space.

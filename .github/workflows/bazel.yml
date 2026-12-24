@@ -56,7 +56,11 @@ jobs:
         working-directory: ${{ runner.temp }}
       # Runs before any pnpm install so host packages and dist output cannot help.
       - name: Build and test from a clean checkout
-        run: bazelisk test --config=ci //packages/...
+        run: bazelisk test --config=ci //apps/... //packages/...
+      # Bazel keeps using its own Node.js. This one runs the repository scripts.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: package.json
       # The new network namespace has only loopback, so the compiler cannot reach out either.
       # unshare fails the step if the runner cannot provide that isolation.
       - name: Compile and test again with networking blocked by the kernel
@@ -69,13 +73,10 @@ jobs:
         if: runner.os == 'Windows'
         run: |
           bazelisk clean
-          bazelisk test --config=ci --nofetch --disk_cache= //packages/...
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: package.json
+          bazelisk test --config=ci --nofetch --disk_cache= //apps/... //packages/...
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - name: Compare with the pnpm build on this platform
         run: |
-          pnpm install --frozen-lockfile --filter @careflow/contracts --filter @careflow/api-client
-          pnpm --filter @careflow/contracts --filter @careflow/api-client build
+          pnpm install --frozen-lockfile --filter @careflow/contracts --filter @careflow/api-client --filter @careflow/api
+          pnpm --filter @careflow/contracts --filter @careflow/api-client --filter @careflow/api build
           node scripts/bazel/compare.mjs
