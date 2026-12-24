@@ -1534,7 +1534,14 @@
         ],
         "responses": {
           "201": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChartView"
+                }
+              }
+            }
           }
         },
         "tags": [
@@ -1593,7 +1600,14 @@
         },
         "responses": {
           "201": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChartView"
+                }
+              }
+            }
           }
         },
         "tags": [
@@ -2913,7 +2927,13 @@
             "type": "integer"
           },
           "prescription": {
-            "type": "string"
+            "type": "string",
+            "enum": [
+              "none",
+              "pending",
+              "approved",
+              "declined"
+            ]
           },
           "documents": {
             "type": "array",
@@ -3005,6 +3025,16 @@
           "arrivalId": {
             "type": "string",
             "format": "uuid"
+          },
+          "prescription": {
+            "type": "string",
+            "enum": [
+              "none",
+              "pending",
+              "approved",
+              "declined"
+            ],
+            "description": "Simulation status during the active consultation only."
           },
           "reason": {
             "type": "string"

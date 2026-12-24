@@ -566,7 +566,8 @@ export interface components {
       intake?: components['schemas']['SubmittedIntake'];
       /** @description Internal notes. Always empty for patient callers. */
       notes: string;
-      prescription: string;
+      /** @enum {string} */
+      prescription: 'none' | 'pending' | 'approved' | 'declined';
       revision?: number;
       summary?: string;
     };
@@ -723,6 +724,11 @@ export interface components {
       name: string;
       /** @enum {string} */
       phase: 'waiting' | 'called' | 'in_progress';
+      /**
+       * @description Simulation status during the active consultation only.
+       * @enum {string}
+       */
+      prescription?: 'none' | 'pending' | 'approved' | 'declined';
       reason?: string;
       /** Format: date-time */
       startsAt: string;
@@ -1202,7 +1208,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ChartView'];
+        };
       };
     };
   };
@@ -1229,7 +1237,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ChartView'];
+        };
       };
     };
   };

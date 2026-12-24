@@ -4,11 +4,12 @@ import { Alert, Button, Dialog, Skeleton } from '@careflow/ui';
 import { ArrowLeft, ArrowRight, RefreshCw } from 'lucide-react';
 import { currentPortal, type Session } from '../patient/identity';
 import { RoomIntake } from '../visits/intake';
-import { HistoryLink, SharedText } from '../visits/history';
+import { HistoryLink, PrescriptionOutcome, SharedText } from '../visits/history';
 import './room.css';
 
 type Entry = components['schemas']['RoomEntry'];
-type Action = 'call' | 'leave' | 'start' | 'notes' | 'complete';
+type ReviewAction = 'request' | 'approved' | 'declined';
+type Action = ReviewAction | 'call' | 'leave' | 'start' | 'notes' | 'complete';
 type Notice = { tone: 'warning' | 'success'; text: string };
 const api = createApiClient(currentPortal);
 const zone = 'Australia/Sydney';
@@ -48,6 +49,79 @@ function Details({ entry }: { entry: Entry }) {
       <strong>{entry.name}</strong>
       <time dateTime={entry.startsAt}>{slot.format(new Date(entry.startsAt))}</time>
       <span>Checked in at {clock.format(new Date(entry.arrivedAt))}</span>
+    </div>
+  );
+}
+
+function PrescriptionReview({
+  entry,
+  patient,
+  disabled,
+  submit,
+}: {
+  entry: Entry;
+  patient: boolean;
+  disabled: boolean;
+  submit: (action: ReviewAction) => void;
+}) {
+  const status = entry.prescription;
+  if (!status || (!patient && status === 'none')) return null;
+  const pending = status === 'pending';
+  return (
+    <div className="room-review">
+      <div aria-live="polite" aria-atomic="true">
+        {status === 'none' || pending ? (
+          <>
+            <h3>{pending ? 'Prescription request pending' : 'Prescription review'}</h3>
+            <p>
+              {!pending
+                ? 'You can ask for one review during this visit. This exercise cannot issue a prescription.'
+                : patient
+                  ? 'Your clinician will review your request. The decision will appear here.'
+                  : 'Approve or decline this simulated request before completing the visit.'}
+            </p>
+          </>
+        ) : (
+          <PrescriptionOutcome status={status} />
+        )}
+      </div>
+      {status === 'none' && patient && (
+        <Dialog
+          trigger={<Button disabled={disabled}>Request review</Button>}
+          title="Request a prescription review?"
+          description="You can send one request per visit. You cannot withdraw it. This is a simulation."
+          confirm="Send request"
+          cancel="Go back"
+          onConfirm={() => submit('request')}
+        >
+          <Details entry={entry} />
+        </Dialog>
+      )}
+      {pending && !patient && (
+        <div className="room-actions">
+          {(['approved', 'declined'] as const).map((decision) => {
+            const approve = decision === 'approved';
+            const verb = approve ? 'Approve' : 'Decline';
+            return (
+              <Dialog
+                key={decision}
+                trigger={
+                  <Button variant={approve ? 'primary' : 'secondary'} disabled={disabled}>
+                    {verb}
+                  </Button>
+                }
+                title={verb + ' this prescription request?'}
+                description="The patient will see your decision immediately. It cannot be changed. No prescription will be issued."
+                confirm={approve ? 'Confirm approval' : 'Confirm decline'}
+                cancel="Go back"
+                onConfirm={() => submit(decision)}
+              >
+                <Details entry={entry} />
+              </Dialog>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }
@@ -191,30 +265,45 @@ export function WaitingRoom({
     const signal = AbortSignal.timeout(10000);
     const body = { arrivalId: entry.arrivalId };
     try {
-      const { response, data } = await (action === 'call'
-        ? api.POST('/appointments/{id}/call', { params, body, signal })
-        : action === 'leave'
-          ? api.POST('/appointments/{id}/leave', { params, body, signal })
-          : action === 'start'
-            ? api.POST('/appointments/{id}/start', {
-                params: { ...params, query: body },
-                signal,
-              })
-            : action === 'notes'
-              ? api.POST('/appointments/{id}/notes', {
-                  params,
-                  body: {
-                    notes: draft!.notes,
-                    summary: draft!.summary,
-                    followUp: draft!.followUp,
-                    expectedRevision: draft!.revision,
-                  },
-                  signal,
-                })
-              : api.POST('/appointments/{id}/complete', {
-                  params: { ...params, query: { expectedRevision: draft!.revision } },
-                  signal,
-                }));
+      const send = () => {
+        switch (action) {
+          case 'call':
+            return api.POST('/appointments/{id}/call', { params, body, signal });
+          case 'leave':
+            return api.POST('/appointments/{id}/leave', { params, body, signal });
+          case 'start':
+            return api.POST('/appointments/{id}/start', {
+              params: { ...params, query: body },
+              signal,
+            });
+          case 'request':
+            return api.POST('/appointments/{id}/prescription', { params, signal });
+          case 'approved':
+          case 'declined':
+            return api.POST('/appointments/{id}/prescription/decision', {
+              params,
+              signal,
+              body: { decision: action },
+            });
+          case 'notes':
+            return api.POST('/appointments/{id}/notes', {
+              params,
+              body: {
+                notes: draft!.notes,
+                summary: draft!.summary,
+                followUp: draft!.followUp,
+                expectedRevision: draft!.revision,
+              },
+              signal,
+            });
+          case 'complete':
+            return api.POST('/appointments/{id}/complete', {
+              params: { ...params, query: { expectedRevision: draft!.revision } },
+              signal,
+            });
+        }
+      };
+      const { response, data } = await send();
       if ([401, 403].includes(response.status)) {
         recheck();
         return;
@@ -346,6 +435,15 @@ export function WaitingRoom({
                   : 'Your clinician is writing your visit notes. This page will update when the consultation ends.'}
           </p>
           {current && current.phase !== 'in_progress' && leave(current)}
+          {current?.phase === 'in_progress' && (
+            <PrescriptionReview
+              key={current.arrivalId}
+              entry={current}
+              patient
+              disabled={disabled}
+              submit={(action) => void act(action, current)}
+            />
+          )}
           {finished && <HistoryLink />}
         </section>
       )}
@@ -373,6 +471,12 @@ export function WaitingRoom({
               ) : (
                 draft?.arrivalId === active.arrivalId && (
                   <>
+                    <PrescriptionReview
+                      entry={active}
+                      patient={false}
+                      disabled={disabled}
+                      submit={(action) => void act(action, active)}
+                    />
                     <label htmlFor="room-notes">Internal notes</label>
                     <p id="notes-hint">
                       Only you can read these notes. Use fictional details only.
@@ -419,24 +523,35 @@ export function WaitingRoom({
                         Save draft
                       </Button>
                       <Dialog
+                        key={active.prescription}
                         trigger={
-                          <Button disabled={disabled || !saved || !draft.summary.trim()}>
+                          <Button
+                            disabled={
+                              disabled ||
+                              !saved ||
+                              !draft.summary.trim() ||
+                              active.prescription === 'pending'
+                            }
+                          >
                             Complete consultation
                           </Button>
                         }
                         title="Patient preview"
-                        description="Only the summary and follow-up below will be shared. Completing locks this visit and creates a simulated invoice."
+                        description="Check what the patient will see in visit history. Completing locks this visit and creates a simulated invoice."
                         confirm="Yes, complete consultation"
                         cancel="Keep editing"
                         onConfirm={() => void act('complete', active)}
                       >
                         <Details entry={active} />
                         <SharedText summary={draft.summary} followUp={draft.followUp} />
+                        <PrescriptionOutcome status={active.prescription} />
                       </Dialog>
                       <span role="status">
                         {saved
                           ? draft.summary.trim()
-                            ? 'Draft saved'
+                            ? active.prescription === 'pending'
+                              ? 'Decide the prescription request to complete'
+                              : 'Draft saved'
                             : 'Summary required to complete'
                           : dirty
                             ? 'Unsaved changes'

@@ -95,7 +95,20 @@
   color: var(--color-success);
   border-inline-start: 3px solid var(--color-success);
 }
-.patient-room button {
+.room-review {
+  margin-block: 24px;
+  padding-block: 20px;
+  border-block: 1px solid var(--color-border);
+}
+.room-review h3 {
+  margin: 0;
+  font-size: 1.16rem;
+}
+.room-review .room-actions,
+.room-review > button {
+  margin-top: 16px;
+}
+.patient-room > button {
   margin-top: 24px;
 }
 .room-active label {

@@ -30,6 +30,7 @@ const visit = {
 async function mock(context) {
   const state = {
     phase: null,
+    prescription: 'none',
     notes: '',
     writes: [],
     offline: false,
@@ -70,6 +71,7 @@ async function mock(context) {
       return send({
         notes: who === 'patient' ? '' : state.notes,
         summary: state.summary,
+        prescription: state.prescription,
         followUp: state.followUp,
         revision: state.revision ?? 0,
       });
@@ -86,6 +88,7 @@ async function mock(context) {
                 startsAt: visit.startsAt,
                 arrivedAt: '2099-01-04T00:55:00Z',
                 phase: state.phase,
+                prescription: state.phase === 'in_progress' ? state.prescription : undefined,
               },
             ]
           : [],
@@ -103,6 +106,15 @@ async function mock(context) {
     } else if (path === 'start') {
       expect(url.searchParams.get('arrivalId')).toBe('latest');
       state.phase = 'in_progress';
+    } else if (path === 'prescription') {
+      expect(who).toBe('patient');
+      expect(state.prescription).toBe('none');
+      state.prescription = 'pending';
+      if (state.lost) return r.abort();
+    } else if (path === 'decision') {
+      expect(who).toBe('clinician');
+      expect(state.prescription).toBe('pending');
+      state.prescription = req.postDataJSON().decision;
     } else if (path === 'notes') {
       const body = req.postDataJSON();
       if (state.stale) return send({}, 409);
@@ -118,6 +130,37 @@ async function mock(context) {
   });
   return state;
 }
+
+test('a lost request response recovers without replay and a decline is final', async ({
+  page,
+  context,
+}, info) => {
+  const state = await mock(context);
+  state.phase = 'in_progress';
+  state.lost = true;
+  await page.setViewportSize({ width: 320, height: 750 });
+  await page.goto('/patient?view=waiting');
+  await button(page, 'Request review').click();
+  await expect(page.getByRole('dialog')).toContainText(doctor.name);
+  await page.keyboard.press('Escape');
+  expect(state.writes).toEqual([]);
+  await button(page, 'Request review').click();
+  await button(page, 'Send request').click();
+  await expect(page.getByText(/lost the response/)).toBeVisible();
+  await expect(page.getByText('Prescription request pending')).toBeVisible();
+  await inspect(page, info, 'pending-review');
+  const staff = await context.newPage();
+  await staff.goto('/clinician?view=waiting');
+  await button(staff, 'Decline').click();
+  await expect(staff.getByRole('dialog')).toContainText(patient.name);
+  await button(staff, 'Confirm decline').click();
+  await expect(staff.getByText('Prescription request declined')).toBeVisible();
+  await expect(button(staff, 'Approve')).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByText('Prescription request declined')).toBeVisible();
+  await expect(button(page, 'Request review')).toHaveCount(0);
+  expect(state.writes).toEqual(['prescription', 'decision']);
+});
 
 test('stale edits retain the local text and prevent publication', async ({ page, context }) => {
   const state = await mock(context);
@@ -259,6 +302,12 @@ test('both portals follow one visit and protect unsaved notes', async ({
   await button(staff, 'Start consultation').click();
   const notes = staff.getByLabel('Internal notes');
   await notes.fill('Synthetic note');
+  await button(page, 'Refresh').click();
+  await button(page, 'Request review').click();
+  await button(page, 'Send request').click();
+  await expect(page.getByText('Prescription request pending')).toBeVisible();
+  await button(staff, 'Refresh').click();
+  await expect(button(staff, 'Approve')).toBeVisible();
   await staff.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
   await expect(notes).toHaveValue('Synthetic note');
   await expect(button(staff, 'Complete consultation')).toBeDisabled();
@@ -267,12 +316,20 @@ test('both portals follow one visit and protect unsaved notes', async ({
     .getByLabel('Follow-up instructions', { exact: false })
     .fill('Return for a demo visit');
   await button(staff, 'Save draft').click();
+  await expect(staff.getByText('Decide the prescription request to complete')).toBeVisible();
+  await expect(button(staff, 'Complete consultation')).toBeDisabled();
+  await inspect(staff, info, 'clinician-review');
+  await button(staff, 'Approve').click();
+  await button(staff, 'Confirm approval').click();
+  await expect(staff.getByText('Prescription request approved')).toBeVisible();
+  await expect(notes).toHaveValue('Synthetic note');
   await expect(staff.getByText('Draft saved')).toBeVisible();
   await inspect(staff, info, 'waiting-active');
   await staff.setViewportSize({ width: 320, height: 750 });
   await inspect(staff, info, 'waiting-compact');
   await button(staff, 'Complete consultation').click();
   const preview = staff.getByRole('dialog');
+  await expect(preview).toContainText('Prescription request approved');
   await expect(preview).toContainText('Shared with River');
   await expect(preview).toContainText('Return for a demo visit');
   await expect(preview).not.toContainText('Synthetic note');
@@ -282,13 +339,22 @@ test('both portals follow one visit and protect unsaved notes', async ({
   for (const tab of [page, staff]) {
     await tab.getByRole('link', { name: 'Visit history' }).click();
     await tab.getByRole('button', { name: /Completed/ }).click();
+    await expect(tab.getByText('Prescription request approved')).toBeVisible();
     await expect(tab.getByText('Shared with River')).toBeVisible();
     await expect(tab.getByText('Return for a demo visit')).toBeVisible();
     await expect(tab.getByText('Synthetic note')).toHaveCount(tab === staff ? 1 : 0);
     await expect(tab.locator('textarea')).toHaveCount(0);
     await inspect(tab, info, tab === page ? 'patient-history' : 'clinical-history');
   }
-  expect(state.writes).toEqual(['check-in', 'call', 'start', 'notes', 'complete']);
+  expect(state.writes).toEqual([
+    'check-in',
+    'call',
+    'start',
+    'prescription',
+    'notes',
+    'decision',
+    'complete',
+  ]);
 });
 
 test('uncertain check-in and interrupted reads never replay a write or imply completion', async ({

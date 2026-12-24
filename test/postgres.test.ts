@@ -714,6 +714,109 @@ test('[CLN-003 IAM-002 CLN-002] publish the reviewed summary once and scope hist
   assert.equal((await db.query('SELECT * FROM invoices')).length, 2);
 });
 
+test('[CLN-005 CLN-002 IAM-002] one simulated prescription request and one final decision across replicas', async (t) => {
+  const { http, config, cleanups, staff, patient, slot, db } = await clinic(t, 'care');
+  const replica = await api(config);
+  cleanups.push(() => replica.close());
+  const peer = request(replica.getHttpServer());
+  const p = await patient(),
+    doctor = await staff('doctor'),
+    second = await staff('second');
+  const { body } = await http
+    .post('/appointments')
+    .set(p.headers)
+    .send({ patientId: p.id, slotId: await slot(doctor) })
+    .expect(201);
+  const path = '/appointments/' + body.id;
+  const ask = (client = http, who = p) => client.post(path + '/prescription').set(who.headers);
+  const decide = (decision: string, client = http, who = doctor) =>
+    client
+      .post(path + '/prescription/decision')
+      .set(who.headers)
+      .send({ decision });
+  const room = async (who: typeof p) =>
+    (await peer.get('/consultation-room').set(who.headers).expect(200)).body;
+  const read = async (who: typeof p) =>
+    (
+      await peer
+        .get(path + '/chart')
+        .set(who.headers)
+        .expect(200)
+    ).body;
+  const arrival = await http
+    .post(path + '/check-in')
+    .set(p.headers)
+    .send({ expectedVersion: 1 })
+    .expect(201);
+  await http
+    .post(path + '/call')
+    .set(doctor.headers)
+    .send(arrival.body)
+    .expect(201);
+  assert.equal((await room(p))[0].prescription, undefined);
+  await ask().expect(409);
+  await http
+    .post(path + '/start')
+    .set(doctor.headers)
+    .expect(201);
+  assert.equal((await room(p))[0].prescription, 'none');
+  await http
+    .post(path + '/notes')
+    .set(doctor.headers)
+    .send({ notes: 'Clinician secret', summary: 'Unpublished summary', expectedRevision: 0 })
+    .expect(201);
+  await decide('approved').expect(409);
+  await ask(peer, doctor).expect(403);
+  await ask(peer, await patient()).expect(404);
+  await ask(peer, await patient('south')).expect(404);
+  const attempts = await Promise.all([ask(), ask(peer)]);
+  assert.deepEqual(attempts.map((a) => a.status).sort(), [201, 409]);
+  assert.deepEqual(attempts.find((a) => a.status === 201)?.body, {
+    notes: '',
+    documents: [],
+    prescription: 'pending',
+  });
+  await decide('approved', peer, p).expect(403);
+  await decide('approved', peer, second).expect(404);
+  await decide('approved', peer, await staff('doctor', 'south')).expect(404);
+  await decide('pending').expect(400);
+  assert.deepEqual(await room(second), []);
+  for (const viewer of [p, doctor]) {
+    const [active] = await room(viewer);
+    assert.equal(active.prescription, 'pending');
+    assert.doesNotMatch(JSON.stringify(active), /Clinician secret|Unpublished summary/);
+  }
+  const close = () =>
+    http
+      .post(path + '/complete')
+      .query({ expectedRevision: 1 })
+      .set(doctor.headers);
+  await close().expect(422);
+  const decisions = await Promise.all([decide('approved'), decide('declined', peer)]);
+  assert.deepEqual(decisions.map((d) => d.status).sort(), [201, 409]);
+  const final = decisions[0].status === 201 ? 'approved' : 'declined';
+  assert.equal((await room(p))[0].prescription, final);
+  assert.equal((await read(doctor)).revision, 1);
+  await ask().expect(409);
+  await decide('approved').expect(409);
+  await close().expect(201);
+  await ask().expect(409);
+  await decide('declined').expect(409);
+  for (const viewer of [p, doctor]) assert.equal((await read(viewer)).prescription, final);
+  const actions = await db.query(
+    "SELECT action FROM audit WHERE target=$1 AND action LIKE 'prescription.%' ORDER BY seq",
+    [body.id],
+  );
+  assert.deepEqual(
+    actions.map((row: { action: string }) => row.action),
+    ['prescription.request', 'prescription.decide'],
+  );
+  assert.doesNotMatch(
+    JSON.stringify(await db.query('SELECT payload FROM facts')),
+    /prescription|Clinician secret/,
+  );
+});
+
 test('[CLN-001 CLN-002 BIL-001 BIL-002 IAM-002] assignment, closure, invoice and chart boundaries', async (t) => {
   const { http, db, patient, staff, slot } = await clinic(t, 'care');
   for (const [site, cents] of [
