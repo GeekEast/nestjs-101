@@ -8,6 +8,8 @@
 
 ## Browser acceptance
 
+After the smoke test, follow [PR demos](pr-demos.md) for visible outcomes while the exact head is live. Finish before asking for acceptance. Closing the PR retires its recording target.
+
 Keep a single `pr-<number>` host. Open `/patient` and `/clinician` side by side in one browser profile. Use the [disposable doctor](developer.md#reusable-test-accounts). Refresh both tabs, sign out in one and confirm the other remains signed in. The gateway accepts one matching portal cookie on each scoped API request. The two tabs share the same origin and database. Avoid untrusted scripts.
 
 For a patient identity change, open `/patient` on the current PR host. Create a new synthetic account, refresh, sign out and sign back in. Confirm a wrong clinic cannot use that account. The [host-only session](../decisions/0023-portal-sessions.md) is disposable. Local and Dev logins do not carry over. Record the tested commit and outcome without credentials. Ask for user acceptance before merge. Repeat the journey independently in Dev after promotion.
