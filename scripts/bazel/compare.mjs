@@ -5,6 +5,7 @@ import {
   cpSync,
   existsSync,
   globSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   realpathSync,
@@ -163,7 +164,12 @@ export function installConsumer(name, root, output, workspace, manifest) {
   const { types = [], packaged } = consumers[name];
   const installed = path.join(root, 'node_modules/@careflow', name);
   const target = packaged ? installed : path.join(installed, 'dist');
-  cpSync(output, target, { recursive: true, dereference: true });
+  // Bazel makes directory outputs read-only. Write new files instead of copying those modes.
+  for (const file of list(output)) {
+    const copy = path.join(target, file);
+    mkdirSync(path.dirname(copy), { recursive: true });
+    writeFileSync(copy, readFileSync(path.join(output, file)));
+  }
   if (!packaged) writeFileSync(path.join(installed, 'package.json'), JSON.stringify(manifest));
   // A real consumer supplies peer dependencies and their types itself.
   const provided = [...Object.keys(manifest.peerDependencies ?? {}), ...types];

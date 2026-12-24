@@ -1,7 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { globSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  globSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { checkConsumer, checkStyles, differences, installConsumer } from '../bazel/compare.mjs';
@@ -143,7 +151,9 @@ test('the packaged UI files are enough to bundle component styles', (t) => {
   for (const file of ['package.json', 'src/theme.css', ...sources.map((s) => 'src/' + s)])
     writeFileSync(join(output, file), read(workspace + '/' + file));
   const manifest = JSON.parse(read(workspace + '/package.json'));
+  chmodSync(output, 0o555); // As Bazel leaves it.
   installConsumer('ui', root, output, workspace, manifest);
+  chmodSync(output, 0o755);
   checkStyles('ui', root, workspace);
 
   // The checkout still has these files. Only the installed package loses them.
