@@ -1,4 +1,5 @@
-// Check a Bazel execution log for the compiles and tests that must really have run.
+// Check a Bazel execution log for the compiles and tests that must really have run, and for the
+// configuration files that must be among their inputs.
 import { readFileSync } from 'node:fs';
 
 // Listed by hand. Deriving this from the log or a wildcard would hide a target that disappeared.
@@ -9,7 +10,8 @@ export const expected = {
     '//packages/contracts:contracts',
     '//packages/ui:ui',
   ],
-  TsProjectCheck: ['//packages/api-client:usage', '//packages/ui:stories'],
+  TsProjectCheck: ['//apps/web:types', '//packages/api-client:usage', '//packages/ui:stories'],
+  Vite: ['//apps/web:web'],
   TestRunner: [
     '//apps/api:availability_property_test',
     '//apps/api:domain_property_test',
@@ -18,10 +20,17 @@ export const expected = {
     '//apps/api:http_test',
     '//apps/api:openapi_test',
     '//apps/api:signals_test',
+    '//apps/web:booking_test',
+    '//apps/web:types_typecheck_test',
     '//packages/api-client:browser_test',
     '//packages/api-client:usage_typecheck_test',
     '//packages/ui:stories_typecheck_test',
   ],
+};
+
+// Configuration that a tool finds by itself. Undeclared, an edit would reuse a stale result.
+export const configuration = {
+  '//apps/web:web': ['apps/web/tsconfig.json', 'tsconfig.base.json'],
 };
 
 export function notExecuted(log) {
@@ -34,6 +43,9 @@ export function notExecuted(log) {
       if (!runs.length) failures.push(mnemonic + ' did not run for ' + label);
       else if (runs.some((a) => a.cacheHit))
         failures.push(mnemonic + ' came from a cache for ' + label);
+      for (const file of configuration[label] ?? [])
+        if (runs.some((a) => !a.inputs?.some((input) => input.path.endsWith('/bin/' + file))))
+          failures.push(mnemonic + ' does not declare ' + file + ' for ' + label);
     }
   }
   return failures;

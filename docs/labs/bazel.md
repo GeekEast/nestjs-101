@@ -1,6 +1,6 @@
 # Learn Bazel with real CareFlow packages
 
-You change a comment in the wire contract. Which work must run again, and how do you prove that the rest can be reused? This lab answers that with `//packages/contracts:contracts`, then adds `//packages/api-client`, which has an npm dependency and tests, `//apps/api`, which consumes the contract, and `//packages/ui`, which has React components, a stylesheet and Storybook. Complete the [setup](../engineering/bazel.md#setup) first. Run commands from the repository root in PowerShell or a Linux shell.
+You change a comment in the wire contract. Which work must run again, and how do you prove that the rest can be reused? This lab answers that with `//packages/contracts:contracts`, then adds `//packages/api-client`, which has an npm dependency and tests, `//apps/api`, which consumes the contract, `//packages/ui`, which has React components, a stylesheet and Storybook, and `//apps/web`, which bundles all of them for the browser. Complete the [setup](../engineering/bazel.md#setup) first. Run commands from the repository root in PowerShell or a Linux shell.
 
 ## Words you need
 
@@ -91,11 +91,11 @@ Shut Bazel down first. A server started earlier would keep its old network acces
 
 ```sh
 bazelisk build //apps/... //packages/...
-pnpm --filter @careflow/contracts --filter @careflow/api-client --filter @careflow/ui --filter @careflow/api build
+pnpm --filter @careflow/contracts --filter @careflow/api-client --filter @careflow/ui --filter @careflow/api --filter @careflow/web build
 pnpm exec node scripts/bazel/compare.mjs
 ```
 
-Build all four workspaces both ways first. Expect matching file counts and a passing consumer for each library. The script compares both file lists and every byte, ignoring only `tsconfig.tsbuildinfo`. It checks the entry points in `package.json` and the files that the API containers start. For a library it installs the Bazel output in a temporary directory outside the repository, type-checks an import by package name and loads it. The UI consumer installs the `pkg` directory, renders a button with React, bundles it with Vite and Tailwind, and loads it through the Vite development server. The comparison ignores a Storybook gallery left in `packages/ui/dist/storybook`. For the API it deploys production dependencies as the image does, swaps in the Bazel output and exports the OpenAPI contract. Add an empty `extra.js` to `.bazel/bin/packages/contracts/dist/src` and run it again. Expect `only in Bazel src/extra.js`.
+Build all five workspaces both ways first. Expect matching file counts and a passing consumer for each library. The script compares both file lists and every byte, ignoring only `tsconfig.tsbuildinfo`. It checks the entry points in `package.json` and the files that the API containers start. For a library it installs the Bazel output in a temporary directory outside the repository, type-checks an import by package name and loads it. The UI consumer installs the `pkg` directory, renders a button with React, bundles it with Vite and Tailwind, and loads it through the Vite development server. The comparison ignores a Storybook gallery left in `packages/ui/dist/storybook`. For the API it deploys production dependencies as the image does, swaps in the Bazel output and exports the OpenAPI contract. For Web it checks that the page links to publishable hashed assets. Add an empty `extra.js` to `.bazel/bin/packages/contracts/dist/src` and run it again. Expect `only in Bazel src/extra.js`.
 
 ### 9. Rerun only the affected tests
 
@@ -158,6 +158,22 @@ Restore it and remove `"src/*.ts"` instead. Production bundling passes, because 
 
 Now replace the component dependency list with `[":node_modules"]` and run the first query again. Explain what the shorter build file costs.
 
+### 13. Decide whether Web needs a new bundle
+
+Type checking and bundling are separate targets in `apps/web`. Predict which one runs after each edit.
+
+| Edit | Type check | Bundle |
+|---|---|---|
+| `apps/web/src/style.css` | Reused | Runs |
+| `"jsx": "react"` with `"jsxFactory": "React.createElement"` in `apps/web/tsconfig.json` | Runs | Runs. Vite reads the JSX settings |
+| `export type Probe = 1;` in `packages/api-client/src/schema.ts` | Runs | Reused. The client JavaScript did not change |
+| A comment in `packages/ui/src/display.tsx` | Runs | Runs. Web links the whole package directory |
+| `export type Probe = 1;` in `packages/contracts/src/index.ts` | Reused | Reused. Only the API compiles again |
+
+The last row is the first evidence that a backend change leaves the Web bundle alone. File names contain content hashes, so an identical file list with identical bytes means the same release content. It does not yet decide a deployment. Compare this with the distinction in [ADR 0025](../decisions/0025-bazel-foundation.md).
+
+On Linux exclude `src/visits/intake.tsx` from the `web` sources and build. The bundle fails although the file exists in the output tree outside the sandbox. Then use `vite.config.mjs` instead of `vite.bazel.mjs` and read the error. The entry path has left the sandbox.
+
 ## Measured results
 
 Single runs on one Windows 11 workstation with Bazel 9.4.0, recorded on 2026-12-24. Treat differences under a few hundred milliseconds as noise. The disk cache started empty.
@@ -205,6 +221,15 @@ Single runs on one Windows 11 workstation with Bazel 9.4.0, recorded on 2026-12-
 | Story only | 2.9 s | Story check |
 | Stylesheet | 1.7 s | No compiler |
 | API source | 6.0 s | API compile and 7 API tests. No UI work |
+
+| With Web, 12 tests | Time | Executed |
+|---|---|---|
+| Clean outputs, empty disk cache | 72 s | All compiles, the bundle and all tests |
+| Web component | 6.1 s | Web type check and bundle |
+| Web stylesheet | 3.7 s | Web bundle |
+| UI component | 6.8 s | UI compile, story check, Web type check and bundle |
+| Client types only | 5.9 s | Client compile, usage check and Web type check. No bundle |
+| Contract types only | 7.5 s | Contract and API compiles. No Web work |
 
 The tool rows in the first table had their downloads cached from an earlier run. The first Linux build in a container, including every download, took 41 s.
 

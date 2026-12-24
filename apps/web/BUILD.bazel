@@ -1,0 +1,87 @@
+load("@aspect_rules_js//js:defs.bzl", "js_test")
+load("@aspect_rules_ts//ts:defs.bzl", "ts_config", "ts_project")
+load("@npm//:defs.bzl", "npm_link_all_packages")
+load("@npm//apps/web:vite/package_json.bzl", vite = "bin")
+
+npm_link_all_packages(name = "node_modules")
+
+# @careflow/ui expects its consumer to supply React and its types.
+PACKAGES = [
+    ":node_modules",
+    "//:node_modules/@types/react",
+    "//:node_modules/react",
+]
+
+# The files Nginx serves. Types are checked separately, so both can run at once.
+vite.vite(
+    name = "web",
+    srcs = [
+        "index.html",
+        "package.json",
+        "vite.bazel.mjs",
+        "vite.config.mjs",
+        # Vite reads the JSX settings.
+        ":tsconfig",
+    ] + PACKAGES + glob([
+        "public/**",
+        "src/**",
+    ]),
+    args = [
+        "build",
+        "--config",
+        "vite.bazel.mjs",
+    ],
+    chdir = package_name(),
+    out_dirs = ["dist"],
+    visibility = ["//visibility:public"],
+)
+
+ts_config(
+    name = "tsconfig",
+    src = "tsconfig.json",
+    deps = [
+        "//:tsconfig.base",
+        # The project references in tsconfig.json.
+        "//packages/api-client:tsconfig",
+        "//packages/ui:tsconfig",
+    ],
+)
+
+ts_project(
+    name = "types",
+    testonly = True,
+    # Incremental state would be an undeclared output that a later run on Windows reads back.
+    args = [
+        "--composite",
+        "false",
+        "--incremental",
+        "false",
+        "--tsBuildInfoFile",
+        "null",
+    ],
+    srcs = glob([
+        "src/**/*.ts",
+        "src/**/*.tsx",
+    ]),
+    composite = True,
+    no_emit = True,
+    source_map = True,
+    ts_build_info_file = "node_modules/.cache/web.tsbuildinfo",
+    tsconfig = ":tsconfig",
+    # See the Windows limit in docs/engineering/bazel.md.
+    validate = select({
+        "@platforms//os:windows": False,
+        "//conditions:default": True,
+    }),
+    deps = PACKAGES,
+)
+
+js_test(
+    name = "booking_test",
+    size = "small",
+    data = [
+        "package.json",
+        "src/design/schedule.ts",
+    ],
+    entry_point = "booking.test.mjs",
+)

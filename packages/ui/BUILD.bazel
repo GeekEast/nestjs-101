@@ -7,6 +7,7 @@ npm_link_all_packages(name = "node_modules")
 ts_config(
     name = "tsconfig",
     src = "tsconfig.json",
+    visibility = ["//visibility:public"],
     deps = ["//:tsconfig.base"],
 )
 
@@ -72,6 +73,13 @@ ts_config(
 ts_project(
     name = "stories",
     testonly = True,
+    # Incremental state would be an undeclared output that a later run on Windows reads back.
+    args = [
+        "--incremental",
+        "false",
+        "--tsBuildInfoFile",
+        "null",
+    ],
     srcs = glob([
         ".storybook/*.ts",
         "src/**/*.ts",
