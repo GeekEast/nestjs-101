@@ -1,4 +1,4 @@
-// Check the Bazel output of the contracts package against its pnpm build. Run both builds first.
+// Check the Bazel output of each migrated package against its pnpm build. Run both builds first.
 import { execFileSync } from 'node:child_process';
 import {
   cpSync,
@@ -6,6 +6,7 @@ import {
   globSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
@@ -14,20 +15,26 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 // Compiler state records its own install paths and is never imported.
-const excluded = 'tsconfig.tsbuildinfo';
+const compilerState = /^[^/]+\.tsbuildinfo$/;
 
 function list(dir) {
   return globSync('**/*', { cwd: dir, withFileTypes: true })
     .filter((entry) => entry.isFile())
     .map((entry) => path.relative(dir, path.join(entry.parentPath, entry.name)))
     .map((file) => file.replaceAll('\\', '/'))
-    .filter((file) => file !== excluded)
+    .filter((file) => !compilerState.test(file))
     .sort();
 }
 
+// TypeScript looks for declarations beside a JavaScript entry point that names none.
 function entryPoints({ main, types, exports }) {
-  const targets = [main, types, ...Object.values(exports).flatMap(Object.values)];
-  return [...new Set(targets)].map((target) => path.posix.relative('dist', target));
+  const targets = [main, types, ...Object.values(exports)]
+    .flatMap((target) => (typeof target === 'object' ? Object.values(target) : target))
+    .filter(Boolean)
+    .flatMap((target) =>
+      target.endsWith('.js') ? [target, target.slice(0, -3) + '.d.ts'] : target,
+    );
+  return [...new Set(targets.map((target) => path.posix.relative('dist', target)))];
 }
 
 export function differences(pnpm, bazel, manifest) {
@@ -47,42 +54,80 @@ export function differences(pnpm, bazel, manifest) {
   return failures;
 }
 
-// Install the output outside the repository so nothing can resolve to the pnpm build.
-export function checkConsumer(bazel, packageJson) {
-  const root = mkdtempSync(path.join(tmpdir(), 'careflow-consumer-'));
-  try {
-    const installed = path.join(root, 'node_modules/@careflow/contracts');
-    cpSync(bazel, path.join(installed, 'dist'), { recursive: true, dereference: true });
-    cpSync(packageJson, path.join(installed, 'package.json'));
-    writeFileSync(
-      path.join(root, 'consumer.cts'),
-      `import { kinds, type Fact, type Kind } from '@careflow/contracts';
+const consumers = {
+  contracts: {
+    extension: 'cts',
+    source: `import { kinds, type Fact, type Kind } from '@careflow/contracts';
 const first: Kind = kinds[0];
 export const version: Fact['version'] = 1;
 // @ts-expect-error An unresolved or loose type would accept this.
 export const invalid: Kind = 'unknown';
 if (first !== 'booked') throw new Error('Unexpected contract');
 `,
+  },
+  'api-client': {
+    extension: 'mts',
+    source: `import { createApiClient, type paths } from '@careflow/api-client';
+const client = createApiClient('patient');
+export const route: keyof paths = '/appointments';
+// @ts-expect-error An unresolved or loose type would accept this.
+export const invalid: keyof paths = '/unknown';
+if (typeof client.GET !== 'function') throw new Error('Unexpected client');
+`,
+  },
+};
+
+// Copy only declared runtime dependencies, each with its own beneath it. pnpm links a package's
+// dependencies beside its real location.
+function installDependencies({ dependencies = {} }, from, to) {
+  for (const name of Object.keys(dependencies)) {
+    const real = realpathSync(path.join(from, name));
+    const installed = path.join(to, name);
+    cpSync(real, installed, { recursive: true, dereference: true });
+    const manifest = JSON.parse(readFileSync(path.join(real, 'package.json'), 'utf8'));
+    const siblings = path.resolve(real, path.relative(name, '.'));
+    installDependencies(manifest, siblings, path.join(installed, 'node_modules'));
+  }
+}
+
+// Install the output outside the repository so nothing can resolve to the pnpm build.
+export function checkConsumer(name, bazel, workspace, manifest) {
+  const { extension, source } = consumers[name];
+  const root = mkdtempSync(path.join(tmpdir(), 'careflow-consumer-'));
+  try {
+    const installed = path.join(root, 'node_modules/@careflow', name);
+    cpSync(bazel, path.join(installed, 'dist'), { recursive: true, dereference: true });
+    writeFileSync(path.join(installed, 'package.json'), JSON.stringify(manifest));
+    installDependencies(
+      manifest,
+      path.join(workspace, 'node_modules'),
+      path.join(installed, 'node_modules'),
     );
-    const tsc = createRequire(path.resolve(packageJson)).resolve('typescript/bin/tsc');
-    execFileSync(process.execPath, [tsc, '--strict', '--module', 'node16', 'consumer.cts'], {
-      cwd: root,
-      stdio: 'inherit',
-    });
-    execFileSync(process.execPath, ['consumer.cjs'], { cwd: root, stdio: 'inherit' });
+    const file = 'consumer.' + extension;
+    writeFileSync(path.join(root, file), source);
+    const tsc = createRequire(path.resolve(workspace, 'package.json')).resolve(
+      'typescript/bin/tsc',
+    );
+    const run = (...args) =>
+      execFileSync(process.execPath, args, { cwd: root, encoding: 'utf8' });
+    run(tsc, '--strict', '--module', 'node16', file);
+    run(file.replace('ts', 'js'));
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
 }
 
 if (import.meta.main) {
-  const packageJson = 'packages/contracts/package.json';
-  const [pnpm, bazel] = ['packages/contracts/dist', '.bazel/bin/packages/contracts/dist'];
-  for (const dir of [pnpm, bazel])
-    if (!existsSync(dir)) throw new Error('Build ' + dir + ' first');
-  const failures = differences(pnpm, bazel, JSON.parse(readFileSync(packageJson, 'utf8')));
-  if (failures.length) throw new Error(failures.join('\n'));
-  for (const file of list(bazel)) console.log('identical ' + file);
-  checkConsumer(bazel, packageJson);
-  console.log('A consumer outside the repository loads and type-checks the Bazel output.');
+  for (const name of Object.keys(consumers)) {
+    const workspace = 'packages/' + name;
+    const [pnpm, bazel] = [workspace + '/dist', '.bazel/bin/' + workspace + '/dist'];
+    for (const dir of [pnpm, bazel])
+      if (!existsSync(dir)) throw new Error('Build ' + dir + ' first');
+    const manifest = JSON.parse(readFileSync(workspace + '/package.json', 'utf8'));
+    const failures = differences(pnpm, bazel, manifest);
+    if (failures.length) throw new Error(name + '\n' + failures.join('\n'));
+    for (const file of list(bazel)) console.log('identical ' + name + '/' + file);
+    checkConsumer(name, bazel, workspace, manifest);
+    console.log(name + ' loads and type-checks in a consumer outside the repository.');
+  }
 }

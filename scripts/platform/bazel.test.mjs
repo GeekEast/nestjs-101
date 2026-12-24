@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { differences } from '../bazel/compare.mjs';
+import { checkConsumer, differences } from '../bazel/compare.mjs';
 
 const read = (file) => readFileSync(file, 'utf8');
 
@@ -18,7 +19,7 @@ test('Bazel pins an exact release and keeps rule telemetry off', () => {
   assert.match(read('.bazelrc'), /^common --repo_env=DO_NOT_TRACK=1$/m);
 });
 
-test('the artifact check rejects extra, missing and changed contract files', (t) => {
+test('the artifact check rejects extra, missing and changed package files', (t) => {
   const root = mkdtempSync(join(tmpdir(), 'careflow-compare-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const manifest = JSON.parse(read('packages/contracts/package.json'));
@@ -54,4 +55,35 @@ test('the artifact check rejects extra, missing and changed contract files', (t)
   write(pnpm, 'src/index.js.map', '');
   write(bazel, 'src/index.js', 'changed');
   assert.deepEqual(check(), ['different bytes src/index.js', 'only in pnpm src/index.js.map']);
+
+  // The client names only JavaScript, so its declarations are implied.
+  const client = JSON.parse(read('packages/api-client/package.json'));
+  for (const dir of trees) write(dir, 'index.js', '');
+  const missing = differences(pnpm, bazel, client).filter((line) => line.includes('entry'));
+  assert.deepEqual(missing, [
+    'pnpm lacks entry point index.d.ts',
+    'Bazel lacks entry point index.d.ts',
+  ]);
+});
+
+test('the consumer check installs only declared runtime dependencies', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'careflow-client-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const workspace = 'packages/api-client';
+  const output = join(root, 'dist');
+  execFileSync(process.execPath, [
+    'node_modules/typescript/bin/tsc',
+    ...['-p', workspace, '--outDir', output],
+    ...['--tsBuildInfoFile', join(root, 'client.tsbuildinfo')],
+  ]);
+  const manifest = JSON.parse(read(workspace + '/package.json'));
+  checkConsumer('api-client', output, workspace, manifest);
+
+  // The workspace still has openapi-fetch installed. Only its declaration moves.
+  const { dependencies, ...rest } = manifest;
+  const devOnly = { ...rest, devDependencies: { ...rest.devDependencies, ...dependencies } };
+  assert.throws(
+    () => checkConsumer('api-client', output, workspace, devOnly),
+    (error) => /Cannot find module 'openapi-fetch'/.test(error.stdout),
+  );
 });

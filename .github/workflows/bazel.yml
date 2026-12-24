@@ -55,27 +55,27 @@ jobs:
           pwd -W 2>/dev/null >> "$GITHUB_PATH" || pwd >> "$GITHUB_PATH"
         working-directory: ${{ runner.temp }}
       # Runs before any pnpm install so host packages and dist output cannot help.
-      - name: Build from a clean checkout
-        run: bazelisk build --config=ci //packages/...
+      - name: Build and test from a clean checkout
+        run: bazelisk test --config=ci //packages/...
       # The new network namespace has only loopback, so the compiler cannot reach out either.
       # unshare fails the step if the runner cannot provide that isolation.
-      - name: Compile again with networking blocked by the kernel
+      - name: Compile and test again with networking blocked by the kernel
         if: runner.os == 'Linux'
         run: |
           bazelisk shutdown
           sudo unshare --net -- bash -c 'ip link set lo up && exec sudo -u "$0" env "HOME=$1" "PATH=$2" bash scripts/bazel/offline.sh' "$USER" "$HOME" "$PATH"
       # Windows has no such isolation here. This only shows that Bazel needs no further fetches.
-      - name: Compile again from downloaded dependencies
+      - name: Compile and test again from downloaded dependencies
         if: runner.os == 'Windows'
         run: |
           bazelisk clean
-          bazelisk build --config=ci --nofetch --disk_cache= //packages/...
+          bazelisk test --config=ci --nofetch --disk_cache= //packages/...
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: package.json
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - name: Compare with the pnpm build on this platform
         run: |
-          pnpm install --frozen-lockfile --filter @careflow/contracts
-          pnpm --filter @careflow/contracts build
+          pnpm install --frozen-lockfile --filter @careflow/contracts --filter @careflow/api-client
+          pnpm --filter @careflow/contracts --filter @careflow/api-client build
           node scripts/bazel/compare.mjs
