@@ -1,5 +1,6 @@
 // Check the Bazel output of each migrated package against its pnpm build. Run both builds first.
-import { execFileSync } from 'node:child_process';
+import { deepStrictEqual } from 'node:assert';
+import { execFileSync, execSync } from 'node:child_process';
 import {
   cpSync,
   existsSync,
@@ -117,17 +118,48 @@ export function checkConsumer(name, bazel, workspace, manifest) {
   }
 }
 
+// Lay out production dependencies as the API image does, then swap in the Bazel output.
+function checkApi(bazel, workspace, manifest) {
+  const root = mkdtempSync(path.join(tmpdir(), 'careflow-api-'));
+  try {
+    execSync(`pnpm --filter ${manifest.name} --prod deploy "${root}"`, { stdio: 'pipe' });
+    const contracts = path.join(root, 'node_modules/@careflow/contracts/dist');
+    for (const [source, target] of [
+      [bazel, path.join(root, 'dist')],
+      [output('packages/contracts'), contracts],
+    ]) {
+      rmSync(target, { recursive: true });
+      cpSync(source, target, { recursive: true, dereference: true });
+    }
+    const exported = execFileSync(process.execPath, ['dist/test/export-openapi.js'], {
+      cwd: root,
+      encoding: 'utf8',
+    });
+    const committed = readFileSync(path.join(workspace, 'openapi.json'), 'utf8');
+    deepStrictEqual(JSON.parse(exported), JSON.parse(committed));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
+const output = (workspace) => '.bazel/bin/' + workspace + '/dist';
+
 if (import.meta.main) {
-  for (const name of Object.keys(consumers)) {
-    const workspace = 'packages/' + name;
-    const [pnpm, bazel] = [workspace + '/dist', '.bazel/bin/' + workspace + '/dist'];
+  for (const workspace of ['packages/contracts', 'packages/api-client', 'apps/api']) {
+    const name = path.basename(workspace);
+    const [pnpm, bazel] = [workspace + '/dist', output(workspace)];
     for (const dir of [pnpm, bazel])
       if (!existsSync(dir)) throw new Error('Build ' + dir + ' first');
     const manifest = JSON.parse(readFileSync(workspace + '/package.json', 'utf8'));
     const failures = differences(pnpm, bazel, manifest);
     if (failures.length) throw new Error(name + '\n' + failures.join('\n'));
-    for (const file of list(bazel)) console.log('identical ' + name + '/' + file);
-    checkConsumer(name, bazel, workspace, manifest);
-    console.log(name + ' loads and type-checks in a consumer outside the repository.');
+    console.log(name + ' has ' + list(bazel).length + ' files identical to pnpm.');
+    if (name === 'api') {
+      checkApi(bazel, workspace, manifest);
+      console.log('api exports its OpenAPI contract with production dependencies only.');
+    } else {
+      checkConsumer(name, bazel, workspace, manifest);
+      console.log(name + ' loads and type-checks in a consumer outside the repository.');
+    }
   }
 }

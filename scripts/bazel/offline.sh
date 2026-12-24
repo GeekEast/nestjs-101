@@ -12,7 +12,7 @@ fi
 log=$(mktemp)
 trap 'rm -f "$log"' EXIT
 bazelisk clean
-bazelisk test --config=ci --nofetch --disk_cache= --execution_log_json_file="$log" //packages/...
+bazelisk test --config=ci --nofetch --disk_cache= --execution_log_json_file="$log" //apps/... //packages/...
 
 # A reused result would prove nothing, so require compiles and tests that really ran.
 jq -se '
