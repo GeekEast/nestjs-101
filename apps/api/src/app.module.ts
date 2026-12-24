@@ -12,6 +12,7 @@ import { ChangeHandler, HistoryHandler } from './appointments/handlers';
 import { Appointments } from './appointments/port';
 import { BillingController } from './care/billing';
 import { Charts, ConsultationsController } from './care/consultations';
+import { RoomController, ConsultationRoom } from './care/room';
 import { DocumentsController } from './care/documents';
 import { SqlAppointments } from './db/appointments';
 import { databaseOptions } from './db/schema';
@@ -36,8 +37,8 @@ class DirectoryModule {}
 class SchedulingModule {}
 
 @Module({
-  controllers: [ConsultationsController, BillingController],
-  providers: [Charts, ClinicPolicy],
+  controllers: [ConsultationsController, BillingController, RoomController],
+  providers: [Charts, ClinicPolicy, ConsultationRoom],
   exports: [Charts],
 })
 class CareModule {}

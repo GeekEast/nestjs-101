@@ -255,6 +255,172 @@ test('[IAM-001] clinic headers cannot elevate and session logout revokes the coo
   );
 });
 
+test('[WRM-002 WRM-003] release and reschedule invalidate calls without changing appointment identity', async (t) => {
+  const { http, staff, patient, slot } = await clinic(t, 'care');
+  const doctor = await staff('doctor'),
+    p = await patient();
+  const slotId = await slot(doctor, '2099-02-01T00:00:00Z');
+  const { body } = await http
+    .post('/appointments')
+    .set(p.headers)
+    .send({ slotId, patientId: p.id })
+    .expect(201);
+  const path = '/appointments/' + body.id;
+  const enter = (expectedVersion: number) =>
+    http
+      .post(path + '/check-in')
+      .set(p.headers)
+      .send({ expectedVersion });
+  const call = (arrival: object) =>
+    http
+      .post(path + '/call')
+      .set(doctor.headers)
+      .send(arrival);
+  await http
+    .post(path + '/check-in')
+    .set(p.headers)
+    .send({})
+    .expect(400);
+  const first = (await enter(1).expect(201)).body;
+  await http
+    .post(path + '/leave')
+    .set(doctor.headers)
+    .send(first)
+    .expect(409);
+  await call(first).expect(201);
+  await http
+    .post(path + '/leave')
+    .set(doctor.headers)
+    .send(first)
+    .expect(201);
+  const second = (await enter(1).expect(201)).body;
+  assert.notEqual(first.arrivalId, second.arrivalId);
+  await call(second).expect(201);
+  await http
+    .post(path + '/reschedule')
+    .set(p.headers)
+    .send({ slotId: await slot(doctor, '2099-02-02T00:00:00Z'), expectedVersion: 1 })
+    .expect(201);
+  await http.get('/consultation-room').set(doctor.headers).expect(200, []);
+  await enter(1).expect(409);
+  const fresh = (await enter(2).expect(201)).body;
+  await call(second).expect(409);
+  await call(fresh).expect(201);
+  await http
+    .post(path + '/start')
+    .query(second)
+    .set(doctor.headers)
+    .expect(409);
+  const history = (await http.get(path).set(p.headers).expect(200)).body;
+  assert.equal(history.state.version, 2);
+  assert.equal(history.events.length, 2);
+});
+
+test('[WRM-002 WRM-003] a reviewed arrival belongs to one patient and one assigned clinician across replicas', async (t) => {
+  const { http, staff, patient, slot, db, config, cleanups } = await clinic(t, 'care');
+  const replica = await api(config);
+  cleanups.push(() => replica.close());
+  const peer = request(replica.getHttpServer());
+  const doctor = await staff('doctor'),
+    other = await staff('second');
+  const a = await patient(),
+    b = await patient();
+  const book = async (p: typeof a, day: number) => {
+    const slotId = await slot(doctor, '2099-01-0' + day + 'T09:00:00Z');
+    return (
+      await http
+        .post('/appointments')
+        .set(p.headers)
+        .send({ slotId, patientId: p.id })
+        .expect(201)
+    ).body.id as string;
+  };
+  const first = await book(a, 1),
+    second = await book(b, 2),
+    another = await book(a, 3);
+  const path = (id: string) => '/appointments/' + id;
+  const enter = (id: string, p = a, version = 1, client = http) =>
+    client
+      .post(path(id) + '/check-in')
+      .set(p.headers)
+      .send({ expectedVersion: version });
+  const room = async (p: typeof a) =>
+    (await peer.get('/consultation-room').set(p.headers).expect(200)).body;
+  await enter(first, b).expect(404);
+  await enter(first, doctor).expect(403);
+  await enter(first, a, 2).expect(409);
+  await http
+    .post(path(first) + '/start')
+    .set(doctor.headers)
+    .expect(409);
+  await Promise.all([enter(first).expect(201), enter(first, a, 1, peer).expect(201)]);
+  await enter(another).expect(409);
+  await enter(second, b).expect(201);
+  assert.deepEqual(await room(other), []);
+  assert.deepEqual(await room(await staff('doctor', 'south')), []);
+  assert.equal((await room(a)).length, 1);
+  const queue = await room(doctor);
+  assert.deepEqual(
+    queue.map((x: { id: string }) => x.id),
+    [first, second],
+  );
+  const action = (id: string, verb: string, arrivalId: string, who = doctor, client = http) =>
+    client
+      .post(path(id) + '/' + verb)
+      .set(who.headers)
+      .send({ arrivalId });
+  const old = queue[0].arrivalId;
+  await action(first, 'call', old, other).expect(404);
+  await action(first, 'call', old, a).expect(403);
+  await action(first, 'leave', old, a).expect(201);
+  await enter(first).expect(201);
+  await action(first, 'call', old).expect(409);
+  const arrival = (await room(a))[0].arrivalId;
+  const calls = await Promise.all([
+    action(first, 'call', arrival),
+    action(second, 'call', queue[1].arrivalId, doctor, peer),
+  ]);
+  assert.deepEqual(calls.map((r) => r.status).sort(), [201, 409]);
+  const active = (await room(doctor))[0];
+  assert.equal(active.phase, 'called');
+  const waiting = active.id === first ? second : first;
+  await http
+    .post(path(active.id) + '/start')
+    .set(doctor.headers)
+    .query({ arrivalId: old })
+    .expect(409);
+  await http
+    .post(path(active.id) + '/start')
+    .set(doctor.headers)
+    .query({ arrivalId: active.arrivalId })
+    .expect(201);
+  await action(active.id, 'leave', active.arrivalId, active.id === first ? a : b).expect(409);
+  await action(waiting, 'call', waiting === first ? arrival : queue[1].arrivalId).expect(409);
+  assert.equal((await room(doctor))[0].phase, 'in_progress');
+  await http
+    .post(path(active.id) + '/complete')
+    .set(doctor.headers)
+    .expect(422);
+  await http
+    .post(path(active.id) + '/notes')
+    .set(doctor.headers)
+    .send({ notes: 'Synthetic test note' })
+    .expect(201);
+  assert.ok(!JSON.stringify(await room(doctor)).includes('Synthetic test note'));
+  await http
+    .post(path(active.id) + '/complete')
+    .set(doctor.headers)
+    .expect(201);
+  assert.equal((await room(doctor)).length, 1);
+  await http
+    .post(path(waiting) + '/cancel')
+    .set(waiting === first ? a.headers : b.headers)
+    .expect(201);
+  assert.deepEqual(await room(doctor), []);
+  assert.equal((await db.query("SELECT * FROM audit WHERE action='room.check-in'")).length, 3);
+  assert.equal((await db.query('SELECT * FROM invoices')).length, 1);
+});
+
 test('[CLN-001 CLN-002 BIL-001 BIL-002 IAM-002] assignment, closure, invoice and chart boundaries', async (t) => {
   const { http, db, patient, staff, slot } = await clinic(t, 'care');
   for (const [site, cents] of [
@@ -284,6 +450,8 @@ test('[CLN-001 CLN-002 BIL-001 BIL-002 IAM-002] assignment, closure, invoice and
     await http.get(profile).set(doctor.headers).expect(403);
     await post('start', second.headers).expect(404);
     await post('start', p.headers).expect(403);
+    const arrival = await post('check-in', p.headers).send({ expectedVersion: 1 }).expect(201);
+    await post('call').send({ arrivalId: arrival.body.arrivalId }).expect(201);
     await post('start').expect(201);
     await http.get(profile).set(doctor.headers).expect(200);
     await http

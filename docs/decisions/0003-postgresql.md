@@ -18,6 +18,14 @@ The generated column rewrites the appointments table and requires a table lock. 
 
 Conflict is a normal 409. A blocked transaction can wait behind a competing write. Two valid moves can serialize and both succeed. [Reconciliation](../../apps/api/src/db/reconcile.ts) compares facts and snapshots without repairing either.
 
+## Scheduled arrivals
+
+A scheduled appointment already has a slot and an assigned practitioner. Reusing the walk-in matching protocol would try to book it again. Store temporary arrival and call times on the appointment under its row lock. Compare the reviewed booking version on check-in and issue a fresh arrival ID on re-entry. Check that ID on call and leave. Web also supplies it on start. Legacy callers omitting it must still have a current call. Repeated check-in while present returns the same arrival.
+
+Two partial unique indexes enforce one arrival per patient and one called or started visit per practitioner within a clinic. A trigger clears both reservations on a move, cancellation or completion, including writes from older replicas. The rollback of a failed completion restores the active call. This couples release to the SQL schema and adds index work, but covers competing replicas without a queue worker. Arrival changes write audit records. Appointment facts and replay retain their existing scope.
+
+Apply the additive migration before rolling the API and then Web. Index creation briefly blocks writers at lab scale. Older APIs can still start visits directly, so finish their rollout before using the room. Existing in-progress visits without an arrival remain accessible through the care API. Roll back Web first and keep the schema. Dropping the columns loses live check-ins.
+
 ## Revisit
 
 For variable duration, evaluate range exclusion constraints. For stale clients, add expected-version semantics. Require overlapping and adjacent-window race tests before replacing the current indexes.

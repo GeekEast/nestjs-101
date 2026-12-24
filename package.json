@@ -22,7 +22,7 @@
     "dev:catalog": "node scripts/platform/dev-state.mjs catalog",
     "dev:release": "node scripts/platform/dev-state.mjs release",
     "dev:logs": "node scripts/platform/dev-state.mjs logs",
-    "lab:patient": "pnpm run setup && docker compose up -d --wait postgres && pnpm migrate && pnpm start clinics --sample-schedule",
+    "lab:patient": "pnpm run setup && docker compose up -d --wait postgres && pnpm migrate && pnpm start care --sample-schedule",
     "lab": "pnpm run setup && docker compose up -d --wait postgres && pnpm migrate && pnpm start postgres",
     "cloud:doctor": "node scripts/platform/preflight.mjs doctor",
     "cloud:estimate": "node scripts/platform/estimate.mjs",

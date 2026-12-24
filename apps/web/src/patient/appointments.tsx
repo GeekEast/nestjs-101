@@ -18,6 +18,8 @@ import {
   UsersRound,
 } from 'lucide-react';
 import { clinics, type Session } from './identity';
+import { RoomLink, roomUrl } from '../room/room';
+import { createApiClient } from '@careflow/api-client';
 import {
   changeAppointment,
   pageSize,
@@ -271,6 +273,47 @@ export function Appointments({
     status.current?.scrollIntoView({ block: 'start' });
   }
 
+  async function checkIn(visit: Visit) {
+    if (busy.current) return;
+    busy.current = true;
+    setSaving(true);
+    setNotice(undefined);
+    try {
+      const { response } = await createApiClient('patient').POST(
+        '/appointments/{id}/check-in',
+        {
+          params: { header: { 'x-clinic': patient.clinic }, path: { id: visit.id } },
+          body: { expectedVersion: visit.version },
+          signal: AbortSignal.timeout(10000),
+        },
+      );
+      if (!active.current) return;
+      if (response.ok) {
+        location.assign(roomUrl());
+        return;
+      }
+      if ([401, 403].includes(response.status)) {
+        recheck();
+        return;
+      }
+      setNotice({
+        tone: 'warning',
+        text: 'Check your waiting room and updated appointment before checking in again.',
+      });
+    } catch {
+      if (!active.current) return;
+      setNotice({
+        tone: 'warning',
+        text: 'Check-in could not be confirmed. Open the waiting room to check your status.',
+      });
+    } finally {
+      busy.current = false;
+      if (active.current) setSaving(false);
+    }
+    refresh();
+    status.current?.focus();
+  }
+
   async function submit(change: Change) {
     if (busy.current) return;
     busy.current = true;
@@ -335,6 +378,7 @@ export function Appointments({
       {!hasVisits && (
         <div className="booking-intro">
           <h1 className="cf-title">{moving ? 'Reschedule' : 'Welcome, ' + patient.name}</h1>
+          {!moving && <RoomLink />}
           <p>Sydney time · 30-minute visits</p>
         </div>
       )}
@@ -398,9 +442,12 @@ export function Appointments({
               className="scheduled-card"
               aria-labelledby="visits-title"
             >
-              <h1 id="visits-title" className="cf-title">
-                {next ? 'Next appointment' : 'My appointments'}
-              </h1>
+              <div className="booking-line room-heading">
+                <h1 id="visits-title" className="cf-title">
+                  {next ? 'Next appointment' : 'My appointments'}
+                </h1>
+                <RoomLink />
+              </div>
               {data.visits.map((visit) => {
                 const doctor = data.directory.get(visit.doctorId);
                 const start = Date.parse(visit.startsAt);
@@ -417,8 +464,15 @@ export function Appointments({
                       {doctor && <Clinician doctor={doctor} />}
                     </div>
                     <div className="visit-actions">
+                      <Button disabled={saving || loading} onClick={() => void checkIn(visit)}>
+                        Check in
+                      </Button>
                       {Date.parse(visit.startsAt) > Date.now() && (
-                        <Button disabled={saving || loading} onClick={() => changeMode(visit)}>
+                        <Button
+                          variant="secondary"
+                          disabled={saving || loading}
+                          onClick={() => changeMode(visit)}
+                        >
                           <CalendarClock size={17} aria-hidden /> Reschedule
                         </Button>
                       )}

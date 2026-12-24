@@ -175,6 +175,42 @@ export class Availability1780000000004 implements MigrationInterface {
   }
 }
 
+export class ConsultationRoom1780000000005 implements MigrationInterface {
+  async up(q: QueryRunner) {
+    // Keep transient attendance out of the event stream and the public visit entity.
+    await q.query(`
+      ALTER TABLE appointments ADD COLUMN arrival_id uuid, ADD COLUMN arrived_at timestamptz,
+        ADD COLUMN called_at timestamptz,
+        ADD CONSTRAINT valid_arrival CHECK (
+          (arrival_id IS NULL) = (arrived_at IS NULL) AND
+          (called_at IS NULL OR arrival_id IS NOT NULL)
+        );
+      CREATE UNIQUE INDEX patient_in_room ON appointments(clinic,"patientId") WHERE arrival_id IS NOT NULL;
+      CREATE UNIQUE INDEX clinician_on_call ON appointments(clinic,"doctorId") WHERE called_at IS NOT NULL;
+
+      -- Old API replicas can still move or close a visit during a rolling release.
+      CREATE FUNCTION release_arrival() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN
+        IF NEW."slotId" IS DISTINCT FROM OLD."slotId" OR NEW.status IN ('cancelled','completed') THEN
+          NEW.arrival_id := NULL;
+          NEW.arrived_at := NULL;
+          NEW.called_at := NULL;
+        END IF;
+        RETURN NEW;
+      END $$;
+      CREATE TRIGGER release_arrival BEFORE UPDATE OF "slotId",status ON appointments
+        FOR EACH ROW EXECUTE FUNCTION release_arrival();
+    `);
+  }
+  async down(q: QueryRunner) {
+    await q.query(`
+      DROP TRIGGER release_arrival ON appointments;
+      DROP FUNCTION release_arrival();
+      ALTER TABLE appointments DROP COLUMN arrival_id, DROP COLUMN arrived_at, DROP COLUMN called_at;
+    `);
+  }
+}
+
 export function databaseOptions(url: string) {
   return {
     type: 'postgres' as const,
@@ -186,6 +222,7 @@ export function databaseOptions(url: string) {
       CloudRuntime1780000000002,
       DeliverySignals1780000000003,
       Availability1780000000004,
+      ConsultationRoom1780000000005,
     ],
     poolSize: 5,
     connectTimeoutMS: 3000,

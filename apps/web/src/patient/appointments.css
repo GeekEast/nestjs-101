@@ -40,8 +40,8 @@
 .booking-failed {
   padding: 24px;
 }
-.scheduled-card h1 {
-  margin-bottom: 20px;
+.scheduled-card .room-heading {
+  margin-bottom: 14px;
 }
 
 .opening-card > .booking-line:first-child button {

@@ -13,7 +13,12 @@ export function clinicFromUrl(): Clinic {
 }
 
 export function selectClinic(clinic: Clinic) {
-  history.replaceState(null, '', location.pathname + '?clinic=' + clinic);
+  const waiting = new URLSearchParams(location.search).get('view') === 'waiting';
+  history.replaceState(
+    null,
+    '',
+    location.pathname + '?clinic=' + clinic + (waiting ? '&view=waiting' : ''),
+  );
 }
 
 function options(clinic: Clinic) {

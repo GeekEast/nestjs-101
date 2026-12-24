@@ -4,7 +4,8 @@ import type { Actor, Appointment } from './domain';
 export type Change =
   | { kind: 'booked'; patientId: string; slotId: string; ticketId?: string }
   | { kind: 'rescheduled'; id: string; slotId: string; expectedVersion?: number }
-  | { kind: 'cancelled' | 'started'; id: string }
+  | { kind: 'cancelled'; id: string }
+  | { kind: 'started'; id: string; arrivalId?: string }
   | { kind: 'completed'; id: string; cents: number };
 
 export abstract class Appointments {

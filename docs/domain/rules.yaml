@@ -67,6 +67,14 @@ WRM-001:
   rule: A waiting-room ticket can create at most one appointment and is consumed in the booking transaction.
   source: apps/api/src/db/appointments.ts
   anchor: DELETE FROM waiting_tickets
+WRM-002:
+  rule: A patient can check in to one scheduled appointment per clinic. Moving or closing the visit releases the arrival.
+  source: apps/api/src/db/schema.ts
+  anchor: CREATE UNIQUE INDEX patient_in_room
+WRM-003:
+  rule: Only the assigned clinician can call a checked-in patient and start the visit. One call or active consultation per clinician per clinic.
+  source: apps/api/src/db/schema.ts
+  anchor: CREATE UNIQUE INDEX clinician_on_call
 EVT-004:
   rule: Only the current relay claim may mark a cloud outbox row sent after the queue confirms.
   source: apps/api/src/cloud/delivery.ts
