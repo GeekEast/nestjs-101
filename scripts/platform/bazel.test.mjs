@@ -18,7 +18,7 @@ test('Bazel pins an exact release and keeps rule telemetry off', () => {
   assert.match(read('.bazelrc'), /^common --repo_env=DO_NOT_TRACK=1$/m);
 });
 
-test('the artifact check rejects extra, missing and changed contract files', (t) => {
+test('the artifact check rejects extra, missing and changed package files', (t) => {
   const root = mkdtempSync(join(tmpdir(), 'careflow-compare-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const manifest = JSON.parse(read('packages/contracts/package.json'));
@@ -54,4 +54,13 @@ test('the artifact check rejects extra, missing and changed contract files', (t)
   write(pnpm, 'src/index.js.map', '');
   write(bazel, 'src/index.js', 'changed');
   assert.deepEqual(check(), ['different bytes src/index.js', 'only in pnpm src/index.js.map']);
+
+  // The client names only JavaScript, so its declarations are implied.
+  const client = JSON.parse(read('packages/api-client/package.json'));
+  for (const dir of trees) write(dir, 'index.js', '');
+  const missing = differences(pnpm, bazel, client).filter((line) => line.includes('entry'));
+  assert.deepEqual(missing, [
+    'pnpm lacks entry point index.d.ts',
+    'Bazel lacks entry point index.d.ts',
+  ]);
 });
