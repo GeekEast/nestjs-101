@@ -12,6 +12,9 @@ coverage/
 backend.local.tf
 *.tfvars.json
 
+# Local Agent Screenplay authentication, takes and settings
+.screenplay/
+
 # Private Claude Code overrides and memory
 /.claude/settings.local.json
 /CLAUDE.local.md

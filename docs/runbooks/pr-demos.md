@@ -20,14 +20,14 @@ Use the same viewport and synthetic scenario for comparisons. Identify the earli
 
 Both Codex and Claude Code assess the diff on every push. For a build-only change with no visible outcome, explain the skip in verification and omit the Demo section.
 
-When the current agent lacks Codex Capture, finish the checks and private smoke test it can run. Leave any existing Demo and its recorded SHA intact. Give the next operator a short handoff in the working conversation. Keep it out of public comments.
+Codex uses Capture and Claude Code uses Agent Screenplay. The agent handling the PR owns recording, editing, review, publication and playback. If the assigned recorder is unavailable, report the blocker and continue independent work. Never silently change recorders or assume another agent will finish. For an agreed handoff, finish the checks and private smoke test you can run. Leave any existing Demo and its recorded SHA intact. Give the next operator a short handoff in the working conversation. Keep it out of public comments.
 
 - PR number, full head SHA, intended outcome and relevant acceptance criteria
 - Roles and public route paths, synthetic starting state and actions to demonstrate
 - Smoke result, any unverified step, known blockers and whether the last recording is stale
 - Recording pending, publishing authorization to recheck and any user acceptance still needed
 
-Never pass credentials, session state, browser profiles, signed links or private hostnames. Codex must independently check the live revision, create new synthetic sessions, repeat the smoke test and review the export before publishing. Reassess a changed head from the diff. Report a blocker if recording or publication is unavailable. No hook automatically starts another agent or uploads media.
+Never pass credentials, session state, browser profiles, signed links or private hostnames. The receiving agent must independently check the live revision, create new synthetic sessions, repeat the smoke test and review the export before publishing. Reassess a changed head from the diff. Report a blocker if recording or publication is unavailable. No hook automatically starts another agent or uploads media.
 
 ## Establish the recording target
 
@@ -41,23 +41,33 @@ pnpm exec node scripts/platform/pr-demo.mjs <number> <full-head-sha>
 
 Only use the corresponding private Preview and its backend. Never record production. Dev, kind, Storybook, localhost, mocks and retired previews cannot supply this evidence. Report a missing or stale target and continue unrelated work.
 
-## Prepare and review with Capture
+## Prepare and review
 
 - Authenticate off camera. Register a fictional patient on `/patient`. For `/clinician` use the [disposable PR clinician](developer.md#reusable-test-accounts) only when needed. Keep credentials out of commands, traces, chat, logs and media. Use fresh data and sessions after rollout.
-- Rehearse with the Capture plugin. Record only the application viewport, test a short take first and keep raw files in a private ignored scratch directory. Exclude desktop chrome, private URLs, unrelated records and notifications.
-- Use Capture to trim dead time. Use a visible cursor, natural pauses, short English captions and deliberate zooms that leave context visible. Keep audio off. For stills, use Capture screenshots. Review the entire export at PR size, including transitions and first and last frames. Verify the actual outcome, legibility and absence of credentials, tokens, personal information or hidden staff data. Discard unsafe takes.
+- Rehearse with the assigned recorder. Record only the application viewport, test a short take first and keep raw files in a private ignored scratch directory. Exclude desktop chrome, private URLs, unrelated records and notifications.
+- Trim dead time. Use a visible cursor, natural pauses, short English captions and deliberate zooms that leave context visible. Keep audio off. For stills, use Capture screenshots in Codex or clean browser screenshots in Claude Code. Review the entire export at PR size, including transitions and first and last frames. Verify the actual outcome, legibility and absence of credentials, tokens, personal information or hidden staff data. Discard unsafe takes.
+
+### Claude Code with Agent Screenplay
+
+Use the project skill `/screenplay` and the local `screenplay` MCP server. The [upstream guide](https://github.com/gmpetrov/agent-screenplay) explains the scenario format. Invoke `screenplay_guide` for the installed version.
+
+1. Use browser mode and a new ignored directory under `.local/` per take. Keep scenario files, temporary authentication state, frames and storyboards there. Pass only a path to temporary storage state. Never send session contents or passwords to the MCP server in scenario text. Use separate authenticated contexts for separate roles when needed.
+2. Use `screenplay_check` to rehearse. Both check and record execute real actions. Use fresh synthetic fixtures for one-time actions such as submitting a request. Verify the starting state before each take.
+3. Run `screenplay_record` with `noVoice: true`. Use `say` for captions. Omit voice and audio inputs. Inspect the storyboard and watch the entire MP4. For edits to zoom, timing or text use `screenplay_render` with the same silent setting. Record again if the actions changed.
+4. Keep the reviewed H.264 MP4 as `demo.mp4`. Verify the final file is silent and readable. Use the same head, body and authorization checks as Capture.
 
 ## Publish once, then verify
 
-1. Confirm permission for public sharing to this PR. Recheck the pinned head and rollout. If they changed, discard the stale draft and reassess. Save the approved export as `demo.webm`, `demo.png` or `before.png` and `after.png` in an ignored directory. Never commit media.
-2. From the repository root, run the check again with `video`, `still` or `pair` to generate the complete UTF-8 body. Keep the command output private. Only use a successful result. Review the diff against the latest GitHub description. The helper appends one `## Demo` or replaces only the content between `careflow-demo:start` and `careflow-demo:end`. Preserve any human edits, including notes inside the markers. Resolve ambiguous sections manually without losing existing content.
-3. Re-read the live head and description immediately before editing. Regenerate on concurrent edits. From the scratch directory, use the Capture sharing workflow for GitHub with matching attachment paths. For a pair, supply both files with separate `--attach` flags. Use the PR description only. Never post a demo comment.
+1. Confirm permission for public sharing to this PR. Recheck the pinned head and rollout. If they changed, discard the stale draft and reassess. Save the approved export as `demo.webm` (Capture), `demo.mp4` (Screenplay), `demo.png` or `before.png` and `after.png` in an ignored directory. Never commit media.
+2. From the repository root, run the check again with `video` (WebM), `mp4`, `still` or `pair` to generate the complete UTF-8 body. Keep the command output private. Only use a successful result. Review the diff against the latest GitHub description. The helper appends one `## Demo` or replaces only the content between `careflow-demo:start` and `careflow-demo:end`. Preserve any human edits, including notes inside the markers. Resolve ambiguous sections manually without losing existing content.
+3. Re-read the live head and description immediately before editing. Regenerate on concurrent edits. From the scratch directory, use GitHub CLI with the exact attachment path in the draft. For a pair, supply both files with separate `--attach` flags. Use the PR description only. Never post a demo comment.
 
 ```sh
+# Screenplay example. For Capture substitute video and ./demo.webm.
 # From the repository root, using an existing ignored scratch directory
-pnpm exec node scripts/platform/pr-demo.mjs <number> <full-head-sha> video > .local/demo/body.md
-# From .local/demo after review
-gh pr edit <number> --repo GeekEast/nestjs-101 --body-file body.md --attach ./demo.webm
+pnpm exec node scripts/platform/pr-demo.mjs <number> <full-head-sha> mp4 > .local/demo/body.md
+# Only after a successful check and review, from .local/demo
+gh pr edit <number> --repo GeekEast/nestjs-101 --body-file body.md --attach ./demo.mp4
 ```
 
 4. Read the saved body and head again. Check one Demo, the correct full recorded SHA, durable GitHub attachments, no local paths and unchanged surrounding Markdown. Open the public PR in a clean signed-out browser. Play the inline video and check that time advances and the result is readable, or confirm each image loads. Recheck required checks because editing the description can retrigger Verify.
@@ -66,5 +76,35 @@ gh pr edit <number> --repo GeekEast/nestjs-101 --body-file body.md --attach ./de
 ## What runs where
 
 - **Repository** — [Agent instructions](../../AGENTS.md) and the PR template guide active Codex and Claude Code sessions. The [helper](../../scripts/platform/pr-demo.mjs) reads GitHub and the sandbox and optionally writes a draft to stdout. It has no upload or deployment step.
-- **Workstation** — Enable Capture and browser automation. Under Settings → Plugins → Capture → Pull request demos, choose **Always capture demos** for automatic drafts or **Ask each time** for prompts. Respect capture preferences. Public sharing requires separate user authorization for the destination. Use existing Tailscale access, [sandbox context](developer.md), GitHub CLI attachment and PR edit permissions, Argo Application read and preview Pod list access. Clinician login additionally needs authorized preview Pod access.
+- **Claude Code** — Register a [local project MCP server](https://code.claude.com/docs/en/mcp#local-scope) once per checkout using the setup below. The repository supplies the skill. No server or permissions are installed by a PR.
+- **Codex** — Enable Capture and browser automation. Under Settings → Plugins → Capture → Pull request demos, choose **Always capture demos** for automatic drafts or **Ask each time** for prompts. Respect capture preferences.
+- **Both clients** — Public sharing requires separate user authorization for the destination. Use existing Tailscale access, [sandbox context](developer.md), GitHub CLI attachment and PR edit permissions, Argo Application read and preview Pod list access. Clinician login additionally needs authorized preview Pod access.
 - **Automation boundary** — No new CI job, secrets, hook or merge gate. Instructions run only during an active agent task. Unattended pushes would need a trusted runner with private connectivity, isolated browser and recording support, credential isolation and a separately authorized publisher. Keep these capabilities away from untrusted PR code.
+
+### Set up Screenplay for this checkout
+
+Install a reviewed exact release of `agent-screenplay` in a separate tool directory outside the repository. Review the npm source and dependency scripts before running them. The browser workflow needs FFmpeg and Chromium. Skip the optional desktop driver. The default upstream `init` can also configure other agents and user-level skills. Limit it to browser installation here.
+
+PowerShell example for Windows. Replace the placeholder with the release you reviewed. Start in the repository root.
+
+```powershell
+$version = '<reviewed-version>'
+$tools = Join-Path $env:LOCALAPPDATA "CareFlowTools/agent-screenplay/$version"
+$cli = Join-Path $tools 'node_modules/agent-screenplay/dist/cli.js'
+New-Item -ItemType Directory -Force -Path $tools | Out-Null
+Push-Location $tools
+try {
+  npm install --prefix $tools --ignore-scripts --save-exact "agent-screenplay@$version"
+  if ($LASTEXITCODE) { throw 'Install failed' }
+  npm rebuild ffmpeg-static --ignore-scripts=false
+  if ($LASTEXITCODE) { throw 'FFmpeg setup failed' }
+  node $cli init --no-mcp --no-skill
+  if ($LASTEXITCODE) { throw 'Browser setup failed' }
+} finally {
+  Pop-Location
+}
+claude mcp add --scope local --transport stdio screenplay -- (Get-Command node.exe).Source $cli mcp
+claude mcp get screenplay
+```
+
+Check for an existing registration before adding one. Restart Claude Code in the trusted checkout. Confirm `/mcp` shows a connected server and `/screenplay` opens the project skill. Test the four tools on a disposable, offline fixture before using private sessions. A setup probe is never product evidence. Keep normal tool approval prompts. To disconnect, run `claude mcp remove --scope local screenplay` from the same checkout.
