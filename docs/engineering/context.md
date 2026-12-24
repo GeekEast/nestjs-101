@@ -27,7 +27,17 @@ Codex loads `.codex/hooks.json` in a trusted project. Use `/hooks` in the CLI to
 
 **Stop** compares HEAD and Git status metadata with the start of the turn. After a change it runs the read-only context policy against the local merge base with `origin/main`. Without that base it runs only the static check and reports the limitation. A failure requests one more pass. For example, changing BIL-002 and refreshing the catalogue still requires a changed tagged test. A missing checkpoint, unchanged turn or active continuation cannot trigger another pass.
 
-Only a metadata digest is stored in a per-session temporary file, removed at Stop. An interrupted turn may leave a digest behind. The scripts never log prompts, call a model, fetch, stage or edit project files. Concurrent edits can trigger a check, and preserved timestamps can hide a change. The policy checks the whole checkout and may surface earlier failures. Review ownership before fixing them. Follow the usual test workflow and required CI even when local hooks pass. Run `pnpm test:context` to exercise both events in disposable Git repositories without a live agent.
+The CareFlow context runner stores only a metadata digest in a per-session temporary file, removed at Stop. An interrupted turn may leave a digest behind. The runner never logs prompts, calls a model, fetches, stages or edits project files. Concurrent edits can trigger a check, and preserved timestamps can hide a change. The policy checks the whole checkout and may surface earlier failures. Review ownership before fixing them. Follow the usual test workflow and required CI even when local hooks pass. Run `pnpm test:context` to exercise both context events in disposable Git repositories without a live agent.
+
+### Optional design checks in Codex
+
+CareFlow also registers [Impeccable](https://github.com/pbakaus/impeccable) for direct UI edits. **PostToolUse** checks edits made through Edit, Write or apply_patch. A separate **Stop** handler checks the touched UI files together. Both skip a checkout without the local skill. Edits through shell commands or an external editor can be missed. Use a manual scan for those changes.
+
+1. From the repository root, install the project skill with `npx skills add pbakaus/impeccable --skill impeccable -a codex`. Verify the launcher under `.agents/skills/impeccable/scripts/` and review the manifest before trusting it. The launcher can download a checksum-verified engine. Hooks run with your local permissions and network access.
+2. Run `.agents/skills/impeccable/scripts/impeccable hooks on` from the root. On Windows use `.\.agents\skills\impeccable\scripts\impeccable.cmd` as the launcher. Confirm `hooks status` reports `.agents: wired`. Reload Codex and review the two design commands in `/hooks`. Start Codex at the repository root so both relative paths resolve.
+3. Run the launcher with `detect apps/web/src packages/ui/src` to review UI sources manually. Check findings against the [design system](design-system.md) and rendered desktop and mobile flows. Keep the local check advisory. CI and user acceptance still apply.
+
+Only the manifest and shared detector settings belong in Git. Keep the installed skill, cache, reports and user consent local. To skip design checks in a single session, start Codex with `IMPECCABLE_HOOK_DISABLED=1`.
 
 ## Level 1 generated context
 

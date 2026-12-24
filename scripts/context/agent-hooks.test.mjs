@@ -17,15 +17,47 @@ const rulesFile = 'docs/domain/rules.yaml';
 const registry = parse(readFileSync(rulesFile, 'utf8'));
 const runner = 'scripts/agent-hooks/run.mjs';
 
-test('Codex registers only the prompt and stop events with the project runner', () => {
+test('Codex keeps context checks separate from the optional Impeccable detector', () => {
   const { hooks } = JSON.parse(readFileSync('.codex/hooks.json', 'utf8'));
-  assert.deepEqual(Object.keys(hooks).sort(), ['Stop', 'UserPromptSubmit']);
-  for (const groups of Object.values(hooks)) {
-    const [handler] = groups[0].hooks;
+  assert.deepEqual(Object.keys(hooks).sort(), ['PostToolUse', 'Stop', 'UserPromptSubmit']);
+  assert.equal(hooks.UserPromptSubmit.length, 1);
+  assert.equal(hooks.Stop.length, 2);
+  assert.equal(hooks.PostToolUse.length, 1);
+  for (const event of ['UserPromptSubmit', 'Stop']) {
+    const [handler] = hooks[event][0].hooks;
     assert.equal(handler.type, 'command');
     assert.equal(handler.command, 'node "$(git rev-parse --show-toplevel)/' + runner + '"');
     assert.ok(handler.timeout > 0 && handler.timeout <= 15);
   }
+  assert.equal(hooks.PostToolUse[0].matcher, 'Edit|Write|apply_patch');
+  const launcher = '.agents/skills/impeccable/scripts/impeccable';
+  const windows = launcher.replaceAll('/', '\\') + '.cmd';
+  for (const group of [hooks.PostToolUse[0], hooks.Stop[1]]) {
+    const [handler] = group.hooks;
+    assert.equal(handler.type, 'command');
+    assert.equal(handler.command, `[ ! -f "${launcher}" ] || "${launcher}" hook`);
+    assert.equal(handler.commandWindows, `cmd /c if exist "${windows}" "${windows}" hook`);
+    assert.ok(handler.timeout > 0 && handler.timeout <= 30);
+  }
+});
+
+test('design checks share settings while local consent and binaries stay out of Git', () => {
+  const settings = JSON.parse(readFileSync('.impeccable/config.json', 'utf8'));
+  assert.equal(settings.hook.enabled, true);
+  assert.equal(settings.hook.consent, undefined);
+  const privatePaths = [
+    '.agents/skills/impeccable/scripts/impeccable',
+    '.impeccable/config.local.json',
+    '.impeccable/hook.cache.json',
+  ];
+  const ignored = execFileSync(
+    'git',
+    ['check-ignore', '--no-index', ...privatePaths, '.impeccable/config.json'],
+    {
+      encoding: 'utf8',
+    },
+  );
+  assert.deepEqual(ignored.trim().split(/\r?\n/), privatePaths);
 });
 
 test('route English phrases and explicit IDs without echoing a prompt or flooding context', () => {
