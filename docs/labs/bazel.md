@@ -1,6 +1,6 @@
-# Learn Bazel with one real target
+# Learn Bazel with two real packages
 
-You change a comment in the wire contract. Which work must run again, and how do you prove that the rest can be reused? This lab answers that with `//packages/contracts:contracts`. Complete the [setup](../engineering/bazel.md#setup) first. Run commands from the repository root in PowerShell or a Linux shell.
+You change a comment in the wire contract. Which work must run again, and how do you prove that the rest can be reused? This lab answers that with `//packages/contracts:contracts`, then adds `//packages/api-client`, which has an npm dependency and tests. Complete the [setup](../engineering/bazel.md#setup) first. Run commands from the repository root in PowerShell or a Linux shell.
 
 ## Words you need
 
@@ -27,7 +27,7 @@ flowchart LR
 | Bzlmod | Resolving versions of rule sets | `MODULE.bazel` declares them and the lockfile records the result | Copied download snippets with hidden order effects | Lockfile conflicts. Regenerate the file instead of merging by hand |
 | Dependency graph | Answering what a change affects | `deps` and `rdeps` queries | Hand-written path filters | Only as accurate as the declarations. Unmigrated packages are invisible |
 | Sandboxing | Catching undeclared inputs | Linux runs actions in a sandbox. Windows has none | A leftover file hides a missing dependency. Exercise 1 reproduces it | Extra file work per action. Never treat a Windows pass as proof |
-| Hermeticity | Making the declared inputs the whole story | Pinned tools, no `dist`, and a Linux compile with no network interface except loopback | Results depend on the machine | Partial here. See the [known limits](../engineering/bazel.md#known-limits) |
+| Hermeticity | Making the declared inputs the whole story | Pinned tools, no `dist`, and Linux compiles and tests with no network interface except loopback | Results depend on the machine | Partial here. See the [known limits](../engineering/bazel.md#known-limits) |
 | Reproducibility | Getting identical bytes from identical inputs | CI checks that Bazel matches pnpm on each platform. Matching Windows and Linux hashes were compared once by hand | Caches and digests churn | Different from hermeticity. A hermetic action can still write a timestamp |
 | Action cache | Skipping work whose key is unchanged | The local cache remembers the last run. The disk cache keeps earlier ones | Switching back to an old branch recompiles | Disk use grows. An undeclared input gives a wrong hit |
 | Incremental builds | Running only invalidated actions | A contract edit runs two actions | Clean builds after every doubt | Small projects gain little. `tsc -b` is faster here today |
@@ -90,12 +90,32 @@ Shut Bazel down first. A server started earlier would keep its old network acces
 ### 8. Compare with pnpm
 
 ```sh
-bazelisk build //packages/contracts:contracts
-pnpm --filter @careflow/contracts build
+bazelisk build //packages/...
+pnpm --filter @careflow/contracts --filter @careflow/api-client build
 pnpm exec node scripts/bazel/compare.mjs
 ```
 
-Expect four `identical` lines and a passing consumer. The script compares both file lists and every byte, ignoring only `tsconfig.tsbuildinfo`. It checks the entry points in `package.json`. Then it installs the Bazel output in a temporary directory outside the repository, type-checks an import by package name and loads it. Add an empty `extra.js` to the Bazel output and run it again. Expect `only in Bazel src/extra.js`.
+Build both packages both ways first. Expect only `identical` lines and a passing consumer for each package. The script compares both file lists and every byte, ignoring only `tsconfig.tsbuildinfo`. It checks the entry points in `package.json`. Then it installs the Bazel output in a temporary directory outside the repository, type-checks an import by package name and loads it. Add an empty `extra.js` to `.bazel/bin/packages/contracts/dist/src` and run it again. Expect `only in Bazel src/extra.js`.
+
+### 9. Rerun only the affected tests
+
+Run `bazelisk test //packages/...` twice. The second run reports both client tests as `(cached)`. Then try each edit and undo it before the next one.
+
+| Edit | Predict what runs |
+|---|---|
+| Comment in `packages/contracts/src/index.ts` | The contract compiles. The client does not compile and its tests stay cached |
+| Comment in `packages/api-client/src/index.ts` | The client compiles, its usage fixture is type-checked and the browser test runs |
+| Comment in `packages/api-client/test/browser.test.mjs` | Only the browser test runs |
+| Comment in `packages/api-client/test/usage.ts` | Only the type-check runs |
+| `description` in `packages/api-client/package.json` | The client compiles again. The compiler reads this file to choose the module format, so any edit counts |
+
+The two packages do not depend on each other, and the graph shows it. An empty result here is the evidence.
+
+```sh
+bazelisk query "somepath(//packages/api-client:api-client, //packages/contracts:contracts)"
+```
+
+A cached pass is safe only when every input is declared. Change `same-origin` to `include` in the client source. Expect the browser test to run and fail.
 
 ## Measured results
 
@@ -116,7 +136,17 @@ Single runs on one Windows 11 workstation with Bazel 9.4.0, recorded on 2026-12-
 | Clean outputs, no disk cache, Bazel downloads disabled | 2.0 s | 7 | Downloads only |
 | After `clean --expunge`, no disk cache | 7.9 s | 7 | Downloads only |
 
-The tool rows had their downloads cached from an earlier run. The first Linux build in a container, including every download, took 41 s.
+| Both packages and tests | Time | Executed |
+|---|---|---|
+| Clean outputs, empty disk cache | 5.1 s | Both compiles, the usage check and 2 tests |
+| Nothing | 0.5 s | Nothing |
+| Client source comment | 2.3 s | Client compile, usage check and browser test |
+| Contract comment | 1.7 s | Contract compile |
+| Browser test comment | 1.2 s | Browser test |
+| Usage fixture comment | 1.7 s | Usage check |
+| Undo any of these | 0.4 to 0.7 s | Nothing. Results come from the disk cache |
+
+The tool rows in the first table had their downloads cached from an earlier run. The first Linux build in a container, including every download, took 41 s.
 
 | Existing pnpm build | Time | Projects compiled |
 |---|---|---|
