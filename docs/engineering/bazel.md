@@ -1,17 +1,17 @@
 # Building with Bazel
 
-Bazel builds `packages/contracts`, `packages/api-client`, `packages/ui` and `apps/api` beside the pnpm build. It runs the client and API unit tests and type-checks the stories. pnpm remains the release path and the everyday command set. See [ADR 0025](../decisions/0025-bazel-foundation.md) for the reasons and the [learning lab](../labs/bazel.md) for concepts and experiments.
+Bazel builds `packages/contracts`, `packages/api-client`, `packages/ui`, `apps/api` and `apps/web` beside the pnpm build. It runs their unit tests, type-checks the stories and bundles Web with Vite. pnpm remains the release path and the everyday command set. See [ADR 0025](../decisions/0025-bazel-foundation.md) for the reasons and the [learning lab](../labs/bazel.md) for concepts and experiments.
 
 ```mermaid
 flowchart LR
   Lock[pnpm-lock.yaml] --> RJ[rules_js]
   Mod[MODULE.bazel] --> Node[Node.js toolchain]
   RJ --> TS[TypeScript and type packages]
-  Src[Package sources and tsconfig chain] --> T["contracts, api-client, ui and api targets"]
+  Src[Package sources and tsconfig chain] --> T["contracts, api-client, ui, api and web targets"]
   Node --> T
   TS --> T
   T --> Out[.bazel/bin]
-  T --> Tests[client and API unit tests]
+  T --> Tests[unit tests]
   Src --> P[pnpm build]
   P --> Dist[dist]
   Out --> C{compare.mjs}
@@ -55,6 +55,8 @@ This builds every migrated package and runs its tests. Use `bazelisk build //pac
 - An application can depend on `:node_modules`, which holds exactly what its manifest declares. This avoids a second dependency list. List dependencies one by one when development tools in the same manifest would otherwise rebuild a library, as in `packages/ui`.
 - Use `npm_package` for `pkg` when consumers need files beyond the compiled output, as in `packages/ui`. It produces a directory with exactly the declared files, and the parity check installs that directory. Include every file that a condition in `exports` names and every file that a consumer's tools scan. The Vite development server loads `src/index.ts`, and Tailwind reads `src/*.tsx` to decide which styles to generate.
 - When a third-party package imports something it does not declare, add that one package to `public_hoist_packages` in `MODULE.bazel` with a comment. Bazel then supplies what pnpm hoisting hides, and the lockfile stays unchanged.
+- `rules_js` links a workspace package without its peer dependencies, because the pnpm lockfile does not record them. Hoist them in `MODULE.bazel` and list them on the consumer, as `apps/web` does for React.
+- Turn incremental state off in type-check targets with `args`. The rule does not declare that file when nothing is emitted, so Windows keeps it and can repeat old errors.
 - Never read `dist` or a host `node_modules`. Do not wrap a pnpm script in a `genrule`.
 - Add each migrated workspace to `scripts/bazel/compare.mjs` and to the pnpm step in the workflow. Give a library a small consumer. List files that a container or worker starts directly. Add each compile and test target to `scripts/bazel/executed.mjs`, so a target that disappears fails the offline step. The API runs with production dependencies laid out as in its image.
 - Build `//apps/... //packages/...` for now. `//...` fails until every workspace package linked at the root has a Bazel package target.
@@ -70,6 +72,7 @@ To change Node.js, update `package.json` as [CONTRIBUTING](../../CONTRIBUTING.md
 - **Bootstrap trust.** Bazelisk downloads Bazel over HTTPS. The repository pins the version, not the Bazel binary hash. The Node.js hashes were recorded from nodejs.org on first use.
 - **Reproducibility is only partly tested.** CI proves parity with pnpm on each platform separately. It does not compare Linux output with Windows output. `tsconfig.tsbuildinfo` differs because it records compiler paths. It is never imported.
 - **API tests compile with the application.** Both belong to one TypeScript program, so editing a test compiles the API again. Splitting them needs a tsconfig change.
+- **Vite needs a sandbox plugin.** Vite 8 resolves files in native code that follows sandbox links back to the real output tree. `apps/web/vite.bazel.mjs` maps those paths into the sandbox and changes nothing else. Release builds do not use it. Remove it when [the upstream issue](https://github.com/aspect-build/rules_js/issues/2888) is fixed. The parity check compares the bundle with pnpm byte for byte.
 - **Telemetry.** `rules_ts` includes a vendor usage reporter that is on by default. `.bazelrc` turns it off and a test checks the line.
 
 ## Troubleshooting
