@@ -1,0 +1,94 @@
+load("@aspect_rules_js//js:defs.bzl", "js_library")
+load("@aspect_rules_ts//ts:defs.bzl", "ts_config", "ts_project")
+load("@npm//:defs.bzl", "npm_link_all_packages")
+
+npm_link_all_packages(name = "node_modules")
+
+ts_config(
+    name = "tsconfig",
+    src = "tsconfig.json",
+    deps = ["//:tsconfig.base"],
+)
+
+# Listed one by one so that Storybook upgrades do not rebuild the components.
+COMPONENT_DEPS = [
+    ":node_modules/@radix-ui/react-dialog",
+    ":node_modules/@radix-ui/react-radio-group",
+    ":node_modules/@types/react",
+    ":node_modules/class-variance-authority",
+    ":node_modules/lucide-react",
+    ":node_modules/react",
+    # Supplies the vite/client types named in the tsconfig.
+    ":node_modules/vite",
+]
+
+ts_project(
+    name = "ui",
+    srcs = glob([
+        "src/**/*.ts",
+        "src/**/*.tsx",
+    ]),
+    composite = True,
+    declaration = True,
+    declaration_map = True,
+    out_dir = "dist",
+    root_dir = "src",
+    source_map = True,
+    transpiler = "tsc",
+    ts_build_info_file = "dist/ui.tsbuildinfo",
+    tsconfig = ":tsconfig",
+    # See the Windows limit in docs/engineering/bazel.md.
+    validate = select({
+        "@platforms//os:windows": False,
+        "//conditions:default": True,
+    }),
+    visibility = ["//visibility:public"],
+    deps = COMPONENT_DEPS,
+)
+
+# Workspace packages that depend on @careflow/ui link this target by name.
+# dist/index.js imports the stylesheet from src.
+js_library(
+    name = "pkg",
+    srcs = [
+        "package.json",
+        "src/theme.css",
+    ],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":node_modules/tailwindcss",
+        ":ui",
+    ],
+)
+
+ts_config(
+    name = "stories_tsconfig",
+    src = "tsconfig.stories.json",
+    deps = [":tsconfig"],
+)
+
+# Type-checks the stories and the Storybook configuration. It emits nothing.
+ts_project(
+    name = "stories",
+    testonly = True,
+    srcs = glob([
+        ".storybook/*.ts",
+        "src/**/*.ts",
+        "src/**/*.tsx",
+        "stories/**/*.tsx",
+    ]),
+    incremental = True,
+    no_emit = True,
+    out_dir = "dist",
+    source_map = True,
+    ts_build_info_file = "dist/stories.tsbuildinfo",
+    tsconfig = ":stories_tsconfig",
+    validate = select({
+        "@platforms//os:windows": False,
+        "//conditions:default": True,
+    }),
+    deps = COMPONENT_DEPS + [
+        ":node_modules/@storybook/react-vite",
+        ":node_modules/@tailwindcss/vite",
+    ],
+)
