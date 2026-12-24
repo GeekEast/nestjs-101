@@ -1,0 +1,7 @@
+# Keep pnpm installs, pnpm build output and nested agent worktrees out of the Bazel source tree.
+ignore_directories([
+    "**/node_modules",
+    "**/dist",
+    ".claude",
+    ".local",
+])

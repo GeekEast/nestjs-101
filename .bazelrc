@@ -1,0 +1,16 @@
+# rules_ts depends on a module that reports usage to its vendor. Keep it off.
+common --repo_env=DO_NOT_TRACK=1
+
+# Reuse action results across cleans, branches and worktrees on this machine.
+common --disk_cache=~/.cache/careflow-bazel
+# Restore declarations as well as JavaScript on a cache hit.
+common --remote_download_outputs=all
+
+# Keep output links in one ignored directory that repository scripts do not scan.
+build --symlink_prefix=.bazel/
+
+# CI must use the committed resolution.
+common:ci --lockfile_mode=error
+
+# Personal settings stay out of Git.
+try-import %workspace%/user.bazelrc
