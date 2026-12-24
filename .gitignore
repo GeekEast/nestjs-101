@@ -12,6 +12,10 @@ coverage/
 backend.local.tf
 *.tfvars.json
 
+# Private Claude Code overrides and memory
+/.claude/settings.local.json
+/CLAUDE.local.md
+
 # Impeccable installs, per-developer consent and detector state
 /.agents/skills/impeccable/
 /.impeccable/*

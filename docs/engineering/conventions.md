@@ -4,7 +4,7 @@ Use these defaults in new work. The [baseline review](baseline.md) separates cur
 
 | Concern | Team default | Evidence |
 |---|---|---|
-| English only | Write identifiers, comments, tests, fixtures, UI and API messages, documentation, commit messages and pull requests in English. Keep Codex prompt keywords in English. | `pnpm language:check` and PR review. Mathematical symbols and typographic punctuation are allowed. |
+| English only | Write identifiers, comments, tests, fixtures, UI and API messages, documentation, commit messages and pull requests in English. Keep agent prompt keywords in English. | `pnpm language:check` and PR review. Mathematical symbols and typographic punctuation are allowed. |
 | TypeScript | Strict TypeScript. Narrow untrusted input. Give exported package contracts explicit shapes. Keep dependency versions in the pnpm catalog where shared. | Project references, ESLint and Prettier |
 | Documentation | Link to the configuration that owns each version. Use [package.json](../../package.json) for pnpm and Node.js, [compose.yaml](../../compose.yaml) for service images and the [lockfile](../../pnpm-lock.yaml) for resolved dependencies. Generate any inline list of current pins from those files. Keep version details that explain compatibility, known issues or historical decisions. | `pnpm context:check` checks the root README for exact pnpm and Node.js versions and image digests |
 | Vocabulary | Use the [glossary](../domain/glossary.md). Use PascalCase types, camelCase fields, singular names for entities and past tense for lifecycle facts. | Review wire compatibility before renaming |
@@ -23,6 +23,12 @@ Use these defaults in new work. The [baseline review](baseline.md) separates cur
 | Changes | Prefer focused Conventional Commits such as `feat(scheduling): enforce slot ownership`. Link changed rule IDs and decisions in review. | [PR template](../../.github/pull_request_template.md) |
 
 Start with [architecture principles](architecture-principles.md), [API design](api-design.md), [database rules](database.md), [testing](testing.md) and [observability](observability.md) as relevant. Run `pnpm check` before the full Docker suite.
+
+## Working across agents
+
+- Keep [AGENTS.md](../../AGENTS.md) as the single project instruction source. Codex and Claude Code share the [context runner](../../scripts/agent-hooks/run.mjs). Keep agent-specific registration in each client's manifest. Never grant tool permissions, embed personal paths or commit local consent there.
+- Start a fresh session from the repository root. Use a separate branch and worktree for concurrent work. Hand off the branch, revision, uncommitted changes, checks and remaining decisions. Recheck the diff before acting on another agent's report.
+- Run the same verification even when hooks are disabled. For visible changes follow the [demo handoff](../runbooks/pr-demos.md#handoff-between-agents) when the current agent lacks Capture. A handoff or a recording grants no merge permission.
 
 ## Environment parity
 

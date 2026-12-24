@@ -41,12 +41,82 @@ test('Codex keeps context checks separate from the optional Impeccable detector'
   }
 });
 
+const claudeSettings = JSON.parse(readFileSync('.claude/settings.json', 'utf8'));
+
+test('Claude Code registers only project hooks and shares the context runner', () => {
+  assert.deepEqual(Object.keys(claudeSettings), ['hooks']);
+  const { hooks } = claudeSettings;
+  assert.deepEqual(Object.keys(hooks).sort(), [
+    'PostToolUse',
+    'SessionStart',
+    'Stop',
+    'UserPromptSubmit',
+  ]);
+  assert.equal(hooks.PostToolUse[0].matcher, 'Edit|Write');
+  for (const event of ['UserPromptSubmit', 'Stop']) {
+    const [handler] = hooks[event][0].hooks;
+    assert.equal(handler.type, 'command');
+    assert.equal(handler.command, 'node');
+    assert.deepEqual(handler.args, ['${CLAUDE_PROJECT_DIR}/' + runner]);
+    assert.ok(handler.timeout > 0 && handler.timeout <= 15);
+  }
+});
+
+test('Claude design hooks skip absent installs and pass each event to the shared launcher once', (t) => {
+  mkdirSync('coverage', { recursive: true });
+  const root = mkdtempSync(resolve('coverage', 'design fixture '));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const launcher = join(root, '.agents/skills/impeccable/scripts/impeccable');
+  mkdirSync(dirname(launcher), { recursive: true });
+  const bash =
+    process.platform === 'win32'
+      ? (process.env.CLAUDE_CODE_GIT_BASH_PATH ??
+        resolve(
+          execFileSync('git', ['--exec-path'], { encoding: 'utf8' }).trim(),
+          '../../../bin/bash.exe',
+        ))
+      : 'bash';
+  const { hooks } = claudeSettings;
+  for (const installed of [false, true]) {
+    if (installed)
+      writeFileSync(launcher, '#!/bin/sh\n[ "$1" = hook ] && cat\n', { mode: 0o755 });
+    for (const event of ['SessionStart', 'PostToolUse', 'Stop']) {
+      const groups = hooks[event].slice(event === 'Stop' ? 1 : 0);
+      const handlers = groups.flatMap((group) => group.hooks);
+      assert.equal(handlers.length, 1);
+      const input = JSON.stringify({ hook_event_name: event, session_id: 'synthetic' });
+      const actual = execFileSync(bash, ['-c', handlers[0].command], {
+        cwd: dirname(launcher),
+        env: { ...process.env, CLAUDE_PROJECT_DIR: root },
+        input,
+        encoding: 'utf8',
+      });
+      assert.equal(actual, installed ? input : '');
+    }
+  }
+});
+
+test('build guidance points to the decision and preserves explicit domain matches', () => {
+  for (const keyword of ['Bazel', 'monorepo', 'build system', 'CI', 'pnpm', 'GitHub Actions']) {
+    const hint = guidance(keyword + ' SYNTHETIC_INPUT', registry);
+    assert.match(hint, /docs\/decisions\/0015-web-delivery\.md/);
+    assert.match(hint, /docs\/generated\/workspaces\.md/);
+    assert.doesNotMatch(hint, /SYNTHETIC_INPUT/);
+  }
+  assert.equal(guidance('Explain a clinician specialty', registry), '');
+  const mixed = guidance('Bazel and BIL-002', registry);
+  assert.match(mixed, /0015-web-delivery/);
+  assert.match(mixed, /BIL-002/);
+});
+
 test('design checks share settings while local consent and binaries stay out of Git', () => {
   const settings = JSON.parse(readFileSync('.impeccable/config.json', 'utf8'));
   assert.equal(settings.hook.enabled, true);
   assert.equal(settings.hook.consent, undefined);
   const privatePaths = [
     '.agents/skills/impeccable/scripts/impeccable',
+    '.claude/settings.local.json',
+    'CLAUDE.local.md',
     '.impeccable/config.local.json',
     '.impeccable/hook.cache.json',
   ];
@@ -123,8 +193,25 @@ function checkout(t) {
     );
   const prompt = () => event('UserPromptSubmit', { prompt: 'partial refund' });
   const stop = (active = false) => event('Stop', { stop_hook_active: active });
-  return { root, git, node, prompt, stop };
+  return { root, git, node, prompt, stop, event };
 }
+
+test('Claude sessions and Codex turns keep independent checkpoints in paths with spaces', (t) => {
+  const { root, event } = checkout(t);
+  const claude = { session_id: 'claude', cwd: join(root, 'apps'), permission_mode: 'default' };
+  const codex = { session_id: 'codex', turn_id: 'synthetic-turn' };
+  const prompt = 'Migrate CI to Bazel';
+  const submit = (agent) => event('UserPromptSubmit', { ...agent, prompt }).hookSpecificOutput;
+  const response = submit(claude);
+  assert.match(response.additionalContext, /0015-web-delivery/);
+  assert.deepEqual(submit(codex), response);
+  writeFileSync(join(root, 'invalid.md'), '[invalid](missing.md)');
+  assert.deepEqual(event('Stop', { ...codex, turn_id: 'other' }), {});
+  for (const agent of [claude, codex]) {
+    assert.equal(event('Stop', { ...agent, stop_hook_active: false }).decision, 'block');
+    assert.deepEqual(event('Stop', agent), {});
+  }
+});
 
 test('check changed turns once and keep unrelated questions, stderr and a second stop out of the loop', (t) => {
   const { root, git, node, prompt, stop } = checkout(t);
