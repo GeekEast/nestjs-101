@@ -6,5 +6,8 @@ npm_link_all_packages(name = "node_modules")
 ts_config(
     name = "tsconfig.base",
     src = "tsconfig.base.json",
-    visibility = ["//packages:__subpackages__"],
+    visibility = [
+        "//apps:__subpackages__",
+        "//packages:__subpackages__",
+    ],
 )
