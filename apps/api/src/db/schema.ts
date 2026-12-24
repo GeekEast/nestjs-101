@@ -211,6 +211,18 @@ export class ConsultationRoom1780000000005 implements MigrationInterface {
   }
 }
 
+export class CompletedVisits1780000000006 implements MigrationInterface {
+  async up(q: QueryRunner) {
+    await q.query(`
+      CREATE INDEX completed_by_patient ON appointments(clinic,"patientId") WHERE status='completed';
+      CREATE INDEX completed_by_doctor ON appointments(clinic,"doctorId") WHERE status='completed';
+    `);
+  }
+  async down(q: QueryRunner) {
+    await q.query('DROP INDEX completed_by_patient, completed_by_doctor');
+  }
+}
+
 export function databaseOptions(url: string) {
   return {
     type: 'postgres' as const,
@@ -223,6 +235,7 @@ export function databaseOptions(url: string) {
       DeliverySignals1780000000003,
       Availability1780000000004,
       ConsultationRoom1780000000005,
+      CompletedVisits1780000000006,
     ],
     poolSize: 5,
     connectTimeoutMS: 3000,

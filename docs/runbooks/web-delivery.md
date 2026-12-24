@@ -30,10 +30,20 @@ Switch to a calendar tab during a booking review or while editing a range, then 
 1. Open `/patient` and `/clinician?view=waiting` at North clinic. In the local lab or PR preview book **Dr Mia Chen** and sign in as `doctor` on the clinician tab. Use synthetic details only. In Dev use a slot published by that clinician.
 2. Choose **Check in**. Any scheduled visit works for this exercise, including a future one. Check that **Leave waiting room** keeps the appointment. Check in again. The **Waiting room** link in each workspace restores the current room.
 3. The clinician sees assigned arrivals in appointment order. Choose **Call patient** and switch tabs. Expect the patient to see the call within one refresh. **Release call** clears an unattended arrival so someone else can be called. The patient can check in again.
-4. Choose **Start consultation**, enter fictional notes and **Save notes**. Reload to verify the saved chart. Unsaved edits are local to this page. Use one editor per visit. **Complete consultation** closes the chart and creates one simulated invoice. Confirm the patient's open room reports completion.
+4. Choose **Start consultation**, enter fictional internal notes and a patient summary, then **Save draft**. Reload to verify the saved chart. Unsaved edits are local to this page. Use one editor per visit. **Complete consultation** closes the chart and creates one simulated invoice. Confirm the patient's open room reports completion.
 5. Repeat with two patients or two clinician tabs. A second call must fail while another is active. Reschedule a called appointment before starting. The earlier check-in must disappear without showing a completed visit.
 
 Visible room tabs read PostgreSQL through the API every five seconds. **Refresh** requests an immediate read. If a response is lost, check the current state before retrying. Closing a tab does not withdraw a check-in. There is no automatic timeout, video or background notification. A pending prescription from the API lab requires a decision there before completion.
+
+## Visit history and consultation summary
+
+1. Start a synthetic consultation as above. Type different text in **Internal notes**, **Consultation summary** and **Follow-up instructions**. Save the draft. Reload the clinician tab and check all three fields. Keep the patient tab open. It must not show draft text.
+2. Choose **Complete consultation** to review the patient preview. Check that the internal notes are absent. Go back to edit, save again, then confirm completion. The chart is now read-only. A summary is required in Web. Follow-up is optional.
+3. Choose **Visit history** in either portal or use `?view=history`. Expand a row to read the summary. Only the assigned clinician sees internal notes. Visits appear in completion order. The appointment time may be different in this training exercise. Historical visits without a summary show that it was unavailable.
+4. In the patient portal choose **Book again** to filter current openings to the same clinician. The normal booking review and conflict checks still apply.
+5. For a conflict exercise open the same active visit in two clinician tabs. Save a change in the second tab and confirm the older preview in the first. The server rejects it. Check for unsaved edits before reloading to read the saved version. Never retry a lost write automatically.
+
+See [ADR 0024](../decisions/0024-visit-summary.md) for the API compatibility boundary. Check both deployments before using this feature in Dev.
 
 ## Patient booking
 

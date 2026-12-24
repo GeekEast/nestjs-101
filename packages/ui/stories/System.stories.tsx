@@ -20,6 +20,28 @@ import './stories.css';
 export default { title: 'CareFlow/System' } satisfies Meta;
 type Story = StoryObj;
 
+export const VisitHistory: Story = {
+  render: () => (
+    <Page title="Visit history">
+      <Card>
+        <h2 className="cf-heading">Dr Mia Chen</h2>
+        <p>Completed · 4 Jan 2035 · Sydney time</p>
+        <h3>Consultation summary</h3>
+        <p>We reviewed the fictional visit together.</p>
+        <h3>Follow-up instructions</h3>
+        <p>Book another demo appointment.</p>
+        <Button>Book again with Dr Mia Chen</Button>
+      </Card>
+      <Card>
+        <h2 className="cf-heading">Earlier visit</h2>
+        <p>No summary was provided for this visit.</p>
+      </Card>
+      <Alert tone="warning">
+        This visit changed elsewhere. Reload to review the saved version.
+      </Alert>
+    </Page>
+  ),
+};
 export const WaitingRoom: Story = {
   render: () => (
     <Page title="Waiting room">
@@ -36,8 +58,8 @@ export const WaitingRoom: Story = {
       </Card>
       <Card>
         <h2 className="cf-heading">Consultation in progress</h2>
-        <p>Save notes before completing this visit.</p>
-        <Button>Save notes</Button>
+        <p>Save internal notes and a patient summary before completing this visit.</p>
+        <Button>Save draft</Button>
         <Button disabled>Complete consultation</Button>
       </Card>
       <Alert tone="success">Consultation complete.</Alert>

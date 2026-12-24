@@ -1478,7 +1478,14 @@
         },
         "responses": {
           "201": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChartView"
+                }
+              }
+            }
           }
         },
         "tags": [
@@ -1663,6 +1670,16 @@
             "in": "path",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "expectedRevision",
+            "required": false,
+            "in": "query",
+            "description": "Required after the first versioned save.",
+            "schema": {
+              "minimum": 0,
+              "type": "integer"
             }
           },
           {
@@ -2105,6 +2122,79 @@
         },
         "tags": [
           "Consultation room"
+        ]
+      }
+    },
+    "/visits": {
+      "get": {
+        "operationId": "VisitHistoryController_list",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "integer"
+            }
+          },
+          {
+            "name": "offset",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 0,
+              "maximum": 10000,
+              "default": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-clinic",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "north",
+                "south"
+              ],
+              "default": "north"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-careflow-portal",
+            "required": false,
+            "description": "Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "patient",
+                "clinician"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/VisitRecord"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Visit history"
         ]
       }
     }
@@ -2644,7 +2734,17 @@
         "type": "object",
         "properties": {
           "notes": {
+            "type": "string",
+            "description": "Internal notes. Always empty for patient callers."
+          },
+          "summary": {
             "type": "string"
+          },
+          "followUp": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer"
           },
           "prescription": {
             "type": "string"
@@ -2665,9 +2765,22 @@
       "Notes": {
         "type": "object",
         "properties": {
+          "expectedRevision": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Required after the first versioned save."
+          },
           "notes": {
             "type": "string",
             "example": "Synthetic encounter only"
+          },
+          "summary": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "followUp": {
+            "type": "string",
+            "maxLength": 1000
           }
         },
         "required": [
@@ -2782,6 +2895,44 @@
         },
         "required": [
           "arrivalId"
+        ]
+      },
+      "VisitRecord": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "doctorId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "startsAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "completedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "completed"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "doctorId",
+          "name",
+          "startsAt",
+          "completedAt",
+          "status"
         ]
       }
     }

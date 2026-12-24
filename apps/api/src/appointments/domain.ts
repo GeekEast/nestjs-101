@@ -29,6 +29,9 @@ export interface Appointment {
 
 export interface Chart {
   notes: string;
+  summary?: string;
+  followUp?: string;
+  revision?: number;
   prescription: 'none' | 'pending' | 'approved' | 'declined';
   documents: ('certificate' | 'referral' | 'pathology')[];
 }
@@ -78,7 +81,13 @@ export function replay(history: Fact[]) {
   return state;
 }
 
-export function requireComplete(chart: Chart) {
+export function checkRevision(chart: Chart, expected?: number) {
+  if ((chart.revision ?? 0) !== (expected ?? 0)) throw new RuleViolation('stale');
+}
+
+export function requireComplete(chart: Chart, expected?: number) {
+  checkRevision(chart, expected);
+  if (chart.revision && !chart.summary?.trim()) throw new RuleViolation('incomplete');
   if (!chart.notes.trim() || chart.prescription === 'pending')
     throw new RuleViolation('incomplete');
 }
@@ -96,4 +105,20 @@ export function canSee(actor: Actor, appt: Appointment) {
 
 export function canReadChart(actor: Actor, appt: Appointment) {
   return canSee(actor, appt) && (actor.role === 'patient' || actor.role === 'practitioner');
+}
+
+// Use the same allowlist for reads and command replies. Preserve the legacy
+// string field without disclosing any internal text to a patient.
+export function chartFor(actor: Actor, appt: Appointment, chart: Chart): Chart {
+  if (!canReadChart(actor, appt)) throw new RuleViolation('missing');
+  const clinician = actor.role === 'practitioner';
+  return {
+    notes: clinician ? chart.notes : '',
+    documents: chart.documents,
+    prescription: chart.prescription,
+    ...(clinician ? { revision: chart.revision ?? 0 } : {}),
+    ...(clinician || appt.status === 'completed'
+      ? { summary: chart.summary, followUp: chart.followUp }
+      : {}),
+  };
 }

@@ -10,12 +10,37 @@ import {
   Query,
 } from '@nestjs/common';
 import { CommandBus } from '@nestjs/cqrs';
-import { ApiProperty, ApiPropertyOptional, ApiTags, ApiOkResponse } from '@nestjs/swagger';
-import { IsIn, IsString, Length, Matches, IsOptional, IsUUID } from 'class-validator';
+import {
+  ApiProperty,
+  ApiPropertyOptional,
+  ApiTags,
+  ApiOkResponse,
+  ApiCreatedResponse,
+} from '@nestjs/swagger';
+import {
+  IsIn,
+  IsString,
+  Length,
+  Matches,
+  IsOptional,
+  IsUUID,
+  IsInt,
+  Min,
+  Max,
+  ValidateIf,
+} from 'class-validator';
+import { Transform } from 'class-transformer';
 import { DataSource } from 'typeorm';
 import { Current, Needs, Roles } from '../access/access';
 import { ClinicPolicy } from '../access/clinic';
-import { Actor, canReadChart, Chart, RuleViolation } from '../appointments/domain';
+import {
+  Actor,
+  canReadChart,
+  Chart,
+  RuleViolation,
+  chartFor,
+  checkRevision,
+} from '../appointments/domain';
 import { ChangeAppointment } from '../appointments/handlers';
 import { visit } from '../db/appointments';
 import { audit } from '../db/audit';
@@ -25,16 +50,45 @@ class StartQuery {
   @ApiPropertyOptional({ format: 'uuid' }) @IsOptional() @IsUUID() arrivalId?: string;
 }
 class ChartView {
-  @ApiProperty() notes!: string;
+  @ApiProperty({ description: 'Internal notes. Always empty for patient callers.' })
+  notes!: string;
+  @ApiPropertyOptional() summary?: string;
+  @ApiPropertyOptional() followUp?: string;
+  @ApiPropertyOptional({ type: 'integer' }) revision?: number;
   @ApiProperty() prescription!: string;
   @ApiProperty({ type: [String] }) documents!: string[];
 }
-class Notes {
+class Review {
+  @ApiPropertyOptional({
+    type: 'integer',
+    minimum: 0,
+    description: 'Required after the first versioned save.',
+  })
+  @ValidateIf((_, value) => value !== undefined)
+  @Transform(({ value }) =>
+    typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value,
+  )
+  @IsInt()
+  @Min(0)
+  @Max(Number.MAX_SAFE_INTEGER)
+  expectedRevision?: number;
+}
+class Notes extends Review {
   @ApiProperty({ example: 'Synthetic encounter only' })
   @IsString()
   @Matches(/\S/)
   @Length(1, 2000)
   notes!: string;
+  @ApiPropertyOptional({ maxLength: 2000 })
+  @ValidateIf((_, value) => value !== undefined)
+  @IsString()
+  @Length(0, 2000)
+  summary?: string;
+  @ApiPropertyOptional({ maxLength: 1000 })
+  @ValidateIf((_, value) => value !== undefined)
+  @IsString()
+  @Length(0, 1000)
+  followUp?: string;
 }
 class Decision {
   @ApiProperty({ enum: ['approved', 'declined'] }) @IsIn(['approved', 'declined']) decision!:
@@ -56,7 +110,7 @@ export class Charts {
       .getRepository(ChartRow)
       .findOneByOrFail({ appointmentId: id, clinic: actor.clinic });
     await audit(this.db.manager, actor, 'chart.read', id);
-    return chart;
+    return chartFor(actor, appointment, chart);
   }
   async edit(actor: Actor, id: string, action: string, edit: (chart: Chart) => void) {
     return this.db.transaction(async (tx) => {
@@ -69,7 +123,7 @@ export class Charts {
       edit(chart);
       await tx.update(ChartRow, key, { chart });
       await audit(tx, actor, action, id);
-      return chart;
+      return chartFor(actor, appt, chart);
     });
   }
 }
@@ -99,10 +153,22 @@ export class ConsultationsController {
     return this.charts.read(actor, id);
   }
   @Post('notes')
+  @ApiCreatedResponse({ type: ChartView })
   @Needs('consult')
   write(@Current() actor: Actor, @Param('id', ParseUUIDPipe) id: string, @Body() body: Notes) {
     return this.charts.edit(actor, id, 'notes.write', (chart) => {
+      checkRevision(chart, body.expectedRevision);
       chart.notes = body.notes;
+      // Keep notes-only lab clients compatible until a summary draft exists.
+      if (
+        body.expectedRevision !== undefined ||
+        body.summary !== undefined ||
+        body.followUp !== undefined
+      ) {
+        chart.summary = body.summary ?? '';
+        chart.followUp = body.followUp ?? '';
+        chart.revision = (chart.revision ?? 0) + 1;
+      }
     });
   }
   @Post('prescription')
@@ -139,9 +205,18 @@ export class ConsultationsController {
   }
   @Post('complete')
   @Needs('consult')
-  complete(@Current() actor: Actor, @Param('id', ParseUUIDPipe) id: string) {
+  complete(
+    @Current() actor: Actor,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query() query: Review,
+  ) {
     return this.commands.execute(
-      new ChangeAppointment(actor, { id, kind: 'completed', cents: this.policy.cents }),
+      new ChangeAppointment(actor, {
+        id,
+        kind: 'completed',
+        cents: this.policy.cents,
+        expectedRevision: query.expectedRevision,
+      }),
     );
   }
 }

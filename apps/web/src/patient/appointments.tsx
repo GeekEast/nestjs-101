@@ -139,7 +139,13 @@ export function Appointments({
   checking: boolean;
   recheck: () => void;
 }) {
-  const [filter, setFilter] = useState<Filter>({ doctorId: '', offset: 0 });
+  const [filter, setFilter] = useState<Filter>(() => {
+    const id = new URLSearchParams(location.search).get('doctorId') ?? '';
+    return {
+      doctorId: /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id) ? id : '',
+      offset: 0,
+    };
+  });
   const { moving } = filter;
   const [snapshot, setSnapshot] = useState<{ owner: Session; data: Schedule }>();
   const data = snapshot?.owner === patient ? snapshot.data : undefined;

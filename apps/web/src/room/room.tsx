@@ -3,6 +3,7 @@ import { createApiClient, type components } from '@careflow/api-client';
 import { Alert, Button, Dialog, Skeleton } from '@careflow/ui';
 import { ArrowLeft, ArrowRight, RefreshCw } from 'lucide-react';
 import { currentPortal, type Session } from '../patient/identity';
+import { HistoryLink, SharedText } from '../visits/history';
 import './room.css';
 
 type Entry = components['schemas']['RoomEntry'];
@@ -31,9 +32,12 @@ export function roomUrl(waiting = true) {
 }
 export function RoomLink() {
   return (
-    <a className="room-link" href={roomUrl()}>
-      Waiting room <ArrowRight size={16} aria-hidden />
-    </a>
+    <nav className="visit-links" aria-label="Visits">
+      <a className="room-link" href={roomUrl()}>
+        Waiting room <ArrowRight size={16} aria-hidden />
+      </a>
+      <HistoryLink />
+    </nav>
   );
 }
 
@@ -47,7 +51,8 @@ function Details({ entry }: { entry: Entry }) {
   );
 }
 
-type Draft = { arrivalId: string; notes: string; saved: string };
+type TextFields = { notes: string; summary: string; followUp: string };
+type Draft = TextFields & { arrivalId: string; saved: TextFields; revision: number };
 export function WaitingRoom({
   member,
   checking,
@@ -141,7 +146,17 @@ export function WaitingRoom({
           if (signal.aborted || submitting.current) return;
           const notes = chart.data?.notes;
           if (typeof notes !== 'string') throw Error('Invalid chart');
-          setDraft({ arrivalId: current.arrivalId, notes, saved: notes });
+          const fields = {
+            notes,
+            summary: chart.data?.summary ?? '',
+            followUp: chart.data?.followUp ?? '',
+          };
+          setDraft({
+            arrivalId: current.arrivalId,
+            ...fields,
+            saved: fields,
+            revision: chart.data?.revision ?? 0,
+          });
         } else if (current?.phase !== 'in_progress') setDraft(undefined);
         if (current) {
           setFinished(false);
@@ -175,7 +190,7 @@ export function WaitingRoom({
     const signal = AbortSignal.timeout(10000);
     const body = { arrivalId: entry.arrivalId };
     try {
-      const { response } = await (action === 'call'
+      const { response, data } = await (action === 'call'
         ? api.POST('/appointments/{id}/call', { params, body, signal })
         : action === 'leave'
           ? api.POST('/appointments/{id}/leave', { params, body, signal })
@@ -187,10 +202,18 @@ export function WaitingRoom({
             : action === 'notes'
               ? api.POST('/appointments/{id}/notes', {
                   params,
-                  body: { notes: draft!.notes },
+                  body: {
+                    notes: draft!.notes,
+                    summary: draft!.summary,
+                    followUp: draft!.followUp,
+                    expectedRevision: draft!.revision,
+                  },
                   signal,
                 })
-              : api.POST('/appointments/{id}/complete', { params, signal }));
+              : api.POST('/appointments/{id}/complete', {
+                  params: { ...params, query: { expectedRevision: draft!.revision } },
+                  signal,
+                }));
       if ([401, 403].includes(response.status)) {
         recheck();
         return;
@@ -200,11 +223,16 @@ export function WaitingRoom({
           tone: 'warning',
           text:
             response.status === 422
-              ? 'Save notes and resolve any pending prescription before completing.'
-              : 'The request was not confirmed. Review the updated room before trying again.',
+              ? 'Save notes and a summary, then resolve any pending prescription before completing.'
+              : response.status === 409 && (action === 'notes' || action === 'complete')
+                ? 'This visit changed elsewhere. Reload the page to review the saved version. Reloading discards unsaved edits.'
+                : 'The request was not confirmed. Review the updated room before trying again.',
         });
       } else if (action === 'notes') {
-        setDraft({ ...draft!, saved: draft!.notes });
+        if (!draft || !data || !('revision' in data) || data.revision !== draft.revision + 1)
+          throw Error('Unconfirmed draft');
+        const { notes, summary, followUp } = draft;
+        setDraft({ ...draft, revision: data.revision, saved: { notes, summary, followUp } });
       } else if (action === 'complete') {
         setNotice({ tone: 'success', text: 'Consultation complete.' });
       } else if (action === 'leave') {
@@ -219,7 +247,10 @@ export function WaitingRoom({
     } catch {
       setNotice({
         tone: 'warning',
-        text: 'We lost the response. Check the latest status before trying again.',
+        text:
+          action === 'notes'
+            ? 'Save not confirmed. Reload this page to check the saved version before editing again.'
+            : 'We lost the response. Check the latest status before trying again.',
       });
     } finally {
       submitting.current = false;
@@ -232,7 +263,12 @@ export function WaitingRoom({
   const active = current?.phase === 'waiting' ? undefined : current;
   const waiting = rows?.filter((e) => e.phase === 'waiting') ?? [];
   const disabled = busy || reading || failed;
-  const saved = !!draft?.notes.trim() && draft.saved === draft.notes;
+  const dirty =
+    draft &&
+    (draft.saved.notes !== draft.notes ||
+      draft.saved.summary !== draft.summary ||
+      draft.saved.followUp !== draft.followUp);
+  const saved = !!draft?.notes.trim() && !dirty;
   if (checking)
     return (
       <main className="consultation-room">
@@ -259,10 +295,13 @@ export function WaitingRoom({
   }
   return (
     <main className="consultation-room">
-      <a className="room-link" href={roomUrl(false)}>
-        <ArrowLeft size={16} aria-hidden />
-        {patient ? 'My appointments' : 'My schedule'}
-      </a>
+      <div className="room-heading room-navigation">
+        <a className="room-link" href={roomUrl(false)}>
+          <ArrowLeft size={16} aria-hidden />
+          {patient ? 'My appointments' : 'My schedule'}
+        </a>
+        {!finished && <HistoryLink />}
+      </div>
       <div className="room-heading">
         <h1 className="cf-title">Waiting room</h1>
         <Button variant="ghost" onClick={refresh} disabled={busy || reading}>
@@ -297,7 +336,7 @@ export function WaitingRoom({
           <p>
             {!current
               ? finished
-                ? 'Your visit has ended. You can close this page.'
+                ? 'Your summary is available in Visit history.'
                 : 'Check in from a scheduled appointment.'
               : current.phase === 'waiting'
                 ? 'Stay on this page. We’ll let you know when your clinician calls you. Checking in early does not change your appointment time.'
@@ -306,6 +345,7 @@ export function WaitingRoom({
                   : 'Your clinician is writing your visit notes. This page will update when the consultation ends.'}
           </p>
           {current && current.phase !== 'in_progress' && leave(current)}
+          {finished && <HistoryLink />}
         </section>
       )}
       {rows && !patient && (
@@ -326,9 +366,9 @@ export function WaitingRoom({
               ) : (
                 draft?.arrivalId === active.arrivalId && (
                   <>
-                    <label htmlFor="room-notes">Consultation notes</label>
+                    <label htmlFor="room-notes">Internal notes</label>
                     <p id="notes-hint">
-                      Use fictional notes only. Save before leaving this page.
+                      Only you can read these notes. Use fictional details only.
                     </p>
                     <textarea
                       id="room-notes"
@@ -339,30 +379,59 @@ export function WaitingRoom({
                       disabled={busy}
                       onChange={(e) => setDraft({ ...draft, notes: e.target.value })}
                     />
+                    <div className="shared-draft">
+                      <h3 className="cf-heading">For the patient</h3>
+                      <p>
+                        Shared when you complete the consultation. Use fictional details only.
+                      </p>
+                      <label htmlFor="room-summary">Consultation summary</label>
+                      <textarea
+                        id="room-summary"
+                        rows={4}
+                        maxLength={2000}
+                        value={draft.summary}
+                        disabled={busy}
+                        onChange={(e) => setDraft({ ...draft, summary: e.target.value })}
+                      />
+                      <label htmlFor="room-follow">Follow-up instructions (optional)</label>
+                      <textarea
+                        id="room-follow"
+                        rows={2}
+                        maxLength={1000}
+                        value={draft.followUp}
+                        disabled={busy}
+                        onChange={(e) => setDraft({ ...draft, followUp: e.target.value })}
+                      />
+                    </div>
                     <div className="room-actions">
                       <Button
                         variant={saved ? 'secondary' : 'primary'}
                         disabled={disabled || saved || !draft.notes.trim()}
                         onClick={() => void act('notes', active)}
                       >
-                        Save notes
+                        Save draft
                       </Button>
                       <Dialog
                         trigger={
-                          <Button disabled={disabled || !saved}>Complete consultation</Button>
+                          <Button disabled={disabled || !saved || !draft.summary.trim()}>
+                            Complete consultation
+                          </Button>
                         }
-                        title="Complete this consultation?"
-                        description="This closes the chart and creates a simulated invoice. You cannot edit these notes afterwards."
+                        title="Patient preview"
+                        description="Only the summary and follow-up below will be shared. Completing locks this visit and creates a simulated invoice."
                         confirm="Yes, complete consultation"
                         cancel="Keep editing"
                         onConfirm={() => void act('complete', active)}
                       >
                         <Details entry={active} />
+                        <SharedText summary={draft.summary} followUp={draft.followUp} />
                       </Dialog>
                       <span role="status">
                         {saved
-                          ? 'Notes saved'
-                          : draft.notes !== draft.saved
+                          ? draft.summary.trim()
+                            ? 'Draft saved'
+                            : 'Summary required to complete'
+                          : dirty
                             ? 'Unsaved changes'
                             : 'Notes required'}
                       </span>

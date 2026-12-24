@@ -66,7 +66,9 @@ The baseline is [57a8266](https://github.com/GeekEast/nestjs-101/commit/57a8266)
 | Event replay | Sample streams and bad versions | [Generated histories](../../apps/api/test/domain.property.test.ts) check every snapshot split. Lean proves `replay_append` |
 | Billing conservation | Invoice amount and payment race | [HTTP and SQL](../../test/postgres.test.ts) check immutable cents and one audit per transition. Lean proves `conservation` |
 | Refund bound | Single successful refund | [Refund race](../../test/postgres.test.ts) rejects unpaid, repeated and unauthorized refunds. Lean proves `refund_bound` |
-| Authorization policy | Endpoint denials | [Chart role and relationship matrix](../../apps/api/test/domain.property.test.ts), HTTP denials and Lean `chart_policy` |
+| Authorization policy | Endpoint denials | [Chart role and relationship matrix](../../apps/api/test/domain.property.test.ts), HTTP denials and Lean `chart_policy`, `notes_private` and `draft_hidden` |
+
+The [visit history exercise](../runbooks/web-delivery.md#visit-history-and-consultation-summary) pairs Lean `published_frozen` and `stale_review` with a two-replica SQL save race, an outdated completion, patient response checks and a [browser preview](../../apps/web/test/room.spec.mjs). The model abstracts the versioned text fields and assumes completion prerequisites. SQL and HTTP tests cover the unversioned lab path and actual response shapes.
 
 The two additional protocol checks run separately with `pnpm model:check waiting` and `pnpm model:check breaker`. The former uses two matchers and two tickets with a fixed arrival order. Its negative controls disable ticket identity or delete the current head. The latter uses two callers and an abstract cooldown expiry. Its negative controls bypass the cooldown or allow concurrent probes. Both check safety. Neither proves fairness or latency.
 

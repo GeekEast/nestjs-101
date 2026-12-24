@@ -59,7 +59,7 @@ A directory read is a conventional controller → service → repository path. S
 | A non-cancelled visit owns its slot | Partial unique index `one_per_slot` | The competing insert waits on the unique key and loses if the winner commits |
 | A patient has one visit per start time per clinic | Partial unique index `one_per_patient` | A different practitioner does not bypass it |
 | Rescheduling preserves identity | Locked visit and immutable practitioner in [apply](../apps/api/src/appointments/domain.ts) | The old slot is freed only when the update commits |
-| Late edits cannot cross completion | All chart writers and lifecycle commands take the visit row lock first | Completion requires notes and no pending request. A later edit gets 409 |
+| Late edits cannot cross completion | All chart writers and lifecycle commands take the visit row lock first | Completion checks the [reviewed draft](decisions/0024-visit-summary.md), notes and pending requests. A stale review or later edit gets 409 |
 | Completion creates one invoice | Same transaction and invoice primary key | Failed completion rolls back. Payment and refund use conditional updates |
 | An actor cannot choose a tenant by header alone | Guard compares requested clinic to verified identity, then scoped lookups and composite foreign keys | Wrong tenant header gives 403. Out-of-scope appointment ID gives 404 |
 

@@ -421,6 +421,129 @@ test('[WRM-002 WRM-003] a reviewed arrival belongs to one patient and one assign
   assert.equal((await db.query('SELECT * FROM invoices')).length, 1);
 });
 
+test('[CLN-003 IAM-002 CLN-002] publish the reviewed summary once and scope history to participants', async (t) => {
+  const { http, staff, patient, slot, db, config, cleanups } = await clinic(t, 'care');
+  const replica = await api(config);
+  cleanups.push(() => replica.close());
+  const peer = request(replica.getHttpServer());
+  const doctor = await staff('doctor'),
+    p = await patient(),
+    stranger = await patient();
+  const second = await staff('second'),
+    south = await staff('doctor', 'south');
+  const list = async (who: typeof p, query = {}) =>
+    (await peer.get('/visits').query(query).set(who.headers).expect(200)).body;
+  await http
+    .get('/visits')
+    .set((await staff('admin')).headers)
+    .expect(403);
+  await http.get('/visits?limit=101').set(p.headers).expect(400);
+  const ids: string[] = [];
+  for (const date of ['2099-01-07T00:00:00Z', '2099-01-06T00:00:00Z']) {
+    const slotId = await slot(doctor, date);
+    const { body } = await http
+      .post('/appointments')
+      .set(p.headers)
+      .send({ slotId, patientId: p.id })
+      .expect(201);
+    const path = '/appointments/' + body.id;
+    const arrival = await http
+      .post(path + '/check-in')
+      .set(p.headers)
+      .send({ expectedVersion: 1 })
+      .expect(201);
+    await http
+      .post(path + '/call')
+      .set(doctor.headers)
+      .send(arrival.body)
+      .expect(201);
+    await http
+      .post(path + '/start')
+      .set(doctor.headers)
+      .expect(201);
+    const read = async (who: typeof p) =>
+      (
+        await peer
+          .get(path + '/chart')
+          .set(who.headers)
+          .expect(200)
+      ).body;
+    const save = (data: object, client = http) =>
+      client
+        .post(path + '/notes')
+        .set(doctor.headers)
+        .send(data);
+    const complete = (expectedRevision: number) =>
+      http
+        .post(path + '/complete')
+        .set(doctor.headers)
+        .query({ expectedRevision });
+    const draft = {
+      notes: 'Internal only',
+      summary: 'Shared text',
+      followUp: 'Next action',
+      expectedRevision: 1,
+    };
+    await save({ ...draft, summary: null }).expect(400);
+    await save({ notes: draft.notes, summary: ' ', expectedRevision: 0 }).expect(201);
+    await complete(1).expect(422);
+    const writes = await Promise.all([save(draft), save(draft, peer)]);
+    assert.deepEqual(writes.map((r) => r.status).sort(), [201, 409]);
+    assert.equal((await read(doctor)).revision, 2);
+    await complete(1).expect(409);
+    await http
+      .post(path + '/complete')
+      .set(doctor.headers)
+      .expect(409);
+    await save({ notes: 'Old client' }).expect(409);
+    assert.deepEqual(await read(p), { notes: '', documents: [], prescription: 'none' });
+    assert.equal((await list(p)).length, ids.length);
+    await complete(2).expect(201);
+    ids.unshift(body.id);
+    const shared = await read(p);
+    assert.deepEqual(shared, {
+      notes: '',
+      documents: [],
+      prescription: 'none',
+      summary: draft.summary,
+      followUp: draft.followUp,
+    });
+    assert.equal((await read(doctor)).notes, draft.notes);
+    await save({ ...draft, summary: 'After closure', expectedRevision: 2 }).expect(409);
+    assert.deepEqual(await read(p), shared);
+    for (const denied of [second, stranger, south]) {
+      await peer
+        .get(path + '/chart')
+        .set(denied.headers)
+        .expect(404);
+      assert.deepEqual(await list(denied), []);
+    }
+  }
+  for (const who of [p, doctor]) {
+    const rows = await list(who);
+    assert.deepEqual(
+      rows.map((r: { id: string }) => r.id),
+      ids,
+    );
+    assert.equal(rows[0].status, 'completed');
+    assert.equal(
+      rows[0].name,
+      who === p
+        ? 'Dr Mia Chen'
+        : (await db.query('SELECT name FROM members WHERE id=$1', [p.id]))[0].name,
+    );
+    assert.equal((await list(who, { limit: 1, offset: 1 }))[0].id, ids[1]);
+    assert.doesNotMatch(JSON.stringify(rows), /Shared text|Internal only|Next action/);
+  }
+  for (const table of ['audit', 'facts', 'outbox']) {
+    assert.doesNotMatch(
+      JSON.stringify(await db.query('SELECT * FROM ' + table)),
+      /Shared text|Internal only|Next action/,
+    );
+  }
+  assert.equal((await db.query('SELECT * FROM invoices')).length, 2);
+});
+
 test('[CLN-001 CLN-002 BIL-001 BIL-002 IAM-002] assignment, closure, invoice and chart boundaries', async (t) => {
   const { http, db, patient, staff, slot } = await clinic(t, 'care');
   for (const [site, cents] of [
@@ -464,7 +587,17 @@ test('[CLN-001 CLN-002 BIL-001 BIL-002 IAM-002] assignment, closure, invoice and
       .expect(404);
     await post('complete').expect(422);
     await post('notes').send({ notes: 'confidential' }).expect(201);
-    await post('prescription', p.headers).expect(201);
+    const requestResult = await post('prescription', p.headers).expect(201);
+    assert.equal(requestResult.body.notes, '');
+    assert.equal(
+      (
+        await http
+          .get(path + '/chart')
+          .set(p.headers)
+          .expect(200)
+      ).body.notes,
+      '',
+    );
     await post('complete').expect(422);
     await post('prescription/decision').send({ decision: 'declined' }).expect(201);
     await post('documents').send({ type: 'referral' }).expect(201);

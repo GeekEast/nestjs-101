@@ -121,4 +121,40 @@ theorem chart_policy (role : Role) (site chartSite actor patient doctor : String
                        (role = .practitioner ∧ actor = doctor)) := by
   cases role <;> simp [chartRead]
 
+-- CLN-003. After chart_policy admits the actor, only the clinician
+-- sees internal text. Publication freezes the reviewed revision.
+structure VisitText where
+  notes : String
+  summary : String
+  followUp : String
+  revision : Nat
+  closed : Bool
+
+def patientText (v : VisitText) : Option (String × String) :=
+  if v.closed then some (v.summary, v.followUp) else none
+
+theorem notes_private (v : VisitText) (other : String) :
+    patientText { v with notes := other } = patientText v := by
+  rfl
+
+theorem draft_hidden (v : VisitText) (h : v.closed = false) :
+    patientText v = none := by
+  simp [patientText, h]
+
+def saveText (v : VisitText) (expected : Nat) (notes summary followUp : String) : VisitText :=
+  if v.closed || v.revision != expected then v else
+    ⟨notes, summary, followUp, v.revision + 1, false⟩
+
+def closeText (v : VisitText) (expected : Nat) : VisitText :=
+  if v.revision == expected then { v with closed := true } else v
+
+theorem stale_review (v : VisitText) (expected : Nat) (stale : v.revision ≠ expected) :
+    closeText v expected = v := by
+  simp [closeText, stale]
+
+theorem published_frozen (v : VisitText) (expected : Nat) (notes summary followUp : String) :
+    saveText (closeText v v.revision) expected notes summary followUp =
+      closeText v v.revision := by
+  simp [saveText, closeText]
+
 end CareFlow

@@ -18,7 +18,7 @@ GitHub Actions provides a patch when generated documentation is stale on a pull 
 
 ## Start with PostgreSQL
 
-For [patient identity](docs/runbooks/web-delivery.md#patient-identity), run `pnpm lab:patient` and `pnpm dev:web` in separate terminals after installation. Open [the patient portal](http://127.0.0.1:5173/patient) on the printed Web port. Use fictional accounts and test passwords only. [Book and cancel a visit](docs/runbooks/web-delivery.md#patient-booking) with a published clinic slot. Then [check in and complete a synthetic consultation](docs/runbooks/web-delivery.md#consultation-waiting-room) in two tabs.
+For [patient identity](docs/runbooks/web-delivery.md#patient-identity), run `pnpm lab:patient` and `pnpm dev:web` in separate terminals after installation. Open [the patient portal](http://127.0.0.1:5173/patient) on the printed Web port. Use fictional accounts and test passwords only. [Book and cancel a visit](docs/runbooks/web-delivery.md#patient-booking) with a published clinic slot. Then [check in and complete a synthetic consultation](docs/runbooks/web-delivery.md#consultation-waiting-room) in two tabs. [Review a patient summary and book a follow-up](docs/runbooks/web-delivery.md#visit-history-and-consultation-summary).
 
 Explore the [design system](docs/engineering/design-system.md) with `pnpm storybook`. Run `pnpm dev:web` and open [the booking preview](http://127.0.0.1:5173/design.html) to try it with synthetic data and no backend.
 
