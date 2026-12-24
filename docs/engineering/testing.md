@@ -44,6 +44,16 @@ In review, link the rule, failure case and evidence. If the implementation chang
 | Image, role grants, migrations, replica rollout and queue wiring | Disposable kind cluster, Helm, PostgreSQL and AWS Emulator | `pnpm cloud:check` and [mock Terraform plans](../cloud.md) |
 | Environment drift | Compare both mock plans against shared controls and expected scale, including negative input cases | [Offline commands](../runbooks/sandbox.md#before-opening-an-account) and [parity limits](../decisions/0010-environment-parity.md) |
 
+### Checks selected in CI
+
+Four expensive checks run only when the changed files can affect them: the browser tests, the kind rehearsal with its image checks, the Terraform mock plans and the Bazel jobs. Everything else runs on every PR. [ADR 0026](../decisions/0026-selective-checks.md) records why.
+
+- Read **Selected checks** in the job summary of `verify`, `offline` or `select`. It names each decision and the files behind it.
+- The rules live in [`scripts/ci/plan.mjs`](../../scripts/ci/plan.mjs). A file without a rule runs every check. Add a rule only when a check that always runs covers the file, or when you can name the checks it needs. Add the case to [the tests](../../scripts/platform/selection.test.mjs).
+- The `impact` job compares the rules with the Bazel graph. If it fails, a workspace gained a dependency that the rules do not know. Widen the rule that it names.
+- A skipped check is not evidence. Run it locally when in doubt, or add the `preview` label to rehearse the head.
+- To run every check on every PR, run `gh variable set CAREFLOW_FULL_CI --body true`. Delete the variable to select again. A push to main always runs every check.
+
 Tag tests for registered invariants with literal titles such as `test('[SCH-001 SCH-003] release the slot once', async (t) => { … })`. Keep tagged tests at file scope. Assert both the observable outcome and persisted side effects. An ID identifies intent. The reviewer checks whether the assertions prove the rule.
 
 Use `apps/*/test/*.test.ts` for app tests and `test/*.test.ts` for integration. Use the existing [fixture](../../test/support.ts). Register cleanup before injecting faults. Avoid shared table truncation. Prefer condition-based waits with a deadline. Include at least one denied or conflicting path for access and state changes.
