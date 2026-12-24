@@ -14,6 +14,7 @@ import {
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 // Compiler state records its own install paths and is never imported.
 const compilerState = /^[^/]+\.tsbuildinfo$/;
@@ -49,8 +50,13 @@ function entryPoints({ main, types, exports }) {
   return [...new Set(targets.map((target) => path.posix.relative('dist', target)))];
 }
 
+// pnpm storybook:build writes its gallery inside the library output directory.
+const gallery = (file, manifest) =>
+  manifest.name === '@careflow/ui' && file.startsWith('storybook/');
+
 export function differences(pnpm, bazel, manifest) {
-  const [expected, actual] = [list(pnpm), list(bazel)];
+  const expected = list(pnpm).filter((file) => !gallery(file, manifest));
+  const actual = list(bazel);
   const failures = [];
   for (const file of [...entryPoints(manifest), ...(deployed[manifest.name] ?? [])]) {
     if (!expected.includes(file)) failures.push('pnpm lacks ' + file);
@@ -99,7 +105,8 @@ if (typeof client.GET !== 'function') throw new Error('Unexpected client');
   ui: {
     extension: 'mts',
     types: ['@types/react', '@types/react-dom'],
-    assets: ['src/theme.css'],
+    packaged: true,
+    styles: ['bg-primary', 'text-on-primary', 'rounded-full', 'min-h-11', 'inline-flex'],
     source: `import { createElement, type ComponentProps } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { Button } from '@careflow/ui';
@@ -117,34 +124,63 @@ function installDependencies({ dependencies = {} }, from, to) {
   for (const name of Object.keys(dependencies)) {
     const real = realpathSync(path.join(from, name));
     const installed = path.join(to, name);
-    cpSync(real, installed, { recursive: true, dereference: true });
+    // Icon packages ship thousands of source maps. Nothing here reads them.
+    const filter = (file) => !file.endsWith('.map');
+    cpSync(real, installed, { recursive: true, dereference: true, filter });
     const manifest = JSON.parse(readFileSync(path.join(real, 'package.json'), 'utf8'));
     const siblings = path.resolve(real, path.relative(name, '.'));
     installDependencies(manifest, siblings, path.join(installed, 'node_modules'));
   }
 }
 
+// Bundle as Web does. Vite and its plugin are tools from the workspace. Tailwind itself and every
+// file it scans must come from the installed package.
+export function checkStyles(name, root, workspace) {
+  const tool = (file) => path.resolve(workspace, 'node_modules', file);
+  const plugin = pathToFileURL(tool('@tailwindcss/vite/dist/index.mjs'));
+  writeFileSync(path.join(root, 'bundle.js'), `export * from '@careflow/${name}';`);
+  writeFileSync(
+    path.join(root, 'vite.config.mjs'),
+    `import tailwindcss from '${plugin}';
+export default {
+  plugins: [tailwindcss()],
+  build: { outDir: 'bundle', minify: false, lib: { entry: 'bundle.js', formats: ['es'], cssFileName: 'bundle' } },
+};`,
+  );
+  execFileSync(process.execPath, [tool('vite/bin/vite.js'), 'build'], {
+    cwd: root,
+    stdio: 'pipe',
+  });
+  const css = globSync('bundle/*.css', { cwd: root })
+    .map((file) => readFileSync(path.join(root, file), 'utf8'))
+    .join('');
+  const missing = consumers[name].styles.filter((style) => !css.includes('.' + style + ' {'));
+  if (missing.length) throw new Error('Missing styles ' + missing.join(', '));
+}
+
 // Install the output outside the repository so nothing can resolve to the pnpm build.
-export function checkConsumer(name, bazel, workspace, manifest) {
-  const { extension, source, types = [], assets = [] } = consumers[name];
+export function installConsumer(name, root, output, workspace, manifest) {
+  const { types = [], packaged } = consumers[name];
+  const installed = path.join(root, 'node_modules/@careflow', name);
+  const target = packaged ? installed : path.join(installed, 'dist');
+  cpSync(output, target, { recursive: true, dereference: true });
+  if (!packaged) writeFileSync(path.join(installed, 'package.json'), JSON.stringify(manifest));
+  // A real consumer supplies peer dependencies and their types itself.
+  const provided = [...Object.keys(manifest.peerDependencies ?? {}), ...types];
+  const linked = path.join(workspace, 'node_modules');
+  installDependencies(
+    { dependencies: Object.fromEntries(provided.map((peer) => [peer, '*'])) },
+    linked,
+    path.join(root, 'node_modules'),
+  );
+  installDependencies(manifest, linked, path.join(installed, 'node_modules'));
+}
+
+export function checkConsumer(name, output, workspace, manifest) {
+  const { extension, source, styles } = consumers[name];
   const root = mkdtempSync(path.join(tmpdir(), 'careflow-consumer-'));
   try {
-    const installed = path.join(root, 'node_modules/@careflow', name);
-    cpSync(bazel, path.join(installed, 'dist'), { recursive: true, dereference: true });
-    for (const file of assets) cpSync(path.join(bazel, '..', file), path.join(installed, file));
-    writeFileSync(path.join(installed, 'package.json'), JSON.stringify(manifest));
-    // A real consumer supplies peer dependencies and their types itself.
-    const provided = [...Object.keys(manifest.peerDependencies ?? {}), ...types];
-    installDependencies(
-      { dependencies: Object.fromEntries(provided.map((peer) => [peer, '*'])) },
-      path.join(workspace, 'node_modules'),
-      path.join(root, 'node_modules'),
-    );
-    installDependencies(
-      manifest,
-      path.join(workspace, 'node_modules'),
-      path.join(installed, 'node_modules'),
-    );
+    installConsumer(name, root, output, workspace, manifest);
     const file = 'consumer.' + extension;
     writeFileSync(path.join(root, file), source);
     const tsc = createRequire(path.resolve(workspace, 'package.json')).resolve(
@@ -154,6 +190,7 @@ export function checkConsumer(name, bazel, workspace, manifest) {
       execFileSync(process.execPath, args, { cwd: root, encoding: 'utf8' });
     run(tsc, '--strict', '--module', 'node16', file);
     run('--import', stylesheets, file.replace('ts', 'js'));
+    if (styles) checkStyles(name, root, workspace);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -204,7 +241,8 @@ if (import.meta.main) {
       checkApi(bazel, workspace, manifest);
       console.log('api exports its OpenAPI contract with production dependencies only.');
     } else {
-      checkConsumer(name, bazel, workspace, manifest);
+      const installed = consumers[name].packaged ? '.bazel/bin/' + workspace + '/pkg' : bazel;
+      checkConsumer(name, installed, workspace, manifest);
       console.log(name + ' loads and type-checks in a consumer outside the repository.');
     }
   }

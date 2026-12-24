@@ -1,4 +1,4 @@
-load("@aspect_rules_js//js:defs.bzl", "js_library")
+load("@aspect_rules_js//npm:defs.bzl", "npm_package")
 load("@aspect_rules_ts//ts:defs.bzl", "ts_config", "ts_project")
 load("@npm//:defs.bzl", "npm_link_all_packages")
 
@@ -46,19 +46,16 @@ ts_project(
     deps = COMPONENT_DEPS,
 )
 
-# Workspace packages that depend on @careflow/ui link this target by name.
-# dist/index.js imports the stylesheet from src.
-js_library(
+# Workspace packages that depend on @careflow/ui link this directory by name.
+# dist/index.js imports src/theme.css. Tailwind generates its styles by scanning src/*.tsx.
+npm_package(
     name = "pkg",
     srcs = [
         "package.json",
         "src/theme.css",
-    ],
-    visibility = ["//visibility:public"],
-    deps = [
-        ":node_modules/tailwindcss",
         ":ui",
-    ],
+    ] + glob(["src/*.tsx"]),
+    visibility = ["//visibility:public"],
 )
 
 ts_config(
