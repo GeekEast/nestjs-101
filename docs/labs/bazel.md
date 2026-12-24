@@ -1,6 +1,6 @@
-# Learn Bazel with two real packages
+# Learn Bazel with real CareFlow packages
 
-You change a comment in the wire contract. Which work must run again, and how do you prove that the rest can be reused? This lab answers that with `//packages/contracts:contracts`, then adds `//packages/api-client`, which has an npm dependency and tests. Complete the [setup](../engineering/bazel.md#setup) first. Run commands from the repository root in PowerShell or a Linux shell.
+You change a comment in the wire contract. Which work must run again, and how do you prove that the rest can be reused? This lab answers that with `//packages/contracts:contracts`, then adds `//packages/api-client`, which has an npm dependency and tests, and `//apps/api`, which consumes the contract. Complete the [setup](../engineering/bazel.md#setup) first. Run commands from the repository root in PowerShell or a Linux shell.
 
 ## Words you need
 
@@ -90,12 +90,12 @@ Shut Bazel down first. A server started earlier would keep its old network acces
 ### 8. Compare with pnpm
 
 ```sh
-bazelisk build //packages/...
-pnpm --filter @careflow/contracts --filter @careflow/api-client build
+bazelisk build //apps/... //packages/...
+pnpm --filter @careflow/contracts --filter @careflow/api-client --filter @careflow/api build
 pnpm exec node scripts/bazel/compare.mjs
 ```
 
-Build both packages both ways first. Expect only `identical` lines and a passing consumer for each package. The script compares both file lists and every byte, ignoring only `tsconfig.tsbuildinfo`. It checks the entry points in `package.json`. Then it installs the Bazel output in a temporary directory outside the repository, type-checks an import by package name and loads it. Add an empty `extra.js` to `.bazel/bin/packages/contracts/dist/src` and run it again. Expect `only in Bazel src/extra.js`.
+Build all three workspaces both ways first. Expect matching file counts and a passing consumer for each library. The script compares both file lists and every byte, ignoring only `tsconfig.tsbuildinfo`. It checks the entry points in `package.json`. For a library it installs the Bazel output in a temporary directory outside the repository, type-checks an import by package name and loads it. For the API it deploys production dependencies as the image does, swaps in the Bazel output and exports the OpenAPI contract. Add an empty `extra.js` to `.bazel/bin/packages/contracts/dist/src` and run it again. Expect `only in Bazel src/extra.js`.
 
 ### 9. Rerun only the affected tests
 
@@ -116,6 +116,30 @@ bazelisk query "somepath(//packages/api-client:api-client, //packages/contracts:
 ```
 
 A cached pass is safe only when every input is declared. Change `same-origin` to `include` in the client source. Expect the browser test to run and fail.
+
+### 10. Follow a change into a consumer
+
+The API depends on the contract, so the graph now has a path to follow.
+
+```sh
+bazelisk query "somepath(//apps/api:api, //packages/contracts:contracts)"
+bazelisk query "kind(js_test, rdeps(//apps/... + //packages/..., //packages/contracts:contracts))"
+```
+
+Predict which of the API compile and the API tests run after each edit. Undo each one before the next.
+
+| Edit in `packages/contracts/src/index.ts` | API compile | API tests |
+|---|---|---|
+| Add a comment at the end of the `kinds` line | Reused. The declarations did not change | Run. The JavaScript changed |
+| Add `export type Probe = 1;` | Runs. The declarations changed | Reused. The compiled JavaScript did not change |
+
+This is why one coarse action would be worse. The compile reads declarations and the tests read JavaScript, so each reacts to its own inputs.
+
+Now set `emitDecoratorMetadata` to `false` in `tsconfig.base.json` and run the API tests. The code still compiles. `openapi_test` and `http_test` fail, because NestJS reads constructor and DTO types from that metadata. Restore the file.
+
+### 11. Find an undeclared dependency
+
+Remove `"//:node_modules/rxjs"` from `apps/api/BUILD.bazel` and run `http_test`. NestJS reports that no HTTP driver is installed, which is misleading. `@nestjs/platform-express` is present but imports `rxjs` without declaring it. pnpm hides this by hoisting packages into a shared directory. On Windows run `bazelisk clean` first and add `--disk_cache=`, since a leftover link can hide the failure.
 
 ## Measured results
 
@@ -145,6 +169,16 @@ Single runs on one Windows 11 workstation with Bazel 9.4.0, recorded on 2026-12-
 | Browser test comment | 1.2 s | Browser test |
 | Usage fixture comment | 1.7 s | Usage check |
 | Undo any of these | 0.4 to 0.7 s | Nothing. Results come from the disk cache |
+
+| With the API, 9 tests | Time | Executed |
+|---|---|---|
+| Clean outputs, empty disk cache | 36 s | All compiles and tests. Most of the time extracts and links npm packages |
+| Nothing | 1.5 s | Nothing |
+| API source comment | 5.7 s | API compile and 7 API tests |
+| Contract JavaScript only | 4.2 s | Contract compile and 7 API tests |
+| Contract declarations only | 4.1 s | Contract and API compiles |
+| `openapi.json` | 2.6 s | `openapi_test` |
+| Undo any of these | 1.2 to 2.4 s | Nothing. Results come from the disk cache |
 
 The tool rows in the first table had their downloads cached from an earlier run. The first Linux build in a container, including every download, took 41 s.
 
