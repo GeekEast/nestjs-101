@@ -19,7 +19,7 @@ List the commands run, evidence from negative cases and any unverified risks. Us
 
 For product changes, record the revision, journey and sanitized result at each stage. Explain any inapplicable stage. Leave post-merge items pending until verified.
 
-<!-- For visible results follow docs/runbooks/pr-demos.md after the Preview smoke test. Refresh one Demo section with the recorded SHA, or report a blocker. -->
+<!-- For visible results follow docs/runbooks/pr-demos.md after the Preview smoke test. Codex uses Capture and Claude Code uses Agent Screenplay. Refresh one Demo section with the recorded SHA, or report a blocker. -->
 
 - [ ] Local happy path and negative case verified. CI and kind passed.
 - [ ] Current PR head smoke-tested and accepted by the user in private preview or supervised local review for untrusted code.
