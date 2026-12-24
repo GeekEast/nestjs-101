@@ -1,0 +1,67 @@
+load("@aspect_rules_js//js:defs.bzl", "js_test")
+load("@aspect_rules_ts//ts:defs.bzl", "ts_config", "ts_project")
+load("@npm//:defs.bzl", "npm_link_all_packages")
+
+npm_link_all_packages(name = "node_modules")
+
+# NodeNext reads "type" from package.json to choose the module format.
+ts_config(
+    name = "tsconfig",
+    src = "tsconfig.json",
+    deps = [
+        "package.json",
+        "//:tsconfig.base",
+    ],
+)
+
+ts_project(
+    name = "api-client",
+    srcs = glob(["src/**/*.ts"]),
+    composite = True,
+    declaration = True,
+    declaration_map = True,
+    out_dir = "dist",
+    root_dir = "src",
+    source_map = True,
+    transpiler = "tsc",
+    ts_build_info_file = "dist/client.tsbuildinfo",
+    tsconfig = ":tsconfig",
+    # See the Windows limit in docs/engineering/bazel.md.
+    validate = select({
+        "@platforms//os:windows": False,
+        "//conditions:default": True,
+    }),
+    visibility = ["//visibility:public"],
+    deps = [":node_modules/openapi-fetch"],
+)
+
+js_test(
+    name = "browser_test",
+    size = "small",
+    data = [
+        "package.json",
+        ":api-client",
+    ],
+    entry_point = "test/browser.test.mjs",
+)
+
+ts_config(
+    name = "usage_tsconfig",
+    src = "test/tsconfig.json",
+    deps = [":tsconfig"],
+)
+
+# Type-checks the consumer fixture. It emits nothing.
+ts_project(
+    name = "usage",
+    testonly = True,
+    srcs = glob(["src/**/*.ts"]) + ["test/usage.ts"],
+    declaration = True,
+    declaration_map = True,
+    no_emit = True,
+    source_map = True,
+    tsconfig = ":usage_tsconfig",
+    # The validator cannot match the outDir inherited by a nested tsconfig. Nothing is emitted here.
+    validate = False,
+    deps = [":node_modules/openapi-fetch"],
+)
