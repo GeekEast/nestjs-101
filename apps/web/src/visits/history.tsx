@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { createApiClient, type components } from '@careflow/api-client';
 import { Alert, Button, Skeleton } from '@careflow/ui';
 import { ArrowLeft, ArrowRight, ChevronDown } from 'lucide-react';
+import { IntakeDetails } from './intake';
 import { currentPortal, clinicFromUrl, type Session } from '../patient/identity';
 import './history.css';
 
@@ -84,6 +85,14 @@ function VisitDetail({ row, member, recheck }: Access & { row: RecordRow }) {
     <>
       <p className="visit-meta">Appointment · {date.format(new Date(row.startsAt))}</p>
       <SharedText summary={chart.summary} followUp={chart.followUp} />
+      {chart.intake && (
+        <details className="intake-read">
+          <summary>
+            {patient ? 'Your answers before the visit' : 'Patient answers before the visit'}
+          </summary>
+          <IntakeDetails data={chart.intake} />
+        </details>
+      )}
       {patient ? (
         <a
           className="room-link"

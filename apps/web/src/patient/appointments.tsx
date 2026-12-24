@@ -18,6 +18,7 @@ import {
   UsersRound,
 } from 'lucide-react';
 import { clinics, type Session } from './identity';
+import { PatientPreparation } from '../visits/intake';
 import { RoomLink, roomUrl } from '../room/room';
 import { createApiClient } from '@careflow/api-client';
 import {
@@ -501,6 +502,12 @@ export function Appointments({
                         </div>
                       </Dialog>
                     </div>
+                    <PatientPreparation
+                      member={patient}
+                      visit={visit}
+                      recheck={recheck}
+                      disabled={saving || loading}
+                    />
                   </div>
                 );
               })}

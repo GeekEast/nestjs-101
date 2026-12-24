@@ -144,6 +144,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/appointments/{id}/intake': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['IntakeController_read'];
+    put?: never;
+    post: operations['IntakeController_save'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/appointments/{id}/leave': {
     parameters: {
       query?: never;
@@ -522,6 +538,8 @@ export interface components {
       doctorId: string;
       /** Format: uuid */
       id: string;
+      /** @enum {string} */
+      intakeStatus?: 'draft' | 'submitted';
       /** Format: uuid */
       patientId: string;
       /** Format: uuid */
@@ -545,6 +563,7 @@ export interface components {
     ChartView: {
       documents: string[];
       followUp?: string;
+      intake?: components['schemas']['SubmittedIntake'];
       /** @description Internal notes. Always empty for patient callers. */
       notes: string;
       prescription: string;
@@ -602,6 +621,13 @@ export interface components {
       events: components['schemas']['EventView'][];
       state: components['schemas']['AppointmentView'];
     };
+    IntakeAnswers: {
+      allergies: string;
+      duration: string;
+      medications: string;
+      reason: string;
+      symptoms: string;
+    };
     LoginView: {
       claims: string[];
       /** @enum {string} */
@@ -632,6 +658,11 @@ export interface components {
       name: string;
       /** Format: password */
       password: string;
+    };
+    PatientIntake: {
+      draft?: components['schemas']['IntakeAnswers'];
+      revision: number;
+      submitted?: components['schemas']['SubmittedIntake'];
     };
     Payment: {
       /** @enum {string} */
@@ -688,11 +719,23 @@ export interface components {
       arrivedAt: string;
       /** Format: uuid */
       id: string;
+      intakeRevision?: number;
       name: string;
       /** @enum {string} */
       phase: 'waiting' | 'called' | 'in_progress';
+      reason?: string;
       /** Format: date-time */
       startsAt: string;
+    };
+    SaveIntake: {
+      /** @enum {string} */
+      action: 'draft' | 'submit';
+      allergies: string;
+      duration: string;
+      expectedRevision: number;
+      medications: string;
+      reason: string;
+      symptoms: string;
     };
     ScheduleEntry: {
       /** Format: uuid */
@@ -727,6 +770,14 @@ export interface components {
       id: string;
       /** Format: date-time */
       startsAt: string;
+    };
+    SubmittedIntake: {
+      allergies: string;
+      duration: string;
+      medications: string;
+      reason: string;
+      revision: number;
+      symptoms: string;
     };
     VisitRecord: {
       /** Format: date-time */
@@ -1017,6 +1068,60 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+    };
+  };
+  IntakeController_read: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
+        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-clinic'?: 'north' | 'south';
+      };
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PatientIntake'];
+        };
+      };
+    };
+  };
+  IntakeController_save: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
+        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-clinic'?: 'north' | 'south';
+      };
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SaveIntake'];
+      };
+    };
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PatientIntake'];
+        };
       };
     };
   };

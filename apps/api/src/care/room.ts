@@ -1,5 +1,11 @@
 import { Body, Controller, Get, Injectable, Param, ParseUUIDPipe, Post } from '@nestjs/common';
-import { ApiCreatedResponse, ApiOkResponse, ApiProperty, ApiTags } from '@nestjs/swagger';
+import {
+  ApiCreatedResponse,
+  ApiOkResponse,
+  ApiProperty,
+  ApiPropertyOptional,
+  ApiTags,
+} from '@nestjs/swagger';
 import { IsInt, IsUUID, Min } from 'class-validator';
 import { randomUUID } from 'node:crypto';
 import { DataSource } from 'typeorm';
@@ -16,6 +22,8 @@ class Arrival {
   @ApiProperty({ format: 'uuid' }) @IsUUID() arrivalId!: string;
 }
 class RoomEntry extends Arrival {
+  @ApiPropertyOptional() reason?: string;
+  @ApiPropertyOptional({ type: 'integer' }) intakeRevision?: number;
   @ApiProperty({ format: 'uuid' }) id!: string;
   @ApiProperty() name!: string;
   @ApiProperty() startsAt!: Date;
@@ -34,15 +42,18 @@ export class ConsultationRoom {
     const rows: (RoomEntry & { handle: string })[] = await this.db.query(
       `
      SELECT a.id,a.arrival_id AS "arrivalId",a."startsAt",a.arrived_at AS "arrivedAt",m.name,m.handle,
+       ${patient ? '' : `c.intake->'submitted'->>'reason' AS reason, (c.intake->'submitted'->>'revision')::integer AS "intakeRevision",`}
        CASE WHEN a.status='in_progress' THEN 'in_progress'
             WHEN a.called_at IS NOT NULL THEN 'called' ELSE 'waiting' END AS phase
      FROM appointments a JOIN members m ON a.clinic=m.clinic AND m.id=a."${patient ? 'doctorId' : 'patientId'}"
+     ${patient ? '' : 'JOIN charts c ON c.clinic=a.clinic AND c."appointmentId"=a.id'}
      WHERE a.clinic=$1 AND a."${patient ? 'patientId' : 'doctorId'}"=$2 AND a.arrival_id IS NOT NULL
        AND a.status IN ('scheduled','in_progress')
      ORDER BY a.called_at NULLS LAST,a."startsAt",a.arrived_at,a.id`,
       [actor.clinic, actor.id],
     );
-    return rows.map(({ handle, ...row }) => ({
+    return rows.map(({ handle, reason, intakeRevision, ...row }) => ({
+      ...(reason ? { reason, intakeRevision } : {}),
       ...row,
       name: patient ? (sampleClinicians.get(handle)?.name ?? row.name) : row.name,
     }));

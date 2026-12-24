@@ -16,6 +16,21 @@ export async function schedule(patientId: string, slotId: string) {
   });
   await client.GET('/appointments', { params: { query: { limit: 10, offset: 0 } } });
   if (result.data) {
+    const params = { path: { id: result.data.id } };
+    const intake = await client.GET('/appointments/{id}/intake', { params });
+    if (intake.data)
+      await client.POST('/appointments/{id}/intake', {
+        params,
+        body: {
+          action: 'draft',
+          expectedRevision: intake.data.revision,
+          reason: 'Follow-up',
+          symptoms: '',
+          duration: '',
+          allergies: '',
+          medications: '',
+        },
+      });
     await client.POST('/appointments/{id}/reschedule', {
       params: { path: { id: result.data.id } },
       body: { slotId: 'another-slot', expectedVersion: result.data.version },

@@ -421,6 +421,176 @@ test('[WRM-002 WRM-003] a reviewed arrival belongs to one patient and one assign
   assert.equal((await db.query('SELECT * FROM invoices')).length, 1);
 });
 
+test('[CLN-004 IAM-002] intake drafts stay private and the last submission freezes at start across replicas', async (t) => {
+  const { http, config, cleanups, db, staff, patient, slot } = await clinic(t, 'care');
+  const replica = await api(config);
+  cleanups.push(() => replica.close());
+  const peer = request(replica.getHttpServer());
+  const doctor = await staff('doctor'),
+    p = await patient(),
+    other = await patient();
+  const { body } = await http
+    .post('/appointments')
+    .set(p.headers)
+    .send({ patientId: p.id, slotId: await slot(doctor) })
+    .expect(201);
+  const path = '/appointments/' + body.id;
+  const intake = path + '/intake';
+  const answers = {
+    reason: 'Visit preparation',
+    symptoms: 'Synthetic details',
+    duration: 'Two days',
+    medications: 'Sample only',
+    allergies: '',
+  };
+  const submit = { ...answers, action: 'submit', expectedRevision: 0 };
+  const read = async () => (await http.get(intake).set(p.headers).expect(200)).body;
+  const save = (data: object, client = http) => client.post(intake).set(p.headers).send(data);
+  const chart = async (who: typeof p) =>
+    (
+      await http
+        .get(path + '/chart')
+        .set(who.headers)
+        .expect(200)
+    ).body;
+  const schedule = async () =>
+    (await peer.get('/appointments?status=scheduled').set(p.headers).expect(200)).body[0];
+  assert.deepEqual(await read(), { revision: 0 });
+  for (const denied of [other, await patient('south')]) {
+    await http.get(intake).set(denied.headers).expect(404);
+    await http.post(intake).set(denied.headers).send(submit).expect(404);
+  }
+  for (const denied of [doctor, await staff('admin')]) {
+    await http.get(intake).set(denied.headers).expect(403);
+    await http.post(intake).set(denied.headers).send(submit).expect(403);
+  }
+  for (const invalid of [
+    { duration: null },
+    { reason: 'x'.repeat(121) },
+    { expectedRevision: -1 },
+    { action: 'publish' },
+    { draft: answers },
+  ]) {
+    await save({ ...submit, ...invalid }).expect(400);
+  }
+  await save({ ...submit, reason: '  ' }).expect(422);
+  const draft = { ...submit, action: 'draft', reason: 'Private draft' };
+  const writes = await Promise.all([save(draft), save(draft, peer)]);
+  assert.deepEqual(writes.map((r) => r.status).sort(), [201, 409]);
+  assert.equal((await read()).draft.reason, draft.reason);
+  assert.equal((await schedule()).intakeStatus, 'draft');
+  assert.equal((await chart(doctor)).intake, undefined);
+  await save(submit).expect(409);
+  await save({ ...submit, expectedRevision: 1 }).expect(201);
+  assert.equal((await schedule()).intakeStatus, 'submitted');
+  await http
+    .post(path + '/reschedule')
+    .set(p.headers)
+    .send({ expectedVersion: 1, slotId: await slot(doctor, '2099-01-04T09:00:00Z') })
+    .expect(201);
+  await save({ ...draft, expectedRevision: 2 }).expect(201);
+  const expected = { ...answers, revision: 2 };
+  assert.deepEqual((await chart(doctor)).intake, expected);
+  for (const denied of [await staff('second'), other, await staff('doctor', 'south')])
+    await http
+      .get(path + '/chart')
+      .set(denied.headers)
+      .expect(404);
+  const arrival = await http
+    .post(path + '/check-in')
+    .set(p.headers)
+    .send({ expectedVersion: 2 })
+    .expect(201);
+  const room = (await http.get('/consultation-room').set(doctor.headers).expect(200)).body;
+  assert.equal(room[0].reason, answers.reason);
+  assert.equal(room[0].intakeRevision, 2);
+  assert.doesNotMatch(JSON.stringify(room), /Private draft|Synthetic details/);
+  await http
+    .post(path + '/call')
+    .set(doctor.headers)
+    .send(arrival.body)
+    .expect(201);
+  const [start, update] = await Promise.all([
+    http.post(path + '/start').set(doctor.headers),
+    save({ ...submit, reason: 'Updated reason', expectedRevision: 3 }, peer),
+  ]);
+  assert.equal(start.status, 201);
+  assert.ok([201, 409].includes(update.status));
+  const frozen =
+    update.status === 201 ? { ...answers, reason: 'Updated reason', revision: 4 } : expected;
+  await save({ ...submit, expectedRevision: update.status === 201 ? 4 : 3 }).expect(409);
+  await http.get(intake).set(p.headers).expect(409);
+  assert.deepEqual((await chart(doctor)).intake, frozen);
+  assert.equal(
+    (
+      await db.query('SELECT intake FROM charts WHERE clinic=$1 AND "appointmentId"=$2', [
+        'north',
+        body.id,
+      ])
+    )[0].intake.draft,
+    undefined,
+  );
+  await http
+    .post(path + '/notes')
+    .set(doctor.headers)
+    .send({ notes: 'Internal only', summary: 'Visit summary', expectedRevision: 0 })
+    .expect(201);
+  await http
+    .post(path + '/complete')
+    .query({ expectedRevision: 1 })
+    .set(doctor.headers)
+    .expect(201);
+  await save({ ...submit, expectedRevision: 4 }).expect(409);
+  for (const who of [p, doctor]) assert.deepEqual((await chart(who)).intake, frozen);
+  const records = await db.query("SELECT action FROM audit WHERE action LIKE 'intake.%'");
+  assert.equal(
+    records.filter((r: { action: string }) => r.action === 'intake.draft').length,
+    2,
+  );
+  for (const table of ['facts', 'outbox', 'audit']) {
+    assert.doesNotMatch(
+      JSON.stringify(await db.query('SELECT * FROM ' + table)),
+      /Private draft|Synthetic details|Visit preparation|Updated reason/,
+    );
+  }
+  assert.equal((await db.query('SELECT * FROM outbox')).length, 4);
+});
+
+test('[CLN-004] cancelling a visit discards private edits and prevents later submission', async (t) => {
+  const { http, staff, patient, slot, db } = await clinic(t, 'care');
+  const p = await patient();
+  const { body } = await http
+    .post('/appointments')
+    .set(p.headers)
+    .send({ patientId: p.id, slotId: await slot(await staff('doctor')) })
+    .expect(201);
+  const path = '/appointments/' + body.id;
+  const draft = {
+    action: 'draft',
+    reason: 'Only a draft',
+    symptoms: '',
+    duration: '',
+    allergies: '',
+    medications: '',
+    expectedRevision: 0,
+  };
+  await http
+    .post(path + '/intake')
+    .set(p.headers)
+    .send(draft)
+    .expect(201);
+  await http
+    .post(path + '/cancel')
+    .set(p.headers)
+    .expect(201);
+  await http
+    .post(path + '/intake')
+    .set(p.headers)
+    .send({ ...draft, action: 'submit', expectedRevision: 1 })
+    .expect(409);
+  assert.deepEqual((await db.query('SELECT intake FROM charts'))[0].intake, { revision: 1 });
+});
+
 test('[CLN-003 IAM-002 CLN-002] publish the reviewed summary once and scope history to participants', async (t) => {
   const { http, staff, patient, slot, db, config, cleanups } = await clinic(t, 'care');
   const replica = await api(config);

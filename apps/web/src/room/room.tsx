@@ -3,6 +3,7 @@ import { createApiClient, type components } from '@careflow/api-client';
 import { Alert, Button, Dialog, Skeleton } from '@careflow/ui';
 import { ArrowLeft, ArrowRight, RefreshCw } from 'lucide-react';
 import { currentPortal, type Session } from '../patient/identity';
+import { RoomIntake } from '../visits/intake';
 import { HistoryLink, SharedText } from '../visits/history';
 import './room.css';
 
@@ -356,6 +357,12 @@ export function WaitingRoom({
                 {active.phase === 'called' ? 'Patient called' : 'Consultation in progress'}
               </h2>
               <Details entry={active} />
+              <RoomIntake
+                key={active.intakeRevision}
+                entry={active}
+                member={member}
+                recheck={recheck}
+              />
               {active.phase === 'called' ? (
                 <div className="room-actions">
                   <Button disabled={disabled} onClick={() => void act('start', active)}>
@@ -455,7 +462,15 @@ export function WaitingRoom({
             <ol>
               {waiting.map((entry) => (
                 <li key={entry.arrivalId}>
-                  <Details entry={entry} />
+                  <div className="waiting-person">
+                    <Details entry={entry} />
+                    <RoomIntake
+                      key={entry.intakeRevision}
+                      entry={entry}
+                      member={member}
+                      recheck={recheck}
+                    />
+                  </div>
                   <Button
                     disabled={disabled || !!active}
                     onClick={() => void act('call', entry)}

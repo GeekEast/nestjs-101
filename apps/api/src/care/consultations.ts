@@ -44,12 +44,14 @@ import {
 import { ChangeAppointment } from '../appointments/handlers';
 import { visit } from '../db/appointments';
 import { audit } from '../db/audit';
+import { SubmittedIntake } from './intake';
 import { ChartRow } from '../db/schema';
 
 class StartQuery {
   @ApiPropertyOptional({ format: 'uuid' }) @IsOptional() @IsUUID() arrivalId?: string;
 }
 class ChartView {
+  @ApiPropertyOptional() intake?: SubmittedIntake;
   @ApiProperty({ description: 'Internal notes. Always empty for patient callers.' })
   notes!: string;
   @ApiPropertyOptional() summary?: string;
@@ -106,11 +108,16 @@ export class Charts {
   async read(actor: Actor, id: string) {
     const appointment = await visit(this.db.manager, actor, id);
     if (!canReadChart(actor, appointment)) throw new ForbiddenException();
-    const { chart } = await this.db
-      .getRepository(ChartRow)
-      .findOneByOrFail({ appointmentId: id, clinic: actor.clinic });
+    const [{ chart, submitted }]: { chart: Chart; submitted: SubmittedIntake | null }[] =
+      await this.db.query(
+        `SELECT chart, intake->'submitted' AS submitted FROM charts WHERE clinic=$1 AND "appointmentId"=$2`,
+        [actor.clinic, id],
+      );
     await audit(this.db.manager, actor, 'chart.read', id);
-    return chartFor(actor, appointment, chart);
+    return {
+      ...chartFor(actor, appointment, chart),
+      ...(submitted && appointment.status !== 'cancelled' ? { intake: submitted } : {}),
+    };
   }
   async edit(actor: Actor, id: string, action: string, edit: (chart: Chart) => void) {
     return this.db.transaction(async (tx) => {

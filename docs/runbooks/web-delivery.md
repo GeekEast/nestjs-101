@@ -35,6 +35,12 @@ Switch to a calendar tab during a booking review or while editing a range, then 
 
 Visible room tabs read PostgreSQL through the API every five seconds. **Refresh** requests an immediate read. If a response is lost, check the current state before retrying. Closing a tab does not withdraw a check-in. There is no automatic timeout, video or background notification. A pending prescription from the API lab requires a decision there before completion.
 
+## Prepare for a visit
+
+1. Book a synthetic visit. Choose **Prepare for your visit** and save a draft. Reload, continue editing and share it. Only **Reason for visit** is required to share. Check-in also works without preparation.
+2. Save a new private draft. Move the appointment and check in. The assigned clinician sees the last shared reason and can expand **Patient answers** before calling. Verify the new draft is absent.
+3. Start the consultation. Late submissions must fail. Complete the visit and expand the answers in both histories. A new booking starts empty. For a conflict, edit one intake from two patient tabs. The second save must offer a reload without replaying the write.
+
 ## Visit history and consultation summary
 
 1. Start a synthetic consultation as above. Type different text in **Internal notes**, **Consultation summary** and **Follow-up instructions**. Save the draft. Reload the clinician tab and check all three fields. Keep the patient tab open. It must not show draft text.

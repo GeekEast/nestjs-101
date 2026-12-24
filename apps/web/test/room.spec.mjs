@@ -197,6 +197,48 @@ async function inspect(page, info, name) {
   await page.screenshot({ path: info.outputPath(name + '.png'), fullPage: true });
 }
 
+test('visit preparation keeps edits private and recovers from another tab', async ({
+  page,
+  context,
+}, info) => {
+  await mock(context);
+  let data = { revision: 0 };
+  const writes = [];
+  await page.route('**/api/appointments/visit/intake', (r) => {
+    if (r.request().method() === 'GET') return r.fulfill({ json: data });
+    const { action, expectedRevision, ...answers } = r.request().postDataJSON();
+    writes.push(action);
+    if (expectedRevision !== data.revision) return r.fulfill({ status: 409, json: {} });
+    const revision = data.revision + 1;
+    data =
+      action === 'draft'
+        ? { revision, draft: answers }
+        : { revision, submitted: { ...answers, revision } };
+    return r.fulfill({ status: 201, json: data });
+  });
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto('/patient');
+  await button(page, 'Prepare for your visit').press('Enter');
+  const reason = page.getByLabel('Reason for visit');
+  await button(page, 'Share with clinician').click();
+  await expect(reason).toBeFocused();
+  await expect(page.getByText('Add a reason before sharing.')).toBeVisible();
+  await reason.fill('Review my exercise plan');
+  await page.getByLabel('Symptoms or concerns').fill('Check my progress');
+  await inspect(page, info, 'intake-mobile');
+  await button(page, 'Save draft').click();
+  await button(page, 'Continue your draft').click();
+  data = { revision: 2, draft: { ...data.draft, reason: 'New version' } };
+  await button(page, 'Share with clinician').click();
+  await expect(reason).toHaveValue('Review my exercise plan');
+  await expect(button(page, 'Save draft')).toBeDisabled();
+  await button(page, 'Discard edits and reload').click();
+  await expect(reason).toHaveValue('New version');
+  await button(page, 'Share with clinician').click();
+  await expect(button(page, 'Review shared answers')).toBeVisible();
+  expect(writes).toEqual(['draft', 'submit', 'submit']);
+});
+
 test('both portals follow one visit and protect unsaved notes', async ({
   page,
   context,

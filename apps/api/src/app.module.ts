@@ -12,6 +12,7 @@ import { ChangeHandler, HistoryHandler } from './appointments/handlers';
 import { Appointments } from './appointments/port';
 import { BillingController } from './care/billing';
 import { Charts, ConsultationsController } from './care/consultations';
+import { IntakeController, IntakeService } from './care/intake';
 import { RoomController, ConsultationRoom } from './care/room';
 import { VisitHistory, VisitHistoryController } from './care/history';
 import { DocumentsController } from './care/documents';
@@ -42,9 +43,10 @@ class SchedulingModule {}
     ConsultationsController,
     BillingController,
     RoomController,
+    IntakeController,
     VisitHistoryController,
   ],
-  providers: [Charts, ClinicPolicy, ConsultationRoom, VisitHistory],
+  providers: [IntakeService, Charts, ClinicPolicy, ConsultationRoom, VisitHistory],
   exports: [Charts],
 })
 class CareModule {}

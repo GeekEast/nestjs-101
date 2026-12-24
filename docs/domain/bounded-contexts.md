@@ -6,7 +6,7 @@ These are responsibility boundaries within a modular monolith. The [workspace gr
 |---|---|---|---|
 | Identity and directory | Clinic membership, account credentials, roles and intake profile | Verified actor and scoped profile lookup | Appointment capacity or payment |
 | Scheduling | Slot publication and withdrawal, assigned practitioner, appointment snapshot and fact versions | Clinician week, appointment commands, history and versioned facts | Permission to read notes or whether an invoice is paid |
-| Clinical care | Scheduled arrivals, calls, chart contents, patient summaries, mock decisions and document markers | Appointment lock, scoped visit history and completion preconditions | Patient identity, fee settlement or queue order |
+| Clinical care | Visit intake, scheduled arrivals, calls, chart contents, patient summaries, mock decisions and document markers | Appointment lock, scoped visit history and completion preconditions | Patient identity, fee settlement or queue order |
 | Billing | Invoice amount at completion, payment and refund transitions | Completion transaction and finance claim | Whether a request is clinically approved |
 | Walk-in waiting room | Pending queue entries and the head ticket for a clinic | Join, select by sequence and consume in SQL | Final appointment uniqueness, which belongs to SQL |
 | Activity and notification | Inbox and patient timeline | Appointment facts, local projection or SQS ID | Whether a booking committed |

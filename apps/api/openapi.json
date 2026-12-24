@@ -2125,6 +2125,126 @@
         ]
       }
     },
+    "/appointments/{id}/intake": {
+      "get": {
+        "operationId": "IntakeController_read",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-clinic",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "north",
+                "south"
+              ],
+              "default": "north"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-careflow-portal",
+            "required": false,
+            "description": "Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "patient",
+                "clinician"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PatientIntake"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Pre-consultation intake"
+        ]
+      },
+      "post": {
+        "operationId": "IntakeController_save",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-clinic",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "north",
+                "south"
+              ],
+              "default": "north"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-careflow-portal",
+            "required": false,
+            "description": "Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "patient",
+                "clinician"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveIntake"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PatientIntake"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Pre-consultation intake"
+        ]
+      }
+    },
     "/visits": {
       "get": {
         "operationId": "VisitHistoryController_list",
@@ -2595,6 +2715,13 @@
             "type": "string",
             "format": "uuid"
           },
+          "intakeStatus": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "submitted"
+            ]
+          },
           "id": {
             "type": "string",
             "format": "uuid"
@@ -2730,9 +2857,48 @@
           "slotId"
         ]
       },
+      "SubmittedIntake": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "symptoms": {
+            "type": "string",
+            "maxLength": 800
+          },
+          "duration": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "allergies": {
+            "type": "string",
+            "maxLength": 400
+          },
+          "medications": {
+            "type": "string",
+            "maxLength": 400
+          },
+          "revision": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "reason",
+          "symptoms",
+          "duration",
+          "allergies",
+          "medications",
+          "revision"
+        ]
+      },
       "ChartView": {
         "type": "object",
         "properties": {
+          "intake": {
+            "$ref": "#/components/schemas/SubmittedIntake"
+          },
           "notes": {
             "type": "string",
             "description": "Internal notes. Always empty for patient callers."
@@ -2840,6 +3006,12 @@
             "type": "string",
             "format": "uuid"
           },
+          "reason": {
+            "type": "string"
+          },
+          "intakeRevision": {
+            "type": "integer"
+          },
           "id": {
             "type": "string",
             "format": "uuid"
@@ -2895,6 +3067,100 @@
         },
         "required": [
           "arrivalId"
+        ]
+      },
+      "IntakeAnswers": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "symptoms": {
+            "type": "string",
+            "maxLength": 800
+          },
+          "duration": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "allergies": {
+            "type": "string",
+            "maxLength": 400
+          },
+          "medications": {
+            "type": "string",
+            "maxLength": 400
+          }
+        },
+        "required": [
+          "reason",
+          "symptoms",
+          "duration",
+          "allergies",
+          "medications"
+        ]
+      },
+      "PatientIntake": {
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": "integer"
+          },
+          "draft": {
+            "$ref": "#/components/schemas/IntakeAnswers"
+          },
+          "submitted": {
+            "$ref": "#/components/schemas/SubmittedIntake"
+          }
+        },
+        "required": [
+          "revision"
+        ]
+      },
+      "SaveIntake": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "symptoms": {
+            "type": "string",
+            "maxLength": 800
+          },
+          "duration": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "allergies": {
+            "type": "string",
+            "maxLength": 400
+          },
+          "medications": {
+            "type": "string",
+            "maxLength": 400
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "submit"
+            ]
+          },
+          "expectedRevision": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "reason",
+          "symptoms",
+          "duration",
+          "allergies",
+          "medications",
+          "action",
+          "expectedRevision"
         ]
       },
       "VisitRecord": {
