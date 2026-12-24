@@ -1,0 +1,135 @@
+.portal main.consultation-room {
+  display: block;
+  width: min(860px, 91%);
+  min-height: 0;
+  padding-block: 24px 64px;
+  overflow-wrap: anywhere;
+}
+.room-link {
+  color: var(--color-primary);
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  gap: 8px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.room-link:hover {
+  color: var(--color-primary-hover);
+}
+.schedule-heading .room-link {
+  margin-left: auto;
+}
+.room-heading,
+.room-actions,
+.room-queue li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.room-heading,
+.room-queue li {
+  justify-content: space-between;
+}
+.consultation-room .room-heading {
+  margin-top: 18px;
+}
+.consultation-room .cf-title {
+  font-size: clamp(2rem, 5vw, 3.25rem);
+  line-height: 1.12;
+  letter-spacing: -0.035em;
+}
+.consultation-room .cf-heading {
+  font-size: clamp(1.6rem, 4vw, 2.15rem);
+  letter-spacing: -0.025em;
+}
+.portal .consultation-room p {
+  padding: 0;
+  color: var(--color-muted);
+  max-width: 60ch;
+  margin: 6px 0 0;
+  line-height: 1.6;
+}
+.consultation-room > :is(section, [role='alert'], [role='status']) {
+  margin-top: 24px;
+}
+.consultation-room section {
+  border-top: 1px solid var(--color-border);
+  padding-top: 24px;
+}
+.arrival {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 20px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.arrival strong {
+  grid-row: span 2;
+  font-size: 1.18rem;
+  font-weight: 600;
+}
+.arrival span,
+.room-actions span,
+#notes-hint {
+  color: var(--color-muted);
+  font-size: 0.91rem;
+}
+.room-queue li {
+  padding-block: 18px;
+  border-bottom: 1px solid var(--color-border);
+  gap: 12px 32px;
+}
+.room-queue .arrival {
+  flex: 1 1 340px;
+}
+.room-active .arrival,
+.patient-room .arrival {
+  margin-block: 20px;
+  padding: 18px 22px;
+  background: var(--color-success-soft);
+  color: var(--color-success);
+  border-inline-start: 3px solid var(--color-success);
+}
+.patient-room button {
+  margin-top: 24px;
+}
+.room-active label {
+  font-weight: 600;
+}
+.room-active textarea {
+  padding: 14px;
+  width: 100%;
+  display: block;
+  margin: 10px 0 16px;
+  background: var(--color-surface);
+  border-radius: var(--radius-compact);
+  border: 1px solid var(--color-control);
+  resize: vertical;
+}
+@media (max-width: 650px) {
+  .arrival {
+    grid-template-columns: 1fr;
+  }
+  .room-queue li {
+    gap: 10px;
+  }
+  .consultation-room .room-heading {
+    gap: 4px;
+  }
+  .consultation-room .room-heading button {
+    padding-inline: 6px;
+  }
+  .schedule-heading .room-link {
+    margin-left: 0;
+  }
+  .room-heading {
+    gap: 2px 12px;
+  }
+  .portal main.consultation-room {
+    padding-block: 12px 36px;
+  }
+}

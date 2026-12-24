@@ -50,6 +50,13 @@ export class SqlAppointments implements Appointments {
         const previous =
           change.kind === 'booked' ? undefined : await visit(tx, actor, change.id, true);
         const patientId = change.kind === 'booked' ? change.patientId : previous!.patientId;
+        if (change.kind === 'started') {
+          const [called] = await tx.query(
+            'SELECT 1 FROM appointments WHERE clinic=$1 AND id=$2 AND called_at IS NOT NULL AND ($3::uuid IS NULL OR arrival_id=$3)',
+            [clinic, change.id, change.arrivalId ?? null],
+          );
+          if (!called) throw new RuleViolation('transition');
+        }
         if (actor.role === 'patient' && actor.id !== patientId) throw new ForbiddenException();
         // Compare under the visit lock, after checking access and before reading the new slot.
         if (

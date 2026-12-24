@@ -24,7 +24,7 @@ export function settings(
   if (secure && jwtSecret.length < 32) throw new Error('JWT_SECRET too short');
   const database = value('DATABASE_URL');
   const samplesRequested =
-    (lab === 'clinics' && args.includes('--sample-schedule')) ||
+    (['clinics', 'care'].includes(lab) && args.includes('--sample-schedule')) ||
     (lab === 'cloud' && env.PREVIEW_ROLE === 'api');
   return {
     lab,

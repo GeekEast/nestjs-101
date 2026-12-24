@@ -2,7 +2,7 @@
 
 ## Patient identity
 
-After installing dependencies, run `pnpm lab:patient` and start `pnpm dev:web` in another terminal. The first command keeps existing local settings, starts Compose PostgreSQL, migrates the lab database and runs the protected clinics lab. Stop an existing API on port 3100 first. The introductory `pnpm lab` is anonymous and has no session routes.
+After installing dependencies, run `pnpm lab:patient` and start `pnpm dev:web` in another terminal. The first command keeps existing local settings, starts Compose PostgreSQL, migrates the lab database and runs the protected care lab. Stop an existing API on port 3100 first. The introductory `pnpm lab` is anonymous and has no session routes.
 
 1. Follow **Patient portal** from the directory or open [the portal](http://127.0.0.1:5173/patient) on the printed port. Choose a clinic, a fictional display name, a handle such as `p_river` and a test password of 12–128 characters.
 2. Register. The browser signs in separately and reads back the cookie session. If the second request fails, try signing in before registering again. The username is unique within the clinic. Use only synthetic data.
@@ -25,6 +25,16 @@ The weekly view reads seven Sydney dates from PostgreSQL. The API takes the prac
 
 Switch to a calendar tab during a booking review or while editing a range, then return. Both portals hide protected details while verifying the session. Drafts live in memory only. The same clinic, role and member must be verified before the schedule is reloaded. A stale move or unavailable slot requires a fresh selection. The range editor checks overlaps again on refresh. Switching weeks discards its draft. Sign-out, a failed session check or a changed actor clears the workspace. Reloading the page starts over.
 
+## Consultation waiting room
+
+1. Open `/patient` and `/clinician?view=waiting` at North clinic. In the local lab or PR preview book **Dr Mia Chen** and sign in as `doctor` on the clinician tab. Use synthetic details only. In Dev use a slot published by that clinician.
+2. Choose **Check in**. Any scheduled visit works for this exercise, including a future one. Check that **Leave waiting room** keeps the appointment. Check in again. The **Waiting room** link in each workspace restores the current room.
+3. The clinician sees assigned arrivals in appointment order. Choose **Call patient** and switch tabs. Expect the patient to see the call within one refresh. **Release call** clears an unattended arrival so someone else can be called. The patient can check in again.
+4. Choose **Start consultation**, enter fictional notes and **Save notes**. Reload to verify the saved chart. Unsaved edits are local to this page. Use one editor per visit. **Complete consultation** closes the chart and creates one simulated invoice. Confirm the patient's open room reports completion.
+5. Repeat with two patients or two clinician tabs. A second call must fail while another is active. Reschedule a called appointment before starting. The earlier check-in must disappear without showing a completed visit.
+
+Visible room tabs read PostgreSQL through the API every five seconds. **Refresh** requests an immediate read. If a response is lost, check the current state before retrying. Closing a tab does not withdraw a check-in. There is no automatic timeout, video or background notification. A pending prescription from the API lab requires a decision there before completion.
+
 ## Patient booking
 
 1. Run the patient lab above or open a disposable PR preview. Each clinic starts with three fictional clinicians and five openings per clinician across two days. One time overlaps to exercise the patient conflict rule. In Dev, [publish a future slot](../labs.md) as a practitioner.
@@ -32,7 +42,7 @@ Switch to a calendar tab during a booking review or while editing a range, then 
 3. In separate browser profiles, have two synthetic patients review the same opening. Confirm one first. The other must see a conflict and fresh availability. The database decides who booked the slot. A lost response triggers a fresh read without resubmitting the change. If the read fails, retry the read and check the scheduled visits before taking further action.
 4. Cancel the scheduled appointment and refresh the other profile. Check that the slot returns. Repeat with a different clinic and verify no appointments carry over.
 
-The API prepares sample schedules only with a loopback database and either `clinics --sample-schedule` (the patient lab) or `cloud` with `PREVIEW_ROLE=api` (the preview). Startup skips clinicians with future slots, including booked ones. The third clinician has no staff login. Schedules and bookings remain in PostgreSQL.
+The API prepares sample schedules only with a loopback database and `care --sample-schedule` (the patient lab), `clinics --sample-schedule` (scheduling only) or `cloud` with `PREVIEW_ROLE=api` (the preview). Startup skips clinicians with future slots, including booked ones. The third clinician has no staff login. Schedules and bookings remain in PostgreSQL.
 
 ### Reschedule a visit
 

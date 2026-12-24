@@ -1326,6 +1326,15 @@
             }
           },
           {
+            "name": "arrivalId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
             "in": "header",
             "name": "x-clinic",
             "required": false,
@@ -1403,7 +1412,14 @@
         ],
         "responses": {
           "200": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChartView"
+                }
+              }
+            }
           }
         },
         "tags": [
@@ -1840,6 +1856,255 @@
         },
         "tags": [
           "Simulated billing"
+        ]
+      }
+    },
+    "/consultation-room": {
+      "get": {
+        "operationId": "RoomController_list",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-clinic",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "north",
+                "south"
+              ],
+              "default": "north"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-careflow-portal",
+            "required": false,
+            "description": "Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "patient",
+                "clinician"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RoomEntry"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Consultation room"
+        ]
+      }
+    },
+    "/appointments/{id}/check-in": {
+      "post": {
+        "operationId": "RoomController_checkIn",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-clinic",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "north",
+                "south"
+              ],
+              "default": "north"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-careflow-portal",
+            "required": false,
+            "description": "Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "patient",
+                "clinician"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Arrival"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Consultation room"
+        ]
+      }
+    },
+    "/appointments/{id}/call": {
+      "post": {
+        "operationId": "RoomController_call",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-clinic",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "north",
+                "south"
+              ],
+              "default": "north"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-careflow-portal",
+            "required": false,
+            "description": "Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "patient",
+                "clinician"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Arrival"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Arrival"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Consultation room"
+        ]
+      }
+    },
+    "/appointments/{id}/leave": {
+      "post": {
+        "operationId": "RoomController_leave",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-clinic",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "north",
+                "south"
+              ],
+              "default": "north"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-careflow-portal",
+            "required": false,
+            "description": "Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "patient",
+                "clinician"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Arrival"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Arrival"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Consultation room"
         ]
       }
     }
@@ -2375,6 +2640,28 @@
           "slotId"
         ]
       },
+      "ChartView": {
+        "type": "object",
+        "properties": {
+          "notes": {
+            "type": "string"
+          },
+          "prescription": {
+            "type": "string"
+          },
+          "documents": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "notes",
+          "prescription",
+          "documents"
+        ]
+      },
       "Notes": {
         "type": "object",
         "properties": {
@@ -2431,6 +2718,70 @@
         },
         "required": [
           "channel"
+        ]
+      },
+      "RoomEntry": {
+        "type": "object",
+        "properties": {
+          "arrivalId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "startsAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "arrivedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "phase": {
+            "type": "string",
+            "enum": [
+              "waiting",
+              "called",
+              "in_progress"
+            ]
+          }
+        },
+        "required": [
+          "arrivalId",
+          "id",
+          "name",
+          "startsAt",
+          "arrivedAt",
+          "phase"
+        ]
+      },
+      "CheckIn": {
+        "type": "object",
+        "properties": {
+          "expectedVersion": {
+            "type": "number",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "expectedVersion"
+        ]
+      },
+      "Arrival": {
+        "type": "object",
+        "properties": {
+          "arrivalId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "arrivalId"
         ]
       }
     }

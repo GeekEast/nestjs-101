@@ -92,6 +92,8 @@ async function run() {
     return;
   }
   const doctor = (suffix, data = {}) => post(path + suffix, data, doctorToken);
+  const arrival = await post(path + '/check-in', { expectedVersion: 2 }, patientToken);
+  await doctor('/call', arrival);
   await doctor('/start');
   await doctor('/notes', { notes: 'Example encounter. No real data.' });
   await post(path + '/prescription', {}, patientToken);

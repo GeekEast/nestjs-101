@@ -20,6 +20,31 @@ import './stories.css';
 export default { title: 'CareFlow/System' } satisfies Meta;
 type Story = StoryObj;
 
+export const WaitingRoom: Story = {
+  render: () => (
+    <Page title="Waiting room">
+      <Card>
+        <h2 className="cf-heading">You’re checked in</h2>
+        <p>Dr Mia Chen · 9:30 am · Sydney time</p>
+        <Button variant="secondary">Leave waiting room</Button>
+      </Card>
+      <Card>
+        <h2 className="cf-heading">Patient called</h2>
+        <p>River Demo · Checked in at 9:18 am</p>
+        <Button>Start consultation</Button>
+        <Button variant="secondary">Release call</Button>
+      </Card>
+      <Card>
+        <h2 className="cf-heading">Consultation in progress</h2>
+        <p>Save notes before completing this visit.</p>
+        <Button>Save notes</Button>
+        <Button disabled>Complete consultation</Button>
+      </Card>
+      <Alert tone="success">Consultation complete.</Alert>
+    </Page>
+  ),
+};
+
 const colors = [
   'canvas',
   'surface',

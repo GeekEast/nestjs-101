@@ -1,0 +1,404 @@
+import { useEffect, useRef, useState } from 'react';
+import { createApiClient, type components } from '@careflow/api-client';
+import { Alert, Button, Dialog, Skeleton } from '@careflow/ui';
+import { ArrowLeft, ArrowRight, RefreshCw } from 'lucide-react';
+import { currentPortal, type Session } from '../patient/identity';
+import './room.css';
+
+type Entry = components['schemas']['RoomEntry'];
+type Action = 'call' | 'leave' | 'start' | 'notes' | 'complete';
+type Notice = { tone: 'warning' | 'success'; text: string };
+const api = createApiClient(currentPortal);
+const zone = 'Australia/Sydney';
+const slot = new Intl.DateTimeFormat('en-AU', {
+  timeZone: zone,
+  weekday: 'short',
+  day: 'numeric',
+  month: 'short',
+  hour: 'numeric',
+  minute: '2-digit',
+});
+const clock = new Intl.DateTimeFormat('en-AU', {
+  timeZone: zone,
+  hour: 'numeric',
+  minute: '2-digit',
+});
+export function roomUrl(waiting = true) {
+  const url = new URL(location.href);
+  if (waiting) url.searchParams.set('view', 'waiting');
+  else url.searchParams.delete('view');
+  return url.pathname + url.search;
+}
+export function RoomLink() {
+  return (
+    <a className="room-link" href={roomUrl()}>
+      Waiting room <ArrowRight size={16} aria-hidden />
+    </a>
+  );
+}
+
+function Details({ entry }: { entry: Entry }) {
+  return (
+    <div className="arrival">
+      <strong>{entry.name}</strong>
+      <time dateTime={entry.startsAt}>{slot.format(new Date(entry.startsAt))}</time>
+      <span>Checked in at {clock.format(new Date(entry.arrivedAt))}</span>
+    </div>
+  );
+}
+
+type Draft = { arrivalId: string; notes: string; saved: string };
+export function WaitingRoom({
+  member,
+  checking,
+  recheck,
+}: {
+  member: Session;
+  checking: boolean;
+  recheck: () => void;
+}) {
+  const patient = member.role === 'patient';
+  const [rows, setRows] = useState<Entry[]>();
+  const [notice, setNotice] = useState<Notice>();
+  const [failed, setFailed] = useState(false);
+  const [revision, setRevision] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [draft, setDraft] = useState<Draft>();
+  const submitting = useRef(false);
+  const last = useRef<Entry | undefined>(undefined);
+  const [finished, setFinished] = useState(false);
+  const [reading, setReading] = useState(true);
+  const header = { 'x-clinic': member.clinic };
+  function refresh() {
+    setReading(true);
+    setRevision((n) => n + 1);
+  }
+  // Serialize reads and fence responses from earlier sessions or before a write.
+  useEffect(() => {
+    if (checking || busy) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    let timer: number;
+    const header = { 'x-clinic': member.clinic };
+    const check = (response: Response) => {
+      if (!signal.aborted && [401, 403].includes(response.status)) recheck();
+      if (!response.ok) throw Error('Read failed');
+    };
+    async function poll() {
+      try {
+        if (document.hidden) return;
+        const options = { signal: AbortSignal.any([signal, AbortSignal.timeout(10000)]) };
+        const { response, data } = await api.GET('/consultation-room', {
+          ...options,
+          params: { header },
+        });
+        check(response);
+        if (signal.aborted || submitting.current) return;
+        if (
+          !Array.isArray(data) ||
+          (patient && data.length > 1) ||
+          data.some(
+            (row) =>
+              !row.id ||
+              !row.arrivalId ||
+              !row.name ||
+              !['waiting', 'called', 'in_progress'].includes(row.phase) ||
+              !Number.isFinite(Date.parse(row.startsAt)) ||
+              !Number.isFinite(Date.parse(row.arrivedAt)),
+          )
+        )
+          throw Error('Invalid room');
+        const current = data[0];
+        if (patient && !current && last.current) {
+          const previous = last.current;
+          const history = await api.GET('/appointments/{id}', {
+            ...options,
+            params: { header, path: { id: previous.id } },
+          });
+          check(history.response);
+          if (signal.aborted || submitting.current) return;
+          const done = history.data?.state.status === 'completed';
+          setFinished(done);
+          setNotice(
+            done
+              ? undefined
+              : {
+                  tone: 'warning',
+                  text: 'Your check-in has ended. Check your appointments before joining again.',
+                },
+          );
+        }
+        if (
+          !patient &&
+          current?.phase === 'in_progress' &&
+          draft?.arrivalId !== current.arrivalId
+        ) {
+          const chart = await api.GET('/appointments/{id}/chart', {
+            ...options,
+            params: { header, path: { id: current.id } },
+          });
+          check(chart.response);
+          if (signal.aborted || submitting.current) return;
+          const notes = chart.data?.notes;
+          if (typeof notes !== 'string') throw Error('Invalid chart');
+          setDraft({ arrivalId: current.arrivalId, notes, saved: notes });
+        } else if (current?.phase !== 'in_progress') setDraft(undefined);
+        if (current) {
+          setFinished(false);
+          if (patient && current.arrivalId !== last.current?.arrivalId) setNotice(undefined);
+        }
+        last.current = current;
+        setRows(data);
+        setFailed(false);
+      } catch {
+        if (!signal.aborted && !submitting.current) setFailed(true);
+      } finally {
+        if (!signal.aborted) {
+          setReading(false);
+          timer = window.setTimeout(() => void poll(), 5000);
+        }
+      }
+    }
+    void poll();
+    return () => {
+      controller.abort();
+      window.clearTimeout(timer);
+    };
+  }, [member, checking, recheck, busy, patient, revision, draft?.arrivalId]);
+
+  async function act(action: Action, entry: Entry) {
+    if (submitting.current || reading || failed) return;
+    submitting.current = true;
+    setBusy(true);
+    setNotice(undefined);
+    const params = { header, path: { id: entry.id } };
+    const signal = AbortSignal.timeout(10000);
+    const body = { arrivalId: entry.arrivalId };
+    try {
+      const { response } = await (action === 'call'
+        ? api.POST('/appointments/{id}/call', { params, body, signal })
+        : action === 'leave'
+          ? api.POST('/appointments/{id}/leave', { params, body, signal })
+          : action === 'start'
+            ? api.POST('/appointments/{id}/start', {
+                params: { ...params, query: body },
+                signal,
+              })
+            : action === 'notes'
+              ? api.POST('/appointments/{id}/notes', {
+                  params,
+                  body: { notes: draft!.notes },
+                  signal,
+                })
+              : api.POST('/appointments/{id}/complete', { params, signal }));
+      if ([401, 403].includes(response.status)) {
+        recheck();
+        return;
+      }
+      if (!response.ok) {
+        setNotice({
+          tone: 'warning',
+          text:
+            response.status === 422
+              ? 'Save notes and resolve any pending prescription before completing.'
+              : 'The request was not confirmed. Review the updated room before trying again.',
+        });
+      } else if (action === 'notes') {
+        setDraft({ ...draft!, saved: draft!.notes });
+      } else if (action === 'complete') {
+        setNotice({ tone: 'success', text: 'Consultation complete.' });
+      } else if (action === 'leave') {
+        last.current = undefined;
+        setNotice({
+          tone: 'success',
+          text: patient
+            ? 'You left the waiting room. Your appointment is still booked.'
+            : 'Call released. The patient can check in again.',
+        });
+      }
+    } catch {
+      setNotice({
+        tone: 'warning',
+        text: 'We lost the response. Check the latest status before trying again.',
+      });
+    } finally {
+      submitting.current = false;
+      setBusy(false);
+      refresh();
+    }
+  }
+
+  const current = rows?.[0];
+  const active = current?.phase === 'waiting' ? undefined : current;
+  const waiting = rows?.filter((e) => e.phase === 'waiting') ?? [];
+  const disabled = busy || reading || failed;
+  const saved = !!draft?.notes.trim() && draft.saved === draft.notes;
+  if (checking)
+    return (
+      <main className="consultation-room">
+        <Skeleton label="Checking your session" />
+      </main>
+    );
+  function leave(entry: Entry) {
+    return (
+      <Dialog
+        trigger={
+          <Button variant="secondary" disabled={disabled}>
+            {patient ? 'Leave waiting room' : 'Release call'}
+          </Button>
+        }
+        title={patient ? 'Leave the waiting room?' : 'Release this call?'}
+        description="The appointment stays booked. A new check-in will be needed."
+        confirm={patient ? 'Yes, leave' : 'Yes, release call'}
+        cancel="Go back"
+        onConfirm={() => void act('leave', entry)}
+      >
+        <Details entry={entry} />
+      </Dialog>
+    );
+  }
+  return (
+    <main className="consultation-room">
+      <a className="room-link" href={roomUrl(false)}>
+        <ArrowLeft size={16} aria-hidden />
+        {patient ? 'My appointments' : 'My schedule'}
+      </a>
+      <div className="room-heading">
+        <h1 className="cf-title">Waiting room</h1>
+        <Button variant="ghost" onClick={refresh} disabled={busy || reading}>
+          <RefreshCw size={16} aria-hidden /> Refresh
+        </Button>
+      </div>
+      <p>Updates every 5 seconds · Sydney time</p>
+      {failed && (
+        <Alert tone="danger">
+          Could not refresh. Information may be out of date. Actions will resume when
+          reconnected.
+        </Alert>
+      )}
+      {notice && <Alert tone={notice.tone}>{notice.text}</Alert>}
+      {!rows && !failed && <Skeleton label="Checking the waiting room" />}
+      {rows && patient && (
+        <section className="patient-room">
+          <div aria-live="polite" aria-atomic="true">
+            <h2 className="cf-heading">
+              {current
+                ? current.phase === 'waiting'
+                  ? 'You’re checked in'
+                  : current.phase === 'called'
+                    ? 'Your clinician has called you'
+                    : 'Consultation in progress'
+                : finished
+                  ? 'Consultation complete'
+                  : 'No active check-in'}
+            </h2>
+            {current && <Details entry={current} />}
+          </div>
+          <p>
+            {!current
+              ? finished
+                ? 'Your visit has ended. You can close this page.'
+                : 'Check in from a scheduled appointment.'
+              : current.phase === 'waiting'
+                ? 'Stay on this page. We’ll let you know when your clinician calls you. Checking in early does not change your appointment time.'
+                : current.phase === 'called'
+                  ? 'Stay here while your clinician starts the consultation. There is no video call in this exercise.'
+                  : 'Your clinician is writing your visit notes. This page will update when the consultation ends.'}
+          </p>
+          {current && current.phase !== 'in_progress' && leave(current)}
+        </section>
+      )}
+      {rows && !patient && (
+        <>
+          {active && (
+            <section className="room-active" key={active.arrivalId}>
+              <h2 className="cf-heading" aria-live="polite">
+                {active.phase === 'called' ? 'Patient called' : 'Consultation in progress'}
+              </h2>
+              <Details entry={active} />
+              {active.phase === 'called' ? (
+                <div className="room-actions">
+                  <Button disabled={disabled} onClick={() => void act('start', active)}>
+                    Start consultation
+                  </Button>
+                  {leave(active)}
+                </div>
+              ) : (
+                draft?.arrivalId === active.arrivalId && (
+                  <>
+                    <label htmlFor="room-notes">Consultation notes</label>
+                    <p id="notes-hint">
+                      Use fictional notes only. Save before leaving this page.
+                    </p>
+                    <textarea
+                      id="room-notes"
+                      aria-describedby="notes-hint"
+                      maxLength={2000}
+                      rows={4}
+                      value={draft.notes}
+                      disabled={busy}
+                      onChange={(e) => setDraft({ ...draft, notes: e.target.value })}
+                    />
+                    <div className="room-actions">
+                      <Button
+                        variant={saved ? 'secondary' : 'primary'}
+                        disabled={disabled || saved || !draft.notes.trim()}
+                        onClick={() => void act('notes', active)}
+                      >
+                        Save notes
+                      </Button>
+                      <Dialog
+                        trigger={
+                          <Button disabled={disabled || !saved}>Complete consultation</Button>
+                        }
+                        title="Complete this consultation?"
+                        description="This closes the chart and creates a simulated invoice. You cannot edit these notes afterwards."
+                        confirm="Yes, complete consultation"
+                        cancel="Keep editing"
+                        onConfirm={() => void act('complete', active)}
+                      >
+                        <Details entry={active} />
+                      </Dialog>
+                      <span role="status">
+                        {saved
+                          ? 'Notes saved'
+                          : draft.notes !== draft.saved
+                            ? 'Unsaved changes'
+                            : 'Notes required'}
+                      </span>
+                    </div>
+                  </>
+                )
+              )}
+            </section>
+          )}
+          <section className="room-queue">
+            <h2 className="cf-heading" aria-live="polite">
+              Waiting ({waiting.length})
+            </h2>
+            <p>
+              {!waiting.length
+                ? 'No patients waiting. Checked-in patients will appear here.'
+                : active
+                  ? 'Finish the current call before calling another patient.'
+                  : 'In appointment order. Call one patient at a time.'}
+            </p>
+            <ol>
+              {waiting.map((entry) => (
+                <li key={entry.arrivalId}>
+                  <Details entry={entry} />
+                  <Button
+                    disabled={disabled || !!active}
+                    onClick={() => void act('call', entry)}
+                  >
+                    Call patient
+                  </Button>
+                </li>
+              ))}
+            </ol>
+          </section>
+        </>
+      )}
+    </main>
+  );
+}

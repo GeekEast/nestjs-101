@@ -29,6 +29,16 @@ test('[EVT-003] local delivery records one SQL receipt per event and PDF renders
     .send({ slotId, patientId: p.id })
     .expect(201);
   const path = '/appointments/' + body.id;
+  const arrival = await http
+    .post(path + '/check-in')
+    .set(p.headers)
+    .send({ expectedVersion: 1 })
+    .expect(201);
+  await http
+    .post(path + '/call')
+    .set(doctor.headers)
+    .send(arrival.body)
+    .expect(201);
   await http
     .post(path + '/start')
     .set(doctor.headers)

@@ -63,7 +63,9 @@ Starting from the step 1 requests with appropriate identities, use `/appointment
 
 | Actor | POST suffix and body | Expected effect |
 |---|---|---|
-| Assigned doctor | `/start` | In progress. The assigned clinician can now read the patient's profile |
+| Patient | `/check-in` · `{"expectedVersion":1}` | Supply the current appointment version. Keep the returned `arrivalId` |
+| Assigned doctor | `/call` · `{"arrivalId":"<uuid>"}` | Reserve this call. Compare `GET /consultation-room` in both sessions |
+| Assigned doctor | `/start?arrivalId=<uuid>` | In progress. The assigned clinician can now read the patient's profile |
 | Doctor | `/notes` · `{"notes":"Demo encounter"}` | Chart updated, note text absent from public events |
 | Patient | `/prescription` | A mock request becomes pending |
 | Doctor | `/complete` | 422, no invoice |

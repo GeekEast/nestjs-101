@@ -18,6 +18,7 @@ Use these terms in discussions, DTOs and reviews. [The ontology](ontology.md) re
 | Prescription request | A simulated review that can be pending, approved or declined. Approval changes a status only. | `chart.prescription` |
 | Invoice | Amount owed for a completed appointment, in demo cents. | `invoices.appointment_id` |
 | Payment or refund | A conditional change to one invoice's status. No payment ledger or insurer claim is submitted. | `pending → paid → refunded` |
+| Arrival | One check-in for an already scheduled visit. A new arrival gets a fresh ID even if the appointment stays the same. | `appointments.arrival_id`, `arrived_at`, `called_at` |
 | Ticket | Server-issued waiting-room identity reused as appointment ID on successful matching. | `waiting_tickets.id` |
 | Fact | One accepted appointment lifecycle event in a versioned stream. | `Fact`, SQL `facts` |
 | Activity | A patient's projected event with a simulated notification. It may arrive later than the SQL commit. | SQL `activity_inbox` joined to `facts` |

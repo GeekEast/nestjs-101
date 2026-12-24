@@ -7,10 +7,11 @@ import {
   Param,
   ParseUUIDPipe,
   Post,
+  Query,
 } from '@nestjs/common';
 import { CommandBus } from '@nestjs/cqrs';
-import { ApiProperty, ApiTags } from '@nestjs/swagger';
-import { IsIn, IsString, Length, Matches } from 'class-validator';
+import { ApiProperty, ApiPropertyOptional, ApiTags, ApiOkResponse } from '@nestjs/swagger';
+import { IsIn, IsString, Length, Matches, IsOptional, IsUUID } from 'class-validator';
 import { DataSource } from 'typeorm';
 import { Current, Needs, Roles } from '../access/access';
 import { ClinicPolicy } from '../access/clinic';
@@ -20,6 +21,14 @@ import { visit } from '../db/appointments';
 import { audit } from '../db/audit';
 import { ChartRow } from '../db/schema';
 
+class StartQuery {
+  @ApiPropertyOptional({ format: 'uuid' }) @IsOptional() @IsUUID() arrivalId?: string;
+}
+class ChartView {
+  @ApiProperty() notes!: string;
+  @ApiProperty() prescription!: string;
+  @ApiProperty({ type: [String] }) documents!: string[];
+}
 class Notes {
   @ApiProperty({ example: 'Synthetic encounter only' })
   @IsString()
@@ -75,10 +84,17 @@ export class ConsultationsController {
   ) {}
   @Post('start')
   @Needs('consult')
-  start(@Current() actor: Actor, @Param('id', ParseUUIDPipe) id: string) {
-    return this.commands.execute(new ChangeAppointment(actor, { id, kind: 'started' }));
+  start(
+    @Current() actor: Actor,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query() query: StartQuery,
+  ) {
+    return this.commands.execute(
+      new ChangeAppointment(actor, { id, kind: 'started', arrivalId: query.arrivalId }),
+    );
   }
   @Get('chart')
+  @ApiOkResponse({ type: ChartView })
   chart(@Current() actor: Actor, @Param('id', ParseUUIDPipe) id: string) {
     return this.charts.read(actor, id);
   }

@@ -32,6 +32,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/appointments/{id}/call': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['RoomController_call'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/appointments/{id}/cancel': {
     parameters: {
       query?: never;
@@ -58,6 +74,22 @@ export interface paths {
     get: operations['ConsultationsController_chart'];
     put?: never;
     post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/appointments/{id}/check-in': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['RoomController_checkIn'];
     delete?: never;
     options?: never;
     head?: never;
@@ -106,6 +138,22 @@ export interface paths {
     get: operations['DocumentsController_render'];
     put?: never;
     post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/appointments/{id}/leave': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['RoomController_leave'];
     delete?: never;
     options?: never;
     head?: never;
@@ -267,6 +315,22 @@ export interface paths {
     put?: never;
     post?: never;
     delete: operations['AvailabilityController_withdraw'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/consultation-room': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['RoomController_list'];
+    put?: never;
+    post?: never;
+    delete?: never;
     options?: never;
     head?: never;
     patch?: never;
@@ -452,11 +516,23 @@ export interface components {
       status: 'scheduled' | 'cancelled' | 'in_progress' | 'completed';
       version: number;
     };
+    Arrival: {
+      /** Format: uuid */
+      arrivalId: string;
+    };
     BookInput: {
       /** Format: uuid */
       patientId: string;
       /** Format: uuid */
       slotId: string;
+    };
+    ChartView: {
+      documents: string[];
+      notes: string;
+      prescription: string;
+    };
+    CheckIn: {
+      expectedVersion: number;
     };
     Credentials: {
       /** @example doctor */
@@ -580,6 +656,19 @@ export interface components {
       expectedVersion?: number;
       /** Format: uuid */
       slotId: string;
+    };
+    RoomEntry: {
+      /** Format: uuid */
+      arrivalId: string;
+      /** Format: date-time */
+      arrivedAt: string;
+      /** Format: uuid */
+      id: string;
+      name: string;
+      /** @enum {string} */
+      phase: 'waiting' | 'called' | 'in_progress';
+      /** Format: date-time */
+      startsAt: string;
     };
     ScheduleEntry: {
       /** Format: uuid */
@@ -710,6 +799,35 @@ export interface operations {
       };
     };
   };
+  RoomController_call: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
+        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-clinic'?: 'north' | 'south';
+      };
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['Arrival'];
+      };
+    };
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Arrival'];
+        };
+      };
+    };
+  };
   AppointmentsController_cancel: {
     parameters: {
       query?: never;
@@ -754,7 +872,38 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ChartView'];
+        };
+      };
+    };
+  };
+  RoomController_checkIn: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
+        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-clinic'?: 'north' | 'south';
+      };
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CheckIn'];
+      };
+    };
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Arrival'];
+        };
       };
     };
   };
@@ -828,6 +977,35 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+    };
+  };
+  RoomController_leave: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
+        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-clinic'?: 'north' | 'south';
+      };
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['Arrival'];
+      };
+    };
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Arrival'];
+        };
       };
     };
   };
@@ -946,7 +1124,9 @@ export interface operations {
   };
   ConsultationsController_start: {
     parameters: {
-      query?: never;
+      query?: {
+        arrivalId?: string;
+      };
       header?: {
         /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
         'x-careflow-portal'?: 'patient' | 'clinician';
@@ -1181,6 +1361,29 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+    };
+  };
+  RoomController_list: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
+        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-clinic'?: 'north' | 'south';
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['RoomEntry'][];
+        };
       };
     };
   };

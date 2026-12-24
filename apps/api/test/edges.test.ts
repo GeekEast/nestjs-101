@@ -25,12 +25,14 @@ test('only the local patient lab and disposable previews opt in to sample slots'
   const flag = ['--sample-schedule'];
   assert.equal(settings('clinics', env, []).sampleSchedule, false);
   assert.equal(settings('clinics', env, flag).sampleSchedule, true);
+  assert.equal(settings('care', env, flag).sampleSchedule, true);
   assert.equal(settings('cloud', env, flag).sampleSchedule, false);
   const preview = { ...env, PREVIEW_ROLE: 'api' };
   assert.equal(settings('cloud', preview, []).sampleSchedule, true);
   const remote = { ...preview, DATABASE_URL: 'postgres://db.example.test/lab' };
   assert.equal(settings('cloud', remote, []).sampleSchedule, false);
   assert.equal(settings('clinics', remote, flag).sampleSchedule, false);
+  assert.equal(settings('care', remote, flag).sampleSchedule, false);
 });
 
 test('page DTO transforms decimal digits and enforces bounds, slots use the UTC grid', () => {
