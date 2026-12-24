@@ -78,7 +78,7 @@ bazelisk build --nofetch --disk_cache= //packages/contracts:contracts
 
 The first build restores seven actions from the disk cache. The second executes seven, using packages already downloaded. This shows only that Bazel fetches nothing more. `--nofetch` and proxy variables do not stop a compiler from opening its own connection.
 
-On Linux, block networking in the kernel instead. The script needs `jq`. It refuses to run if any interface except loopback exists, and it fails unless the compiler really executed.
+On Linux, block networking in the kernel instead. The script needs the pinned Node.js on `PATH`. It refuses to run if any interface except loopback exists. It then names every expected compile or test that did not run or came from a cache.
 
 ```sh
 bazelisk shutdown
@@ -95,7 +95,7 @@ pnpm --filter @careflow/contracts --filter @careflow/api-client --filter @carefl
 pnpm exec node scripts/bazel/compare.mjs
 ```
 
-Build all three workspaces both ways first. Expect matching file counts and a passing consumer for each library. The script compares both file lists and every byte, ignoring only `tsconfig.tsbuildinfo`. It checks the entry points in `package.json`. For a library it installs the Bazel output in a temporary directory outside the repository, type-checks an import by package name and loads it. For the API it deploys production dependencies as the image does, swaps in the Bazel output and exports the OpenAPI contract. Add an empty `extra.js` to `.bazel/bin/packages/contracts/dist/src` and run it again. Expect `only in Bazel src/extra.js`.
+Build all three workspaces both ways first. Expect matching file counts and a passing consumer for each library. The script compares both file lists and every byte, ignoring only `tsconfig.tsbuildinfo`. It checks the entry points in `package.json` and the files that the API containers start. For a library it installs the Bazel output in a temporary directory outside the repository, type-checks an import by package name and loads it. For the API it deploys production dependencies as the image does, swaps in the Bazel output and exports the OpenAPI contract. Add an empty `extra.js` to `.bazel/bin/packages/contracts/dist/src` and run it again. Expect `only in Bazel src/extra.js`.
 
 ### 9. Rerun only the affected tests
 
