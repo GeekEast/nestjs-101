@@ -120,6 +120,24 @@ test('replaces only owned media and recorded SHA, preserving human text and line
   }
 });
 
+test('Screenplay MP4 and Capture WebM can refresh the same Demo without touching human text', () => {
+  const prefix = '## Intent\r\nPreserve this line.  ';
+  const tail = '\r\nManual note\r\n## Review\r\nKeep this';
+  const webm = demoBody(prefix, sha, 'video');
+  const mp4 = demoBody(prefix, sha, 'mp4');
+  assert.equal(mp4, webm.replace('./demo.webm', './demo.mp4'));
+  assert.equal(demoBody(mp4, sha, 'mp4'), mp4);
+  assert.equal(demoBody(mp4 + tail, sha, 'video'), webm + tail);
+  const next = 'c'.repeat(40);
+  const published = mp4.replace(
+    '![](./demo.mp4)',
+    'https://github.com/user-attachments/assets/example',
+  );
+  assert.equal(demoBody(published + tail, next, 'mp4'), demoBody(prefix, next, 'mp4') + tail);
+  assert.throws(() => demoBody(mp4.replace('demo.mp4', 'private.mp4'), sha, 'mp4'));
+  assert.throws(() => demoBody(mp4, sha, '../demo.mp4'));
+});
+
 test('never silently overwrites handwritten or malformed evidence', () => {
   const still = demoBody('', sha, 'still');
   for (const body of [

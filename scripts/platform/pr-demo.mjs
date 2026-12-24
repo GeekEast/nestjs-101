@@ -89,7 +89,8 @@ function managedContent(previous) {
       if (attachment.test(line)) return true;
       const path = image.exec(line)?.[1];
       return (
-        attachment.test(path) || /^\.\/(demo\.webm|(?:demo|before|after)\.png)$/.test(path)
+        attachment.test(path) ||
+        /^\.\/(demo\.(?:webm|mp4)|(?:demo|before|after)\.png)$/.test(path)
       );
     })
   );
@@ -99,6 +100,7 @@ function managedContent(previous) {
 export function demoBody(body, sha, format) {
   const media = {
     video: '![](./demo.webm)',
+    mp4: '![](./demo.mp4)',
     still: '![Preview result](./demo.png)',
     pair: '![Before](./before.png)\n\n![After](./after.png)',
   };
