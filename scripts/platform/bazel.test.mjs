@@ -1,10 +1,24 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  globSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { checkConsumer, differences } from '../bazel/compare.mjs';
+import {
+  checkConsumer,
+  checkDevelopment,
+  checkStyles,
+  differences,
+  installConsumer,
+} from '../bazel/compare.mjs';
 import { expected, notExecuted } from '../bazel/executed.mjs';
 
 const read = (file) => readFileSync(file, 'utf8');
@@ -126,4 +140,62 @@ test('the offline check names each compile or test that did not really run', () 
       mnemonic + ' came from a cache for ' + targetLabel,
     ]);
   }
+});
+
+test('the packaged UI files are enough to bundle and develop with Vite', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'careflow-ui-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const workspace = 'packages/ui';
+  const output = join(root, 'package');
+  execFileSync(process.execPath, [
+    'node_modules/typescript/bin/tsc',
+    ...['-p', workspace, '--outDir', join(output, 'dist')],
+    ...['--tsBuildInfoFile', join(root, 'ui.tsbuildinfo')],
+  ]);
+  mkdirSync(join(output, 'src'));
+  const sources = globSync('*.{ts,tsx}', { cwd: workspace + '/src' });
+  for (const file of ['package.json', 'src/theme.css', ...sources.map((s) => 'src/' + s)])
+    writeFileSync(join(output, file), read(workspace + '/' + file));
+  const manifest = JSON.parse(read(workspace + '/package.json'));
+  chmodSync(output, 0o555); // As Bazel leaves it.
+  installConsumer('ui', root, output, workspace, manifest);
+  chmodSync(output, 0o755);
+  checkStyles('ui', root, workspace);
+  checkDevelopment('ui', root, workspace);
+
+  // The checkout still has these files. Only the installed package loses them.
+  const installed = join(root, 'node_modules/@careflow/ui/src');
+  rmSync(join(installed, 'index.ts'));
+  assert.throws(
+    () => checkDevelopment('ui', root, workspace),
+    /Failed to resolve import "@careflow\/ui"/,
+  );
+  checkStyles('ui', root, workspace);
+  for (const file of globSync('*.tsx', { cwd: installed })) rmSync(join(installed, file));
+  assert.throws(() => checkStyles('ui', root, workspace), /Missing styles bg-primary/);
+  rmSync(join(installed, 'theme.css'));
+  assert.throws(() => checkStyles('ui', root, workspace), /theme\.css/);
+});
+
+test('a Storybook gallery is not library output', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'careflow-gallery-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const manifest = JSON.parse(read('packages/ui/package.json'));
+  const [pnpm, bazel] = ['pnpm', 'bazel'].map((name) => join(root, name));
+  const write = (dir, file) => {
+    mkdirSync(dirname(join(dir, file)), { recursive: true });
+    writeFileSync(join(dir, file), file);
+  };
+  for (const dir of [pnpm, bazel])
+    for (const file of ['index.js', 'index.d.ts']) write(dir, file);
+  write(pnpm, 'storybook/index.html');
+  write(pnpm, 'storybook/assets/story.js');
+  assert.deepEqual(differences(pnpm, bazel, manifest), []);
+  write(pnpm, 'extra.js');
+  assert.deepEqual(differences(pnpm, bazel, manifest), ['only in pnpm extra.js']);
+  write(bazel, 'storybook/index.html');
+  assert.deepEqual(differences(pnpm, bazel, manifest), [
+    'only in pnpm extra.js',
+    'only in Bazel storybook/index.html',
+  ]);
 });

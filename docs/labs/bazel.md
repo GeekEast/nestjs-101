@@ -1,6 +1,6 @@
 # Learn Bazel with real CareFlow packages
 
-You change a comment in the wire contract. Which work must run again, and how do you prove that the rest can be reused? This lab answers that with `//packages/contracts:contracts`, then adds `//packages/api-client`, which has an npm dependency and tests, and `//apps/api`, which consumes the contract. Complete the [setup](../engineering/bazel.md#setup) first. Run commands from the repository root in PowerShell or a Linux shell.
+You change a comment in the wire contract. Which work must run again, and how do you prove that the rest can be reused? This lab answers that with `//packages/contracts:contracts`, then adds `//packages/api-client`, which has an npm dependency and tests, `//apps/api`, which consumes the contract, and `//packages/ui`, which has React components, a stylesheet and Storybook. Complete the [setup](../engineering/bazel.md#setup) first. Run commands from the repository root in PowerShell or a Linux shell.
 
 ## Words you need
 
@@ -91,11 +91,11 @@ Shut Bazel down first. A server started earlier would keep its old network acces
 
 ```sh
 bazelisk build //apps/... //packages/...
-pnpm --filter @careflow/contracts --filter @careflow/api-client --filter @careflow/api build
+pnpm --filter @careflow/contracts --filter @careflow/api-client --filter @careflow/ui --filter @careflow/api build
 pnpm exec node scripts/bazel/compare.mjs
 ```
 
-Build all three workspaces both ways first. Expect matching file counts and a passing consumer for each library. The script compares both file lists and every byte, ignoring only `tsconfig.tsbuildinfo`. It checks the entry points in `package.json` and the files that the API containers start. For a library it installs the Bazel output in a temporary directory outside the repository, type-checks an import by package name and loads it. For the API it deploys production dependencies as the image does, swaps in the Bazel output and exports the OpenAPI contract. Add an empty `extra.js` to `.bazel/bin/packages/contracts/dist/src` and run it again. Expect `only in Bazel src/extra.js`.
+Build all four workspaces both ways first. Expect matching file counts and a passing consumer for each library. The script compares both file lists and every byte, ignoring only `tsconfig.tsbuildinfo`. It checks the entry points in `package.json` and the files that the API containers start. For a library it installs the Bazel output in a temporary directory outside the repository, type-checks an import by package name and loads it. The UI consumer installs the `pkg` directory, renders a button with React, bundles it with Vite and Tailwind, and loads it through the Vite development server. The comparison ignores a Storybook gallery left in `packages/ui/dist/storybook`. For the API it deploys production dependencies as the image does, swaps in the Bazel output and exports the OpenAPI contract. Add an empty `extra.js` to `.bazel/bin/packages/contracts/dist/src` and run it again. Expect `only in Bazel src/extra.js`.
 
 ### 9. Rerun only the affected tests
 
@@ -141,6 +141,23 @@ Now set `emitDecoratorMetadata` to `false` in `tsconfig.base.json` and run the A
 
 Remove `"//:node_modules/rxjs"` from `apps/api/BUILD.bazel` and run `http_test`. NestJS reports that no HTTP driver is installed, which is misleading. `@nestjs/platform-express` is present but imports `rxjs` without declaring it. pnpm hides this by hoisting packages into a shared directory. On Windows run `bazelisk clean` first and add `--disk_cache=`, since a leftover link can hide the failure.
 
+### 12. Keep tools out of a library's graph
+
+`packages/ui` declares both component libraries and Storybook in one manifest. An upgrade to Storybook should not rebuild the components. Ask the graph before trusting that.
+
+```sh
+bazelisk query "somepath(//packages/ui:ui, //packages/ui:node_modules/@storybook/react-vite)"
+bazelisk query "somepath(//packages/ui:stories, //packages/ui:node_modules/@storybook/react-vite)"
+```
+
+The first prints nothing. The second prints a path. Then edit a story and build. Only `//packages/ui:stories` runs. Edit a component and both run. Edit `src/theme.css` and no compiler runs, because the compiler never reads it. The file still changes `//packages/ui:pkg`, which is what Web will consume.
+
+A component can render and still look wrong. Remove `"src/*.tsx"` from the `pkg` glob, build it and run the comparison. The button renders, but the check reports `Missing styles bg-primary`. The theme turns off automatic detection and scans those files, so they are inputs of the consumer's build even though no code imports them.
+
+Restore it and remove `"src/*.ts"` instead. Production bundling passes, because it follows `default` to `dist`. The development check fails to resolve the package, because `development` points to `src/index.ts`. Test each condition in `exports` that a real consumer uses.
+
+Now replace the component dependency list with `[":node_modules"]` and run the first query again. Explain what the shorter build file costs.
+
 ## Measured results
 
 Single runs on one Windows 11 workstation with Bazel 9.4.0, recorded on 2026-12-24. Treat differences under a few hundred milliseconds as noise. The disk cache started empty.
@@ -179,6 +196,15 @@ Single runs on one Windows 11 workstation with Bazel 9.4.0, recorded on 2026-12-
 | Contract declarations only | 4.1 s | Contract and API compiles |
 | `openapi.json` | 2.6 s | `openapi_test` |
 | Undo any of these | 1.2 to 2.4 s | Nothing. Results come from the disk cache |
+
+| With the UI, 10 tests | Time | Executed |
+|---|---|---|
+| Clean outputs, empty disk cache | 48 s | All compiles and tests, including Storybook packages |
+| Nothing | 2.3 s | Nothing |
+| Component source | 3.5 s | UI compile and story check |
+| Story only | 2.9 s | Story check |
+| Stylesheet | 1.7 s | No compiler |
+| API source | 6.0 s | API compile and 7 API tests. No UI work |
 
 The tool rows in the first table had their downloads cached from an earlier run. The first Linux build in a container, including every download, took 41 s.
 

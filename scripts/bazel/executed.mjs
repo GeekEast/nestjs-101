@@ -7,8 +7,9 @@ export const expected = {
     '//apps/api:api',
     '//packages/api-client:api-client',
     '//packages/contracts:contracts',
+    '//packages/ui:ui',
   ],
-  TsProjectCheck: ['//packages/api-client:usage'],
+  TsProjectCheck: ['//packages/api-client:usage', '//packages/ui:stories'],
   TestRunner: [
     '//apps/api:availability_property_test',
     '//apps/api:domain_property_test',
@@ -19,6 +20,7 @@ export const expected = {
     '//apps/api:signals_test',
     '//packages/api-client:browser_test',
     '//packages/api-client:usage_typecheck_test',
+    '//packages/ui:stories_typecheck_test',
   ],
 };
 

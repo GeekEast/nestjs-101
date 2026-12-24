@@ -1,13 +1,13 @@
 # Building with Bazel
 
-Bazel builds `packages/contracts`, `packages/api-client` and `apps/api` beside the pnpm build, and runs the client and API unit tests. pnpm remains the release path and the everyday command set. See [ADR 0025](../decisions/0025-bazel-foundation.md) for the reasons and the [learning lab](../labs/bazel.md) for concepts and experiments.
+Bazel builds `packages/contracts`, `packages/api-client`, `packages/ui` and `apps/api` beside the pnpm build. It runs the client and API unit tests and type-checks the stories. pnpm remains the release path and the everyday command set. See [ADR 0025](../decisions/0025-bazel-foundation.md) for the reasons and the [learning lab](../labs/bazel.md) for concepts and experiments.
 
 ```mermaid
 flowchart LR
   Lock[pnpm-lock.yaml] --> RJ[rules_js]
   Mod[MODULE.bazel] --> Node[Node.js toolchain]
   RJ --> TS[TypeScript and type packages]
-  Src[Package sources and tsconfig chain] --> T["contracts, api-client and api targets"]
+  Src[Package sources and tsconfig chain] --> T["contracts, api-client, ui and api targets"]
   Node --> T
   TS --> T
   T --> Out[.bazel/bin]
@@ -29,7 +29,7 @@ On Windows use `winget install --id Bazel.Bazelisk` or `scoop install bazelisk`.
 bazelisk test //apps/... //packages/...
 ```
 
-This builds every migrated package and runs its tests. Use `bazelisk build //packages/contracts:contracts` for one target. Outputs appear under `.bazel/bin/<workspace>/dist`. Integration tests that need PostgreSQL or SQS still run through pnpm. The first run needs network access. Put personal flags in `user.bazelrc`, which Git ignores.
+This builds every migrated package and runs its tests. Use `bazelisk build //packages/contracts:contracts` for one target. Outputs appear under `.bazel/bin/<workspace>/dist`. Integration tests that need PostgreSQL or SQS, the Storybook build and the browser tests still run through pnpm. The first run needs network access. Put personal flags in `user.bazelrc`, which Git ignores.
 
 ## Where each fact lives
 
@@ -52,7 +52,8 @@ This builds every migrated package and runs its tests. Use `bazelisk build //pac
 - Add every tsconfig named under `references` to the `ts_config` deps. Windows does not notice a missing one. Linux does.
 - Run an existing Node.js test with `js_test`. List the built package and `package.json` in `data`. Keep the pnpm test script working.
 - Expose a workspace package to others with a `js_library` named `pkg`. Consumers then depend on `:node_modules/@careflow/<name>`. A consumer compiles again only when the declarations change.
-- An application can depend on `:node_modules`, which holds exactly what its manifest declares. This avoids a second dependency list.
+- An application can depend on `:node_modules`, which holds exactly what its manifest declares. This avoids a second dependency list. List dependencies one by one when development tools in the same manifest would otherwise rebuild a library, as in `packages/ui`.
+- Use `npm_package` for `pkg` when consumers need files beyond the compiled output, as in `packages/ui`. It produces a directory with exactly the declared files, and the parity check installs that directory. Include every file that a condition in `exports` names and every file that a consumer's tools scan. The Vite development server loads `src/index.ts`, and Tailwind reads `src/*.tsx` to decide which styles to generate.
 - When a third-party package imports something it does not declare, add that one package to `public_hoist_packages` in `MODULE.bazel` with a comment. Bazel then supplies what pnpm hoisting hides, and the lockfile stays unchanged.
 - Never read `dist` or a host `node_modules`. Do not wrap a pnpm script in a `genrule`.
 - Add each migrated workspace to `scripts/bazel/compare.mjs` and to the pnpm step in the workflow. Give a library a small consumer. List files that a container or worker starts directly. Add each compile and test target to `scripts/bazel/executed.mjs`, so a target that disappears fails the offline step. The API runs with production dependencies laid out as in its image.
