@@ -1,4 +1,5 @@
-// Check a Bazel execution log for the compiles and tests that must really have run.
+// Check a Bazel execution log for the compiles and tests that must really have run, and for the
+// configuration files that must be among their inputs.
 import { readFileSync } from 'node:fs';
 
 // Listed by hand. Deriving this from the log or a wildcard would hide a target that disappeared.
@@ -27,6 +28,11 @@ export const expected = {
   ],
 };
 
+// Configuration that a tool finds by itself. Undeclared, an edit would reuse a stale result.
+export const configuration = {
+  '//apps/web:web': ['apps/web/tsconfig.json', 'tsconfig.base.json'],
+};
+
 export function notExecuted(log) {
   // The log is a sequence of indented JSON objects without separators.
   const actions = JSON.parse('[' + log.replaceAll(/^\}\s*\{/gm, '},{') + ']');
@@ -37,6 +43,9 @@ export function notExecuted(log) {
       if (!runs.length) failures.push(mnemonic + ' did not run for ' + label);
       else if (runs.some((a) => a.cacheHit))
         failures.push(mnemonic + ' came from a cache for ' + label);
+      for (const file of configuration[label] ?? [])
+        if (runs.some((a) => !a.inputs?.some((input) => input.path.endsWith('/bin/' + file))))
+          failures.push(mnemonic + ' does not declare ' + file + ' for ' + label);
     }
   }
   return failures;

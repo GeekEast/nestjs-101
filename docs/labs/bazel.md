@@ -165,6 +165,7 @@ Type checking and bundling are separate targets in `apps/web`. Predict which one
 | Edit | Type check | Bundle |
 |---|---|---|
 | `apps/web/src/style.css` | Reused | Runs |
+| `"jsx": "react"` with `"jsxFactory": "React.createElement"` in `apps/web/tsconfig.json` | Runs | Runs. Vite reads the JSX settings |
 | `export type Probe = 1;` in `packages/api-client/src/schema.ts` | Runs | Reused. The client JavaScript did not change |
 | A comment in `packages/ui/src/display.tsx` | Runs | Runs. Web links the whole package directory |
 | `export type Probe = 1;` in `packages/contracts/src/index.ts` | Reused | Reused. Only the API compiles again |

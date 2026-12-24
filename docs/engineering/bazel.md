@@ -57,6 +57,7 @@ This builds every migrated package and runs its tests. Use `bazelisk build //pac
 - When a third-party package imports something it does not declare, add that one package to `public_hoist_packages` in `MODULE.bazel` with a comment. Bazel then supplies what pnpm hoisting hides, and the lockfile stays unchanged.
 - `rules_js` links a workspace package without its peer dependencies, because the pnpm lockfile does not record them. Hoist them in `MODULE.bazel` and list them on the consumer, as `apps/web` does for React.
 - Turn incremental state off in type-check targets with `args`. The rule does not declare that file when nothing is emitted, so Windows keeps it and can repeat old errors.
+- Declare configuration that a tool finds by itself. Vite reads the tsconfig chain for JSX, so `apps/web` lists it for the bundle as well as the type check. The offline step checks this in the execution log.
 - Never read `dist` or a host `node_modules`. Do not wrap a pnpm script in a `genrule`.
 - Add each migrated workspace to `scripts/bazel/compare.mjs` and to the pnpm step in the workflow. Give a library a small consumer. List files that a container or worker starts directly. Add each compile and test target to `scripts/bazel/executed.mjs`, so a target that disappears fails the offline step. The API runs with production dependencies laid out as in its image.
 - Build `//apps/... //packages/...` for now. `//...` fails until every workspace package linked at the root has a Bazel package target.

@@ -20,6 +20,8 @@ vite.vite(
         "package.json",
         "vite.bazel.mjs",
         "vite.config.mjs",
+        # Vite reads the JSX settings.
+        ":tsconfig",
     ] + PACKAGES + glob([
         "public/**",
         "src/**",

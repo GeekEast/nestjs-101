@@ -19,7 +19,7 @@ import {
   differences,
   installConsumer,
 } from '../bazel/compare.mjs';
-import { expected, notExecuted } from '../bazel/executed.mjs';
+import { configuration, expected, notExecuted } from '../bazel/executed.mjs';
 
 const read = (file) => readFileSync(file, 'utf8');
 
@@ -128,7 +128,12 @@ test('the artifact check requires every file the API deployment starts', (t) => 
 
 test('the offline check names each compile or test that did not really run', () => {
   const actions = Object.entries(expected).flatMap(([mnemonic, labels]) =>
-    labels.map((targetLabel) => ({ mnemonic, targetLabel, cacheHit: false })),
+    labels.map((targetLabel) => ({
+      mnemonic,
+      targetLabel,
+      cacheHit: false,
+      inputs: (configuration[targetLabel] ?? []).map((file) => ({ path: 'out/bin/' + file })),
+    })),
   );
   const log = (entries) => entries.map((entry) => JSON.stringify(entry, null, 2)).join('\n');
   assert.deepEqual(notExecuted(log(actions)), []);
@@ -138,6 +143,15 @@ test('the offline check names each compile or test that did not really run', () 
     assert.deepEqual(notExecuted(log(others)), [mnemonic + ' did not run for ' + targetLabel]);
     assert.deepEqual(notExecuted(log([...others, { ...action, cacheHit: true }])), [
       mnemonic + ' came from a cache for ' + targetLabel,
+    ]);
+  }
+
+  const bundle = actions.find((action) => action.targetLabel === '//apps/web:web');
+  for (const file of ['apps/web/tsconfig.json', 'tsconfig.base.json']) {
+    const inputs = bundle.inputs.filter((input) => input.path !== 'out/bin/' + file);
+    const others = actions.filter((action) => action !== bundle);
+    assert.deepEqual(notExecuted(log([...others, { ...bundle, inputs }])), [
+      'Vite does not declare ' + file + ' for //apps/web:web',
     ]);
   }
 });
