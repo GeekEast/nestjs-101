@@ -49,6 +49,7 @@ This builds every migrated package and runs its tests. Use `bazelisk build //pac
 - Use `ts_project` with `transpiler = "tsc"`. Mirror the options that change outputs. Linux validates them against `tsconfig.json`.
 - Add npm dependencies to the workspace manifest with pnpm first. Then reference `:node_modules/<package>`.
 - List `package.json` in the `ts_config` deps when the package uses `NodeNext`. The compiler reads its `type` field.
+- Add every tsconfig named under `references` to the `ts_config` deps. Windows does not notice a missing one. Linux does.
 - Run an existing Node.js test with `js_test`. List the built package and `package.json` in `data`. Keep the pnpm test script working.
 - Expose a workspace package to others with a `js_library` named `pkg`. Consumers then depend on `:node_modules/@careflow/<name>`. A consumer compiles again only when the declarations change.
 - An application can depend on `:node_modules`, which holds exactly what its manifest declares. This avoids a second dependency list.
