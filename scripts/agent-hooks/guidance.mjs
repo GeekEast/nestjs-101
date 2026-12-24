@@ -58,7 +58,7 @@ export function guidance(prompt, registry) {
   const lines = [];
   if (buildTopic.test(prompt)) {
     lines.push(
-      'CareFlow build references: docs/engineering/conventions.md (Build and release boundaries), docs/generated/workspaces.md and docs/decisions/0015-web-delivery.md. Check clean build time, dependency fan-out and cache misses. Preserve independent Web and backend releases.',
+      'CareFlow build references: docs/engineering/conventions.md (Build and release boundaries), docs/generated/workspaces.md, docs/engineering/bazel.md and docs/decisions/0015-web-delivery.md. Check clean build time, dependency fan-out and cache misses. Preserve independent Web and backend releases.',
     );
   }
   if (!ids.size) return lines.join('\n');

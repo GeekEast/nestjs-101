@@ -37,6 +37,7 @@ In review, link the rule, failure case and evidence. If the implementation chang
 | Inbox membership, replay, amounts and access | Lean proofs, offline after the first Docker build | `pnpm proof:check` |
 | Queue visibility, redrive, projection lag, PDF generation or lost acknowledgements | Disposable PostgreSQL and AWS Emulator with the AWS SDK | `pnpm test:system` |
 | Documentation drift and package boundaries | Generator fixtures, static import checks and lint | `pnpm check` |
+| Bazel output differs from pnpm, or a Node.js pin drifts | Build both, then compare bytes. A pin test runs in `pnpm check` | [Bazel guide](bazel.md) and `node scripts/bazel/compare.mjs` |
 | All of the above | Start Compose and run the application suite | `pnpm infra` then `pnpm verify` |
 | GitOps, trace continuity, recovery and load | Argo CD, OTLP queries, fault injection, restore and one-slot race | [Combined rehearsal](../rehearsal.md) with `pnpm cloud:rehearse` |
 | Misidentified sandbox, incomplete reads, trust drift or cost regression | Synthetic AWS and GitHub responses and deterministic price scenarios | [Preflight tests](../../scripts/platform/preflight.test.mjs) in `pnpm check`. See the [operator checks](../runbooks/sandbox.md#read-only-project-checks) for live evidence. |
