@@ -67,7 +67,6 @@ if (first !== 'booked') throw new Error('Unexpected contract');
   },
   'api-client': {
     extension: 'mts',
-    dependency: 'openapi-fetch',
     source: `import { createApiClient, type paths } from '@careflow/api-client';
 const client = createApiClient('patient');
 export const route: keyof paths = '/appointments';
@@ -78,29 +77,39 @@ if (typeof client.GET !== 'function') throw new Error('Unexpected client');
   },
 };
 
+// Copy only declared runtime dependencies, each with its own beneath it. pnpm links a package's
+// dependencies beside its real location.
+function installDependencies({ dependencies = {} }, from, to) {
+  for (const name of Object.keys(dependencies)) {
+    const real = realpathSync(path.join(from, name));
+    const installed = path.join(to, name);
+    cpSync(real, installed, { recursive: true, dereference: true });
+    const manifest = JSON.parse(readFileSync(path.join(real, 'package.json'), 'utf8'));
+    const siblings = path.resolve(real, path.relative(name, '.'));
+    installDependencies(manifest, siblings, path.join(installed, 'node_modules'));
+  }
+}
+
 // Install the output outside the repository so nothing can resolve to the pnpm build.
-export function checkConsumer(name, bazel, workspace) {
-  const { extension, dependency, source } = consumers[name];
+export function checkConsumer(name, bazel, workspace, manifest) {
+  const { extension, source } = consumers[name];
   const root = mkdtempSync(path.join(tmpdir(), 'careflow-consumer-'));
   try {
-    const modules = path.join(root, 'node_modules');
-    if (dependency) {
-      // pnpm keeps a package and its own dependencies in one node_modules directory.
-      const store = path.dirname(
-        realpathSync(path.join(workspace, 'node_modules', dependency)),
-      );
-      cpSync(store, modules, { recursive: true, dereference: true });
-    }
-    const installed = path.join(modules, '@careflow', name);
+    const installed = path.join(root, 'node_modules/@careflow', name);
     cpSync(bazel, path.join(installed, 'dist'), { recursive: true, dereference: true });
-    cpSync(path.join(workspace, 'package.json'), path.join(installed, 'package.json'));
+    writeFileSync(path.join(installed, 'package.json'), JSON.stringify(manifest));
+    installDependencies(
+      manifest,
+      path.join(workspace, 'node_modules'),
+      path.join(installed, 'node_modules'),
+    );
     const file = 'consumer.' + extension;
     writeFileSync(path.join(root, file), source);
     const tsc = createRequire(path.resolve(workspace, 'package.json')).resolve(
       'typescript/bin/tsc',
     );
     const run = (...args) =>
-      execFileSync(process.execPath, args, { cwd: root, stdio: 'inherit' });
+      execFileSync(process.execPath, args, { cwd: root, encoding: 'utf8' });
     run(tsc, '--strict', '--module', 'node16', file);
     run(file.replace('ts', 'js'));
   } finally {
@@ -118,7 +127,7 @@ if (import.meta.main) {
     const failures = differences(pnpm, bazel, manifest);
     if (failures.length) throw new Error(name + '\n' + failures.join('\n'));
     for (const file of list(bazel)) console.log('identical ' + name + '/' + file);
-    checkConsumer(name, bazel, workspace);
+    checkConsumer(name, bazel, workspace, manifest);
     console.log(name + ' loads and type-checks in a consumer outside the repository.');
   }
 }
