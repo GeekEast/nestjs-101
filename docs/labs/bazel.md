@@ -1,0 +1,137 @@
+# Learn Bazel with one real target
+
+You change a comment in the wire contract. Which work must run again, and how do you prove that the rest can be reused? This lab answers that with `//packages/contracts:contracts`. Complete the [setup](../engineering/bazel.md#setup) first. Run commands from the repository root in PowerShell or a Linux shell.
+
+## Words you need
+
+A **package** is a directory with a `BUILD.bazel` file. A **target** is something declared in it. A **label** names a target, such as `//packages/contracts:contracts`. An **action** is one command with declared **inputs** and **outputs**. Rules turn targets into actions.
+
+```mermaid
+flowchart LR
+  L[Loading reads BUILD files] --> A[Analysis turns targets into actions]
+  A --> E[Execution runs or reuses actions]
+  E --> LC[Local action cache]
+  E --> DC[Disk cache]
+  R[Repository cache holds downloads] --> L
+```
+
+## Concepts in CareFlow
+
+| Concept | Problem it solves | In CareFlow | Without it | Cost, failure mode and when to avoid it |
+|---|---|---|---|---|
+| Packages, targets and labels | Naming buildable things precisely | `packages/contracts/BUILD.bazel` declares `contracts` | Scripts refer to directories and guess their contents | One more file per package. Avoid splitting a package into tiny targets before a consumer needs it |
+| Inputs and outputs | Knowing when a result is still valid | `srcs`, the tsconfig chain and `@types/node` go in. JavaScript, declarations and maps come out | A tool compares timestamps or rebuilds everything | Options that change outputs are mirrored from `tsconfig.json`. A mismatch fails validation on Linux |
+| Actions | Separating work so each piece can be reused | `TsProject` compiles. `CopyFile` places a source in the output tree | One opaque script always runs in full | A `genrule` around `pnpm build` is one large action. Avoid it |
+| Providers | Passing typed facts between rules | `ts_project` returns `JsInfo`, which a later API target will consume | Rules search directories for each other's files | Custom providers need maintenance. Use the ones from the rule sets |
+| Toolchains | Choosing the compiler and runtime for the platform | Bazel downloads the pinned Node.js. TypeScript comes from the pnpm lockfile | The globally installed Node.js decides the result | Larger first download and a second Node.js pin to keep equal |
+| Bzlmod | Resolving versions of rule sets | `MODULE.bazel` declares them and the lockfile records the result | Copied download snippets with hidden order effects | Lockfile conflicts. Regenerate the file instead of merging by hand |
+| Dependency graph | Answering what a change affects | `deps` and `rdeps` queries | Hand-written path filters | Only as accurate as the declarations. Unmigrated packages are invisible |
+| Sandboxing | Catching undeclared inputs | Linux runs actions in a sandbox. Windows has none | A leftover file hides a missing dependency. Exercise 1 reproduces it | Extra file work per action. Never treat a Windows pass as proof |
+| Hermeticity | Making the declared inputs the whole story | Pinned tools, no `dist`, and a Linux compile with no network interface except loopback | Results depend on the machine | Partial here. See the [known limits](../engineering/bazel.md#known-limits) |
+| Reproducibility | Getting identical bytes from identical inputs | CI checks that Bazel matches pnpm on each platform. Matching Windows and Linux hashes were compared once by hand | Caches and digests churn | Different from hermeticity. A hermetic action can still write a timestamp |
+| Action cache | Skipping work whose key is unchanged | The local cache remembers the last run. The disk cache keeps earlier ones | Switching back to an old branch recompiles | Disk use grows. An undeclared input gives a wrong hit |
+| Incremental builds | Running only invalidated actions | A contract edit runs two actions | Clean builds after every doubt | Small projects gain little. `tsc -b` is faster here today |
+
+## Experiments
+
+Predict the result before each run. Look at the `processes` line. `local` and `processwrapper-sandbox` mean an action ran. `internal` is bookkeeping such as symlinks.
+
+### 1. Read the graph
+
+```sh
+bazelisk query "kind('source file', deps(//packages/contracts:contracts)) intersect //packages/...:*"
+bazelisk query "rdeps(//packages/..., //packages/contracts:src/index.ts)"
+bazelisk cquery //packages/contracts:contracts --output=files
+bazelisk aquery "mnemonic('TsProject', //packages/contracts:contracts)"
+```
+
+`query` reads the declared graph before configuration. Expect the source file and `tsconfig.json`. `cquery` works after configuration, so it knows the platform and output paths. `aquery` prints the exact compiler command, inputs and environment. Use `query` for impact, `cquery` when a `select` matters and `aquery` when a cache key surprises you.
+
+### 2. Change nothing
+
+Build twice. The second run reports only `internal` processes. Analysis reuse shows as `0 packages loaded, 0 targets configured`.
+
+### 3. Change a comment, then undo it
+
+Add a comment to `packages/contracts/src/index.ts` and build. Expect two executed actions, the copy and the compile. Undo it and build. Expect `2 disk cache hit`. The local action cache remembers only the latest run of each action. The disk cache still has the older result.
+
+### 4. Change something unrelated
+
+Edit `apps/web/src/main.tsx` and build the contract. Nothing executes, because that file is not in the graph. This shows isolation for one target. It says nothing yet about whether Web itself needs building, since Web has no Bazel target.
+
+### 5. Hide an input
+
+Create `packages/contracts/src/extra.ts`, import it from `index.ts` and replace the glob with `srcs = ["src/index.ts"]`. Expect `TS2307: Cannot find module './extra'` even though the file exists. Restore all three edits.
+
+### 6. Change the tools
+
+Add `"removeComments": true` to `tsconfig.base.json` and build. The compile runs because the base file is a declared input. Restore it. Then set `typescript.deps(version = "5.9.2")` in `MODULE.bazel` and build. Bazel fetches that compiler and compiles again. Restore `MODULE.bazel` and its lockfile.
+
+### 7. Separate the caches
+
+```sh
+bazelisk clean
+bazelisk build //packages/contracts:contracts
+bazelisk clean
+bazelisk build --nofetch --disk_cache= //packages/contracts:contracts
+```
+
+The first build restores seven actions from the disk cache. The second executes seven, using packages already downloaded. This shows only that Bazel fetches nothing more. `--nofetch` and proxy variables do not stop a compiler from opening its own connection.
+
+On Linux, block networking in the kernel instead. The script needs `jq`. It refuses to run if any interface except loopback exists, and it fails unless the compiler really executed.
+
+```sh
+bazelisk shutdown
+sudo unshare --net -- bash -c 'ip link set lo up && exec sudo -u "$0" env "HOME=$1" "PATH=$2" bash scripts/bazel/offline.sh' "$USER" "$HOME" "$PATH"
+```
+
+Shut Bazel down first. A server started earlier would keep its old network access. Windows has no equivalent check here.
+
+### 8. Compare with pnpm
+
+```sh
+bazelisk build //packages/contracts:contracts
+pnpm --filter @careflow/contracts build
+pnpm exec node scripts/bazel/compare.mjs
+```
+
+Expect four `identical` lines and a passing consumer. The script compares both file lists and every byte, ignoring only `tsconfig.tsbuildinfo`. It checks the entry points in `package.json`. Then it installs the Bazel output in a temporary directory outside the repository, type-checks an import by package name and loads it. Add an empty `extra.js` to the Bazel output and run it again. Expect `only in Bazel src/extra.js`.
+
+## Measured results
+
+Single runs on one Windows 11 workstation with Bazel 9.4.0, recorded on 2026-12-24. Treat differences under a few hundred milliseconds as noise. The disk cache started empty.
+
+| Change | Time | Executed | Reused |
+|---|---|---|---|
+| Clean outputs, tools already downloaded | 2.5 s | 7 | None |
+| Nothing | 0.4 s | 0 | Everything |
+| Contract comment | 1.1 s | 2 | Tools and type packages |
+| Contract type | 1.2 s | 2 | Tools and type packages |
+| Undo a contract edit | 0.3 s | 0 | 2 from the disk cache |
+| Web source | 0.3 s | 0 | Everything |
+| `removeComments` in the base tsconfig | 1.2 s | 2 | Source copy and packages |
+| TypeScript 5.9.2 | 1.6 s | 2 | 3 from the local action cache |
+| Node.js 24.22.1 | 1.6 s | 1 | 6 from the local action cache |
+| Clean outputs, warm disk cache | 1.6 s | 0 | 7 from the disk cache |
+| Clean outputs, no disk cache, Bazel downloads disabled | 2.0 s | 7 | Downloads only |
+| After `clean --expunge`, no disk cache | 7.9 s | 7 | Downloads only |
+
+The tool rows had their downloads cached from an earlier run. The first Linux build in a container, including every download, took 41 s.
+
+| Existing pnpm build | Time | Projects compiled |
+|---|---|---|
+| Contracts, clean | 0.4 s | 1 |
+| All six projects, clean | 3.6 to 4.4 s | 6 |
+| All, unchanged | 0.1 s | 0 |
+| All, contract comment | 0.5 s | Contracts only |
+| All, contract type | 2.2 s | Contracts, API and integration tests |
+| All, Web comment | 0.7 s | Web only |
+
+`tsc -b` already avoids recompiling consumers when declarations stay the same. Bazel loses on speed at this size. What it adds is a queryable graph, results shared between branches and worktrees, and detection of undeclared inputs.
+
+## Exercises
+
+1. Run `bazelisk cquery "deps(//packages/contracts:contracts)" --output=label_kind` and find the target that supplies `@types/node`. Remove it from `deps` and build with `--disk_cache=`. Linux fails with `TS2688`, because `tsconfig.base.json` asks for the `node` types. Windows passes until you run `bazelisk clean`. Explain what the sandbox changed.
+2. On Linux change `source_map` to `False`. Expect the options validator to fail before you can ship a missing source map. Explain why Windows does not catch it.
+3. Build in one worktree, then in a second one at the same commit. Expect disk cache hits. Explain which cache made that possible and why the local action cache could not.
+4. Write down what evidence you would need, beyond a cache hit, before leaving a deployed API image unchanged. Compare your answer with the release boundaries in [ADR 0015](../decisions/0015-web-delivery.md).

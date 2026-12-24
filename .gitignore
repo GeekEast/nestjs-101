@@ -23,3 +23,7 @@ backend.local.tf
 /.agents/skills/impeccable/
 /.impeccable/*
 !/.impeccable/config.json
+
+# Bazel output links and personal settings
+/.bazel/
+/user.bazelrc

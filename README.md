@@ -61,7 +61,7 @@ pnpm --filter @careflow/api build
 pnpm --filter @careflow/integration test:system
 ```
 
-Each project writes to its own `dist/`. Use `pnpm clean` to clear compiled output. The [workspace graph](docs/architecture.md#workspace-boundaries) explains the package dependencies.
+Each project writes to its own `dist/`. Use `pnpm clean` to clear compiled output. The [workspace graph](docs/architecture.md#workspace-boundaries) explains the package dependencies. [Bazel](docs/engineering/bazel.md) builds the first package beside pnpm. Try the [Bazel lab](docs/labs/bazel.md).
 
 ## Progressive milestones
 

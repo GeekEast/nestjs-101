@@ -1,0 +1,81 @@
+name: Bazel foundation
+
+# Runs beside Verify CareFlow. The pnpm build remains the release path.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    # Single release records have their own pull_request workflow in dev-promotion.yml.
+    paths-ignore:
+      - infra/environments/dev/release.json
+      - infra/environments/dev/web-release.json
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bazel-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  bazel:
+    name: bazel (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            asset: bazelisk-linux-amd64
+            sha256: 37c6c243a5a0d2cb6a16a74012c108c47ae9eb5c0455251881e66e7f393a4ce1
+          - os: windows-latest
+            asset: bazelisk-windows-amd64.exe
+            sha256: 19ec714cfaae7bffbf9379c4f19cf7f7b22fce7f2573950f6815cb0da977e398
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    env:
+      # Git Bash would otherwise rewrite labels such as //packages/contracts.
+      MSYS_NO_PATHCONV: 1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install verified Bazelisk
+        env:
+          ASSET: ${{ matrix.asset }}
+          SHA256: ${{ matrix.sha256 }}
+        run: |
+          mkdir bin && cd bin
+          curl -fsSL --retry 3 "https://github.com/bazelbuild/bazelisk/releases/download/v1.31.0/$ASSET" -o "$ASSET"
+          echo "$SHA256  $ASSET" | sha256sum -c
+          case "$ASSET" in *.exe) mv "$ASSET" bazelisk.exe ;; *) mv "$ASSET" bazelisk && chmod +x bazelisk ;; esac
+          pwd -W 2>/dev/null >> "$GITHUB_PATH" || pwd >> "$GITHUB_PATH"
+        working-directory: ${{ runner.temp }}
+      # Runs before any pnpm install so host packages and dist output cannot help.
+      - name: Build from a clean checkout
+        run: bazelisk build --config=ci //packages/...
+      # The new network namespace has only loopback, so the compiler cannot reach out either.
+      # unshare fails the step if the runner cannot provide that isolation.
+      - name: Compile again with networking blocked by the kernel
+        if: runner.os == 'Linux'
+        run: |
+          bazelisk shutdown
+          sudo unshare --net -- bash -c 'ip link set lo up && exec sudo -u "$0" env "HOME=$1" "PATH=$2" bash scripts/bazel/offline.sh' "$USER" "$HOME" "$PATH"
+      # Windows has no such isolation here. This only shows that Bazel needs no further fetches.
+      - name: Compile again from downloaded dependencies
+        if: runner.os == 'Windows'
+        run: |
+          bazelisk clean
+          bazelisk build --config=ci --nofetch --disk_cache= //packages/...
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: package.json
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - name: Compare with the pnpm build on this platform
+        run: |
+          pnpm install --frozen-lockfile --filter @careflow/contracts
+          pnpm --filter @careflow/contracts build
+          node scripts/bazel/compare.mjs

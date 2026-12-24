@@ -88,7 +88,8 @@ test('Claude design hooks skip absent installs and pass each event to the shared
       const actual = execFileSync(bash, ['-c', handlers[0].command], {
         cwd: dirname(launcher),
         env: { ...process.env, CLAUDE_PROJECT_DIR: root },
-        input,
+        // An absent launcher exits without reading, so writing to it can fail with EPIPE.
+        input: installed ? input : undefined,
         encoding: 'utf8',
       });
       assert.equal(actual, installed ? input : '');

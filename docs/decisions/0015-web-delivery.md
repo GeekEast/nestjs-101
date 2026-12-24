@@ -24,4 +24,4 @@ Independent rollback requires backward-compatible APIs. An old browser tab may r
 
 ## Revisit
 
-Separate registries when publishing authority changes. Consider a fully static origin if the private edge is retired. Measure clean build time, dependency fan-out and cache misses before adding Bazel. See the [release and recovery procedure](../runbooks/web-delivery.md).
+Separate registries when publishing authority changes. Consider a fully static origin if the private edge is retired. [ADR 0025](0025-bazel-foundation.md) replaces the Bazel deferral above. The release boundaries here still apply. See the [release and recovery procedure](../runbooks/web-delivery.md).

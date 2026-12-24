@@ -1,0 +1,57 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { differences } from '../bazel/compare.mjs';
+
+const read = (file) => readFileSync(file, 'utf8');
+
+test('Bazel uses the Node.js release pinned in package.json', () => {
+  const [, version] = read('MODULE.bazel').match(/node\.toolchain\(node_version = "([^"]+)"\)/);
+  assert.equal(version, JSON.parse(read('package.json')).engines.node);
+  assert.ok(read('MODULE.bazel.lock').includes(`"${version}-linux_amd64"`));
+});
+
+test('Bazel pins an exact release and keeps rule telemetry off', () => {
+  assert.match(read('.bazelversion').trim(), /^\d+\.\d+\.\d+$/);
+  assert.match(read('.bazelrc'), /^common --repo_env=DO_NOT_TRACK=1$/m);
+});
+
+test('the artifact check rejects extra, missing and changed contract files', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'careflow-compare-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const manifest = JSON.parse(read('packages/contracts/package.json'));
+  const trees = ['pnpm', 'bazel'].map((name) => join(root, name));
+  const write = (dir, file, text) => {
+    mkdirSync(dirname(join(dir, file)), { recursive: true });
+    writeFileSync(join(dir, file), text);
+  };
+  const reset = () => {
+    for (const dir of trees) {
+      rmSync(dir, { recursive: true, force: true });
+      for (const file of ['src/index.js', 'src/index.d.ts']) write(dir, file, file);
+      write(dir, 'tsconfig.tsbuildinfo', dir);
+    }
+  };
+  const [pnpm, bazel] = trees;
+  const check = () => differences(pnpm, bazel, manifest);
+
+  reset();
+  assert.deepEqual(check(), []);
+
+  write(bazel, 'src/extra.js', '');
+  assert.deepEqual(check(), ['only in Bazel src/extra.js']);
+
+  reset();
+  for (const dir of trees) rmSync(join(dir, 'src/index.d.ts'));
+  assert.deepEqual(check(), [
+    'pnpm lacks entry point src/index.d.ts',
+    'Bazel lacks entry point src/index.d.ts',
+  ]);
+
+  reset();
+  write(pnpm, 'src/index.js.map', '');
+  write(bazel, 'src/index.js', 'changed');
+  assert.deepEqual(check(), ['different bytes src/index.js', 'only in pnpm src/index.js.map']);
+});
