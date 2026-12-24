@@ -16,6 +16,7 @@ import {
 } from './identity';
 import { ClinicianSchedule } from '../clinician/schedule';
 import { WaitingRoom } from '../room/room';
+import { VisitHistory } from '../visits/history';
 import './portal.css';
 
 export function Portal({ clinician }: { clinician: boolean }) {
@@ -161,14 +162,17 @@ export function Portal({ clinician }: { clinician: boolean }) {
     </footer>
   );
 
-  if (member && new URLSearchParams(location.search).get('view') === 'waiting')
+  const view = new URLSearchParams(location.search).get('view');
+  if (member && (view === 'waiting' || view === 'history')) {
+    const Page = view === 'waiting' ? WaitingRoom : VisitHistory;
     return (
       <div className="portal workspace">
         {header}
-        <WaitingRoom member={member} key={actor} checking={checking} recheck={account} />
+        <Page member={member} key={actor} checking={checking} recheck={account} />
         {footer}
       </div>
     );
+  }
   if (practitioner)
     return (
       <div className="portal workspace staff">

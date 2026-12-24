@@ -28,7 +28,7 @@ IAM-001:
   source: apps/api/src/access/access.ts
   anchor: actor.clinic !== clinic
 IAM-002:
-  rule: Only the patient and the assigned practitioner can read that appointment's chart. Notes stay out of event payloads and audit entries.
+  rule: Only the patient and assigned practitioner can read the chart. Only the practitioner sees internal notes or drafts. Chart text stays out of events and audit.
   source: apps/api/src/appointments/domain.ts
   anchor: function canReadChart
 IAM-003:
@@ -40,9 +40,13 @@ CLN-001:
   source: apps/api/src/care/consultations.ts
   anchor: "@Post('complete')"
 CLN-002:
-  rule: Completion requires nonblank notes and no pending prescription request.
+  rule: Completion requires nonblank notes, no pending prescription request and a nonblank summary for a versioned chart.
   source: apps/api/src/appointments/domain.ts
   anchor: function requireComplete
+CLN-003:
+  rule: Versioned drafts require the reviewed revision on save and completion. Only completed visits publish a frozen summary to their patient.
+  source: apps/api/src/appointments/domain.ts
+  anchor: function checkRevision
 BIL-001:
   rule: Completing a consultation creates exactly one invoice for its appointment. The same pending invoice cannot be paid twice.
   source: apps/api/src/db/appointments.ts

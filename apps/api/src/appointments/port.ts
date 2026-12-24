@@ -6,7 +6,7 @@ export type Change =
   | { kind: 'rescheduled'; id: string; slotId: string; expectedVersion?: number }
   | { kind: 'cancelled'; id: string }
   | { kind: 'started'; id: string; arrivalId?: string }
-  | { kind: 'completed'; id: string; cents: number };
+  | { kind: 'completed'; id: string; cents: number; expectedRevision?: number };
 
 export abstract class Appointments {
   abstract commit(actor: Actor, change: Change): Promise<Appointment>;

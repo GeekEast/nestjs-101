@@ -29,3 +29,4 @@ Keep accepted history. Record a replacement in a new [decision](template.md) and
 | 0021 | [Share CareFlow presentation components across Web surfaces](0021-design-system.md) | Accepted |
 | 0022 | [Isolate browser sessions by preview host](0022-preview-sessions.md) | Superseded |
 | 0023 | [Separate patient and clinician browser sessions](0023-portal-sessions.md) | Accepted |
+| 0024 | [Publish the reviewed consultation summary at completion](0024-visit-summary.md) | Accepted |

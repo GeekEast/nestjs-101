@@ -59,6 +59,8 @@ Read [the context strategy](../apps/api/src/access/clinic.ts) and [guard](../app
 
 Start `pnpm start care` and run `pnpm demo care`. Read [the state machine](../apps/api/src/appointments/domain.ts), [chart edits](../apps/api/src/care/consultations.ts) and [billing](../apps/api/src/care/billing.ts).
 
+For a [versioned summary](runbooks/web-delivery.md#visit-history-and-consultation-summary), save `POST /appointments/{id}/notes` with `notes`, `summary`, optional `followUp` and `expectedRevision: 0`. Pass the returned revision as `expectedRevision` on subsequent saves and as a query parameter on completion. Compare patient and clinician chart reads before and after completion. Page through `GET /visits?limit=8&offset=0`. The following notes-only lab remains compatible.
+
 Starting from the step 1 requests with appropriate identities, use `/appointments/{id}` as the prefix.
 
 | Actor | POST suffix and body | Expected effect |

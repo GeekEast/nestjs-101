@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as fc from 'fast-check';
 import type { Fact } from '@careflow/contracts';
-import { apply, canReadChart, replay } from '../src/appointments/domain';
+import { apply, canReadChart, chartFor, replay } from '../src/appointments/domain';
 
 const booked: Fact = {
   eventId: '1',
@@ -43,6 +43,45 @@ test('[EVT-001] replay matches resuming from every snapshot of a generated legal
       },
     ),
     { numRuns: 100, seed: 1702 },
+  );
+});
+
+test('[IAM-002 CLN-003] patient output is independent of internal notes and unpublished drafts', () => {
+  fc.assert(
+    fc.property(
+      fc.string(),
+      fc.string(),
+      fc.string(),
+      fc.constantFrom('scheduled', 'in_progress', 'completed', 'cancelled' as const),
+      (notes, summary, followUp, status) => {
+        const visit = { ...replay([booked]), status } as ReturnType<typeof replay>;
+        const chart = {
+          notes,
+          summary,
+          followUp,
+          revision: 3,
+          prescription: 'none' as const,
+          documents: [],
+          extraPrivate: notes,
+        };
+        const visible = chartFor(
+          { id: 'p', clinic: 'north', role: 'patient', claims: [] },
+          visit,
+          chart,
+        );
+        assert.deepEqual(visible, {
+          notes: '',
+          prescription: 'none',
+          documents: [],
+          ...(status === 'completed' ? { summary, followUp } : {}),
+        });
+        assert.equal(
+          chartFor({ id: 'd', clinic: 'north', role: 'practitioner', claims: [] }, visit, chart)
+            .notes,
+          notes,
+        );
+      },
+    ),
   );
 });
 

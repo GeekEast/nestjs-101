@@ -464,6 +464,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/visits': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['VisitHistoryController_list'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/waiting-room/join': {
     parameters: {
       query?: never;
@@ -528,8 +544,12 @@ export interface components {
     };
     ChartView: {
       documents: string[];
+      followUp?: string;
+      /** @description Internal notes. Always empty for patient callers. */
       notes: string;
       prescription: string;
+      revision?: number;
+      summary?: string;
     };
     CheckIn: {
       expectedVersion: number;
@@ -596,8 +616,12 @@ export interface components {
       slotId: string;
     };
     Notes: {
+      /** @description Required after the first versioned save. */
+      expectedRevision?: number;
+      followUp?: string;
       /** @example Synthetic encounter only */
       notes: string;
+      summary?: string;
     };
     PatientInput: {
       allergies?: Record<string, never>;
@@ -703,6 +727,19 @@ export interface components {
       id: string;
       /** Format: date-time */
       startsAt: string;
+    };
+    VisitRecord: {
+      /** Format: date-time */
+      completedAt: string;
+      /** Format: uuid */
+      doctorId: string;
+      /** Format: uuid */
+      id: string;
+      name: string;
+      /** Format: date-time */
+      startsAt: string;
+      /** @enum {string} */
+      status: 'completed';
     };
   };
   responses: never;
@@ -909,7 +946,10 @@ export interface operations {
   };
   ConsultationsController_complete: {
     parameters: {
-      query?: never;
+      query?: {
+        /** @description Required after the first versioned save. */
+        expectedRevision?: number;
+      };
       header?: {
         /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
         'x-careflow-portal'?: 'patient' | 'clinician';
@@ -1032,7 +1072,9 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/json': components['schemas']['ChartView'];
+        };
       };
     };
   };
@@ -1638,6 +1680,32 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+    };
+  };
+  VisitHistoryController_list: {
+    parameters: {
+      query?: {
+        limit?: number;
+        offset?: number;
+      };
+      header?: {
+        /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
+        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-clinic'?: 'north' | 'south';
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['VisitRecord'][];
+        };
       };
     };
   };

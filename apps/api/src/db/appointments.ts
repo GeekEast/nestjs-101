@@ -117,7 +117,7 @@ export class SqlAppointments implements Appointments {
         }
         if (change.kind === 'completed') {
           const { chart } = await tx.findOneByOrFail(ChartRow, { clinic, appointmentId: id });
-          requireComplete(chart);
+          requireComplete(chart, change.expectedRevision);
           await tx.query(
             'INSERT INTO invoices(appointment_id,clinic,cents) VALUES ($1,$2,$3)',
             [id, clinic, change.cents],

@@ -53,7 +53,26 @@ async function mock(context) {
     if (['slots', 'availability'].includes(path)) return send([]);
     if (path === 'visit')
       return send({ state: { status: state.done ? 'completed' : 'scheduled' } });
-    if (path === 'chart') return send({ notes: state.notes });
+    if (path === 'visits')
+      return send(
+        state.done
+          ? [
+              {
+                ...visit,
+                name: who === 'patient' ? doctor.name : patient.name,
+                completedAt: visit.startsAt,
+                status: 'completed',
+              },
+            ]
+          : [],
+      );
+    if (path === 'chart')
+      return send({
+        notes: who === 'patient' ? '' : state.notes,
+        summary: state.summary,
+        followUp: state.followUp,
+        revision: state.revision ?? 0,
+      });
     if (path === 'consultation-room') {
       if (state.expired) return send({}, 401);
       if (state.offline) return send({}, 503);
@@ -84,8 +103,14 @@ async function mock(context) {
     } else if (path === 'start') {
       expect(url.searchParams.get('arrivalId')).toBe('latest');
       state.phase = 'in_progress';
-    } else if (path === 'notes') state.notes = req.postDataJSON().notes;
-    else if (path === 'complete') {
+    } else if (path === 'notes') {
+      const body = req.postDataJSON();
+      if (state.stale) return send({}, 409);
+      expect(body.expectedRevision).toBe(0);
+      Object.assign(state, body, { revision: 1 });
+      return send({ ...body, revision: 1 }, 201);
+    } else if (path === 'complete') {
+      expect(url.searchParams.get('expectedRevision')).toBe('1');
       state.done = true;
       state.phase = null;
     } else throw Error(path);
@@ -94,6 +119,57 @@ async function mock(context) {
   return state;
 }
 
+test('stale edits retain the local text and prevent publication', async ({ page, context }) => {
+  const state = await mock(context);
+  state.phase = 'in_progress';
+  state.stale = true;
+  await page.goto('/clinician?view=waiting');
+  await page.getByLabel('Internal notes').fill('Local draft');
+  await page.getByLabel('Consultation summary').fill('Demo');
+  await button(page, 'Save draft').click();
+  await expect(page.getByText(/changed elsewhere/)).toBeVisible();
+  await expect(button(page, 'Complete consultation')).toBeDisabled();
+  await expect(page.getByLabel('Internal notes')).toHaveValue('Local draft');
+  expect(state.writes).toEqual(['notes']);
+});
+
+test('visit history handles empty pages, older visits and rebooking with the same clinician', async ({
+  page,
+  context,
+}, info) => {
+  await mock(context);
+  await page.goto('/patient?view=history');
+  await expect(page.getByText(/No completed visits yet/)).toBeVisible();
+  const doctorId = '10000000-0000-4000-8000-100000000000';
+  await page.route('**/api/visits?**', (r) => {
+    const offset = Number(new URL(r.request().url()).searchParams.get('offset'));
+    return r.fulfill({
+      json: Array.from({ length: 9 - offset }, (_, i) => ({
+        ...visit,
+        doctorId,
+        name: doctor.name,
+        id: 'visit-' + (offset + i),
+        completedAt: visit.startsAt,
+        status: 'completed',
+      })),
+    });
+  });
+  await page.route('**/api/practitioners?**', (r) =>
+    r.fulfill({ json: [{ ...doctor, id: doctorId }] }),
+  );
+  await page.route('**/api/appointments?**', (r) => r.fulfill({ json: [] }));
+  await page.reload();
+  await button(page, 'Older visits').click();
+  await expect(page.locator('.history-row')).toHaveCount(1);
+  await page.locator('.history-row').click();
+  await expect(page.getByText('No summary was provided for this visit.')).toBeVisible();
+  await inspect(page, info, 'history-legacy');
+  const request = page.waitForRequest((r) => r.url().includes('/api/slots?'));
+  await page.getByRole('link', { name: 'Book again with Dr Mia Chen' }).click();
+  expect(new URL((await request).url()).searchParams.get('doctorId')).toBe(doctorId);
+  await expect(page.locator('.clinician-picker summary')).toContainText(doctor.name);
+});
+
 test('an expired session clears the active chart and unsaved draft', async ({
   page,
   context,
@@ -101,12 +177,12 @@ test('an expired session clears the active chart and unsaved draft', async ({
   const state = await mock(context);
   state.phase = 'in_progress';
   await page.goto('/clinician?view=waiting');
-  await page.getByLabel('Consultation notes').fill('Draft only');
+  await page.getByLabel('Internal notes').fill('Draft only');
   state.expired = true;
   await button(page, 'Refresh').click();
   await expect(button(page, 'Sign in')).toBeVisible();
   await expect(page.getByText(patient.name)).toHaveCount(0);
-  await expect(page.getByLabel('Consultation notes')).toHaveCount(0);
+  await expect(page.getByLabel('Internal notes')).toHaveCount(0);
   expect(state.writes).toEqual([]);
 });
 
@@ -139,20 +215,37 @@ test('both portals follow one visit and protect unsaved notes', async ({
   await button(staff, 'Call patient').click();
   await expect(page.getByText('Your clinician has called you')).toBeVisible({ timeout: 10000 });
   await button(staff, 'Start consultation').click();
-  const notes = staff.getByLabel('Consultation notes');
+  const notes = staff.getByLabel('Internal notes');
   await notes.fill('Synthetic note');
   await staff.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
   await expect(notes).toHaveValue('Synthetic note');
   await expect(button(staff, 'Complete consultation')).toBeDisabled();
-  await button(staff, 'Save notes').click();
-  await expect(staff.getByText('Notes saved')).toBeVisible();
+  await staff.getByLabel('Consultation summary').fill('Shared with River');
+  await staff
+    .getByLabel('Follow-up instructions', { exact: false })
+    .fill('Return for a demo visit');
+  await button(staff, 'Save draft').click();
+  await expect(staff.getByText('Draft saved')).toBeVisible();
   await inspect(staff, info, 'waiting-active');
   await staff.setViewportSize({ width: 320, height: 750 });
   await inspect(staff, info, 'waiting-compact');
   await button(staff, 'Complete consultation').click();
+  const preview = staff.getByRole('dialog');
+  await expect(preview).toContainText('Shared with River');
+  await expect(preview).toContainText('Return for a demo visit');
+  await expect(preview).not.toContainText('Synthetic note');
   await button(staff, 'Yes, complete consultation').click();
   await expect(staff.getByText('Waiting (0)')).toBeVisible();
   await expect(page.getByText('Consultation complete')).toBeVisible({ timeout: 10000 });
+  for (const tab of [page, staff]) {
+    await tab.getByRole('link', { name: 'Visit history' }).click();
+    await tab.getByRole('button', { name: /Completed/ }).click();
+    await expect(tab.getByText('Shared with River')).toBeVisible();
+    await expect(tab.getByText('Return for a demo visit')).toBeVisible();
+    await expect(tab.getByText('Synthetic note')).toHaveCount(tab === staff ? 1 : 0);
+    await expect(tab.locator('textarea')).toHaveCount(0);
+    await inspect(tab, info, tab === page ? 'patient-history' : 'clinical-history');
+  }
   expect(state.writes).toEqual(['check-in', 'call', 'start', 'notes', 'complete']);
 });
 
