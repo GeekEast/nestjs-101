@@ -27,6 +27,16 @@ function list(dir) {
     .sort();
 }
 
+// Started by the Dockerfile, the charts and a worker thread. No import or export mentions them.
+const deployed = {
+  '@careflow/api': [
+    'src/main.js',
+    'src/cloud/run.js',
+    'src/db/migrate.js',
+    'src/care/pdf.worker.js',
+  ],
+};
+
 // TypeScript looks for declarations beside a JavaScript entry point that names none.
 function entryPoints({ main, types, exports }) {
   const targets = [main, types, ...Object.values(exports)]
@@ -41,9 +51,9 @@ function entryPoints({ main, types, exports }) {
 export function differences(pnpm, bazel, manifest) {
   const [expected, actual] = [list(pnpm), list(bazel)];
   const failures = [];
-  for (const file of entryPoints(manifest)) {
-    if (!expected.includes(file)) failures.push('pnpm lacks entry point ' + file);
-    if (!actual.includes(file)) failures.push('Bazel lacks entry point ' + file);
+  for (const file of [...entryPoints(manifest), ...(deployed[manifest.name] ?? [])]) {
+    if (!expected.includes(file)) failures.push('pnpm lacks ' + file);
+    if (!actual.includes(file)) failures.push('Bazel lacks ' + file);
   }
   for (const file of expected) {
     if (!actual.includes(file)) failures.push('only in pnpm ' + file);
