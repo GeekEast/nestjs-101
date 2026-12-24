@@ -20,6 +20,7 @@ concurrency:
 
 jobs:
   bazel:
+    name: bazel (${{ matrix.os }})
     strategy:
       fail-fast: false
       matrix:
