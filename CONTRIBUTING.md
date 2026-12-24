@@ -4,7 +4,7 @@ Use the pinned pnpm version and Docker Compose. Run `pnpm install --frozen-lockf
 
 Use English throughout the repository, in commit messages and in pull requests. Run `pnpm language:check` locally. CI rejects non-Latin scripts and CJK punctuation. Reviewers check English usage, including text written in other languages with Latin letters.
 
-Codex users can review the [optional agent hooks](docs/engineering/context.md#level-0-local-agent-hooks) for rule hints at prompt time and a local policy check after edits.
+Codex and Claude Code users can review the [optional agent hooks](docs/engineering/context.md#level-0-local-agent-hooks) for rule hints at prompt time and a local policy check after edits.
 
 ## Updating runtime pins
 

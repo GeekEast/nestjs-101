@@ -16,6 +16,19 @@ Read the intent, acceptance criteria and actual base-to-head diff. Also compare 
 
 Use the same viewport and synthetic scenario for comparisons. Identify the earlier Preview SHA separately. Never manufacture a before state. If only unrelated files changed, retain the original recorded SHA and explain the scope in the handoff. Re-record when the depicted behavior changes or its relevance is uncertain. A body-only edit should never trigger another recording.
 
+## Handoff between agents
+
+Both Codex and Claude Code assess the diff on every push. For a build-only change with no visible outcome, explain the skip in verification and omit the Demo section.
+
+When the current agent lacks Codex Capture, finish the checks and private smoke test it can run. Leave any existing Demo and its recorded SHA intact. Give the next operator a short handoff in the working conversation. Keep it out of public comments.
+
+- PR number, full head SHA, intended outcome and relevant acceptance criteria
+- Roles and public route paths, synthetic starting state and actions to demonstrate
+- Smoke result, any unverified step, known blockers and whether the last recording is stale
+- Recording pending, publishing authorization to recheck and any user acceptance still needed
+
+Never pass credentials, session state, browser profiles, signed links or private hostnames. Codex must independently check the live revision, create new synthetic sessions, repeat the smoke test and review the export before publishing. Reassess a changed head from the diff. Report a blocker if recording or publication is unavailable. No hook automatically starts another agent or uploads media.
+
 ## Establish the recording target
 
 1. Follow [private previews](private-previews.md#review-a-change) for a reviewed owner branch. Never grant a fork access or set `preview-ready` yourself. Pin the full GitHub PR `head.sha`. Ignore the synthetic merge ref. Wait for Cloud preflight and **Publish private preview** on that head. Discover the host with `pnpm dev:links --env preview`.
@@ -52,6 +65,6 @@ gh pr edit <number> --repo GeekEast/nestjs-101 --body-file body.md --attach ./de
 
 ## What runs where
 
-- **Repository** — [Agent instructions](../../AGENTS.md) and the PR template prompt active Codex sessions. The [helper](../../scripts/platform/pr-demo.mjs) reads GitHub and the sandbox and optionally writes a draft to stdout. It has no upload or deployment step.
+- **Repository** — [Agent instructions](../../AGENTS.md) and the PR template guide active Codex and Claude Code sessions. The [helper](../../scripts/platform/pr-demo.mjs) reads GitHub and the sandbox and optionally writes a draft to stdout. It has no upload or deployment step.
 - **Workstation** — Enable Capture and browser automation. Under Settings → Plugins → Capture → Pull request demos, choose **Always capture demos** for automatic drafts or **Ask each time** for prompts. Respect capture preferences. Public sharing requires separate user authorization for the destination. Use existing Tailscale access, [sandbox context](developer.md), GitHub CLI attachment and PR edit permissions, Argo Application read and preview Pod list access. Clinician login additionally needs authorized preview Pod access.
 - **Automation boundary** — No new CI job, secrets, hook or merge gate. Instructions run only during an active agent task. Unattended pushes would need a trusted runner with private connectivity, isolated browser and recording support, credential isolation and a separately authorized publisher. Keep these capabilities away from untrusted PR code.
