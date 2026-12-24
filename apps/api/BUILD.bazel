@@ -7,7 +7,11 @@ npm_link_all_packages(name = "node_modules")
 ts_config(
     name = "tsconfig",
     src = "tsconfig.json",
-    deps = ["//:tsconfig.base"],
+    deps = [
+        "//:tsconfig.base",
+        # The project reference in tsconfig.json.
+        "//packages/contracts:tsconfig",
+    ],
 )
 
 # The tsconfig compiles the application and its tests as one program, so this target does too.
