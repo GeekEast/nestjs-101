@@ -15,6 +15,7 @@ Use these terms in discussions, DTOs and reviews. [The ontology](ontology.md) re
 | Visit | Storage name for the current appointment snapshot. Prefer appointment in new domain language. | `appointments` table |
 | Consultation | The clinical phase between starting and completing the appointment. It shares the appointment ID. | `in_progress` and `completed` |
 | Chart | Appointment-scoped internal notes, summary draft, simulated prescription decision and document markers. | `ChartRow` |
+| Visit intake | Optional answers for one appointment. The patient can keep a private draft alongside the version shared with their clinician. | `charts.intake` |
 | Consultation summary | Patient-facing text and optional follow-up published at completion. The revision identifies the clinician's saved draft. | `chart.summary`, `chart.followUp`, `chart.revision` |
 | Prescription request | A simulated review that can be pending, approved or declined. Approval changes a status only. | `chart.prescription` |
 | Invoice | Amount owed for a completed appointment, in demo cents. | `invoices.appointment_id` |

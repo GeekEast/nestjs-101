@@ -47,6 +47,10 @@ CLN-003:
   rule: Versioned drafts require the reviewed revision on save and completion. Only completed visits publish a frozen summary to their patient.
   source: apps/api/src/appointments/domain.ts
   anchor: function checkRevision
+CLN-004:
+  rule: Only the patient may change intake before consultation start. Drafts stay private and the last submitted answers freeze at start.
+  source: apps/api/src/care/intake.ts
+  anchor: class IntakeService
 BIL-001:
   rule: Completing a consultation creates exactly one invoice for its appointment. The same pending invoice cannot be paid twice.
   source: apps/api/src/db/appointments.ts

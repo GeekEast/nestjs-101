@@ -28,7 +28,7 @@ export class SqlAppointments implements Appointments {
     );
     return rows.map((row) => row.payload);
   }
-  list(actor: Actor, filter: { status?: string; limit: number; offset: number }) {
+  async list(actor: Actor, filter: { status?: string; limit: number; offset: number }) {
     const q = this.db
       .getRepository(Visit)
       .createQueryBuilder('a')
@@ -36,12 +36,23 @@ export class SqlAppointments implements Appointments {
     if (actor.role === 'patient') q.andWhere('a.patientId=:id', { id: actor.id });
     if (actor.role === 'practitioner') q.andWhere('a.doctorId=:id', { id: actor.id });
     if (filter.status) q.andWhere('a.status=:status', { status: filter.status });
-    return q
-      .orderBy('a.startsAt', 'ASC')
+    q.orderBy('a.startsAt', 'ASC')
       .addOrderBy('a.id', 'ASC')
-      .take(filter.limit)
-      .skip(filter.offset)
-      .getMany();
+      .limit(filter.limit)
+      .offset(filter.offset);
+    if (actor.role !== 'patient' || filter.status !== 'scheduled') return q.getMany();
+    // One chart per appointment. Never put clinical text in the schedule.
+    const { entities, raw } = await q
+      .leftJoin('charts', 'c', 'c.clinic=a.clinic AND c."appointmentId"=a.id')
+      .addSelect(
+        `CASE WHEN c.intake ? 'draft' THEN 'draft' WHEN c.intake ? 'submitted' THEN 'submitted' END`,
+        'intake_status',
+      )
+      .getRawAndEntities();
+    return entities.map((row, i) => ({
+      ...row,
+      intakeStatus: raw[i].intake_status ?? undefined,
+    }));
   }
   commit(actor: Actor, change: Change) {
     return traced('appointment.commit', () =>
@@ -114,6 +125,14 @@ export class SqlAppointments implements Appointments {
           });
         } else {
           await tx.update(Visit, { clinic, id }, next);
+        }
+        if (change.kind === 'started' || change.kind === 'cancelled') {
+          // A private draft is no longer editable or useful. Never promote it on start.
+          await tx.query(
+            `UPDATE charts SET intake=intake-'draft'
+            WHERE clinic=$1 AND "appointmentId"=$2 AND intake ? 'draft'`,
+            [clinic, id],
+          );
         }
         if (change.kind === 'completed') {
           const { chart } = await tx.findOneByOrFail(ChartRow, { clinic, appointmentId: id });

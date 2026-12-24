@@ -223,6 +223,17 @@ export class CompletedVisits1780000000006 implements MigrationInterface {
   }
 }
 
+export class VisitIntake1780000000007 implements MigrationInterface {
+  async up(q: QueryRunner) {
+    await q.query(
+      `ALTER TABLE charts ADD COLUMN intake jsonb NOT NULL DEFAULT '{"revision":0}'`,
+    );
+  }
+  async down(q: QueryRunner) {
+    await q.query('ALTER TABLE charts DROP COLUMN intake');
+  }
+}
+
 export function databaseOptions(url: string) {
   return {
     type: 'postgres' as const,
@@ -236,6 +247,7 @@ export function databaseOptions(url: string) {
       Availability1780000000004,
       ConsultationRoom1780000000005,
       CompletedVisits1780000000006,
+      VisitIntake1780000000007,
     ],
     poolSize: 5,
     connectTimeoutMS: 3000,

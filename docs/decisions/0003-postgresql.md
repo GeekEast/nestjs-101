@@ -26,6 +26,12 @@ Two partial unique indexes enforce one arrival per patient and one called or sta
 
 Apply the additive migration before rolling the API and then Web. Index creation briefly blocks writers at lab scale. Older APIs can still start visits directly, so finish their rollout before using the room. Existing in-progress visits without an arrival remain accessible through the care API. Roll back Web first and keep the schema. Dropping the columns loses live check-ins.
 
+## Pre-consultation intake
+
+Keep a separate JSONB column on the existing appointment-scoped chart. The patient owns a draft and the latest submission, with a single intake revision for competing patient writes. Separating this column from clinician text prevents older chart updates from overwriting answers. The appointment lock serializes saves with start and cancellation. Both remove the draft. Only a scheduled visit accepts changes, so the last submission itself serves as the frozen snapshot. This deliberately retains no edit history. Successful edits and audit metadata commit together. No downstream service needs the answers. Only existing lifecycle facts enter the outbox.
+
+Apply the additive migration before API rollout. Existing rows default to revision zero. Wait for API rollout before enabling the new Web journey. Older API processes cannot clear drafts on start or cancellation. Roll back Web first and retain the column. Dropping it destroys submissions.
+
 ## Revisit
 
 For variable duration, evaluate range exclusion constraints. For stale clients, add expected-version semantics. Require overlapping and adjacent-window race tests before replacing the current indexes.

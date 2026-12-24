@@ -20,6 +20,30 @@ import './stories.css';
 export default { title: 'CareFlow/System' } satisfies Meta;
 type Story = StoryObj;
 
+export const VisitPreparation: Story = {
+  render: () => (
+    <Page title="Prepare for your visit">
+      <Card>
+        <h2 className="cf-heading">Dr Mia Chen</h2>
+        <p>Optional before check-in. Use fictional details only.</p>
+        <TextField label="Reason for visit" defaultValue="Review my exercise plan" />
+        <div className="examples">
+          <Button>Share with clinician</Button>
+          <Button variant="secondary">Save draft</Button>
+        </div>
+      </Card>
+      <Alert tone="success">Draft saved. Only you can see these edits.</Alert>
+      <Alert tone="warning">
+        Your answers or visit changed. Reload the latest version before editing again.
+      </Alert>
+      <details open>
+        <summary>Patient answers · Review my exercise plan</summary>
+        <p>Check my progress since the last visit.</p>
+      </details>
+    </Page>
+  ),
+};
+
 export const VisitHistory: Story = {
   render: () => (
     <Page title="Visit history">

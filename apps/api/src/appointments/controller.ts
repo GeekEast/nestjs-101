@@ -5,6 +5,7 @@ import {
   ApiCreatedResponse,
   ApiOkResponse,
   ApiProperty,
+  ApiPropertyOptional,
   ApiTags,
 } from '@nestjs/swagger';
 import { Current, Needs } from '../access/access';
@@ -15,6 +16,7 @@ import { AppointmentHistory, ChangeAppointment } from './handlers';
 import { Appointments } from './port';
 
 class AppointmentView extends BookInput {
+  @ApiPropertyOptional({ enum: ['draft', 'submitted'] }) intakeStatus?: 'draft' | 'submitted';
   @ApiProperty({ format: 'uuid' }) id!: string;
   @ApiProperty() clinic!: string;
   @ApiProperty({ format: 'uuid' }) doctorId!: string;
