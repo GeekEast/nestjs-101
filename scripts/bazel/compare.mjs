@@ -16,6 +16,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { manifest as webAssets } from '../platform/web-assets.mjs';
 
 // Compiler state records its own install paths and is never imported.
 const compilerState = /^[^/]+\.tsbuildinfo$/;
@@ -29,7 +30,8 @@ function list(dir) {
     .sort();
 }
 
-// Started by the Dockerfile, the charts and a worker thread. No import or export mentions them.
+// Started by the Dockerfile, the charts and a worker thread, or requested by the browser. No
+// import or export mentions them.
 const deployed = {
   '@careflow/api': [
     'src/main.js',
@@ -37,14 +39,17 @@ const deployed = {
     'src/db/migrate.js',
     'src/care/pdf.worker.js',
   ],
+  '@careflow/web': ['portraits/practitioners.webp'],
 };
 
 // TypeScript looks for declarations beside a JavaScript entry point that names none.
-function entryPoints({ main, types, exports }) {
+function entryPoints({ main, types, exports = {} }) {
   const targets = [main, types, ...Object.values(exports)]
     .flatMap((target) => (typeof target === 'object' ? Object.values(target) : target))
     // Vite reads the source through the development condition. It is not build output.
-    .filter((target) => target?.startsWith('./dist/'))
+    .filter(Boolean)
+    .map((target) => path.posix.normalize(target))
+    .filter((target) => target.startsWith('dist/'))
     .flatMap((target) =>
       target.endsWith('.js') ? [target, target.slice(0, -3) + '.d.ts'] : target,
     );
@@ -280,6 +285,7 @@ if (import.meta.main) {
     'packages/api-client',
     'packages/ui',
     'apps/api',
+    'apps/web',
   ]) {
     const name = path.basename(workspace);
     const [pnpm, bazel] = [workspace + '/dist', output(workspace)];
@@ -292,6 +298,9 @@ if (import.meta.main) {
     if (name === 'api') {
       checkApi(bazel, workspace, manifest);
       console.log('api exports its OpenAPI contract with production dependencies only.');
+    } else if (name === 'web') {
+      const assets = webAssets(bazel);
+      console.log('web links its entry to ' + assets.length + ' publishable hashed assets.');
     } else {
       const installed = consumers[name].packaged ? '.bazel/bin/' + workspace + '/pkg' : bazel;
       checkConsumer(name, installed, workspace, manifest);

@@ -199,3 +199,27 @@ test('a Storybook gallery is not library output', (t) => {
     'only in Bazel storybook/index.html',
   ]);
 });
+
+test('the artifact check requires the Web entry and the portraits it requests', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'careflow-web-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const manifest = JSON.parse(read('apps/web/package.json'));
+  const trees = ['pnpm', 'bazel'].map((name) => join(root, name));
+  const required = ['index.html', 'portraits/practitioners.webp'];
+  const write = (file) => {
+    for (const dir of trees) {
+      mkdirSync(dirname(join(dir, file)), { recursive: true });
+      writeFileSync(join(dir, file), file);
+    }
+  };
+  for (const file of required) write(file);
+  assert.deepEqual(differences(...trees, manifest), []);
+  for (const file of required) {
+    for (const dir of trees) rmSync(join(dir, file));
+    assert.deepEqual(differences(...trees, manifest), [
+      'pnpm lacks ' + file,
+      'Bazel lacks ' + file,
+    ]);
+    write(file);
+  }
+});

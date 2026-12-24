@@ -9,7 +9,8 @@ export const expected = {
     '//packages/contracts:contracts',
     '//packages/ui:ui',
   ],
-  TsProjectCheck: ['//packages/api-client:usage', '//packages/ui:stories'],
+  TsProjectCheck: ['//apps/web:types', '//packages/api-client:usage', '//packages/ui:stories'],
+  Vite: ['//apps/web:web'],
   TestRunner: [
     '//apps/api:availability_property_test',
     '//apps/api:domain_property_test',
@@ -18,6 +19,8 @@ export const expected = {
     '//apps/api:http_test',
     '//apps/api:openapi_test',
     '//apps/api:signals_test',
+    '//apps/web:booking_test',
+    '//apps/web:types_typecheck_test',
     '//packages/api-client:browser_test',
     '//packages/api-client:usage_typecheck_test',
     '//packages/ui:stories_typecheck_test',
