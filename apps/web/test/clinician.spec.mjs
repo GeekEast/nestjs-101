@@ -130,6 +130,36 @@ test('Sydney spring gap and autumn fold use real UTC options', async ({ page }) 
   }
 });
 
+test('week aligns matching Sydney times and keeps both autumn openings distinct', async ({
+  page,
+}, info) => {
+  const rows = [
+    ['2028-03-26T22:00:00Z', 'Jordan Bell'],
+    ['2028-03-27T22:00:00Z', null],
+    ['2028-03-28T23:00:00Z', 'River Demo'],
+    ['2028-03-29T00:30:00Z', null],
+    ['2028-03-30T02:00:00Z', 'Jamie Lee'],
+    ['2028-03-30T22:30:00Z', null],
+    ['2028-04-01T15:00:00Z', null],
+    ['2028-04-01T16:00:00Z', null],
+    ['2028-04-01T23:00:00Z', null],
+  ].map(([startsAt, patientName], i) => ({ id: String(i), startsAt, patientName }));
+  const writes = await mock(page, { now: '2028-03-26T21:00:00Z', rows });
+  const slots = page.locator('.time-tile');
+  await expect(slots).toHaveCount(rows.length);
+  const top = async (i) => (await slots.nth(i).boundingBox()).y;
+  expect(await top(0)).toBe(await top(1));
+  expect(await top(0)).toBe(await top(8));
+  expect(await top(6)).toBeLessThan(await top(7));
+  await slots.nth(7).click();
+  await expect(page.getByRole('dialog')).toContainText('2:00 am AEST');
+  await button(page, 'Keep available').click();
+  await page.screenshot({ path: info.outputPath('aligned.png'), fullPage: true });
+  await page.getByRole('button', { name: /Week of Mon,? 3 Apr/ }).click();
+  await expect(page).toHaveURL(/week=2028-04-03/);
+  expect(writes).toEqual([]);
+});
+
 test('mobile prioritises the next patient and preserves an unpublished range', async ({
   page,
 }, info) => {
@@ -142,11 +172,18 @@ test('mobile prioritises the next patient and preserves an unpublished range', a
   await expect(next).toContainText('River Demo');
   await expect(page.locator('.empty-day:visible')).toHaveCount(0);
   await page.screenshot({ path: info.outputPath('next-patient.png') });
+  await page.getByRole('button', { name: /^Mon,? 3 Jan$/ }).click();
+  await expect(page.locator('.empty-day:visible')).toHaveCount(1);
+  await expect(page.locator('#next-booking')).toBeHidden();
+  await next.getByRole('link').click();
+  await expect(page.locator('#next-booking')).toBeInViewport();
   await button(page, 'Show empty days').click();
   await expect(page.locator('.empty-day:visible')).toHaveCount(6);
+  await button(page, 'Wed 5 Jan').click();
   const add = button(page, 'Add availability');
   await add.press('Enter');
   await expect(page.getByLabel('Date', { exact: true })).toBeFocused();
+  await expect(page.getByLabel('Date', { exact: true })).toHaveValue('2028-01-05');
   const start = page.getByLabel('Start time');
   await start.selectOption({ index: 20 });
   const value = await start.inputValue();

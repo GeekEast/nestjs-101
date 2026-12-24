@@ -21,6 +21,7 @@ for (const example of [
   'reschedule-states',
   'booking-recovery',
   'schedule-overview',
+  'upcoming-visit',
 ]) {
   test('Storybook · ' + example, async ({ page }) => {
     await page.goto(

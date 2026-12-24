@@ -227,6 +227,9 @@ test('patient books, restores a scheduled visit and releases the time on mobile'
   await expect(page.getByText('Appointment booked.')).toBeVisible();
   await expect(page.getByRole('button', { name: /already booked/ })).toBeDisabled();
   await expect(button(page, 'Reschedule')).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole('heading', { name: 'Next appointment' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Book another visit' })).toBeVisible();
+  await expect(page.locator('.scheduled-visit')).toContainText('General practice');
   await page.screenshot({ path: info.outputPath('patient-booked.png') });
   await page.reload();
   await button(page, 'Cancel appointment').click();
@@ -282,10 +285,15 @@ test('clinician cards keep keyboard focus and earliest selection identifies the 
   await expect(portraits).toHaveCount(3);
   for (const portrait of await portraits.all())
     await portrait.evaluate((image) => image.decode());
+  // Keep the portrait on a whole pixel independently of platform font metrics above it.
+  const anchor = await page.addStyleTag({
+    content: '.first-opening { position: fixed; top: 0; left: 0; z-index: 2; }',
+  });
   await expect(page.locator('.first-opening .clinician-avatar')).toHaveScreenshot(
     'next-clinician.png',
     { maxDiffPixelRatio: 0.01 },
   );
+  await anchor.evaluate((style) => style.remove());
   await page.screenshot({ path: info.outputPath('clinicians.png'), fullPage: true });
   await button(page, 'Select earliest').click();
   await expect(
@@ -314,6 +322,58 @@ test('clinician cards keep keyboard focus and earliest selection identifies the 
   );
   await page.screenshot({ path: info.outputPath('clinicians-mobile.png'), fullPage: true });
   expect(writes).toHaveLength(0);
+});
+test('a returning patient can compare openings without moving the booked visit', async ({
+  page,
+}, info) => {
+  const team = ['Dr Mia Chen', 'Dr Arjun Patel', 'Dr Isla Bennett'].map((name, i) => ({
+    ...doctors[0],
+    name,
+    id: 'doc' + i,
+    handle: ['doctor', 'second', 'third'][i],
+    qualification: 'MBBS, FRACGP',
+    languages: ['English', ['Mandarin', 'Hindi', 'French'][i]],
+  }));
+  const openings = team.map((d, i) => ({
+    ...later,
+    id: 'free' + i,
+    doctorId: d.id,
+    startsAt: new Date(Date.parse(later.startsAt) + i * 1800000).toISOString(),
+  }));
+  const writes = await mock(page, 'normal', team, openings);
+  await page.route('**/api/appointments?*', (route) =>
+    route.fulfill({
+      json: [
+        {
+          ...times[0],
+          id: 'visit',
+          slotId: 'time0',
+          version: 1,
+          patientId: patient.id,
+          status: 'scheduled',
+        },
+      ],
+    }),
+  );
+  await page.goto(portal);
+  const next = page.getByRole('region', { name: 'Next appointment' });
+  await expect(next).toContainText('Dr Mia Chen');
+  await expect(page.locator('.doctor-opening time')).toHaveCount(3);
+  await page.locator('.scheduled-visit img').evaluate((image) => image.decode());
+  for (const width of [1366, 768, 390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
+    await page.screenshot({
+      path: info.outputPath('returning-' + width + '.png'),
+      fullPage: true,
+    });
+  }
+  await page.getByRole('radio', { name: /Dr Arjun Patel/ }).click();
+  await expect(page.locator('.opening-times button')).toHaveCount(1);
+  await expect(next).toContainText('Dr Mia Chen');
+  expect(writes).toEqual([]);
 });
 test('lost booking response refreshes the patient schedule without repeating the POST', async ({
   page,

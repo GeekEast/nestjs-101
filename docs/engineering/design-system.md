@@ -21,11 +21,18 @@ Use the [theme](../../packages/ui/src/theme.css) for colour, spacing, type, focu
 
 Keep clinic, scheduling, API and persistence concerns out of UI. Prefer existing controls. Add a shared abstraction after a second use or when a complex interaction needs a single accessible implementation. Export through the package root and add examples for normal, unavailable, error and recovery states where applicable.
 
+## Signed-in workspaces
+
+Both portals use the warm paper surface, plum actions and display headings. Use a clear rule between tasks and compact controls. Keep the signed-in identity, clinic and sign-out action visible. Use the existing portrait mapping only for reserved synthetic practitioners.
+
+- The [next appointment](http://127.0.0.1:6006/?path=/story/careflow-system--upcoming-visit) leads with Sydney time, clinician details and the two management actions. Separate new bookings from rescheduling. A clinician row may show an opening from the first page. A missing time in a paged response does not establish that the clinician has no availability.
+- The desktop calendar compares seven days against a shared half-hour axis. The default 9 am to 5 pm window expands to include every returned time. Blank cells have no action. During a Sydney autumn clock change both repeated times have their own labelled rows. On smaller screens keep the date and zone with the time and let the clinician focus on one day.
+
 ## Verification
 
 For [patient rescheduling](../runbooks/web-delivery.md#reschedule-a-visit), check the [review and recovery states](http://127.0.0.1:6006/?path=/story/careflow-system--reschedule-states). Keep the current and proposed times explicitly labelled. Dismissing the dialog must not release a slot.
 
-The [clinician workspace](../runbooks/web-delivery.md#clinician-availability) uses the shared session shell and form controls. The week becomes a daily list on narrow screens. The [schedule overview](http://127.0.0.1:6006/?path=/story/careflow-system--schedule-overview) prioritizes today and the next patient in the selected week. Empty dates can be expanded. Available times expose a withdrawal dialog, booked times show the assigned patient's display name and past openings have no action. Check the [availability states](http://127.0.0.1:6006/?path=/story/careflow-system--availability-states) and test a full week with the live API.
+The [clinician workspace](../runbooks/web-delivery.md#clinician-availability) uses the shared session shell and form controls. The week becomes a daily list on narrow screens. Tap a day to focus the list and tap it again to return to the week. The [schedule overview](http://127.0.0.1:6006/?path=/story/careflow-system--schedule-overview) prioritizes today and the next patient in the selected week. Empty dates can be expanded. Available times expose a withdrawal dialog, booked times show the assigned patient's display name and past openings have no action. Check the [availability states](http://127.0.0.1:6006/?path=/story/careflow-system--availability-states) and test a full week with the live API.
 
 Check [booking recovery](http://127.0.0.1:6006/?path=/story/careflow-system--booking-recovery) and [session rechecks](../runbooks/web-delivery.md#returning-to-a-portal). Keep the selected time and review action in view together. Test Tab, Escape, the last slot and a narrow viewport. Use visible button text as the accessible name and append date context for assistive technology. Include WCAG 2.1 A rules in both scheduling suites.
 

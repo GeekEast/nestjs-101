@@ -6,6 +6,7 @@ import { Appointments } from './appointments';
 import { Credentials } from './credentials';
 import {
   currentPortal,
+  clinics,
   clinicFromUrl,
   logout,
   restore,
@@ -115,12 +116,29 @@ export function Portal({ clinician }: { clinician: boolean }) {
   const account = useCallback(() => {
     void check('Your session has ended. Sign in again.');
   }, [check]);
+  const member = patient ?? practitioner;
   const header = (
     <header>
       <div className="row">
         <Brand />
-        <span className="badge">{clinician ? 'Clinician workspace' : 'Patient portal'}</span>
-        <Badge>Training only</Badge>
+        {member ? (
+          <>
+            <span className="member-clinic">{clinics[member.clinic]}</span>
+            {!checking && (
+              <div className="member-name">
+                <strong>{member.name}</strong>
+                <span>{member.handle}</span>
+              </div>
+            )}
+          </>
+        ) : (
+          <>
+            <span className="badge">
+              {clinician ? 'Clinician workspace' : 'Patient portal'}
+            </span>
+            <Badge>Training only</Badge>
+          </>
+        )}
         {(patient || practitioner) && (
           <Button
             variant="ghost"
@@ -135,10 +153,16 @@ export function Portal({ clinician }: { clinician: boolean }) {
       </div>
     </header>
   );
+  const footer = (
+    <footer>
+      <span>{clinician ? 'Clinician workspace' : 'Patient portal'}</span>
+      <span>Training only · Sydney time</span>
+    </footer>
+  );
 
   if (practitioner)
     return (
-      <div className="portal">
+      <div className="portal workspace staff">
         {header}
         <ClinicianSchedule
           practitioner={practitioner}
@@ -146,13 +170,15 @@ export function Portal({ clinician }: { clinician: boolean }) {
           checking={checking}
           recheck={account}
         />
+        {footer}
       </div>
     );
   if (patient)
     return (
-      <div className="portal">
+      <div className="portal workspace">
         {header}
         <Appointments patient={patient} key={actor} checking={checking} recheck={account} />
+        {footer}
       </div>
     );
   return (

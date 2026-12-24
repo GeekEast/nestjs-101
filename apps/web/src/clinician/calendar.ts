@@ -34,3 +34,37 @@ export function boundaries(date: string) {
   }
   return result;
 }
+
+const wall = new Intl.DateTimeFormat('en-AU', {
+  timeZone,
+  hour: 'numeric',
+  minute: '2-digit',
+});
+
+// Align by Sydney wall time. A normal Monday supplies rows even in a short
+// spring week. In autumn use Sunday's longer timeline, including both 2 ams.
+export function weekAxis(from: string, starts: string[]) {
+  const sunday = boundaries(shift(from, 6));
+  const ticks = (sunday.length > 49 ? sunday : boundaries(from)).slice(0, -1);
+  const labels = ticks.map((t) => wall.format(Date.parse(t)));
+  const rows = new Map<number, number>();
+  for (const start of starts) {
+    const instant = Date.parse(start);
+    const label = wall.format(instant);
+    const first = labels.indexOf(label);
+    const last = labels.lastIndexOf(label);
+    rows.set(instant, first !== last && Date.parse(ticks[last]) === instant ? last : first);
+  }
+  // Count back from midnight so the default 09:00–17:00 range is independent
+  // of locale-specific clock text and of the extra hour earlier in the day.
+  const low = Math.min(ticks.length - 15 * 2, ...rows.values());
+  const high = Math.max(ticks.length - 7 * 2 - 1, ...rows.values());
+  return {
+    times: labels
+      .slice(low, high + 1)
+      .map((label, i) =>
+        labels.indexOf(label) === labels.lastIndexOf(label) ? label : timeLabel(ticks[low + i]),
+      ),
+    row: (start: string) => (rows.get(Date.parse(start)) ?? low) - low + 2,
+  };
+}

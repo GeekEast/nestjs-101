@@ -18,6 +18,21 @@
   gap: 1rem;
   align-items: center;
 }
+.visit-example {
+  background: var(--color-paper);
+  border-block: 1px solid var(--color-border);
+}
+.schedule-example {
+  font-variant-numeric: tabular-nums;
+}
+.schedule-example :is(td, th) {
+  border: 1px solid var(--color-border);
+  padding: var(--spacing);
+}
+.schedule-example #booking {
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+}
 .swatches {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
