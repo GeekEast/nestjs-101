@@ -4,6 +4,7 @@
 @theme static {
   --color-*: initial;
   --color-canvas: #fcf7ef;
+  --color-paper: #fcfaf6;
   --color-surface: #ffffff;
   --color-ink: #402333;
   --color-muted: #705961;

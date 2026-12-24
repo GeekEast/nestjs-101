@@ -55,6 +55,7 @@ export async function restore(clinic: Clinic, signal: AbortSignal): Promise<Acce
     !response.ok ||
     !data ||
     data.clinic !== clinic ||
+    !data.id ||
     !Number.isFinite(Date.parse(data.expiresAt))
   )
     return { state: 'unavailable' };

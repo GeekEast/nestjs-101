@@ -15,6 +15,10 @@ test('patient and clinician bookmarks open independent same-profile sessions', a
     const doctor = portal === 'clinician';
     const key = 'sid-' + portal + '=';
     if (pathname === '/api/clinician/availability') return route.fulfill({ json: [] });
+    if (['/api/appointments', '/api/practitioners', '/api/slots'].includes(pathname)) {
+      expect(doctor).toBe(false);
+      return route.fulfill({ json: [] });
+    }
     expect(pathname).toBe('/api/auth/session');
     const cookie = (value) =>
       route.fulfill({
@@ -54,7 +58,7 @@ test('patient and clinician bookmarks open independent same-profile sessions', a
     await expect(tab.getByRole('button', { name: 'Sign out' })).toBeVisible();
   }
   await page.reload();
-  await expect(page.getByRole('link', { name: 'Book or manage appointments' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Choose a time' })).toBeVisible();
   await page.getByRole('button', { name: 'Sign out' }).click();
   await expect(page.getByLabel('Patient username')).toBeVisible();
   await staff.reload();

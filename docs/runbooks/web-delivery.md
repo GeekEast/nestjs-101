@@ -14,17 +14,21 @@ Use one browser profile and two tabs for the [portal flow](../decisions/0023-por
 ## Clinician availability
 
 1. Open `/clinician` and `/patient` in separate tabs in the same browser profile. Use `doctor` with the local `DOCTOR_PASSWORD` in the lab. Follow [operator sign-in](developer.md#reusable-test-accounts) for Dev and disposable previews.
-2. Choose a week and **Add availability**. Select a date and a free interval such as 9 am to noon. **Publish 6 slots** creates all six 30-minute times together. An overlap rejects the entire change. Sydney clock changes skip nonexistent times and distinguish repeated ones by zone. The end time is exclusive.
+2. Check today's totals and the next booked patient in the selected week. Use the month picker on wide screens to change weeks. On a phone tap a day to focus the list, tap again to restore the week, or use **Show empty days** to expand a sparse week. Choose a week and **Add availability**. Select a date and a free interval such as 9 am to noon. **Publish 6 slots** creates all six 30-minute times together. An overlap rejects the entire change. Sydney clock changes skip nonexistent times and distinguish repeated ones by zone. The end time is exclusive.
 3. In the patient tab, register a synthetic patient at the same clinic and book a time with that clinician. Refresh the clinician schedule. Check the booked name appears without a withdrawal action. Cancel as the patient, refresh as the clinician and withdraw the released time. Refresh as the patient to confirm it disappeared.
 4. Sign out of the patient tab and reload the clinician calendar. Verify the clinician remains signed in. Sign the patient back in and repeat in reverse.
 5. Simulate a stale view by leaving a withdrawal dialog open while the patient books. Confirm the conflict and reload. A lost response calls for checking the schedule before retrying. No write is replayed automatically.
 
 The weekly view reads seven Sydney dates from PostgreSQL. The API takes the practitioner and clinic from the verified session. Slot edits write audit records in the same transaction. Appointment facts, outbox delivery and patient bookings continue through the existing appointment commands. See [ADR 0003](../decisions/0003-postgresql.md) for rollout and rollback.
 
+### Returning to a portal
+
+Switch to a calendar tab during a booking review or while editing a range, then return. Both portals hide protected details while verifying the session. Drafts live in memory only. The same clinic, role and member must be verified before the schedule is reloaded. A stale move or unavailable slot requires a fresh selection. The range editor checks overlaps again on refresh. Switching weeks discards its draft. Sign-out, a failed session check or a changed actor clears the workspace. Reloading the page starts over.
+
 ## Patient booking
 
 1. Run the patient lab above or open a disposable PR preview. Each clinic starts with three fictional clinicians and five openings per clinician across two days. One time overlaps to exercise the patient conflict rule. In Dev, [publish a future slot](../labs.md) as a practitioner.
-2. Sign in, open **Book or manage appointments** and select a clinician card. Check that switching clinicians clears the time selection. Try **Any available clinician** and **Select earliest** to compare across the clinic. Review the patient, clinic, clinician and Sydney time before confirming. Reload and check **My appointments**. Only scheduled visits appear here.
+2. Sign in. The home screen shows the next scheduled visit first, or the earliest opening when there is no visit. Saved links with `view=appointments` open this same workspace. Open **Choose a clinician** and select a row. **View times** loads a filtered schedule when the current page has no matching opening. Check that switching clinicians clears the time selection. Try **Any available clinician** and **Select earliest** to compare across the clinic. Select a time. Tab once to review the patient, clinic, clinician and Sydney time before confirming. On a phone the review action stays visible while scrolling the list. Reload and check **Next appointment**. Use **Book another visit** for a separate booking. Only scheduled visits appear here.
 3. In separate browser profiles, have two synthetic patients review the same opening. Confirm one first. The other must see a conflict and fresh availability. The database decides who booked the slot. A lost response triggers a fresh read without resubmitting the change. If the read fails, retry the read and check the scheduled visits before taking further action.
 4. Cancel the scheduled appointment and refresh the other profile. Check that the slot returns. Repeat with a different clinic and verify no appointments carry over.
 
@@ -32,9 +36,9 @@ The API prepares sample schedules only with a loopback database and either `clin
 
 ### Reschedule a visit
 
-1. In **My appointments**, choose **Reschedule** on a future visit. Only the current clinician's openings are shown. **Keep current time** discards the selection without writing.
+1. Under the booked time, choose **Reschedule** on a future visit. Only the current clinician's openings are shown. **Keep current time** discards the selection without writing.
 2. Choose another time, then **Review change**. Verify the two Sydney dates and times before confirming. Reload to check the new time. The original slot is released in the same transaction. The appointment ID stays the same.
-3. Try the [two-tab exercise](../labs.md). A stale review or occupied slot triggers a schedule refresh. After a lost response check **My appointments** before making another change. Never cancel the visit to retry a move.
+3. Try the [two-tab exercise](../labs.md). A stale review or occupied slot triggers a schedule refresh. After a lost response, verify the portal checks the latest appointment ID, next version, clinician and target slot. **Check again** retries the read only. A later edit stays visible without claiming that the original move succeeded. A missing scheduled visit alone cannot prove a cancellation. Never cancel the visit to retry a move.
 
 The portal sends `slotId` and `expectedVersion` in the same request. A pre-upgrade API rejects the unknown field. Deploy the API first where possible and verify both independent release records. Older clients may still omit the version. Never retry by dropping it.
 

@@ -4,6 +4,8 @@ import { X } from 'lucide-react';
 import { Button } from './controls.js';
 
 interface DialogProps {
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
   trigger: ReactElement;
   title: string;
   description: string;
@@ -15,6 +17,8 @@ interface DialogProps {
 }
 
 export function Dialog({
+  open,
+  onOpenChange,
   trigger,
   title,
   description,
@@ -25,7 +29,7 @@ export function Dialog({
   onConfirm,
 }: DialogProps) {
   return (
-    <Modal.Root>
+    <Modal.Root open={open} onOpenChange={onOpenChange}>
       <Modal.Trigger asChild>{trigger}</Modal.Trigger>
       <Modal.Portal>
         <Modal.Overlay className="fixed inset-0 z-40 bg-ink/50" />

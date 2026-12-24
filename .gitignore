@@ -11,3 +11,8 @@ coverage/
 *.auto.tfvars.json
 backend.local.tf
 *.tfvars.json
+
+# Impeccable installs, per-developer consent and detector state
+/.agents/skills/impeccable/
+/.impeccable/*
+!/.impeccable/config.json

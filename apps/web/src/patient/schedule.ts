@@ -77,6 +77,12 @@ export async function schedule(
     slots.some((s) => !validTime(s) || (doctorId && s.doctorId !== doctorId))
   )
     throw Error('Unexpected schedule');
+  const now = Date.now();
+  visits.sort((a, b) => {
+    const first = Date.parse(a.startsAt),
+      second = Date.parse(b.startsAt);
+    return Number(first <= now) - Number(second <= now) || first - second;
+  });
   return { directory, visits, slots: slots.slice(0, pageSize), more: slots.length > pageSize };
 }
 
@@ -118,5 +124,5 @@ export async function changeAppointment(patient: Session, change: Change) {
         Date.parse(data.startsAt) !== Date.parse(change.to.startsAt)))
   )
     throw Error('Unconfirmed change');
-  return 'confirmed';
+  return data;
 }

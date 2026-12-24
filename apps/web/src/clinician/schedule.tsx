@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Badge, Button, Card, Dialog, SelectField, Skeleton } from '@careflow/ui';
 import {
   CalendarDays,
@@ -12,16 +12,29 @@ import {
 import { clinics, type Session } from '../patient/identity';
 import { SessionChanged } from '../patient/schedule';
 import { week, change, type Edit, type Entry } from './availability';
-import { boundaries, dateLabel, localDate, monday, shift, timeLabel } from './calendar';
+import {
+  boundaries,
+  dateLabel,
+  localDate,
+  monday,
+  shift,
+  timeLabel,
+  weekAxis,
+} from './calendar';
 import './schedule.css';
 
 type Notice = { tone: 'success' | 'warning' | 'danger'; text: string };
+type Draft = { date: string; start?: string; end?: string };
 function AddAvailability({
+  draft,
+  update,
   days,
   entries,
   submit,
   close,
 }: {
+  draft: Draft;
+  update: (value: Draft) => void;
   days: string[];
   entries: Entry[];
   submit: (edit: Edit) => void;
@@ -29,10 +42,10 @@ function AddAvailability({
 }) {
   const now = Date.now();
   const today = localDate(now);
-  const [date, setDate] = useState(days.find((d) => d > today) ?? today);
+  const { date, start, end } = draft;
+  const expired = date < today || (start && Date.parse(start) <= now);
   const options = boundaries(date).filter((v) => Date.parse(v) > now);
-  const [start, setStart] = useState('');
-  const [end, setEnd] = useState('');
+
   const starts = options.slice(0, -1);
   const startsAt =
     starts.find((s) => s === start) ??
@@ -62,13 +75,17 @@ function AddAvailability({
       <div className="range-fields">
         <SelectField
           label="Date"
+          autoFocus
           value={date}
           onChange={(e) => {
-            setDate(e.target.value);
-            setStart('');
-            setEnd('');
+            update({ date: e.target.value });
           }}
         >
+          {date < today && (
+            <option value={date} disabled>
+              {dateLabel(date)} (past)
+            </option>
+          )}
           {days
             .filter((d) => d >= today)
             .map((d) => (
@@ -83,8 +100,7 @@ function AddAvailability({
               label="Start time"
               value={startsAt}
               onChange={(e) => {
-                setStart(e.target.value);
-                setEnd('');
+                update({ date, start: e.target.value });
               }}
             >
               {starts.map((s) => (
@@ -96,7 +112,7 @@ function AddAvailability({
             <SelectField
               label="End time"
               value={endsAt}
-              onChange={(e) => setEnd(e.target.value)}
+              onChange={(e) => update({ date, start: startsAt, end: e.target.value })}
             >
               {ends.map((s) => (
                 <option value={s} key={s}>
@@ -105,13 +121,18 @@ function AddAvailability({
                 </option>
               ))}
             </SelectField>
-            <Button disabled={overlaps} onClick={() => submit({ startsAt, endsAt })}>
+            <Button
+              disabled={!!expired || overlaps}
+              onClick={() => submit({ startsAt, endsAt })}
+            >
               Publish {count} {count === 1 ? 'slot' : 'slots'}
             </Button>
           </>
         )}
       </div>
-      {!starts.length ? (
+      {expired ? (
+        <Alert tone="warning">This range has passed. Select a new date or start time.</Alert>
+      ) : !starts.length ? (
         <Alert>No future times remain on this date.</Alert>
       ) : overlaps ? (
         <Alert tone="warning">This range overlaps your schedule. Choose another time.</Alert>
@@ -122,11 +143,73 @@ function AddAvailability({
   );
 }
 
+function Month({
+  from,
+  today,
+  disabled,
+  load,
+}: {
+  from: string;
+  today: string;
+  disabled: boolean;
+  load: (date: string) => void;
+}) {
+  const anchor = shift(from, 6);
+  const month = anchor.slice(0, 7);
+  const start = monday(month + '-01');
+  const weeks = Array.from({ length: 6 }, (_, i) => shift(start, i * 7)).filter(
+    (date) => date.slice(0, 7) <= month,
+  );
+  return (
+    <div className="month-picker" role="group" aria-label="Choose a week">
+      <strong>
+        {new Intl.DateTimeFormat('en-AU', {
+          month: 'long',
+          year: 'numeric',
+          timeZone: 'UTC',
+        }).format(Date.parse(anchor))}
+      </strong>
+      <div aria-hidden="true">
+        {[...'MTWTFSS'].map((day, i) => (
+          <span key={i}>{day}</span>
+        ))}
+      </div>
+      {weeks.map((weekStart) => (
+        <button
+          key={weekStart}
+          type="button"
+          aria-current={weekStart === from ? 'true' : undefined}
+          disabled={disabled}
+          onClick={() => load(weekStart)}
+        >
+          <span className="sr-only">
+            Week of {dateLabel(weekStart)} {weekStart.slice(0, 4)} ·
+          </span>
+          {Array.from({ length: 7 }, (_, i) => {
+            const date = shift(weekStart, i);
+            return (
+              <span
+                key={date}
+                data-today={date === today}
+                data-outside={date.slice(0, 7) !== month}
+              >
+                {Number(date.slice(-2))}
+              </span>
+            );
+          })}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export function ClinicianSchedule({
   practitioner,
+  checking,
   recheck,
 }: {
   practitioner: Session;
+  checking: boolean;
   recheck: () => void;
 }) {
   const now = Date.now();
@@ -142,9 +225,17 @@ export function ClinicianSchedule({
       : current;
   });
   const [revision, refresh] = useState(0);
-  const [entries, setEntries] = useState<Entry[]>();
+  const [snapshot, setSnapshot] = useState<{ owner: Session; rows: Entry[] }>();
+  const entries = snapshot?.owner === practitioner ? snapshot.rows : undefined;
+  const axis = useMemo(
+    () => weekAxis(from, entries?.map((e) => e.startsAt) ?? []),
+    [from, entries],
+  );
+  const add = useRef<HTMLButtonElement>(null);
+  const [showEmpty, setShowEmpty] = useState(false);
+  const [selectedDay, selectDay] = useState<string>();
   const [failed, setFailed] = useState(false);
-  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState<Draft>();
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<Notice>();
   const busy = useRef(false);
@@ -156,11 +247,24 @@ export function ClinicianSchedule({
   const clinic = practitioner.clinic;
 
   useEffect(() => {
-    const ctrl = new AbortController();
     active.current = true;
+    return () => {
+      active.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (checking) return;
+    const ctrl = new AbortController();
     week(clinic, from, ctrl.signal)
       .then((rows) => {
-        if (!ctrl.signal.aborted) setEntries(rows);
+        if (!ctrl.signal.aborted) {
+          setSnapshot({
+            owner: practitioner,
+            rows: rows.sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt)),
+          });
+          setFailed(false);
+        }
       })
       .catch((error) => {
         if (ctrl.signal.aborted) return;
@@ -168,14 +272,14 @@ export function ClinicianSchedule({
         else setFailed(true);
       });
     return () => {
-      active.current = false;
       ctrl.abort();
     };
-  }, [clinic, from, revision, recheck]);
+  }, [clinic, practitioner, checking, from, revision, recheck]);
 
   function load(date: string, message?: Notice) {
-    setEditing(false);
-    setEntries(undefined);
+    if (date !== from) selectDay(undefined);
+    if (date !== from || message?.tone === 'success') setDraft(undefined);
+    setSnapshot(undefined);
     setFailed(false);
     setNotice(message);
     const url = new URL(location.href);
@@ -222,26 +326,72 @@ export function ClinicianSchedule({
     }
     if (active.current) load(from, message);
   }
+  if (checking)
+    return (
+      <main className="clinician-schedule">
+        <Skeleton label="Checking your session" />
+      </main>
+    );
+  const next = entries?.find(
+    (row) => row.patientName !== null && Date.parse(row.startsAt) >= now,
+  );
+  const todayRows =
+    entries?.filter((row) => localDate(Date.parse(row.startsAt)) === today) ?? [];
+  const todayBooked = todayRows.filter((row) => row.patientName !== null).length;
+  const todayOpen = todayRows.filter(
+    (row) => row.patientName === null && Date.parse(row.startsAt) > now,
+  ).length;
   return (
     <main className="clinician-schedule">
+      <aside className="schedule-rail">
+        <Month from={from} today={today} load={load} disabled={saving} />
+        {entries && !saving && !failed && from === current && (
+          <div className="today-count">
+            <strong>Today · {dateLabel(today)}</strong>
+            <p>
+              {todayBooked} booked · {todayOpen} available
+            </p>
+          </div>
+        )}
+      </aside>
       <div className="schedule-tools schedule-heading">
         <div>
-          <p className="clinician-name">
-            {practitioner.name} · {clinics[clinic]}
-          </p>
           <h1 className="cf-title">My schedule</h1>
           <p>
             <Clock3 size={16} aria-hidden /> Sydney time · 30-minute visits
           </p>
         </div>
         <Button
-          disabled={!entries || saving || editing || from < current}
-          onClick={() => setEditing(true)}
+          ref={add}
+          disabled={!entries || saving || !!draft || from < current}
+          onClick={() =>
+            setDraft({
+              date:
+                selectedDay && selectedDay >= today
+                  ? selectedDay
+                  : (days.find((d) => d > today) ?? today),
+            })
+          }
         >
           <Plus aria-hidden size={18} />
           Add availability
         </Button>
       </div>
+      {entries &&
+        !saving &&
+        !failed &&
+        (next ? (
+          <section aria-label="Next patient" className="next-patient">
+            <a href="#next-booking" onClick={() => selectDay(undefined)}>
+              Next patient · {next.patientName}
+              <time dateTime={next.startsAt}>
+                {dateLabel(localDate(Date.parse(next.startsAt)))} · {timeLabel(next.startsAt)}
+              </time>
+            </a>
+          </section>
+        ) : (
+          <p className="no-patients">No upcoming patients this week.</p>
+        ))}
       <div className="schedule-tools week-controls">
         <div className="week-heading">
           <Button
@@ -267,7 +417,14 @@ export function ClinicianSchedule({
           </h2>
         </div>
         <div>
-          <Button variant="ghost" disabled={saving} onClick={() => load(current)}>
+          <Button
+            variant="ghost"
+            disabled={saving}
+            onClick={() => {
+              selectDay(undefined);
+              load(current);
+            }}
+          >
             <CalendarDays size={16} aria-hidden />
             Today
           </Button>
@@ -287,82 +444,158 @@ export function ClinicianSchedule({
         <Skeleton label={saving ? 'Saving changes' : 'Loading schedule'} />
       ) : (
         <>
-          {editing && (
+          {draft && (
             <AddAvailability
+              draft={draft}
+              update={setDraft}
               entries={entries}
               days={days}
-              submit={(edit) => void save(edit)}
-              close={() => setEditing(false)}
+              submit={(edit) => {
+                if (selectedDay) selectDay(draft.date);
+                void save(edit);
+              }}
+              close={() => {
+                setDraft(undefined);
+                requestAnimationFrame(() => add.current?.focus());
+              }}
             />
           )}
-          <Card className="week-board" aria-label="Weekly schedule">
+          <section className="week-board" aria-label="Weekly schedule">
+            {entries.length > 0 && (
+              <div className="day-strip" role="group" aria-label="Focus on a day">
+                {days.map((date, i) => (
+                  <button
+                    key={date}
+                    type="button"
+                    aria-pressed={selectedDay === date}
+                    aria-controls="week-days"
+                    onClick={() => {
+                      setShowEmpty(false);
+                      selectDay(selectedDay === date ? undefined : date);
+                    }}
+                  >
+                    {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][i]}{' '}
+                    <strong>{Number(date.slice(-2))}</strong>
+                    <span className="sr-only"> {dateLabel(date).split(' ').at(-1)}</span>
+                  </button>
+                ))}
+              </div>
+            )}
             <div className="week-legend">
+              <strong>Week</strong>
               <span>{open} available</span>
               <span>{booked} booked</span>
+              {entries.length > 0 &&
+                days.some(
+                  (date) =>
+                    !entries.some((row) => localDate(Date.parse(row.startsAt)) === date),
+                ) && (
+                  <Button
+                    variant="ghost"
+                    className="empty-switch"
+                    aria-expanded={showEmpty}
+                    aria-controls="week-days"
+                    onClick={() => {
+                      selectDay(undefined);
+                      setShowEmpty(!showEmpty);
+                    }}
+                  >
+                    {showEmpty ? 'Hide empty days' : 'Show empty days'}
+                  </Button>
+                )}
             </div>
             {entries.length === 0 && (
               <p className="week-empty">No times published this week.</p>
             )}
-            <div className="week-days">
-              {days.map((date) => {
-                const items = entries.filter((s) => localDate(Date.parse(s.startsAt)) === date);
-                return (
-                  <section key={date} aria-label={dateLabel(date)}>
-                    <h3 aria-current={date === today ? 'date' : undefined}>
-                      {dateLabel(date)}
-                    </h3>
-                    {!items.length && <p className="empty-day">No slots</p>}
-                    {items.map((slot) => {
-                      const time = timeLabel(slot.startsAt);
-                      if (slot.patientName !== null)
-                        return (
-                          <div className="time-tile reserved" key={slot.id}>
-                            <strong>{time}</strong>
-                            <span>Booked</span>
-                            <b>{slot.patientName}</b>
-                          </div>
-                        );
-                      if (Date.parse(slot.startsAt) <= now)
-                        return (
-                          <div className="time-tile elapsed" key={slot.id}>
-                            <strong>{time}</strong>Past
-                          </div>
-                        );
-                      return (
-                        <Dialog
-                          key={slot.id}
-                          title="Withdraw this time?"
-                          description="Patients will no longer see this opening. A booked visit cannot be withdrawn."
-                          confirm="Withdraw time"
-                          cancel="Keep available"
-                          destructive
-                          onConfirm={() => void save({ id: slot.id })}
-                          trigger={
-                            <button
-                              type="button"
-                              className="time-tile available"
-                              aria-label={'Withdraw ' + time + ' on ' + dateLabel(date)}
+            {entries.length > 0 && (
+              <div
+                id="week-days"
+                className="week-days"
+                data-expanded={showEmpty || !!selectedDay}
+                style={{
+                  gridTemplateRows: 'auto repeat(' + axis.times.length + ', minmax(48px,auto))',
+                }}
+              >
+                <div className="time-axis" aria-hidden="true">
+                  <span>Time</span>
+                  {axis.times.map((tick, i) => (
+                    <span key={i}>{tick}</span>
+                  ))}
+                </div>
+                {days.map((date) => {
+                  const items = entries.filter(
+                    (s) => localDate(Date.parse(s.startsAt)) === date,
+                  );
+                  return (
+                    <section
+                      key={date}
+                      aria-label={dateLabel(date)}
+                      data-hidden={!!selectedDay && selectedDay !== date}
+                    >
+                      <h3 aria-current={date === today ? 'date' : undefined}>
+                        {dateLabel(date)}
+                      </h3>
+                      {!items.length && <p className="empty-day">No slots</p>}
+                      {items.map((slot) => {
+                        const time = timeLabel(slot.startsAt);
+                        const style = { gridRow: axis.row(slot.startsAt) };
+                        if (slot.patientName !== null)
+                          return (
+                            <div
+                              className="time-tile reserved"
+                              style={style}
+                              key={slot.id}
+                              id={next === slot ? 'next-booking' : undefined}
+                              tabIndex={next === slot ? -1 : undefined}
                             >
-                              <strong>{time}</strong>
-                              <span>Available</span>
-                              <span className="withdraw-action">Withdraw</span>
-                            </button>
-                          }
-                        >
-                          <div>
-                            <Badge>{clinics[clinic]}</Badge>
-                            <p>
-                              {dateLabel(date)} · {time}
-                            </p>
-                          </div>
-                        </Dialog>
-                      );
-                    })}
-                  </section>
-                );
-              })}
-            </div>
-          </Card>
+                              <strong className="tile-time">{time}</strong>
+                              <span>{next === slot ? 'Next patient' : 'Booked'}</span>
+                              <b>{slot.patientName}</b>
+                            </div>
+                          );
+                        if (Date.parse(slot.startsAt) <= now)
+                          return (
+                            <div className="time-tile elapsed" style={style} key={slot.id}>
+                              <strong className="tile-time">{time}</strong>Past
+                            </div>
+                          );
+                        return (
+                          <Dialog
+                            key={slot.id}
+                            title="Withdraw this time?"
+                            description="Patients will no longer see this opening. A booked visit cannot be withdrawn."
+                            confirm="Withdraw time"
+                            cancel="Keep available"
+                            destructive
+                            onConfirm={() => void save({ id: slot.id })}
+                            trigger={
+                              <button
+                                type="button"
+                                className="time-tile available"
+                                style={style}
+                              >
+                                <strong className="tile-time">{time}</strong>
+                                <span>Available</span>
+                                <span className="withdraw-action">Withdraw</span>
+                                <span className="sr-only"> on {dateLabel(date)}</span>
+                              </button>
+                            }
+                          >
+                            <div>
+                              <Badge>{clinics[clinic]}</Badge>
+                              <p>
+                                {dateLabel(date)} · {time}
+                              </p>
+                            </div>
+                          </Dialog>
+                        );
+                      })}
+                    </section>
+                  );
+                })}
+              </div>
+            )}
+          </section>
         </>
       )}
     </main>
