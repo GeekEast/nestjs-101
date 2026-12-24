@@ -51,6 +51,10 @@ CLN-004:
   rule: Only the patient may change intake before consultation start. Drafts stay private and the last submitted answers freeze at start.
   source: apps/api/src/care/intake.ts
   anchor: class IntakeService
+CLN-005:
+  rule: During a consultation only the patient can request a simulated prescription once. Only the assigned practitioner can decide a pending request, and the decision is final.
+  source: apps/api/src/care/consultations.ts
+  anchor: "@Post('prescription')"
 BIL-001:
   rule: Completing a consultation creates exactly one invoice for its appointment. The same pending invoice cannot be paid twice.
   source: apps/api/src/db/appointments.ts

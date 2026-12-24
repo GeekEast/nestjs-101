@@ -33,7 +33,15 @@ Switch to a calendar tab during a booking review or while editing a range, then 
 4. Choose **Start consultation**, enter fictional internal notes and a patient summary, then **Save draft**. Reload to verify the saved chart. Unsaved edits are local to this page. Use one editor per visit. **Complete consultation** closes the chart and creates one simulated invoice. Confirm the patient's open room reports completion.
 5. Repeat with two patients or two clinician tabs. A second call must fail while another is active. Reschedule a called appointment before starting. The earlier check-in must disappear without showing a completed visit.
 
-Visible room tabs read PostgreSQL through the API every five seconds. **Refresh** requests an immediate read. If a response is lost, check the current state before retrying. Closing a tab does not withdraw a check-in. There is no automatic timeout, video or background notification. A pending prescription from the API lab requires a decision there before completion.
+Visible room tabs read PostgreSQL through the API every five seconds. **Refresh** requests an immediate read. If a response is lost, check the current state before retrying. Closing a tab does not withdraw a check-in. There is no automatic timeout, video or background notification.
+
+### Prescription requests and decisions
+
+1. Start a consultation with the same two tabs. As the patient, choose **Request review** and confirm **Send request**. This is optional and available once per active visit.
+2. Refresh the clinician room. Save a draft with a summary. **Complete consultation** stays disabled while the request is pending. Confirm **Approve** or **Decline** after checking the patient name.
+3. Check the patient sees the final decision immediately on refresh, without internal notes or draft text. Complete the visit and open **Visit history** on both tabs. Repeat on another visit for the opposite outcome.
+
+This simulation never issues a prescription. There is no medication, dose or pharmacy workflow. If another tab acted first, check the latest state before taking any further action.
 
 ## Prepare for a visit
 

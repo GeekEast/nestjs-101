@@ -17,7 +17,7 @@ Use these terms in discussions, DTOs and reviews. [The ontology](ontology.md) re
 | Chart | Appointment-scoped internal notes, summary draft, simulated prescription decision and document markers. | `ChartRow` |
 | Visit intake | Optional answers for one appointment. The patient can keep a private draft alongside the version shared with their clinician. | `charts.intake` |
 | Consultation summary | Patient-facing text and optional follow-up published at completion. The revision identifies the clinician's saved draft. | `chart.summary`, `chart.followUp`, `chart.revision` |
-| Prescription request | A simulated review that can be pending, approved or declined. Approval changes a status only. | `chart.prescription` |
+| Prescription request | One optional simulated review during an active visit. The assigned clinician's decision is final and issues no prescription. | `chart.prescription` |
 | Invoice | Amount owed for a completed appointment, in demo cents. | `invoices.appointment_id` |
 | Payment or refund | A conditional change to one invoice's status. No payment ledger or insurer claim is submitted. | `pending → paid → refunded` |
 | Arrival | One check-in for an already scheduled visit. A new arrival gets a fresh ID even if the appointment stays the same. | `appointments.arrival_id`, `arrived_at`, `called_at` |

@@ -10,7 +10,7 @@ import { IsInt, IsUUID, Min } from 'class-validator';
 import { randomUUID } from 'node:crypto';
 import { DataSource } from 'typeorm';
 import { Current, Needs, Roles } from '../access/access';
-import { Actor, RuleViolation } from '../appointments/domain';
+import { Actor, Chart, RuleViolation, prescriptionStates } from '../appointments/domain';
 import { visit } from '../db/appointments';
 import { audit } from '../db/audit';
 import { sampleClinicians } from '../db/sample-schedule';
@@ -22,6 +22,11 @@ class Arrival {
   @ApiProperty({ format: 'uuid' }) @IsUUID() arrivalId!: string;
 }
 class RoomEntry extends Arrival {
+  @ApiPropertyOptional({
+    enum: [...prescriptionStates],
+    description: 'Simulation status during the active consultation only.',
+  })
+  prescription?: Chart['prescription'];
   @ApiPropertyOptional() reason?: string;
   @ApiPropertyOptional({ type: 'integer' }) intakeRevision?: number;
   @ApiProperty({ format: 'uuid' }) id!: string;
@@ -42,17 +47,19 @@ export class ConsultationRoom {
     const rows: (RoomEntry & { handle: string })[] = await this.db.query(
       `
      SELECT a.id,a.arrival_id AS "arrivalId",a."startsAt",a.arrived_at AS "arrivedAt",m.name,m.handle,
+       CASE WHEN a.status='in_progress' THEN c.chart->>'prescription' END AS prescription,
        ${patient ? '' : `c.intake->'submitted'->>'reason' AS reason, (c.intake->'submitted'->>'revision')::integer AS "intakeRevision",`}
        CASE WHEN a.status='in_progress' THEN 'in_progress'
             WHEN a.called_at IS NOT NULL THEN 'called' ELSE 'waiting' END AS phase
      FROM appointments a JOIN members m ON a.clinic=m.clinic AND m.id=a."${patient ? 'doctorId' : 'patientId'}"
-     ${patient ? '' : 'JOIN charts c ON c.clinic=a.clinic AND c."appointmentId"=a.id'}
+     JOIN charts c ON c.clinic=a.clinic AND c."appointmentId"=a.id
      WHERE a.clinic=$1 AND a."${patient ? 'patientId' : 'doctorId'}"=$2 AND a.arrival_id IS NOT NULL
        AND a.status IN ('scheduled','in_progress')
      ORDER BY a.called_at NULLS LAST,a."startsAt",a.arrived_at,a.id`,
       [actor.clinic, actor.id],
     );
-    return rows.map(({ handle, reason, intakeRevision, ...row }) => ({
+    return rows.map(({ handle, reason, intakeRevision, prescription, ...row }) => ({
+      ...(prescription ? { prescription } : {}),
       ...(reason ? { reason, intakeRevision } : {}),
       ...row,
       name: patient ? (sampleClinicians.get(handle)?.name ?? row.name) : row.name,

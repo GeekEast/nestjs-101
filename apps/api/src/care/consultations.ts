@@ -40,6 +40,7 @@ import {
   RuleViolation,
   chartFor,
   checkRevision,
+  prescriptionStates,
 } from '../appointments/domain';
 import { ChangeAppointment } from '../appointments/handlers';
 import { visit } from '../db/appointments';
@@ -57,7 +58,7 @@ class ChartView {
   @ApiPropertyOptional() summary?: string;
   @ApiPropertyOptional() followUp?: string;
   @ApiPropertyOptional({ type: 'integer' }) revision?: number;
-  @ApiProperty() prescription!: string;
+  @ApiProperty({ enum: [...prescriptionStates] }) prescription!: Chart['prescription'];
   @ApiProperty({ type: [String] }) documents!: string[];
 }
 class Review {
@@ -179,6 +180,7 @@ export class ConsultationsController {
     });
   }
   @Post('prescription')
+  @ApiCreatedResponse({ type: ChartView })
   @Roles('patient')
   request(@Current() actor: Actor, @Param('id', ParseUUIDPipe) id: string) {
     return this.charts.edit(actor, id, 'prescription.request', (chart) => {
@@ -187,6 +189,8 @@ export class ConsultationsController {
     });
   }
   @Post('prescription/decision')
+  @ApiCreatedResponse({ type: ChartView })
+  @Roles('practitioner')
   @Needs('consult')
   decide(
     @Current() actor: Actor,

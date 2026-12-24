@@ -20,6 +20,35 @@ import './stories.css';
 export default { title: 'CareFlow/System' } satisfies Meta;
 type Story = StoryObj;
 
+export const PrescriptionReview: Story = {
+  render: () => (
+    <Page title="Prescription review">
+      <Card>
+        <h2 className="cf-heading">Dr Mia Chen</h2>
+        <p>
+          You can ask for one review during this visit. This exercise cannot issue a
+          prescription.
+        </p>
+        <Button>Request review</Button>
+      </Card>
+      <Card>
+        <h2 className="cf-heading">Prescription request pending</h2>
+        <p>Approve or decline this simulated request before completing the visit.</p>
+        <div className="examples">
+          <Button>Approve</Button>
+          <Button variant="secondary">Decline</Button>
+        </div>
+      </Card>
+      {['approved', 'declined'].map((status) => (
+        <Card key={status}>
+          <h2 className="cf-heading">Prescription request {status}</h2>
+          <p>Simulation only. No prescription was issued.</p>
+        </Card>
+      ))}
+    </Page>
+  ),
+};
+
 export const VisitPreparation: Story = {
   render: () => (
     <Page title="Prepare for your visit">

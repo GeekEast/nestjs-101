@@ -1,5 +1,19 @@
 import { createApiClient } from '../src/index.js';
 
+export async function simulatedReview(id: string) {
+  const params = { path: { id } };
+  const patient = createApiClient('patient');
+  const clinician = createApiClient('clinician');
+  const submitted = await patient.POST('/appointments/{id}/prescription', { params });
+  if (submitted.data?.prescription === 'pending') {
+    const decision = await clinician.POST('/appointments/{id}/prescription/decision', {
+      params,
+      body: { decision: 'declined' },
+    });
+    return decision.data?.prescription;
+  }
+}
+
 // Compile only. No HTTP requests are sent.
 export async function schedule(patientId: string, slotId: string) {
   const client = createApiClient();

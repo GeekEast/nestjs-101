@@ -27,12 +27,14 @@ export interface Appointment {
   status: Status;
 }
 
+export const prescriptionStates = ['none', 'pending', 'approved', 'declined'] as const;
+
 export interface Chart {
   notes: string;
   summary?: string;
   followUp?: string;
   revision?: number;
-  prescription: 'none' | 'pending' | 'approved' | 'declined';
+  prescription: (typeof prescriptionStates)[number];
   documents: ('certificate' | 'referral' | 'pathology')[];
 }
 

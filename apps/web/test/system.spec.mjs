@@ -25,6 +25,7 @@ for (const example of [
   'waiting-room',
   'visit-history',
   'visit-preparation',
+  'prescription-review',
 ]) {
   test('Storybook · ' + example, async ({ page }) => {
     await page.goto(

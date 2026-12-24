@@ -27,6 +27,16 @@ export function HistoryLink() {
   );
 }
 
+export function PrescriptionOutcome({ status }: { status: Chart['prescription'] | undefined }) {
+  if (status !== 'approved' && status !== 'declined') return null;
+  return (
+    <div className="visit-text">
+      <h3>Prescription request {status}</h3>
+      <p>Simulation only. No prescription was issued.</p>
+    </div>
+  );
+}
+
 export function SharedText({ summary, followUp }: Pick<Chart, 'summary' | 'followUp'>) {
   return (
     <div className="visit-text">
@@ -85,6 +95,7 @@ function VisitDetail({ row, member, recheck }: Access & { row: RecordRow }) {
     <>
       <p className="visit-meta">Appointment · {date.format(new Date(row.startsAt))}</p>
       <SharedText summary={chart.summary} followUp={chart.followUp} />
+      <PrescriptionOutcome status={chart.prescription} />
       {chart.intake && (
         <details className="intake-read">
           <summary>
