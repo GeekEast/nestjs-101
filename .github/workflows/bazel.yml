@@ -57,10 +57,16 @@ jobs:
       # Runs before any pnpm install so host packages and dist output cannot help.
       - name: Build from a clean checkout
         run: bazelisk build --config=ci //packages/...
-      - name: Compile again without network or cached results
-        env:
-          HTTP_PROXY: http://127.0.0.1:9
-          HTTPS_PROXY: http://127.0.0.1:9
+      # The new network namespace has only loopback, so the compiler cannot reach out either.
+      # unshare fails the step if the runner cannot provide that isolation.
+      - name: Compile again with networking blocked by the kernel
+        if: runner.os == 'Linux'
+        run: |
+          bazelisk shutdown
+          sudo unshare --net -- bash -c 'ip link set lo up && exec sudo -u "$0" env "HOME=$1" "PATH=$2" bash scripts/bazel/offline.sh' "$USER" "$HOME" "$PATH"
+      # Windows has no such isolation here. This only shows that Bazel needs no further fetches.
+      - name: Compile again from downloaded dependencies
+        if: runner.os == 'Windows'
         run: |
           bazelisk clean
           bazelisk build --config=ci --nofetch --disk_cache= //packages/...
@@ -68,7 +74,7 @@ jobs:
         with:
           node-version-file: package.json
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - name: Compare with the pnpm build
+      - name: Compare with the pnpm build on this platform
         run: |
           pnpm install --frozen-lockfile --filter @careflow/contracts
           pnpm --filter @careflow/contracts build

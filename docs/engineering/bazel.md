@@ -55,10 +55,11 @@ To change Node.js, update `package.json` as [CONTRIBUTING](../../CONTRIBUTING.md
 ## Known limits
 
 - **Windows has no sandbox, so it can pass a broken build.** We removed `@types/node` from `deps` after a successful build. Windows compiled anyway because the old link was still in the output tree. It failed only after `bazelisk clean`. Linux rejected the same change at once. A false pass also enters the local disk cache. Treat Linux CI as the authority on declared dependencies. An undeclared relative import failed on both platforms because `rules_js` copies only declared sources.
+- **Only Linux proves an offline compile.** CI reruns the compiler in a network namespace with only loopback through `scripts/bazel/offline.sh`. The Windows job disables Bazel downloads. A compiler process there could still open a connection.
 - **Host paths leak into Windows actions.** The action environment contains the Git for Windows location. A different location changes the action key and misses the cache.
 - **Windows skips option validation.** The rule compares `dist\tsconfig.tsbuildinfo` with `dist/tsconfig.tsbuildinfo` and fails. Linux CI validates the same target. Remove the `select` when upstream handles separators.
 - **Bootstrap trust.** Bazelisk downloads Bazel over HTTPS. The repository pins the version, not the Bazel binary hash. The Node.js hashes were recorded from nodejs.org on first use.
-- **Reproducibility is only partly tested.** JavaScript, declarations and source maps matched pnpm byte for byte. `tsconfig.tsbuildinfo` differs because it records compiler paths. It is never imported.
+- **Reproducibility is only partly tested.** CI proves parity with pnpm on each platform separately. It does not compare Linux output with Windows output. `tsconfig.tsbuildinfo` differs because it records compiler paths. It is never imported.
 - **Telemetry.** `rules_ts` includes a vendor usage reporter that is on by default. `.bazelrc` turns it off and a test checks the line.
 
 ## Troubleshooting

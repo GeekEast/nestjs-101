@@ -27,8 +27,8 @@ flowchart LR
 | Bzlmod | Resolving versions of rule sets | `MODULE.bazel` declares them and the lockfile records the result | Copied download snippets with hidden order effects | Lockfile conflicts. Regenerate the file instead of merging by hand |
 | Dependency graph | Answering what a change affects | `deps` and `rdeps` queries | Hand-written path filters | Only as accurate as the declarations. Unmigrated packages are invisible |
 | Sandboxing | Catching undeclared inputs | Linux runs actions in a sandbox. Windows has none | A leftover file hides a missing dependency. Exercise 1 reproduces it | Extra file work per action. Never treat a Windows pass as proof |
-| Hermeticity | Making the declared inputs the whole story | Pinned tools, no `dist`, offline compile | Results depend on the machine | Partial here. See the [known limits](../engineering/bazel.md#known-limits) |
-| Reproducibility | Getting identical bytes from identical inputs | JavaScript, declarations and maps match across Windows, Linux and pnpm | Caches and digests churn | Different from hermeticity. A hermetic action can still write a timestamp |
+| Hermeticity | Making the declared inputs the whole story | Pinned tools, no `dist`, and a Linux compile with no network interface except loopback | Results depend on the machine | Partial here. See the [known limits](../engineering/bazel.md#known-limits) |
+| Reproducibility | Getting identical bytes from identical inputs | CI checks that Bazel matches pnpm on each platform. Matching Windows and Linux hashes were compared once by hand | Caches and digests churn | Different from hermeticity. A hermetic action can still write a timestamp |
 | Action cache | Skipping work whose key is unchanged | The local cache remembers the last run. The disk cache keeps earlier ones | Switching back to an old branch recompiles | Disk use grows. An undeclared input gives a wrong hit |
 | Incremental builds | Running only invalidated actions | A contract edit runs two actions | Clean builds after every doubt | Small projects gain little. `tsc -b` is faster here today |
 
@@ -76,7 +76,16 @@ bazelisk clean
 bazelisk build --nofetch --disk_cache= //packages/contracts:contracts
 ```
 
-The first build restores seven actions from the disk cache. The second executes seven, using packages already downloaded. To prove that it needs no network, set `HTTPS_PROXY` to `http://127.0.0.1:9` for that command.
+The first build restores seven actions from the disk cache. The second executes seven, using packages already downloaded. This shows only that Bazel fetches nothing more. `--nofetch` and proxy variables do not stop a compiler from opening its own connection.
+
+On Linux, block networking in the kernel instead. The script needs `jq`. It refuses to run if any interface except loopback exists, and it fails unless the compiler really executed.
+
+```sh
+bazelisk shutdown
+sudo unshare --net -- bash -c 'ip link set lo up && exec sudo -u "$0" env "HOME=$1" "PATH=$2" bash scripts/bazel/offline.sh' "$USER" "$HOME" "$PATH"
+```
+
+Shut Bazel down first. A server started earlier would keep its old network access. Windows has no equivalent check here.
 
 ### 8. Compare with pnpm
 
@@ -86,7 +95,7 @@ pnpm --filter @careflow/contracts build
 pnpm exec node scripts/bazel/compare.mjs
 ```
 
-Expect four `identical` lines. Identical declarations mean that existing consumers type-check against the same contract.
+Expect four `identical` lines and a passing consumer. The script compares both file lists and every byte, ignoring only `tsconfig.tsbuildinfo`. It checks the entry points in `package.json`. Then it installs the Bazel output in a temporary directory outside the repository, type-checks an import by package name and loads it. Add an empty `extra.js` to the Bazel output and run it again. Expect `only in Bazel src/extra.js`.
 
 ## Measured results
 
@@ -104,7 +113,7 @@ Single runs on one Windows 11 workstation with Bazel 9.4.0, recorded on 2026-12-
 | TypeScript 5.9.2 | 1.6 s | 2 | 3 from the local action cache |
 | Node.js 24.22.1 | 1.6 s | 1 | 6 from the local action cache |
 | Clean outputs, warm disk cache | 1.6 s | 0 | 7 from the disk cache |
-| Clean outputs, no disk cache, network blocked | 2.0 s | 7 | Downloads only |
+| Clean outputs, no disk cache, Bazel downloads disabled | 2.0 s | 7 | Downloads only |
 | After `clean --expunge`, no disk cache | 7.9 s | 7 | Downloads only |
 
 The tool rows had their downloads cached from an earlier run. The first Linux build in a container, including every download, took 41 s.
