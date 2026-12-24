@@ -41,7 +41,8 @@ const deployed = {
 function entryPoints({ main, types, exports }) {
   const targets = [main, types, ...Object.values(exports)]
     .flatMap((target) => (typeof target === 'object' ? Object.values(target) : target))
-    .filter(Boolean)
+    // Vite reads the source through the development condition. It is not build output.
+    .filter((target) => target?.startsWith('./dist/'))
     .flatMap((target) =>
       target.endsWith('.js') ? [target, target.slice(0, -3) + '.d.ts'] : target,
     );
@@ -65,6 +66,15 @@ export function differences(pnpm, bazel, manifest) {
   return failures;
 }
 
+// A bundler handles stylesheets. Here it is enough that the imported file resolves.
+const stylesheets =
+  'data:text/javascript,' +
+  encodeURIComponent(`import { registerHooks } from 'node:module';
+registerHooks({
+  load: (url, context, next) =>
+    url.endsWith('.css') ? { format: 'module', source: '', shortCircuit: true } : next(url, context),
+});`);
+
 const consumers = {
   contracts: {
     extension: 'cts',
@@ -86,6 +96,19 @@ export const invalid: keyof paths = '/unknown';
 if (typeof client.GET !== 'function') throw new Error('Unexpected client');
 `,
   },
+  ui: {
+    extension: 'mts',
+    types: ['@types/react', '@types/react-dom'],
+    assets: ['src/theme.css'],
+    source: `import { createElement, type ComponentProps } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { Button } from '@careflow/ui';
+// @ts-expect-error An unresolved or loose type would accept this.
+export const invalid: ComponentProps<typeof Button> = { disabled: 'unknown' };
+const html = renderToStaticMarkup(createElement(Button, null, 'Book'));
+if (!/^<button.*Book.*<\\/button>$/.test(html)) throw new Error('Unexpected markup ' + html);
+`,
+  },
 };
 
 // Copy only declared runtime dependencies, each with its own beneath it. pnpm links a package's
@@ -103,12 +126,20 @@ function installDependencies({ dependencies = {} }, from, to) {
 
 // Install the output outside the repository so nothing can resolve to the pnpm build.
 export function checkConsumer(name, bazel, workspace, manifest) {
-  const { extension, source } = consumers[name];
+  const { extension, source, types = [], assets = [] } = consumers[name];
   const root = mkdtempSync(path.join(tmpdir(), 'careflow-consumer-'));
   try {
     const installed = path.join(root, 'node_modules/@careflow', name);
     cpSync(bazel, path.join(installed, 'dist'), { recursive: true, dereference: true });
+    for (const file of assets) cpSync(path.join(bazel, '..', file), path.join(installed, file));
     writeFileSync(path.join(installed, 'package.json'), JSON.stringify(manifest));
+    // A real consumer supplies peer dependencies and their types itself.
+    const provided = [...Object.keys(manifest.peerDependencies ?? {}), ...types];
+    installDependencies(
+      { dependencies: Object.fromEntries(provided.map((peer) => [peer, '*'])) },
+      path.join(workspace, 'node_modules'),
+      path.join(root, 'node_modules'),
+    );
     installDependencies(
       manifest,
       path.join(workspace, 'node_modules'),
@@ -122,7 +153,7 @@ export function checkConsumer(name, bazel, workspace, manifest) {
     const run = (...args) =>
       execFileSync(process.execPath, args, { cwd: root, encoding: 'utf8' });
     run(tsc, '--strict', '--module', 'node16', file);
-    run(file.replace('ts', 'js'));
+    run('--import', stylesheets, file.replace('ts', 'js'));
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -155,7 +186,12 @@ function checkApi(bazel, workspace, manifest) {
 const output = (workspace) => '.bazel/bin/' + workspace + '/dist';
 
 if (import.meta.main) {
-  for (const workspace of ['packages/contracts', 'packages/api-client', 'apps/api']) {
+  for (const workspace of [
+    'packages/contracts',
+    'packages/api-client',
+    'packages/ui',
+    'apps/api',
+  ]) {
     const name = path.basename(workspace);
     const [pnpm, bazel] = [workspace + '/dist', output(workspace)];
     for (const dir of [pnpm, bazel])

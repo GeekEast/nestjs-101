@@ -127,3 +127,23 @@ test('the offline check names each compile or test that did not really run', () 
     ]);
   }
 });
+
+test('the UI consumer renders a component and requires the stylesheet', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'careflow-ui-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const workspace = 'packages/ui';
+  const output = join(root, 'dist');
+  execFileSync(process.execPath, [
+    'node_modules/typescript/bin/tsc',
+    ...['-p', workspace, '--outDir', output],
+    ...['--tsBuildInfoFile', join(root, 'ui.tsbuildinfo')],
+  ]);
+  mkdirSync(join(root, 'src'));
+  writeFileSync(join(root, 'src/theme.css'), read(workspace + '/src/theme.css'));
+  const manifest = JSON.parse(read(workspace + '/package.json'));
+  // The development condition names source, which is not build output.
+  assert.deepEqual(differences(output, output, manifest), []);
+  checkConsumer('ui', output, workspace, manifest);
+  rmSync(join(root, 'src/theme.css'));
+  assert.throws(() => checkConsumer('ui', output, workspace, manifest), /theme\.css/);
+});
