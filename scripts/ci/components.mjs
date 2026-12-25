@@ -5,14 +5,10 @@
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 
-// The allowlist beside each Dockerfile is the list of files that may enter its image.
+// The ignore file that Docker applies to a Dockerfile is the list of files that may enter its image.
 export const components = {
-  api: { name: 'API image', dockerfile: 'Dockerfile', ignore: '.dockerignore' },
-  web: {
-    name: 'Web image',
-    dockerfile: 'apps/web/Dockerfile',
-    ignore: 'apps/web/Dockerfile.dockerignore',
-  },
+  api: { name: 'API image', dockerfile: 'Dockerfile' },
+  web: { name: 'Web image', dockerfile: 'apps/web/Dockerfile' },
 };
 
 // Read an ignore file that excludes everything and then allows paths. Any other form throws, so
@@ -39,14 +35,16 @@ export function allowlist(text) {
 }
 
 // `entries` lists every file of one commit as { mode, blob, path }. `read` returns the text of a
-// blob. The Dockerfile and the allowlist are inputs too.
-export function inputs(entries, read, { dockerfile, ignore }) {
-  const rules = entries.find((entry) => entry.path === ignore);
-  if (!rules || !entries.some((entry) => entry.path === dockerfile))
-    throw Error('Missing ' + dockerfile + ' or ' + ignore);
+// blob. The Dockerfile and the ignore file that applies to it are inputs too.
+export function inputs(entries, read, { dockerfile }) {
+  const find = (path) => entries.find((entry) => entry.path === path);
+  // Docker prefers the ignore file named after the Dockerfile and reads the root one only when
+  // that file is absent. A preferred file with an unknown rule throws below and is not replaced.
+  const rules = find(dockerfile + '.dockerignore') ?? find('.dockerignore');
+  if (!rules || !find(dockerfile)) throw Error('Missing ' + dockerfile + ' or its ignore file');
   const allow = allowlist(read(rules.blob));
   return entries
-    .filter(({ path }) => path === dockerfile || path === ignore || allow(path))
+    .filter(({ path }) => path === dockerfile || path === rules.path || allow(path))
     .sort((a, b) => (a.path < b.path ? -1 : 1));
 }
 
@@ -107,11 +105,20 @@ export function compare(now, then) {
 }
 
 const short = (sha) => '`' + sha.slice(0, 7) + '`';
+// A path or an ignore rule may hold a pipe, a backtick or a line break, and each would break a
+// table row. Show a control character as its escape and write every character except letters,
+// digits, a slash, a hyphen and a space as a character reference, which Markdown never reads as
+// structure.
+const text = (value) =>
+  value
+    .replace(/\p{Cc}/gu, (character) => JSON.stringify(character).slice(1, -1))
+    .replace(/[^A-Za-z0-9/ -]/gu, (character) => '&#' + character.codePointAt(0) + ';');
+const unknown = (reason) => 'unknown: ' + text(reason);
 function cell({ state, reason, files }) {
   if (state === 'none') return 'not compared';
   if (state === 'same') return 'same inputs';
-  if (state === 'unknown') return 'unknown: ' + reason;
-  const shown = files.slice(0, 3).map((file) => '`' + file + '`');
+  if (state === 'unknown') return unknown(reason);
+  const shown = files.slice(0, 3).map((file) => '<code>' + text(file) + '</code>');
   return 'changed: ' + shown.join(', ') + (files.length > 3 ? ' and more' : '');
 }
 
@@ -139,7 +146,7 @@ export function report({ head, base, previous }, snapshots) {
       '| ' +
         [
           name,
-          now.error ? 'unknown: ' + now.error : '`' + now.fingerprint.slice(0, 12) + '`',
+          now.error ? unknown(now.error) : '`' + now.fingerprint.slice(0, 12) + '`',
           cell(compare(now, snapshots.base[key])),
           cell(earlier),
           verdict,
@@ -149,7 +156,7 @@ export function report({ head, base, previous }, snapshots) {
   }
   lines.push(
     '',
-    'A Git SHA names a commit. An input fingerprint hashes the Dockerfile, its allowlist and every file the allowlist admits. An image digest names a pushed image and is not known here.',
+    'A Git SHA names a commit. An input fingerprint hashes the Dockerfile, the ignore file that Docker applies to it and every file that file admits. An image digest names a pushed image and is not known here.',
     '',
     'The allowlist applies to a build from a checked-out tree, which is how every image is built. A build from a Git address would ignore it, and a fingerprint is no evidence for such a build.',
   );

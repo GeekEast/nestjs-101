@@ -52,6 +52,11 @@ function commit(files) {
     (blob) => blob,
   );
 }
+// What a reader of the rendered report sees in place of the character references.
+const rendered = (markdown) =>
+  markdown.replace(/&#(\d+);/g, (_, code) => String.fromCodePoint(Number(code)));
+const rows = (markdown) =>
+  markdown.split('\n').filter((line) => /^\| (API|Web) image/.test(line));
 const prints = (files) => {
   const { api, web } = commit(files);
   return [api.fingerprint, web.fingerprint];
@@ -170,14 +175,14 @@ test('the report offers reuse only for equal fingerprints within the pull reques
   const previous = commit({ 'apps/api/src/main.ts': 'feature' });
   const head = commit({ 'apps/api/src/main.ts': 'feature', 'apps/web/src/main.tsx': 'style' });
   const text = report(shas, { head, base, previous });
-  const row = (name) => text.split('\n').find((line) => line.startsWith('| ' + name));
+  const row = (name) => rendered(text.split('\n').find((line) => line.startsWith('| ' + name)));
   assert.match(
     row('API image'),
-    /changed: `apps\/api\/src\/main\.ts` \| same inputs \| could reuse the previous image \|$/,
+    /changed: <code>apps\/api\/src\/main\.ts<\/code> \| same inputs \| could reuse the previous image \|$/,
   );
   assert.match(
     row('Web image'),
-    /changed: `apps\/web\/src\/main\.tsx` \| changed: `apps\/web\/src\/main\.tsx` \| needs a build \|$/,
+    /changed: <code>apps\/web\/src\/main\.tsx<\/code> \| changed: <code>apps\/web\/src\/main\.tsx<\/code> \| needs a build \|$/,
   );
   assert.ok(row('API image').includes('`' + head.api.fingerprint.slice(0, 12) + '`'));
   assert.match(text, /Read only\./);
@@ -188,6 +193,130 @@ test('the report offers reuse only for equal fingerprints within the pull reques
   assert.doesNotMatch(first, /could reuse/);
   const unknown = report(shas, { head: base, base, previous: snapshot('f'.repeat(4)) });
   assert.equal(unknown.match(/unknown: not available \| needs a build/g).length, 2);
+});
+
+test('the ignore file named after a Dockerfile replaces the root one as in Docker', () => {
+  const base = commit();
+  const paths = (image) => image.files.map((file) => file.path);
+  assert.ok(paths(base.api).includes('.dockerignore'));
+  assert.ok(paths(base.api).includes('apps/api/src/main.ts'));
+
+  // Added: the root rules without the API sources. The root file stops being an input.
+  const narrow = ignore.api.replace('!apps/api/src/**\n', '');
+  assert.notEqual(narrow, ignore.api);
+  const added = commit({ 'Dockerfile.dockerignore': narrow });
+  assert.ok(paths(added.api).includes('Dockerfile.dockerignore'));
+  assert.ok(!paths(added.api).some((path) => path.startsWith('apps/api/src/')));
+  assert.ok(!paths(added.api).includes('.dockerignore'));
+  assert.notEqual(added.api.fingerprint, base.api.fingerprint);
+  assert.deepEqual(compare(added.api, base.api), {
+    state: 'changed',
+    files: [
+      '.dockerignore',
+      'Dockerfile.dockerignore',
+      'apps/api/src/db/migrations/1.ts',
+      'apps/api/src/main.ts',
+    ],
+  });
+  assert.equal(added.web.fingerprint, base.web.fingerprint);
+  // An override with the rules of the root file still names another input.
+  assert.notEqual(
+    commit({ 'Dockerfile.dockerignore': ignore.api }).api.fingerprint,
+    base.api.fingerprint,
+  );
+
+  // Changed: the override decides, and the root file no longer does.
+  const changed = commit({ 'Dockerfile.dockerignore': narrow + '!docs/**\n' });
+  assert.notEqual(changed.api.fingerprint, added.api.fingerprint);
+  assert.ok(paths(changed.api).includes('docs/labs.md'));
+  assert.equal(
+    commit({ 'Dockerfile.dockerignore': narrow, '.dockerignore': '**\n' }).api.fingerprint,
+    added.api.fingerprint,
+  );
+
+  // Removed: the root file applies again.
+  assert.equal(
+    commit({ 'Dockerfile.dockerignore': undefined }).api.fingerprint,
+    base.api.fingerprint,
+  );
+  assert.equal(compare(base.api, added.api).state, 'changed');
+
+  // Unsupported: no fingerprint, and the readable root file is not used in its place.
+  const unsupported = commit({ 'Dockerfile.dockerignore': '**\n!apps/**/src\n' });
+  assert.match(unsupported.api.error, /Unsupported ignore rule/);
+  assert.equal(unsupported.api.fingerprint, undefined);
+  assert.equal(compare(unsupported.api, base.api).state, 'unknown');
+  assert.equal(compare(base.api, unsupported.api).state, 'unknown');
+  const text = report(
+    { head: 'c'.repeat(40), base: 'd'.repeat(40), previous: 'e'.repeat(40) },
+    { head: unsupported, base, previous: base },
+  );
+  assert.match(
+    rendered(rows(text)[0]),
+    /unknown: Unsupported ignore rule .* \| needs a build \|$/,
+  );
+
+  // The Web image has always used its own file. Without it the root file applies, and with
+  // neither file there is no fingerprint.
+  assert.ok(paths(base.web).includes('apps/web/Dockerfile.dockerignore'));
+  assert.ok(!paths(base.web).includes('.dockerignore'));
+  const fallback = commit({ 'apps/web/Dockerfile.dockerignore': undefined });
+  assert.notEqual(fallback.web.fingerprint, base.web.fingerprint);
+  assert.ok(paths(fallback.web).includes('.dockerignore'));
+  assert.ok(paths(fallback.web).includes('apps/api/src/main.ts'));
+  assert.ok(!paths(fallback.web).includes('apps/web/src/main.tsx'));
+  assert.equal(
+    commit({ 'apps/web/Dockerfile.dockerignore': '**\n!apps/**/src\n' }).web.fingerprint,
+    undefined,
+  );
+  assert.match(
+    commit({ '.dockerignore': undefined }).api.error,
+    /Missing Dockerfile or its ignore file/,
+  );
+});
+
+test('a path or a rule with Markdown characters stays inside one table cell', () => {
+  const shas = { head: 'c'.repeat(40), base: 'd'.repeat(40), previous: 'e'.repeat(40) };
+  const odd = ['apps/api/src/a|b.ts', 'apps/api/src/c`d.ts', 'apps/api/src/e\nf.ts'];
+  const base = commit();
+  const head = commit(Object.fromEntries(odd.map((path) => [path, 'x'])));
+  // The paths are hashed as they are.
+  assert.deepEqual(
+    head.api.files.map((file) => file.path).filter((path) => odd.includes(path)),
+    odd,
+  );
+  const expectFive = (text) => {
+    const lines = text.split('\n');
+    const start = lines.indexOf('|---|---|---|---|---|');
+    assert.equal(lines[start + 3], '');
+    for (const line of lines.slice(start - 1, start + 3))
+      assert.equal(line.split('|').length, 7, line);
+    assert.equal(rows(text).length, 2);
+    for (const line of rows(text)) assert.doesNotMatch(line.replace(/`[0-9a-f]{12}`/, ''), /`/);
+    return rows(text).map(rendered);
+  };
+  const [api, web] = expectFive(report(shas, { head, base, previous: base }));
+  const shown =
+    'changed: <code>apps/api/src/a|b.ts</code>, <code>apps/api/src/c`d.ts</code>, <code>apps/api/src/e\\nf.ts</code>';
+  assert.ok(api.endsWith(' | ' + shown + ' | ' + shown + ' | needs a build |'), api);
+  assert.ok(web.endsWith('| same inputs | same inputs | could reuse the previous image |'));
+
+  // An unsupported rule is quoted in the fingerprint column and in both comparisons.
+  const rule = '!apps/a|b`c*<b>_d_';
+  const broken = commit({
+    '.dockerignore': '**\n' + rule + '\n',
+    'apps/web/Dockerfile.dockerignore': '**\n' + rule + '\n',
+  });
+  for (const snapshots of [
+    { head: broken, base, previous: base },
+    { head: base, base: broken, previous: broken },
+  ]) {
+    const text = report(shas, snapshots);
+    for (const row of expectFive(text))
+      assert.ok(row.includes('unknown: Unsupported ignore rule ' + rule + ' |'), row);
+    assert.doesNotMatch(text, /<b>/);
+    assert.equal(text.match(/needs a build/g).length, 2);
+  }
 });
 
 test('fingerprints come from Git objects of the named commit', () => {
