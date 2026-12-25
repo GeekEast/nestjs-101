@@ -32,3 +32,4 @@ Keep accepted history. Record a replacement in a new [decision](template.md) and
 | 0024 | [Publish the reviewed consultation summary at completion](0024-visit-summary.md) | Accepted |
 | 0025 | [Adopt Bazel one build target at a time](0025-bazel-foundation.md) | Accepted |
 | 0026 | [Select expensive checks from the changed files](0026-selective-checks.md) | Accepted |
+| 0027 | [Name image inputs before reusing a preview image](0027-image-input-fingerprints.md) | Proposed |

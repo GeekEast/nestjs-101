@@ -1,0 +1,174 @@
+// Report which image inputs a pull request changes. It reads Git objects and changes nothing.
+//
+// Three names stay apart. A Git SHA names a commit. An input fingerprint is a hash of the files
+// that may enter one image. An image digest names a pushed image and is not known here.
+import { createHash } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
+
+// The allowlist beside each Dockerfile is the list of files that may enter its image.
+export const components = {
+  api: { name: 'API image', dockerfile: 'Dockerfile', ignore: '.dockerignore' },
+  web: {
+    name: 'Web image',
+    dockerfile: 'apps/web/Dockerfile',
+    ignore: 'apps/web/Dockerfile.dockerignore',
+  },
+};
+
+// Read an ignore file that excludes everything and then allows paths. Any other form throws, so
+// an unknown rule ends in a rebuild.
+export function allowlist(text) {
+  const [first, ...rest] = text
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line && !line.startsWith('#'));
+  if (first !== '**') throw Error('The ignore file must start by excluding everything');
+  const allowed = rest.map((line) => {
+    // A segment of dots would point outside the path that is written.
+    if (/(^!|\/)\.+(\/|$)/.test(line)) throw Error('Unsupported ignore rule ' + line);
+    const directory = /^!([\w.-]+(?:\/[\w.-]+)*)\/\*\*$/.exec(line);
+    if (directory) return (path) => path.startsWith(directory[1] + '/');
+    if (!/^!(?:[\w.*-]+\/)*[\w.*-]+$/.test(line) || line.includes('**'))
+      throw Error('Unsupported ignore rule ' + line);
+    // Docker also keeps everything below an allowed directory.
+    const pattern = line.slice(1).replace(/[.]/g, '\\.').replace(/\*/g, '[^/]*');
+    const allow = new RegExp('^' + pattern + '(/|$)');
+    return (path) => allow.test(path);
+  });
+  return (path) => allowed.some((allow) => allow(path));
+}
+
+// `entries` lists every file of one commit as { mode, blob, path }. `read` returns the text of a
+// blob. The Dockerfile and the allowlist are inputs too.
+export function inputs(entries, read, { dockerfile, ignore }) {
+  const rules = entries.find((entry) => entry.path === ignore);
+  if (!rules || !entries.some((entry) => entry.path === dockerfile))
+    throw Error('Missing ' + dockerfile + ' or ' + ignore);
+  const allow = allowlist(read(rules.blob));
+  return entries
+    .filter(({ path }) => path === dockerfile || path === ignore || allow(path))
+    .sort((a, b) => (a.path < b.path ? -1 : 1));
+}
+
+export function fingerprint(files) {
+  const hash = createHash('sha256').update('careflow-image-inputs-v1\n');
+  for (const { mode, blob, path } of files) hash.update(mode + ' ' + blob + ' ' + path + '\n');
+  return hash.digest('hex');
+}
+
+function tree(commit) {
+  if (!/^[0-9a-f]{40}$/.test(commit)) throw Error('Expected a full Git SHA');
+  const out = execFileSync('git', ['ls-tree', '-r', '-z', commit], { maxBuffer: 64 << 20 });
+  return out
+    .toString()
+    .split('\0')
+    .filter(Boolean)
+    .map((line) => {
+      const [, mode, blob, path] = /^(\d+) \w+ ([0-9a-f]+)\t(.*)$/s.exec(line);
+      return { mode, blob, path };
+    });
+}
+const blob = (id) => execFileSync('git', ['cat-file', 'blob', id], { encoding: 'utf8' });
+
+// One commit's inputs per component. A commit that cannot be read or parsed has no fingerprint.
+export function snapshot(commit, list = tree, read = blob) {
+  let entries;
+  try {
+    entries = list(commit);
+  } catch {
+    return Object.fromEntries(
+      Object.keys(components).map((key) => [key, { error: 'not available' }]),
+    );
+  }
+  return Object.fromEntries(
+    Object.entries(components).map(([key, component]) => {
+      try {
+        const files = inputs(entries, read, component);
+        return [key, { files, fingerprint: fingerprint(files) }];
+      } catch (error) {
+        return [key, { error: error.message }];
+      }
+    }),
+  );
+}
+
+// Compare two snapshots of one component. Only equal fingerprints count as unchanged.
+export function compare(now, then) {
+  if (!then) return { state: 'none' };
+  if (now.error || then.error) return { state: 'unknown', reason: now.error ?? then.error };
+  if (now.fingerprint === then.fingerprint) return { state: 'same' };
+  const before = new Map(then.files.map((file) => [file.path, file.mode + file.blob]));
+  const paths = new Set([...before.keys(), ...now.files.map((file) => file.path)]);
+  const after = new Map(now.files.map((file) => [file.path, file.mode + file.blob]));
+  return {
+    state: 'changed',
+    files: [...paths].filter((path) => before.get(path) !== after.get(path)).sort(),
+  };
+}
+
+const short = (sha) => '`' + sha.slice(0, 7) + '`';
+function cell({ state, reason, files }) {
+  if (state === 'none') return 'not compared';
+  if (state === 'same') return 'same inputs';
+  if (state === 'unknown') return 'unknown: ' + reason;
+  const shown = files.slice(0, 3).map((file) => '`' + file + '`');
+  return 'changed: ' + shown.join(', ') + (files.length > 3 ? ' and more' : '');
+}
+
+export function report({ head, base, previous }, snapshots) {
+  const lines = [
+    '### Image inputs',
+    '',
+    'Read only. Nothing is built, reused or deployed from this report.',
+    '',
+    '| Image | Input fingerprint at ' +
+      short(head) +
+      ' | Against base ' +
+      short(base) +
+      ' | ' +
+      (previous ? 'Against previous head ' + short(previous) : 'Against previous head') +
+      ' | Within this pull request |',
+    '|---|---|---|---|---|',
+  ];
+  for (const [key, { name }] of Object.entries(components)) {
+    const now = snapshots.head[key];
+    const earlier = compare(now, snapshots.previous?.[key]);
+    const verdict =
+      earlier.state === 'same' ? 'could reuse the previous image' : 'needs a build';
+    lines.push(
+      '| ' +
+        [
+          name,
+          now.error ? 'unknown: ' + now.error : '`' + now.fingerprint.slice(0, 12) + '`',
+          cell(compare(now, snapshots.base[key])),
+          cell(earlier),
+          verdict,
+        ].join(' | ') +
+        ' |',
+    );
+  }
+  lines.push(
+    '',
+    'A Git SHA names a commit. An input fingerprint hashes the Dockerfile, its allowlist and every file the allowlist admits. An image digest names a pushed image and is not known here.',
+    '',
+    'The allowlist applies to a build from a checked-out tree. A build from a Git address ignores it, so equal fingerprints are no evidence for such a build.',
+  );
+  return lines.join('\n') + '\n';
+}
+
+if (import.meta.main) {
+  const { HEAD: head, BASE: base, PREVIOUS: previous } = process.env;
+  // A first push has no previous head, and GitHub then sends zeros.
+  const earlier =
+    /^[0-9a-f]{40}$/.test(previous ?? '') && !/^0+$/.test(previous) ? previous : '';
+  console.log(
+    report(
+      { head, base, previous: earlier },
+      {
+        head: snapshot(head),
+        base: snapshot(base),
+        previous: earlier ? snapshot(earlier) : undefined,
+      },
+    ),
+  );
+}

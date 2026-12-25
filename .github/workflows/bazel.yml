@@ -57,6 +57,16 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: package.json
+      # Read only. The fingerprints decide nothing yet.
+      - name: Report the inputs of both images
+        env:
+          HEAD: ${{ github.event.pull_request.head.sha }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          PREVIOUS: ${{ github.event.before }}
+        run: |
+          # The previous head is outside a shallow checkout. Without it the report says so.
+          [[ "$PREVIOUS" =~ ^[0-9a-f]{40}$ ]] && git fetch --quiet --depth 1 origin "$PREVIOUS" || true
+          node scripts/ci/components.mjs >> "$GITHUB_STEP_SUMMARY"
       - name: Install verified Bazelisk and target-determinator
         working-directory: ${{ runner.temp }}
         run: |
