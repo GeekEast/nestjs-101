@@ -1,0 +1,29 @@
+name: Retire preview release record
+on:
+  # This event runs the workflow and the script of main with a token that may write, also when
+  # the pull request changed them. Nothing here checks out or reads the pull request.
+  pull_request_target:
+    types: [closed, unlabeled]
+
+permissions: {}
+
+jobs:
+  retire:
+    if: >-
+      github.repository == 'GeekEast/nestjs-101' &&
+      (github.event.action == 'closed' || github.event.label.name == 'preview')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Remove the record unless the pull request is open and opted in again
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.number }}
+        run: node scripts/platform/preview-shadow.mjs retire

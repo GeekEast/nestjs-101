@@ -13,7 +13,7 @@ Dev already publishes the API and Web separately, each with its own [release rec
 Keep three names apart.
 
 - A **Git SHA** names a commit. A PR head is one.
-- An **input fingerprint** is a SHA-256 over the files that may enter one image at one commit: the Dockerfile, its allowlist and every file the allowlist admits, each with its mode and Git blob.
+- An **input fingerprint** is a SHA-256 over the files that may enter one image at one commit: the Dockerfile, its allowlist and every file the allowlist admits, each with its mode and Git blob. It also covers the text of the job that builds the preview images, so a changed build command changes it.
 - An **image digest** names a pushed image. Only the registry supplies it.
 
 [`scripts/ci/components.mjs`](../../scripts/ci/components.mjs) computes the fingerprints of the API and Web images from Git objects. The `impact` job writes them to the PR summary and compares the head with the base and with the previous head. This is implemented, and it reads only. It builds, reuses and deploys nothing.
@@ -22,10 +22,10 @@ The allowlists beside the two Dockerfiles stay the single list of image inputs. 
 
 Every image is built from a checked-out tree, so that the allowlist is what a build receives. Docker ignores the allowlist for a build from a Git address and hands it the whole repository. The preview publisher built that way until it was changed to fetch the head and build from its tree. A [test](../../scripts/platform/private-preview.test.mjs) keeps a Git address out of every workflow and package script. A fingerprint is evidence only for a build from a tree.
 
-The rest is proposed for a later change to the publisher and is not implemented.
+The rest is proposed for a later change to the publisher and decides nothing yet. [ADR 0029](0029-shadow-selective-previews.md) runs the first two points in shadow mode, where both images are still built for every head.
 
 - Reuse an image only within one PR and only for an equal fingerprint. Equal inputs on main or another PR are no reason to reuse.
-- Write one release record per PR to a `preview-state` branch. It holds the PR head it describes and, for each image, the Git SHA it was built from, its fingerprint and its digest. [ADR 0028](0028-preview-release-records.md) fixes the form of the record and the order in which it is written.
+- Write one release record per PR to a `preview-state` branch. It holds the PR head it describes and, for each image, the Git SHA it was built from, its fingerprint, its digest and a hash of its content. [ADR 0028](0028-preview-release-records.md) fixes the form of the record and the order in which it is written.
 - Deploy by digest. The API pod template takes the API digest and nothing that follows the PR head. The PR head and the record head go to an object that no pod references.
 
 Rejected for now: the Bazel graph as evidence for a Docker image, rules_oci because it would replace the release build, PR labels as the record because every revision would create a repository label, and reuse across PRs.

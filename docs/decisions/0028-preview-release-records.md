@@ -10,9 +10,9 @@ Several publications can run for one PR, and they do not finish in the order the
 
 ## Decision
 
-[`scripts/platform/preview-record.mjs`](../../scripts/platform/preview-record.mjs) holds the record and the only two ways to change it. No workflow calls it yet, and the `preview-state` branch does not exist.
+[`scripts/platform/preview-record.mjs`](../../scripts/platform/preview-record.mjs) holds the record and the only two ways to change it. [ADR 0029](0029-shadow-selective-previews.md) lets the publisher write it in shadow mode, and the first publication creates the `preview-state` branch.
 
-A record is the file `previews/pr-<number>.json`. Its keys sit under `release`: the PR number, the head it describes and, for each image, the Git SHA it was built from, its input fingerprint and its digest. It is written in one exact form. Any other shape, a missing or an extra key, a tag in place of a digest, a short SHA or a list in place of a text is refused before the branch is read.
+A record is the file `previews/pr-<number>.json`. Its keys sit under `release`: the PR number, the head it describes and, for each image, the Git SHA it was built from, its input fingerprint, its digest and a hash of its content without timestamps. It is written in one exact form. Any other shape, a missing or an extra key, a tag in place of a digest, a short SHA or a list in place of a text is refused before the branch is read.
 
 A publication writes its record in this order.
 
@@ -33,7 +33,7 @@ Rejected: a lock on the branch, because a publication that stops would hold it. 
 
 ## Consequences
 
-The record is a library with tests and has no effect on a preview yet. The publisher will need write access to one branch when it adopts it.
+The record decides nothing about a preview yet. One job of the publisher and one cleanup job have write access to the repository to keep it.
 
 The model has limits. A publication that stops between its push and its second look can leave a record for a closed PR, so the deployment must keep asking for an open, opted-in PR and must not take a record alone as a reason to deploy. The model has one image and two heads, and the head never returns to an earlier commit. It checks safety only. It does not show that a record ever catches up with the head.
 

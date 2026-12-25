@@ -6,6 +6,16 @@
 2. The label runs every selected check for the head. The publisher builds only after the kind rehearsal succeeded in the Cloud preflight run that triggered it. A run that skipped the rehearsal publishes nothing and says so in its summary. The publisher fetches that head and builds both images from its tree, so each image receives only the files that the allowlist beside its Dockerfile admits. The rehearsal and Dev build the same way. After Cloud preflight and image publication, connect to Tailscale and follow **Open Web** for the directory or **Open Swagger UI** in the GitHub Actions PR comment. It points to `https://pr-<number>.<preview-zone>/docs`. The comment confirms publication of both images. Each preview has an API pod with local data and a separate Nginx pod without egress. The four-pod quota accommodates two simultaneous previews. Argo polling and startup can still take several minutes. Retry a 502 after the rollout. Use a clean browser profile. Register a synthetic patient, obtain a bearer token and book a seeded slot. Check the patient timeline. Never enter real records or Dev credentials.
 3. Push a change. The same comment switches to an update notice while the next build runs. Expect several minutes of downtime, a fresh database, new credentials and an empty queue. Confirm the previous login fails. Closing the PR or removing `preview` triggers Argo cleanup and replaces the link with a disabled notice. Verify the Application, Deployments, Services, ConfigMap and policies are gone. The shared wildcard still resolves and the gateway should report an unavailable upstream.
 
+## Shadow release record
+
+Each publication also posts a second comment, **Preview release record · shadow mode**. It decides nothing. Both images are still built and published for every head, and the link above does not wait for it. The comment says for each image whether a [selective publication](../decisions/0029-shadow-selective-previews.md) would have built it or reused the earlier one, and whether the image that was built anyway agrees.
+
+- **Would have reused, same content.** The prediction held.
+- **Wrong reuse prediction.** The input fingerprint is unchanged and the image differs. The `report` job fails. Download the `image-content` artifact of this run and of the previous run for the PR and compare the two lists for that image. A file that only holds a time belongs in the skipped list of [`image-content.mjs`](../../scripts/platform/image-content.mjs). Any other file is an input that the allowlist does not name.
+- **No record was written.** The comment lists the result of each job. The preview is not affected. Read the failed job in the linked run.
+
+The record of a PR is `previews/pr-<number>.json` on the `preview-state` branch. Closing the PR or removing `preview` removes it through **Retire preview release record**. Never edit the branch by hand and never push to it with force. A wrong record is replaced by the next publication.
+
 ## Browser acceptance
 
 After the smoke test, follow [PR demos](pr-demos.md) for visible outcomes while the exact head is live. Finish before asking for acceptance. Closing the PR retires its recording target.

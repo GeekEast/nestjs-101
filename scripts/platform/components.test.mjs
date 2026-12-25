@@ -11,12 +11,38 @@ import {
   components,
   fingerprint,
   inputs,
+  publisher,
+  recipe,
   report,
   snapshot,
 } from '../ci/components.mjs';
 
 const ignore = { api: readFileSync('.dockerignore', 'utf8') };
 ignore.web = readFileSync('apps/web/Dockerfile.dockerignore', 'utf8');
+// A publisher with the same shape as the real one: a build job between two others.
+const jobs = (build) =>
+  [
+    'name: Publish',
+    'jobs:',
+    '  gate:',
+    '    runs-on: ubuntu-latest',
+    '',
+    '  build:',
+    ...build.map((line) => (line ? '    ' + line : '')),
+    '',
+    '  publish:',
+    '    runs-on: ubuntu-latest',
+    '',
+  ].join('\n');
+const build = [
+  'runs-on: ubuntu-latest',
+  'steps:',
+  '  # Build both images.',
+  '  - run: |',
+  '      docker build --platform linux/amd64 -t review:app .',
+  '',
+  '      docker build --platform linux/amd64 -f apps/web/Dockerfile -t review:web .',
+];
 
 // A commit as the script sees it: every path with a mode and a blob id. The blob id of a file
 // is its content here, so a changed file gets a changed id.
@@ -41,6 +67,7 @@ function commit(files) {
     'packages/ui/stories/button.stories.tsx': 'story',
     'packages/api-client/src/index.ts': 'client',
     'docs/labs.md': 'docs',
+    [publisher]: jobs(build),
     ...files,
   };
   const entries = Object.entries(all)
@@ -135,6 +162,91 @@ test('only a file that may enter an image changes its fingerprint', () => {
   assert.deepEqual(prints({ 'apps/api/new.md': 'new' }), [api, web]);
 });
 
+test('the build job of the publisher is an input of both images', () => {
+  // The text that is hashed is the build job as YAML reads it, in the real workflow too.
+  const real = readFileSync(publisher, 'utf8');
+  for (const text of [real, real.replace(/\n/g, '\r\n'), jobs(build)])
+    assert.deepEqual(
+      parse('build:\n' + recipe(text)).build,
+      parse(text.replace(/\r\n/g, '\n')).jobs.build,
+    );
+  assert.match(recipe(real), /docker build --platform linux\/amd64 -t review:app \.\n/);
+  assert.doesNotMatch(recipe(real), /publish:|aws|preview-ready/);
+  assert.equal(recipe(real.replace(/\n/g, '\r\n')), recipe(real));
+
+  const [api, web] = prints();
+  const edited = (change) => prints({ [publisher]: jobs(change(build)) });
+  const line = (from, to) => (lines) => lines.map((text) => text.replace(from, to));
+  // A command, a platform, an argument, the runner and a comment each change both images.
+  for (const [name, change] of [
+    ['platform', line('linux/amd64 -t review:app', 'linux/arm64 -t review:app')],
+    ['argument', line('-t review:web', '--build-arg A=1 -t review:web')],
+    ['option', line('docker build', 'docker build --no-cache')],
+    ['runner', line('ubuntu-latest', 'ubuntu-24.04')],
+    ['comment', line('# Build both images.', '# Build the images.')],
+    ['step', (lines) => [...lines, '  - run: echo done']],
+  ]) {
+    const [nextApi, nextWeb] = edited(change);
+    assert.notEqual(nextApi, api, name);
+    assert.notEqual(nextWeb, web, name);
+  }
+  // Another job, the name of the workflow and the kind of line ending change neither.
+  const elsewhere = jobs(build)
+    .replace('name: Publish', 'name: Publish previews')
+    .replace('  publish:\n    runs-on: ubuntu-latest', '  publish:\n    runs-on: macos-latest')
+    .replace('  gate:\n', '  gate:\n    timeout-minutes: 5\n');
+  assert.notEqual(elsewhere, jobs(build));
+  assert.deepEqual(prints({ [publisher]: elsewhere }), [api, web]);
+  assert.deepEqual(prints({ [publisher]: jobs(build).replace(/\n/g, '\r\n') }), [api, web]);
+  assert.deepEqual(
+    compare(commit({ [publisher]: jobs([...build, '  - run: echo']) }).api, commit().api),
+    {
+      state: 'changed',
+      files: [publisher + ' build job'],
+    },
+  );
+
+  // Without a build job that builds there is no fingerprint.
+  for (const text of [undefined, 'jobs:\n  publish:\n    steps: []\n', jobs(['steps: []'])]) {
+    const none = commit({ [publisher]: text });
+    assert.match(none.api.error, /Missing the build job of the publisher/);
+    assert.match(none.web.error, /Missing the build job of the publisher/);
+    assert.equal(compare(none.api, commit().api).state, 'unknown');
+  }
+
+  // The publisher passes the workflow of main. The copy in the pull request then counts for
+  // nothing, so a pull request cannot choose how its own fingerprint is made.
+  const entries = (files) =>
+    Object.entries(files).map(([path, blob]) => ({ mode: '100644', blob, path }));
+  const tree = {
+    Dockerfile: 'FROM base',
+    '.dockerignore': ignore.api,
+    'apps/web/Dockerfile': 'FROM base',
+    'apps/web/Dockerfile.dockerignore': ignore.web,
+  };
+  const trusted = (files) =>
+    snapshot(
+      'a'.repeat(40),
+      () => entries(files),
+      (blob) => blob,
+      jobs(build),
+    ).api.fingerprint;
+  assert.equal(trusted({ ...tree, [publisher]: jobs(['steps: []']) }), trusted(tree));
+  assert.equal(
+    trusted({ ...tree, [publisher]: jobs([...build, '  - run: echo']) }),
+    trusted(tree),
+  );
+  assert.notEqual(
+    snapshot(
+      'a'.repeat(40),
+      () => entries(tree),
+      (blob) => blob,
+      jobs([...build, '  - run: echo']),
+    ).api.fingerprint,
+    trusted(tree),
+  );
+});
+
 test('a file mode and a rename are part of the fingerprint', () => {
   const entry = (mode, path) => [
     { mode: '100644', blob: 'x', path: 'Dockerfile' },
@@ -142,7 +254,7 @@ test('a file mode and a rename are part of the fingerprint', () => {
     { mode, blob: 'y', path },
   ];
   const print = (mode, path) =>
-    fingerprint(inputs(entry(mode, path), (blob) => blob, components.api));
+    fingerprint(inputs(entry(mode, path), (blob) => blob, components.api, jobs(build)));
   assert.notEqual(print('100644', 'bin/run'), print('100755', 'bin/run'));
   assert.notEqual(print('100644', 'bin/run'), print('100644', 'bin/start'));
 });
@@ -362,6 +474,7 @@ test('fingerprints come from Git objects of the named commit', () => {
     write('apps/web/Dockerfile.dockerignore', '**\n!apps/web/src/**\n');
     write('apps/api/src/main.ts', 'api\n');
     write('apps/web/src/main.tsx', 'web\n');
+    write(publisher, jobs(build));
     const first = save('first');
     write('docs/labs.md', 'docs\n');
     const docs = save('docs');
@@ -374,7 +487,7 @@ test('fingerprints come from Git objects of the named commit', () => {
     const [a, b, c] = [first, docs, style].map((sha) => snapshot(sha));
     assert.deepEqual(
       a.api.files.map((file) => file.path),
-      ['.dockerignore', 'Dockerfile', 'apps/api/src/main.ts'],
+      ['.dockerignore', publisher + ' build job', 'Dockerfile', 'apps/api/src/main.ts'],
     );
     assert.equal(b.api.fingerprint, a.api.fingerprint);
     assert.equal(b.web.fingerprint, a.web.fingerprint);

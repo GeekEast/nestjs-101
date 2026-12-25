@@ -34,3 +34,4 @@ Keep accepted history. Record a replacement in a new [decision](template.md) and
 | 0026 | [Select expensive checks from the changed files](0026-selective-checks.md) | Accepted |
 | 0027 | [Name image inputs before reusing a preview image](0027-image-input-fingerprints.md) | Proposed |
 | 0028 | [Write preview release records in one fixed order](0028-preview-release-records.md) | Proposed |
+| 0029 | [Check selective preview publishing in shadow mode before it decides](0029-shadow-selective-previews.md) | Proposed |

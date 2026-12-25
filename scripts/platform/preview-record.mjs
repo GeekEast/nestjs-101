@@ -1,6 +1,7 @@
 // Keep one release record per pull request on a branch of its own. A record names the head it
-// describes and, for each image, the Git SHA it was built from, its input fingerprint and its
-// digest. Nothing calls this yet. formal/preview/Release.tla checks the order of the steps.
+// describes and, for each image, the Git SHA it was built from, its input fingerprint, its
+// digest and a hash of its content without timestamps. formal/preview/Release.tla checks the
+// order of the steps.
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { components } from '../ci/components.mjs';
@@ -27,16 +28,20 @@ export function serialize(record) {
   const release = { number, head };
   for (const image of images) {
     const entry = record.release[image];
-    if (!exact(entry, ['revision', 'fingerprint', 'digest']))
-      throw Error('Expected a revision, a fingerprint and a digest for ' + image);
-    const { revision, fingerprint, digest } = entry;
+    if (!exact(entry, ['revision', 'fingerprint', 'digest', 'content']))
+      throw Error('Expected a revision, a fingerprint, a digest and a content for ' + image);
+    const { revision, fingerprint, digest, content } = entry;
     if (
       !matches(/^[0-9a-f]{40}$/, revision) ||
       !matches(/^[0-9a-f]{64}$/, fingerprint) ||
-      !matches(/^sha256:[0-9a-f]{64}$/, digest)
+      !matches(/^sha256:[0-9a-f]{64}$/, digest) ||
+      !matches(/^[0-9a-f]{64}$/, content)
     )
-      throw Error('Expected a Git SHA, an input fingerprint and an image digest for ' + image);
-    release[image] = { revision, fingerprint, digest };
+      throw Error(
+        'Expected a Git SHA, an input fingerprint, an image digest and a content hash for ' +
+          image,
+      );
+    release[image] = { revision, fingerprint, digest, content };
   }
   return JSON.stringify({ release }, null, 2) + '\n';
 }
