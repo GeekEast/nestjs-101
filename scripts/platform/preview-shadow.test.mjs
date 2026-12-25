@@ -17,7 +17,7 @@ import { parse } from 'yaml';
 import { publisher, snapshot } from '../ci/components.mjs';
 import { content, manifest, settings } from './image-content.mjs';
 import { file, gitStore, retire, serialize } from './preview-record.mjs';
-import { comment, current, judge, shadow } from './preview-shadow.mjs';
+import { comment, current, judge, shadow, sweep } from './preview-shadow.mjs';
 
 const sha = (n) => n.toString(16).padStart(40, '0');
 const hex = (n) => n.toString(16).padStart(64, '0');
@@ -52,7 +52,7 @@ function memory() {
     read() {
       const seen = files;
       const at = tip;
-      return { tip: at, get: (path) => seen.get(path) };
+      return { tip: at, get: (path) => seen.get(path), list: () => [...seen.keys()] };
     },
     write(branch, path, text) {
       if (branch.tip !== tip) return false;
@@ -536,6 +536,62 @@ test('the generated histories catch a publisher that claims a tag it did not pus
   assert.ok(total.missed > 10, 'reuses confirmed against another image: ' + total.missed);
 });
 
+test('a cleanup takes no number from anyone and removes every record that is due', () => {
+  const store = memory();
+  const record = (number) =>
+    serialize({
+      release: {
+        number,
+        head: sha(number),
+        api: entry(number, built(1, 1, number)),
+        web: entry(number, built(2, 2, number + 100)),
+      },
+    });
+  for (const number of [7, 8, 9, 12]) store.set(file(number), record(number));
+  // Files that are no record of a pull request are left alone.
+  for (const path of [
+    'previews/pr-08.json',
+    'previews/pr-0.json',
+    'previews/notes.md',
+    'README.md',
+  ])
+    store.set(path, 'kept\n');
+  const asked = [];
+  // 7 is open and opted in. 8 and 9 are closed. GitHub does not answer for 12, the first one.
+  const current = (number) => {
+    asked.push(number);
+    if (number === 12) throw Error('rate limit');
+    return number === 7 ? sha(7) : undefined;
+  };
+  const answers = sweep(store, current);
+  assert.deepEqual(
+    answers.map(({ number, path, answer }) => [number ?? path, answer]),
+    [
+      ['README.md', 'ignored'],
+      ['previews/notes.md', 'ignored'],
+      ['previews/pr-0.json', 'ignored'],
+      ['previews/pr-08.json', 'ignored'],
+      [12, 'failed'],
+      [7, 'kept'],
+      [8, 'removed'],
+      [9, 'removed'],
+    ],
+  );
+  assert.match(answers[4].error.message, /rate limit/);
+  assert.deepEqual([...new Set(asked)].sort(), [12, 7, 8, 9]);
+  // The record that could not be decided and the one that is still wanted both stay.
+  assert.equal(store.get(file(7)), record(7));
+  assert.equal(store.get(file(12)), record(12));
+  assert.equal(store.get(file(8)), undefined);
+  assert.equal(store.get(file(9)), undefined);
+  assert.equal(store.get('previews/pr-08.json'), 'kept\n');
+  assert.equal(store.get('README.md'), 'kept\n');
+  assert.deepEqual(
+    sweep(memory(), () => assert.fail('asked')),
+    [],
+  );
+});
+
 const repo = { full_name: 'GeekEast/nestjs-101' };
 const pull = (patch = {}) => ({
   number: 7,
@@ -674,9 +730,22 @@ test('the record of a run is a commit on a real Git branch and goes when the pul
   });
   assert.equal(git('rev-list', '--count', 'preview-state'), '2');
 
+  // A cleanup finds the record on the branch and removes it once the pull request has closed.
+  assert.deepEqual(store().read().list(), [file(7)]);
+  assert.deepEqual(sweep(store(), current), [{ number: 7, answer: 'kept' }]);
   head = undefined;
-  assert.equal(retire(store(), 7, current), 'removed');
+  assert.deepEqual(sweep(store(), current), [{ number: 7, answer: 'removed' }]);
   assert.equal(git('ls-tree', '-r', '--name-only', 'preview-state'), '');
+  assert.deepEqual(store().read().list(), []);
+});
+
+test('a cleanup of a repository without the branch finds nothing', (t) => {
+  const { store } = repositories(t);
+  assert.deepEqual(store().read().list(), []);
+  assert.deepEqual(
+    sweep(store(), () => assert.fail('asked')),
+    [],
+  );
 });
 
 const workflow = (name) => parse(readFileSync('.github/workflows/' + name, 'utf8'));
@@ -770,24 +839,37 @@ test('only trusted code writes the record, away from the head, its images and AW
   assert.deepEqual(Object.keys(workflow('private-preview.yml').on), ['workflow_run']);
 
   // The cleanup runs the workflow and the script of main, whatever the pull request changed.
+  // It starts after the comment cleanup, which runs when a pull request closes or loses a label.
   const cleanup = workflow('retire-preview-record.yml');
-  assert.deepEqual(cleanup.on, { pull_request_target: { types: ['closed', 'unlabeled'] } });
+  const before = workflow('retire-preview-comment.yml');
+  assert.deepEqual(cleanup.on, {
+    workflow_run: { workflows: [before.name], types: ['completed'] },
+  });
+  assert.equal(before.name, 'Retire private preview link');
+  assert.deepEqual(before.on, { pull_request: { types: ['closed', 'unlabeled'] } });
   assert.deepEqual(cleanup.permissions, {});
   const { retire: job } = cleanup.jobs;
+  assert.equal(
+    job.if,
+    "github.repository == 'GeekEast/nestjs-101' && github.ref == 'refs/heads/main'",
+  );
   assert.deepEqual(job.permissions, { contents: 'write', 'pull-requests': 'read' });
-  assert.deepEqual(job.steps[0].with, { ref: 'main', 'persist-credentials': false });
+  assert.deepEqual(job.steps[0].with, { 'persist-credentials': false });
   assert.deepEqual(
     job.steps.map((step) => step.uses?.split('@')[0] ?? step.run),
     ['actions/checkout', 'node scripts/platform/preview-shadow.mjs retire'],
   );
-  assert.deepEqual(job.steps[1].env, {
-    GH_TOKEN: '${{ github.token }}',
-    NUMBER: '${{ github.event.number }}',
-  });
+  // Nothing of the run that started it reaches the job, not even a pull request number.
+  assert.deepEqual(job.steps[1].env, { GH_TOKEN: '${{ github.token }}' });
   assert.doesNotMatch(
-    readFileSync('.github/workflows/retire-preview-record.yml', 'utf8'),
-    /head\.|head_ref|pull_request\.(title|body)|secrets\.|id-token|docker|aws/,
+    text(cleanup.jobs),
+    /github\.event|secrets\.|id-token|docker|aws|artifact/,
   );
+
+  // GitHub starts no pull_request_target workflow in a public repository unless a policy
+  // allows it, so a job on that event never runs here.
+  for (const name of readdirSync('.github/workflows'))
+    assert.equal(workflow(name).on.pull_request_target, undefined, name);
 
   // No other job in any workflow can write the branch through this script.
   const writers = [];
@@ -1117,7 +1199,9 @@ test(
     fake(
       join(root, 'bin'),
       'gh',
-      'echo "$*" >> "' +
+      // It reads its input as gh does. A stand-in that exits without reading can end before
+      // the caller has written, and the caller then fails with EPIPE now and then.
+      'cat > /dev/null\necho "$*" >> "' +
         root +
         '/gh.calls"\ncase "$*" in\n*comments*) echo "[[]]";;\n*) cat "' +
         root +
@@ -1218,6 +1302,9 @@ test(
     // An open pull request keeps its record. A closed one loses it. An error removes nothing.
     start('retire');
     assert.match(readFileSync(join(root, 'summary'), 'utf8'), /pull request 7: kept\./);
+    // The cleanup takes no number from its environment.
+    start('retire', { NUMBER: '' });
+    assert.match(readFileSync(join(root, 'summary'), 'utf8'), /pull request 7: kept\./);
     state({ message: 'Server Error' });
     assert.throws(() => start('retire'));
     assert.equal(git('rev-parse', 'preview-state'), before);
@@ -1226,7 +1313,10 @@ test(
     assert.match(readFileSync(join(root, 'summary'), 'utf8'), /pull request 7: removed\./);
     assert.equal(git('ls-tree', '-r', '--name-only', 'preview-state'), '');
     start('retire');
-    assert.match(readFileSync(join(root, 'summary'), 'utf8'), /pull request 7: absent\./);
+    assert.equal(
+      readFileSync(join(root, 'summary'), 'utf8'),
+      'No preview release record on the branch.\n',
+    );
 
     // The reporting job fails for a wrong prediction and for a missing report.
     state(pull());

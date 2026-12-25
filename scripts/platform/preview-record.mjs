@@ -137,6 +137,11 @@ export function gitStore(remote, directory, branch = 'preview-state') {
           if (!tip || !git(['ls-tree', tip, '--', path])) return undefined;
           return raw(['cat-file', 'blob', tip + ':' + path]);
         },
+        // Every path on the branch, for a cleanup that takes no pull request number from anyone.
+        list() {
+          const paths = tip ? git(['ls-tree', '-r', '--name-only', '-z', tip]) : '';
+          return paths.split('\0').filter(Boolean);
+        },
       };
     },
     write({ tip }, path, text, message) {

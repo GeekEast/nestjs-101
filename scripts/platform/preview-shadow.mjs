@@ -229,6 +229,26 @@ export function comment({ number, head, report, results }, api = gh) {
   return existing ? 'updated' : 'created';
 }
 
+// Remove every record whose pull request is closed or no longer opted in. Nothing of the event
+// that started the run is read: the branch says which pull requests have a record. A record
+// that cannot be decided is left, and the others are still looked at.
+export function sweep(store, current) {
+  const answers = [];
+  for (const path of store.read().list().sort()) {
+    const number = Number(/^previews\/pr-([1-9][0-9]{0,8})\.json$/.exec(path)?.[1]);
+    if (!number) {
+      answers.push({ path, answer: 'ignored' });
+      continue;
+    }
+    try {
+      answers.push({ number, answer: retire(store, number, current) });
+    } catch (error) {
+      answers.push({ number, answer: 'failed', error });
+    }
+  }
+  return answers;
+}
+
 // The runner's own Node runs this, and it may not know `import.meta.main` yet.
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const mode = process.argv[2];
@@ -263,11 +283,25 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     output('report', result.report);
     output('wrong', result.wrong.join(' '));
   } else if (mode === 'retire') {
-    const answer = retire(branch(), number(), current);
+    const answers = sweep(branch(), current);
     appendFileSync(
       process.env.GITHUB_STEP_SUMMARY,
-      'Preview release record of pull request ' + number() + ': ' + answer + '.\n',
+      answers.length
+        ? answers
+            .map(({ number, path, answer }) =>
+              number
+                ? 'Preview release record of pull request ' + number + ': ' + answer + '.\n'
+                : 'Not a preview release record: `' + path + '`. It was left as it is.\n',
+            )
+            .join('')
+        : 'No preview release record on the branch.\n',
     );
+    // A record that could not be decided stays, and the run says so.
+    for (const { error } of answers)
+      if (error) {
+        console.error(error);
+        process.exitCode = 1;
+      }
   } else if (mode === 'comment') {
     const { REPORT: report, RESULTS: results, WRONG: wrong } = process.env;
     console.log(comment({ number: number(), head, report, results }));

@@ -22,7 +22,7 @@ The publisher builds and publishes both images for every head as before. The gat
 
 The publishing job gains one step that reads the digest behind each tag and says whether this job pushed it. That step may fail without failing the job.
 
-**Trusted code only.** A `workflow_run` workflow runs from main, and every added job checks out main. `inspect` fetches the head as Git objects into a bare repository and never checks it out. It loads the two images, creates a container of each without starting it and reads the exported files. It has no token that can write and no AWS identity. `record` is the only job with `contents: write`. It receives fingerprints, content hashes and digests as text, checks their form, and loads no image, downloads no artifact and has no AWS identity. It uses the token of the workflow and no App. The [cleanup](../../.github/workflows/retire-preview-record.yml) runs on `pull_request_target` for a closed PR and a removed label. That event runs the workflow and the script of main with a token that may write, also for a PR that changed them. It checks out main and passes the PR number and nothing else.
+**Trusted code only.** A `workflow_run` workflow runs from main, and every added job checks out main. `inspect` fetches the head as Git objects into a bare repository and never checks it out. It loads the two images, creates a container of each without starting it and reads the exported files. It has no token that can write and no AWS identity. `record` is the only job with `contents: write`. It receives fingerprints, content hashes and digests as text, checks their form, and loads no image, downloads no artifact and has no AWS identity. It uses the token of the workflow and no App. The [cleanup](../../.github/workflows/retire-preview-record.yml) is a `workflow_run` workflow too. It starts when the [comment cleanup](../../.github/workflows/retire-preview-comment.yml) of a closed PR or a removed label has completed, and it runs the workflow and the script of main with a token that may write, also for a PR that changed them. It reads nothing of the run that started it, not even a PR number. It lists the records on the branch and removes each one whose PR is closed or no longer opted in.
 
 **The content hash.** [`image-content.mjs`](../../scripts/platform/image-content.mjs) names an image by every entry of its exported file system: kind, permission bits, owner, path, the SHA-256 of a file or the target of a link. It adds the architecture, the operating system and the configuration. It never reads a time. The three files above are skipped by name. Any other difference counts.
 
@@ -52,6 +52,8 @@ Whether a tag was pushed comes from the step that pushes, and from nothing that 
 
 **The comment is written only for a PR that is still eligible.** A closure and a removed label leave the head as it is. The `report` job lists the comments, then asks the PR by the rule of the gate, and writes only when it is open, opted in and at the head of the run. A late report can then not announce a record that the cleanup has removed. The comment of an earlier publication stays as it was after a closure, because the cleanup has no permission to write comments.
 
+The cleanup first ran on `pull_request_target`. GitHub blocks that event in a public repository by default, so the workflow never started. Allowing the event would weaken a repository policy for one job that needs nothing from the event.
+
 Rejected: skipping a build now and adding the tag of the new head to the earlier image, because the first real run would decide what a reviewer sees and the code would go once Argo CD deploys by digest. Running the build from a script on main so that the hashed command is the executed one, because it changes the one job that cannot be tried before merging. Hashing the whole workflow, because every unrelated edit would rebuild both images. Comparing the new build with the pushed image, because the job with the AWS identity would then read the files of a PR image.
 
 ## Consequences
@@ -66,6 +68,8 @@ The limits of the check.
 - The list of skipped files comes from two builds on one machine. A new file of that kind shows as a wrong prediction. The `image-content` artifacts of both runs show which file it is.
 - A tag that existed without a matching entry leaves that image without a baseline until the next head. This follows an opt-out and a new opt-in at one head, and a publication that failed between the two pushes.
 - A job that pushed a tag and could not note it reports the tag as existing. The entry is then written without `content`, which costs one comparison and confirms nothing wrongly.
+- The cleanup starts from a workflow that a PR can change or remove. A record that is left behind names a closed PR and deploys nothing, and the cleanup of any later PR removes it.
+- A record whose PR cannot be asked stays, and the cleanup run fails and says so.
 - A head without a fingerprint, such as one with an unsupported allowlist rule, gets no record, and the report says that none was written.
 - The runner label is an input. The version of Docker on that runner is not.
 - The added steps are tested as the runner would run them, against stand-ins for GitHub, AWS and Docker, and the two `inspect` steps also ran against real images. The jobs themselves first run after this change is on main.
