@@ -151,7 +151,7 @@ export function report({ head, base, previous }, snapshots) {
     '',
     'A Git SHA names a commit. An input fingerprint hashes the Dockerfile, its allowlist and every file the allowlist admits. An image digest names a pushed image and is not known here.',
     '',
-    'The allowlist applies to a build from a checked-out tree. A build from a Git address ignores it, so equal fingerprints are no evidence for such a build.',
+    'The allowlist applies to a build from a checked-out tree, which is how every image is built. A build from a Git address would ignore it, and a fingerprint is no evidence for such a build.',
   );
   return lines.join('\n') + '\n';
 }

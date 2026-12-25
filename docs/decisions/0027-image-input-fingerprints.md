@@ -20,9 +20,10 @@ Keep three names apart.
 
 The allowlists beside the two Dockerfiles stay the single list of image inputs. The script reads each allowlist from the commit it describes. It accepts a file that excludes everything and then allows plain paths, one directory tree or a `*` inside one name. Any other rule gives that commit no fingerprint, and no fingerprint never counts as unchanged.
 
-The rest is proposed for a later change to the publisher and is not implemented. The first step comes before all others.
+Every image is built from a checked-out tree, so that the allowlist is what a build receives. Docker ignores the allowlist for a build from a Git address and hands it the whole repository. The preview publisher built that way until it was changed to fetch the head and build from its tree. A [test](../../scripts/platform/private-preview.test.mjs) keeps a Git address out of every workflow and package script. A fingerprint is evidence only for a build from a tree.
 
-- Build the preview images from a checked-out tree, or from an archive of exactly the fingerprinted files. The publisher is the only place that builds from a Git address. Such a build ignores the allowlist and receives the whole repository. No record, reuse or deployment by digest may rest on a fingerprint until this is fixed.
+The rest is proposed for a later change to the publisher and is not implemented.
+
 - Reuse an image only within one PR and only for an equal fingerprint. Equal inputs on main or another PR are no reason to reuse.
 - Write one release record per PR to a `preview-state` branch. It holds the PR head it describes and, for each image, the Git SHA it was built from, its fingerprint and its digest.
 - Deploy by digest. The API pod template takes the API digest and nothing that follows the PR head. The PR head and the record head go to an object that no pod references.
@@ -33,24 +34,24 @@ Rejected for now: the Bazel graph as evidence for a Docker image, rules_oci beca
 
 The report costs a second in a job that does not gate merging. A new kind of allowlist rule shows as an unknown fingerprint until the script learns it.
 
-The build difference is measurable today. The allowlist admits 50 of 417 tracked files to the API build. A Git address build copies all 417 into the build stage, and the API TypeScript configuration then also compiles the tests. The Web build copies 30 files outside its allowlist, among them tests, stories and Bazel files. The final images copy only the compiled output, so they are probably equal, and nothing proves it. The kind rehearsal and the Dev publication build from a checked-out tree. The rehearsal that allows a publication therefore exercises a different build from the one that is published.
+The build difference was measured before the publisher changed. The allowlist admits 50 of 417 tracked files to the API build. A Git address build copied all 417 into the build stage, and the API TypeScript configuration then also compiled the tests. The Web build copied 30 files outside its allowlist. Both images were built both ways from one commit and compared file by file. The compiled API, the dependencies, the Web site and the image configuration were identical. The old API image carried two files from outside the allowlist. The kind rehearsal and the Dev publication always built from a tree, so the rehearsal that allowed a publication exercised a different build from the one that was published. They now build the same way.
 
 A lab on a disposable kind cluster tested the proposed delivery with Argo CD 3.6.7, a matrix of the pull request generator and a Git file generator on a separate branch, and a local Gitea in place of GitHub. The images were stand-ins pinned by digest. The proposal has to meet what the lab found.
 
-| Case | Observed | Needed |
-|---|---|---|
-| Labelled PR without a record | No Application and no error | The first publication creates the record |
-| Record deleted while the PR is open | The Application and its pods are deleted | Deleting a record is the teardown |
-| Web digest changes, API digest stays | The API pod keeps its identity with no restart. The Web pod is replaced | Pass the API pod only the API digest |
-| Head changes, both digests stay | No pod is replaced | Record the new head so that the preview still names it |
-| Head moves before the record | No pod is replaced. The two heads differ in the release object | Verify a preview by the record head and the running digests |
-| An older run writes last | The preview returns to the older digests | Write only for the live head, one writer per PR, and reject a lost race |
-| Digest that was never pushed | The running API pod is removed first and its data is lost | Write the record after the registry confirms each digest |
-| Truncated record, or a missing field | Running previews stay. No preview updates until the file is repaired, and recovery took up to six minutes | Validate the record before the push |
-| Valid record for another PR number | Only that Application reports an error. Its pods stay | Keep content checks in the chart |
-| Two writers from one tip | The second push is rejected and succeeds after a rebase | Retry the write |
-| PR closed or label removed | The Application is gone within seconds. The record stays in Git | Delete the record on retirement |
-| PR reopened or label restored | The old record is deployed at once without a publication | Never leave a record that the publisher would not write now |
+| Case                                 | Observed                                                                                                  | Needed                                                                  |
+| ------------------------------------ | --------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| Labelled PR without a record         | No Application and no error                                                                               | The first publication creates the record                                |
+| Record deleted while the PR is open  | The Application and its pods are deleted                                                                  | Deleting a record is the teardown                                       |
+| Web digest changes, API digest stays | The API pod keeps its identity with no restart. The Web pod is replaced                                   | Pass the API pod only the API digest                                    |
+| Head changes, both digests stay      | No pod is replaced                                                                                        | Record the new head so that the preview still names it                  |
+| Head moves before the record         | No pod is replaced. The two heads differ in the release object                                            | Verify a preview by the record head and the running digests             |
+| An older run writes last             | The preview returns to the older digests                                                                  | Write only for the live head, one writer per PR, and reject a lost race |
+| Digest that was never pushed         | The running API pod is removed first and its data is lost                                                 | Write the record after the registry confirms each digest                |
+| Truncated record, or a missing field | Running previews stay. No preview updates until the file is repaired, and recovery took up to six minutes | Validate the record before the push                                     |
+| Valid record for another PR number   | Only that Application reports an error. Its pods stay                                                     | Keep content checks in the chart                                        |
+| Two writers from one tip             | The second push is rejected and succeeds after a rebase                                                   | Retry the write                                                         |
+| PR closed or label removed           | The Application is gone within seconds. The record stays in Git                                           | Delete the record on retirement                                         |
+| PR reopened or label restored        | The old record is deployed at once without a publication                                                  | Never leave a record that the publisher would not write now             |
 
 A new record was visible after 6 to 180 seconds, because Argo CD caches the branch tip for about three minutes. The lab did not cover GitHub rate limits, a real registry, the shared gateway or more than one node.
 
