@@ -1,8 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { tmpdir } from 'node:os';
+import { delimiter, join } from 'node:path';
 import { parse, parseAllDocuments } from 'yaml';
 const revision = 'a'.repeat(40);
 const repo = { full_name: 'GeekEast/nestjs-101' };
@@ -135,6 +146,112 @@ test('preview publishing separates head builds, AWS and label permissions', () =
     readFileSync('infra/preview/templates/pod.yaml', 'utf8').includes('preview-sqs-' + hash),
   );
 });
+test('no workflow or script builds an image from a Git address', () => {
+  const sources = [
+    ...readdirSync('.github/workflows').map((file) => '.github/workflows/' + file),
+    'package.json',
+  ];
+  for (const file of sources)
+    for (const line of readFileSync(file, 'utf8').split('\n'))
+      if (/docker (buildx )?build/.test(line))
+        assert.doesNotMatch(line, /:\/\/|\.git\b|#/, file);
+  const { build } = parse(readFileSync('.github/workflows/private-preview.yml', 'utf8')).jobs;
+  const step = build.steps[0];
+  assert.equal(step.env.GIT_LFS_SKIP_SMUDGE, '1');
+  assert.deepEqual(step.run.match(/docker build .*/g), [
+    'docker build --platform linux/amd64 -t review:app .',
+    'docker build --platform linux/amd64 -f apps/web/Dockerfile -t review:web .',
+  ]);
+});
+
+// The step runs against a local repository in place of GitHub, with a fake docker that records
+// the commit and a file of the directory it is started in.
+test(
+  'the publisher builds both images from the tree of the exact head',
+  { skip: process.platform === 'win32' },
+  () => {
+    const work = mkdtempSync(join(tmpdir(), 'careflow-preview-build-'));
+    const git = (cwd, ...args) =>
+      execFileSync(
+        'git',
+        ['-c', 'commit.gpgSign=false', '-c', 'core.hooksPath=/dev/null', ...args],
+        {
+          cwd,
+          encoding: 'utf8',
+        },
+      ).trim();
+    const { build } = parse(readFileSync('.github/workflows/private-preview.yml', 'utf8')).jobs;
+    try {
+      const origin = join(work, 'origin');
+      mkdirSync(origin);
+      git(origin, 'init', '-q');
+      git(origin, 'config', 'uploadpack.allowAnySHA1InWant', 'true');
+      const commit = (content) => {
+        writeFileSync(join(origin, 'marker'), content);
+        git(origin, 'add', '-A');
+        git(
+          origin,
+          '-c',
+          'user.name=Lab',
+          '-c',
+          'user.email=lab@example.invalid',
+          'commit',
+          '-q',
+          '-m',
+          content,
+        );
+        return git(origin, 'rev-parse', 'HEAD');
+      };
+      const head = commit('head');
+      commit('later');
+      const bin = join(work, 'bin');
+      mkdirSync(bin);
+      writeFileSync(
+        join(bin, 'docker'),
+        '#!/bin/sh\necho "$* | $(git rev-parse HEAD) | $(cat marker)" >> "' +
+          work +
+          '/calls"\n',
+      );
+      chmodSync(join(bin, 'docker'), 0o755);
+      const start = (revision, name) => {
+        const cwd = join(work, name);
+        mkdirSync(cwd);
+        return execFileSync(
+          'bash',
+          ['--noprofile', '--norc', '-eo', 'pipefail', '-c', build.steps[0].run],
+          {
+            cwd,
+            stdio: 'pipe',
+            env: {
+              ...process.env,
+              ...build.steps[0].env,
+              PATH: bin + delimiter + process.env.PATH,
+              REVISION: revision,
+              RUNNER_TEMP: work,
+              GIT_CONFIG_COUNT: '1',
+              GIT_CONFIG_KEY_0: 'url.file://' + origin + '.insteadOf',
+              GIT_CONFIG_VALUE_0: 'https://github.com/GeekEast/nestjs-101.git',
+            },
+          },
+        );
+      };
+      start(head, 'first');
+      const suffix = ' | ' + head + ' | head';
+      assert.deepEqual(readFileSync(join(work, 'calls'), 'utf8').trim().split('\n'), [
+        'build --platform linux/amd64 -t review:app .' + suffix,
+        'build --platform linux/amd64 -f apps/web/Dockerfile -t review:web .' + suffix,
+        'save -o ' + work + '/review.tar review:app review:web' + suffix,
+      ]);
+      // A revision that the repository does not hold builds nothing.
+      rmSync(join(work, 'calls'));
+      assert.throws(() => start('0'.repeat(40), 'missing'));
+      assert.ok(!existsSync(join(work, 'calls')));
+    } finally {
+      rmSync(work, { recursive: true, force: true });
+    }
+  },
+);
+
 test('only the reviewed main chart can render a PR application in the limited namespace', () => {
   const [project, set] = parseAllDocuments(
     run('preview-set', {
