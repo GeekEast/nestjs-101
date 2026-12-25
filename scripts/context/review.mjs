@@ -17,7 +17,7 @@ const prompts = [
     'Review ownership, runtime edges and access paths. Run pnpm context:sync. Keep live addresses out of generated pages.',
   ],
   [
-    /^(?:formal\/(?:scheduling|delivery|waiting|breaker)\/|apps\/api\/src\/(?:db\/(?:appointments|schema)\.ts|delivery\/|cloud\/))/,
+    /^(?:formal\/(?:scheduling|delivery|waiting|breaker|preview)\/|scripts\/platform\/preview-record\.mjs$|apps\/api\/src\/(?:db\/(?:appointments|schema)\.ts|delivery\/|cloud\/))/,
     'Protocol verification',
     'Did ordering, atomicity or recovery change? Revisit the relevant TLA+ model and the corresponding race or fault test in docs/engineering/testing.md.',
   ],

@@ -25,7 +25,7 @@ Every image is built from a checked-out tree, so that the allowlist is what a bu
 The rest is proposed for a later change to the publisher and is not implemented.
 
 - Reuse an image only within one PR and only for an equal fingerprint. Equal inputs on main or another PR are no reason to reuse.
-- Write one release record per PR to a `preview-state` branch. It holds the PR head it describes and, for each image, the Git SHA it was built from, its fingerprint and its digest.
+- Write one release record per PR to a `preview-state` branch. It holds the PR head it describes and, for each image, the Git SHA it was built from, its fingerprint and its digest. [ADR 0028](0028-preview-release-records.md) fixes the form of the record and the order in which it is written.
 - Deploy by digest. The API pod template takes the API digest and nothing that follows the PR head. The PR head and the record head go to an object that no pod references.
 
 Rejected for now: the Bazel graph as evidence for a Docker image, rules_oci because it would replace the release build, PR labels as the record because every revision would create a repository label, and reuse across PRs.
