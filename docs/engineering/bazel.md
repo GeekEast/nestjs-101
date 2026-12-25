@@ -60,6 +60,7 @@ This builds every migrated package and runs its tests. Use `bazelisk build //pac
 - Declare configuration that a tool finds by itself. Vite reads the tsconfig chain for JSX, so `apps/web` lists it for the bundle as well as the type check. The offline step checks this in the execution log.
 - Never read `dist` or a host `node_modules`. Do not wrap a pnpm script in a `genrule`.
 - Add each migrated workspace to `scripts/bazel/compare.mjs` and to the pnpm step in the workflow. Give a library a small consumer. List files that a container or worker starts directly. Add each compile and test target to `scripts/bazel/executed.mjs`, so a target that disappears fails the offline step. The API runs with production dependencies laid out as in its image.
+- When a workspace starts to depend on another, update the path rules in [`scripts/ci/plan.mjs`](../../scripts/ci/plan.mjs). The `impact` job fails until they cover the new edge. See [checks selected in CI](testing.md#checks-selected-in-ci).
 - Build `//apps/... //packages/...` for now. `//...` fails until every workspace package linked at the root has a Bazel package target.
 
 To change Node.js, update `package.json` as [CONTRIBUTING](../../CONTRIBUTING.md#updating-runtime-pins) describes, then set `node_version` in `MODULE.bazel` and run `bazelisk mod deps --lockfile_mode=update`. Commit both Bazel files. Update Bazel and rule sets by hand and review their release notes. Renovate does not track them.

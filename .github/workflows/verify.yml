@@ -8,7 +8,8 @@ on:
     paths-ignore:
       - infra/environments/dev/release.json
       - infra/environments/dev/web-release.json
-    types: [opened, synchronize, reopened, edited]
+    # A label can change the selection, so it starts a new run.
+    types: [opened, synchronize, reopened, edited, labeled]
   workflow_dispatch:
 
 permissions:
@@ -93,22 +94,22 @@ jobs:
       - run: pnpm check
         env:
           CAREFLOW_PR_BASE: ${{ github.event.pull_request.base.sha }}
-      - name: Select design system checks
-        id: ui
+      - name: Select the checks this change needs
+        id: plan
         env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-        run: |
-          if [[ -z "$BASE" ]] || ! git diff --quiet "$BASE" HEAD -- apps/web packages/ui packages/api-client package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json playwright.config.mjs .github/workflows/verify.yml; then
-            echo "changed=true" >> "$GITHUB_OUTPUT"
-          fi
+          BASE: ${{ github.event.pull_request.base.sha }}
+          LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+          CAREFLOW_FULL_CI: ${{ vars.CAREFLOW_FULL_CI }}
+        run: node scripts/ci/plan.mjs >> "$GITHUB_STEP_SUMMARY"
+      # Only an explicit false skips a selected check, so a missing answer runs it.
       - name: Build the component gallery and test browser behaviour
-        if: steps.ui.outputs.changed == 'true'
+        if: steps.plan.outputs.browser != 'false'
         run: |
           pnpm storybook:build
           pnpm exec playwright install --with-deps --only-shell chromium
           pnpm test:ui
       - name: Keep the static gallery and visual evidence
-        if: always() && steps.ui.outputs.changed == 'true'
+        if: always() && steps.plan.outputs.browser != 'false'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: design-review

@@ -36,6 +36,74 @@ test('only the current owner PR with an explicit opt-in on the source repository
     assert.equal(gate([{ ...pr, ...patch }]), '');
   assert.equal(gate([pr, pr]), '');
 });
+test('only a rehearsal that succeeded in the triggering run attempt allows publishing', () => {
+  const cloud = parse(readFileSync('.github/workflows/cloud.yml', 'utf8'));
+  const name = cloud.jobs.offline.steps.find((s) => s.id === 'preview').name;
+  const attempt = (conclusion, job = 'success') => ({
+    jobs: [
+      {
+        name: 'offline',
+        conclusion: job,
+        steps: [
+          { name: 'Select the checks this change needs', conclusion: 'success' },
+          { name, conclusion },
+        ],
+      },
+    ],
+  });
+  const rehearsed = (input) => run('rehearsed', input);
+  assert.equal(rehearsed(attempt('success')), 'rehearsed');
+  // A documentation change passes the required job without the rehearsal.
+  assert.equal(rehearsed(attempt('skipped')), '');
+  assert.equal(rehearsed(attempt('failure', 'failure')), '');
+  assert.equal(rehearsed(attempt('success', 'failure')), '');
+  assert.equal(rehearsed(attempt('success', 'cancelled')), '');
+  assert.equal(rehearsed({ jobs: [] }), '');
+  assert.equal(rehearsed({ jobs: [{ ...attempt('success').jobs[0], name: 'other' }] }), '');
+  const renamed = attempt('success');
+  renamed.jobs[0].steps[1].name = 'Rehearse';
+  assert.equal(rehearsed(renamed), '');
+  // A second step with the same name cannot stand in for a skipped one.
+  const twice = attempt('skipped');
+  twice.jobs[0].steps.push({ name, conclusion: 'success' });
+  assert.equal(rehearsed(twice), '');
+  // An API error or a missing step list is not evidence.
+  for (const input of [
+    { message: 'Not Found' },
+    { jobs: [{ name: 'offline', conclusion: 'success' }] },
+  ])
+    assert.throws(() =>
+      execFileSync(process.execPath, ['scripts/platform/rehearsed.mjs'], {
+        input: JSON.stringify(input),
+        stdio: 'pipe',
+      }),
+    );
+
+  // Two runs for one head. The first starts without the label and skips the rehearsal. The owner
+  // adds the label while it runs, which starts the second. Both finish successfully and both see
+  // the live label, so eligibility alone would publish from either.
+  const publishes = (jobs) =>
+    run('eligible-preview', [pr]) === '18' && rehearsed(jobs) === 'rehearsed';
+  assert.equal(publishes(attempt('skipped')), false);
+  assert.equal(publishes(attempt('success')), true);
+
+  const { gate } = parse(readFileSync('.github/workflows/private-preview.yml', 'utf8')).jobs;
+  assert.deepEqual(gate.permissions, {
+    actions: 'read',
+    contents: 'read',
+    'pull-requests': 'write',
+  });
+  const check = gate.steps.find((s) => s.id === 'check');
+  assert.equal(check.env.RUN_ID, '${{ github.event.workflow_run.id }}');
+  assert.equal(check.env.RUN_ATTEMPT, '${{ github.event.workflow_run.run_attempt }}');
+  // The output that starts the build is written only after the evidence check.
+  assert.match(
+    check.run,
+    /actions\/runs\/\$RUN_ID\/attempts\/\$RUN_ATTEMPT\/jobs[\s\S]*rehearsed\.mjs\)" != rehearsed \]\]; then[\s\S]*exit 0\n\s*fi\n\s*echo "number=\$number"/,
+  );
+  assert.equal(check.run.match(/number=\$number/g).length, 1);
+  assert.match(check.run, /eligible-preview\.mjs/);
+});
 test('preview publishing separates head builds, AWS and label permissions', () => {
   const workflow = parse(readFileSync('.github/workflows/private-preview.yml', 'utf8'));
   assert.deepEqual(Object.keys(workflow.on), ['workflow_run']);

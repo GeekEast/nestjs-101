@@ -1,6 +1,12 @@
 name: Cloud preflight
 on:
   workflow_dispatch:
+  # Pull requests may skip steps that their files cannot affect. Main runs all of them.
+  push:
+    branches: [main]
+    paths-ignore:
+      - infra/environments/dev/release.json
+      - infra/environments/dev/web-release.json
   pull_request:
     # Single release records have their own pull_request workflow in dev-promotion.yml.
     paths-ignore:
@@ -19,12 +25,26 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # The merge commit and the base it is compared with.
+          fetch-depth: 2
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: package.json
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - run: pnpm install --frozen-lockfile
+      # Never selected. A change that skips the image checks still has its tracked files scanned.
+      - name: Scan tracked files for secrets
+        run: node scripts/platform/security.mjs secrets
+      - name: Select the checks this change needs
+        id: plan
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+          CAREFLOW_FULL_CI: ${{ vars.CAREFLOW_FULL_CI }}
+        run: node scripts/ci/plan.mjs >> "$GITHUB_STEP_SUMMARY"
+      # Only an explicit false skips a selected check, so a missing answer runs it.
       - name: Validate AWS plans with a mock provider
+        if: steps.plan.outputs.terraform != 'false'
         shell: bash
         run: |
           tf() {
@@ -43,6 +63,7 @@ jobs:
             fi
           done
       - name: Install verified cluster tools
+        if: steps.plan.outputs.cluster != 'false'
         working-directory: ${{ runner.temp }}
         run: |
           curl -fsSL --retry 3 https://github.com/kubernetes-sigs/kind/releases/download/v0.33.0/kind-linux-amd64 -o kind
@@ -53,12 +74,14 @@ jobs:
           install -D -t "$RUNNER_TEMP/bin" kind linux-amd64/helm
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
       - name: Check private preview session isolation
+        if: steps.plan.outputs.cluster != 'false'
         run: node scripts/platform/preview-sessions.mjs
       - name: Start private preview and exercise booking, upgrade and recovery
         id: preview
+        if: steps.plan.outputs.cluster != 'false'
         run: pnpm cloud:preview
       - name: Retain a credential-free preview report
-        if: always() && github.event_name == 'pull_request'
+        if: always() && github.event_name == 'pull_request' && steps.plan.outputs.cluster != 'false'
         env:
           PR_NUMBER: ${{ github.event.number }}
           RESULT: ${{ steps.preview.outcome }}
@@ -71,9 +94,12 @@ jobs:
             echo 'Reproduce from this revision with `pnpm cloud:preview`.'
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Verify the Tailscale chart with a synthetic federated identity
+        if: steps.plan.outputs.cluster != 'false'
         run: node scripts/platform/tailscale.mjs
       - run: pnpm cloud:security
+        if: steps.plan.outputs.cluster != 'false'
       - name: Verify CDN inventory without cloud access
+        if: steps.plan.outputs.cluster != 'false'
         run: node scripts/platform/web-assets.mjs check careflow-web:preflight
       - run: pnpm cloud:rehearse
         if: github.event_name == 'workflow_dispatch'

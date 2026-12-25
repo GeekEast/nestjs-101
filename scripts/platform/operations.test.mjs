@@ -79,7 +79,7 @@ test('reject drift before any write, mismatched project, emulator keys and role 
   assert.throws(() => validate('api', read('careflow-migrate')));
 });
 
-test('every PR gets a disposable preview without AWS, write access or persisted checkout credentials', () => {
+test('a PR that can affect the preview gets a disposable one without AWS, write access or persisted checkout credentials', () => {
   const workflow = parse(read('.github/workflows/cloud.yml'));
   assert.deepEqual(workflow.on.pull_request.types, [
     'opened',
@@ -96,9 +96,10 @@ test('every PR gets a disposable preview without AWS, write access or persisted 
   // A skipped job can still give the downstream publisher a successful workflow.
   assert.equal(job.if, undefined);
   assert.equal(job.steps[0].with['persist-credentials'], false);
+  // scripts/platform/selection.test.mjs covers when this step may be skipped.
   assert.ok(job.steps.some((s) => s.run === 'pnpm cloud:preview'));
   assert.ok(
-    job.steps.some((s) => s.run?.includes('GITHUB_STEP_SUMMARY') && s.if.includes('always()')),
+    job.steps.some((s) => s.run?.includes('GITHUB_STEP_SUMMARY') && s.if?.includes('always()')),
   );
 });
 

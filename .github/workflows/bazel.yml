@@ -9,6 +9,8 @@ on:
     paths-ignore:
       - infra/environments/dev/release.json
       - infra/environments/dev/web-release.json
+    # A label can change the selection, so it starts a new run.
+    types: [opened, synchronize, reopened, labeled]
   workflow_dispatch:
 
 permissions:
@@ -19,8 +21,62 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Decides from paths alone, so the builds do not wait for the graph analysis.
+  select:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      bazel: ${{ steps.plan.outputs.bazel }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The merge commit and the base it is compared with.
+          fetch-depth: 2
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: package.json
+      - name: Select the checks this change needs
+        id: plan
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+          CAREFLOW_FULL_CI: ${{ vars.CAREFLOW_FULL_CI }}
+        run: node scripts/ci/plan.mjs >> "$GITHUB_STEP_SUMMARY"
+
+  # Fails when a changed Bazel target feeds a check that the path rules would skip.
+  impact:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: package.json
+      - name: Install verified Bazelisk and target-determinator
+        working-directory: ${{ runner.temp }}
+        run: |
+          mkdir bin && cd bin
+          curl -fsSL --retry 3 https://github.com/bazelbuild/bazelisk/releases/download/v1.31.0/bazelisk-linux-amd64 -o bazelisk
+          curl -fsSL --retry 3 https://github.com/bazel-contrib/target-determinator/releases/download/v0.34.1/target-determinator.linux.amd64 -o target-determinator
+          echo '37c6c243a5a0d2cb6a16a74012c108c47ae9eb5c0455251881e66e7f393a4ce1  bazelisk' | sha256sum -c
+          echo '7f3360cf38d43d4d106440e8ce9d394d4b16bde52af11cd010e897394cec439b  target-determinator' | sha256sum -c
+          chmod +x bazelisk target-determinator
+          pwd >> "$GITHUB_PATH"
+      - name: Report the changed targets and audit the path rules
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: node scripts/ci/plan.mjs --graph >> "$GITHUB_STEP_SUMMARY"
+
   bazel:
     name: bazel (${{ matrix.os }})
+    needs: select
+    # Only an explicit false skips the builds, so a failed selection runs them.
+    if: ${{ !cancelled() && needs.select.outputs.bazel != 'false' }}
     strategy:
       fail-fast: false
       matrix:
