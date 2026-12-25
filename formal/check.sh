@@ -60,8 +60,8 @@ EOF
 
 target="${1:-all}"
 case "$target" in
-  scheduling|delivery|waiting|breaker|all) ;;
-  *) echo "Expected scheduling, delivery, waiting, breaker or all" >&2; exit 2 ;;
+  scheduling|delivery|waiting|breaker|preview|all) ;;
+  *) echo "Expected scheduling, delivery, waiting, breaker, preview or all" >&2; exit 2 ;;
 esac
 if [ "$target" = all ] || [ "$target" = scheduling ]; then
   scheduling TRUE TRUE TRUE safe
@@ -92,4 +92,13 @@ if [ "$target" = all ] || [ "$target" = breaker ]; then
   protocol Breaker normal "$rules" safe
   protocol Breaker noProbeLock "$rules" SingleProbe
   protocol Breaker noCooldown "$rules" RespectCooldown
+fi
+if [ "$target" = all ] || [ "$target" = preview ]; then
+  rules='NoRollback Truthful OthersKept Clean'
+  protocol Release normal "$rules" safe
+  protocol Release noHeadCheck "$rules" NoRollback
+  protocol Release checkFirst "$rules" NoRollback
+  protocol Release noCompareAndSwap "$rules" OthersKept
+  protocol Release reuseAny "$rules" Truthful
+  protocol Release noVerify "$rules" Clean
 fi

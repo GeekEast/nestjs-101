@@ -103,7 +103,7 @@ Step 6 needs only the migrated PostgreSQL database. Steps 7–14 use isolated fi
 | `pnpm test:db` | Compose PostgreSQL | Races, rollback, tenant boundaries, state transitions and drift |
 | `pnpm test:system` | Full Compose stack | SQL timeline, PDF page count, AWS Emulator, visibility timeout, worker exits and dead-letter handling |
 | `pnpm test:property` | Compose PostgreSQL | Generated delivery schedules and a shrinking demo using real Outbox events |
-| `pnpm model:check` | Docker | TLA+ checks for scheduling, delivery, waiting-room matching and circuit breaking |
+| `pnpm model:check` | Docker | TLA+ checks for scheduling, delivery, waiting-room matching, circuit breaking and preview release records |
 | `pnpm proof:check` | Docker with Linux AMD64 support | Lean 4 proofs for the inbox, replay, billing and chart authorization |
 | `pnpm infra` then `pnpm verify` | Docker with Linux AMD64 support | App suites, model checking, proofs and strict TypeScript build |
 | `pnpm reconcile` | Migrated PostgreSQL | Read-only snapshot comparison. Exits nonzero on inconsistencies |

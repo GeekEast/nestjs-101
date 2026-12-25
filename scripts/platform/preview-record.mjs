@@ -1,0 +1,139 @@
+// Keep one release record per pull request on a branch of its own. A record names the head it
+// describes and, for each image, the Git SHA it was built from, its input fingerprint and its
+// digest. Nothing calls this yet. formal/preview/Release.tla checks the order of the steps.
+import { execFileSync } from 'node:child_process';
+import { join } from 'node:path';
+import { components } from '../ci/components.mjs';
+
+export const file = (number) => 'previews/pr-' + number + '.json';
+
+const exact = (value, keys) =>
+  value !== null &&
+  typeof value === 'object' &&
+  !Array.isArray(value) &&
+  Object.keys(value).sort().join() === [...keys].sort().join();
+const images = Object.keys(components);
+
+// One malformed record stops every preview, so a record is written only in this exact form.
+export function serialize(record) {
+  if (!exact(record, ['release']) || !exact(record.release, ['number', 'head', ...images]))
+    throw Error('Expected a release with a number, a head and one entry per image');
+  const { number, head } = record.release;
+  if (!Number.isSafeInteger(number) || number < 1)
+    throw Error('Expected a pull request number');
+  if (!/^[0-9a-f]{40}$/.test(head)) throw Error('Expected a full Git SHA as the head');
+  const release = { number, head };
+  for (const image of images) {
+    const entry = record.release[image];
+    if (!exact(entry, ['revision', 'fingerprint', 'digest']))
+      throw Error('Expected a revision, a fingerprint and a digest for ' + image);
+    const { revision, fingerprint, digest } = entry;
+    if (
+      !/^[0-9a-f]{40}$/.test(revision) ||
+      !/^[0-9a-f]{64}$/.test(fingerprint) ||
+      !/^sha256:[0-9a-f]{64}$/.test(digest)
+    )
+      throw Error('Expected a Git SHA, an input fingerprint and an image digest for ' + image);
+    release[image] = { revision, fingerprint, digest };
+  }
+  return JSON.stringify({ release }, null, 2) + '\n';
+}
+
+// `current(number)` returns the head of a pull request that is open and opted in, and nothing
+// otherwise. `store.read()` returns the branch as it is now. `store.write()` succeeds only on
+// that tip. The tip is read before the pull request is asked. A late publication that asks
+// first can pass with an old head and then replace a newer record.
+export function publish(store, record, current, attempts = 10) {
+  const text = serialize(record);
+  const { number, head } = record.release;
+  for (let attempt = 0; attempt < attempts; attempt++) {
+    const branch = store.read();
+    if (current(number) !== head) return 'stale';
+    if (branch.get(file(number)) === text) return 'unchanged';
+    if (!store.write(branch, file(number), text, 'Record preview ' + number + ' at ' + head))
+      continue;
+    // The pull request may have closed after the check, and its cleanup may have found nothing.
+    if (current(number) !== undefined) return 'written';
+    retire(store, number, current, attempts);
+    return 'withdrawn';
+  }
+  throw Error('The branch moved on every attempt');
+}
+
+// Remove the record of a pull request that is closed or no longer opted in.
+export function retire(store, number, current, attempts = 10) {
+  for (let attempt = 0; attempt < attempts; attempt++) {
+    const branch = store.read();
+    if (current(number) !== undefined) return 'kept';
+    if (branch.get(file(number)) === undefined) return 'absent';
+    if (store.write(branch, file(number), undefined, 'Remove preview ' + number))
+      return 'removed';
+  }
+  throw Error('The branch moved on every attempt');
+}
+
+// The branch in a Git repository. `directory` is an empty folder for a bare working copy. A
+// commit is pushed without force on the tip that was read, so the remote rejects it when
+// another writer came first.
+export function gitStore(remote, directory, branch = 'preview-state') {
+  const ref = 'refs/heads/' + branch;
+  const identity = { NAME: 'careflow-preview', EMAIL: 'careflow-preview@careflow.invalid' };
+  const raw = (args, options) =>
+    execFileSync('git', ['-c', 'core.hooksPath=' + join(directory, 'no-hooks'), ...args], {
+      cwd: directory,
+      encoding: 'utf8',
+      stdio: ['pipe', 'pipe', 'pipe'],
+      ...options,
+      env: {
+        ...process.env,
+        GIT_INDEX_FILE: join(directory, 'index'),
+        GIT_AUTHOR_NAME: identity.NAME,
+        GIT_AUTHOR_EMAIL: identity.EMAIL,
+        GIT_COMMITTER_NAME: identity.NAME,
+        GIT_COMMITTER_EMAIL: identity.EMAIL,
+      },
+    });
+  const git = (args, options) => raw(args, options).trim();
+  const remoteTip = () => git(['ls-remote', remote, ref]).split('\t')[0];
+  git(['init', '-q', '--bare']);
+  return {
+    read() {
+      let tip = '';
+      if (remoteTip()) {
+        git(['fetch', '-q', remote, '+' + ref + ':refs/tip']);
+        tip = git(['rev-parse', 'refs/tip']);
+      }
+      return {
+        tip,
+        get(path) {
+          if (!tip || !git(['ls-tree', tip, '--', path])) return undefined;
+          return raw(['cat-file', 'blob', tip + ':' + path]);
+        },
+      };
+    },
+    write({ tip }, path, text, message) {
+      git(tip ? ['read-tree', tip] : ['read-tree', '--empty']);
+      // Mode 0 removes the path. A bare repository has no work tree to add from or remove in.
+      const blob =
+        text === undefined ? '' : git(['hash-object', '-w', '--stdin'], { input: text });
+      const entry = blob ? '100644 ' + blob : '0 ' + '0'.repeat(40);
+      git(['update-index', '--index-info'], { input: entry + '\t' + path + '\n' });
+      const commit = git([
+        'commit-tree',
+        git(['write-tree']),
+        ...(tip ? ['-p', tip] : []),
+        '-m',
+        message,
+      ]);
+      try {
+        git(['push', '-q', remote, commit + ':' + ref]);
+        return true;
+      } catch (error) {
+        // Rejected because another writer moved the branch: the caller reads again. Any other
+        // failure is reported as it is.
+        if (remoteTip() !== tip) return false;
+        throw error;
+      }
+    },
+  };
+}
