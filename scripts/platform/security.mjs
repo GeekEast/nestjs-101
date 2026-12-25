@@ -110,8 +110,22 @@ scan: try {
       assert.ok(c.securityContext.capabilities.drop.includes('ALL'));
     }
   }
+  // The schemas are tracked, so this check downloads nothing. A kind or version without a tracked
+  // schema fails here. Copy the missing file from yannh/kubernetes-json-schema.
   docker(
-    [kubeconform, '-strict', '-summary', '-kubernetes-version', '1.36.0', '-'],
+    [
+      '--network',
+      'none',
+      ...mount,
+      kubeconform,
+      '-strict',
+      '-summary',
+      '-kubernetes-version',
+      '1.36.0',
+      '-schema-location',
+      '/source/scripts/platform/kubernetes-schemas/{{.NormalizedKubernetesVersion}}-standalone{{.StrictSuffix}}/{{.ResourceKind}}{{.KindSuffix}}.json',
+      '-',
+    ],
     chart +
       '\n' +
       web +

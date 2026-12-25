@@ -212,41 +212,70 @@ test('workflows skip a selected check only on an explicit false', () => {
   );
 });
 
-// A fake docker and helm record their arguments. Node.js cannot start a script as `docker` on Windows.
+// A fake docker and helm record their arguments. The fake helm renders only the synced secrets
+// that the script counts. Node.js cannot start a script as `docker` on Windows.
+function scanner(status, check) {
+  const bin = mkdtempSync(join(tmpdir(), 'careflow-scan-test-'));
+  const log = join(bin, 'calls');
+  const synced =
+    '[ "$3" = infra/observe ] && for role in api relay worker migrate grafana; do printf -- ' +
+    "'---\\napiVersion: external-secrets.io/v1\\nkind: ExternalSecret\\nspec:\\n  target:\\n" +
+    '    name: careflow-%s-synced\\n  dataFrom:\\n    - extract:\\n' +
+    "        key: /careflow/dev/%s\\n' $role $role; done\n";
+  for (const [tool, body] of [
+    ['docker', 'cat > /dev/null\n'],
+    ['helm', synced],
+  ]) {
+    writeFileSync(
+      join(bin, tool),
+      '#!/bin/sh\necho "' + tool + ' $*" >> "' + log + '"\n' + body + 'exit ' + status + '\n',
+    );
+    chmodSync(join(bin, tool), 0o755);
+  }
+  const scan = (...mode) =>
+    execFileSync(process.execPath, ['scripts/platform/security.mjs', ...mode], {
+      env: { ...process.env, PATH: bin + delimiter + process.env.PATH },
+      stdio: 'pipe',
+    });
+  try {
+    check(scan, () => readFileSync(log, 'utf8').trim().split('\n'));
+  } finally {
+    rmSync(bin, { recursive: true, force: true });
+  }
+}
+
 test(
   'the secret scan runs alone, offline and redacted, and its failure fails the step',
   { skip: process.platform === 'win32' },
   () => {
-    const bin = mkdtempSync(join(tmpdir(), 'careflow-scan-test-'));
-    const log = join(bin, 'calls');
-    const fake = (status) => {
-      for (const tool of ['docker', 'helm']) {
-        writeFileSync(
-          join(bin, tool),
-          '#!/bin/sh\necho "' + tool + ' $*" >> "' + log + '"\nexit ' + status + '\n',
-        );
-        chmodSync(join(bin, tool), 0o755);
-      }
-    };
-    const scan = (...mode) =>
-      execFileSync(process.execPath, ['scripts/platform/security.mjs', ...mode], {
-        env: { ...process.env, PATH: bin + delimiter + process.env.PATH },
-        stdio: 'pipe',
-      });
-    try {
-      fake(0);
+    scanner(0, (scan, calls) => {
       scan('secrets');
-      const calls = readFileSync(log, 'utf8').trim().split('\n');
-      assert.equal(calls.length, 1);
+      assert.equal(calls().length, 1);
       assert.match(
-        calls[0],
+        calls()[0],
         /^docker run --rm -i --network none -v \S+:\/source:ro zricethezav\/gitleaks:\S+@sha256:[0-9a-f]{64} dir --redact --no-banner \/source$/,
       );
-      fake(1);
-      assert.throws(() => scan('secrets'));
       assert.throws(() => scan('images'), /Unknown mode images/);
-    } finally {
-      rmSync(bin, { recursive: true, force: true });
-    }
+    });
+    scanner(1, (scan) => assert.throws(() => scan('secrets')));
   },
+);
+
+test(
+  'rendered Kubernetes objects are validated offline against tracked schemas',
+  { skip: process.platform === 'win32' },
+  () =>
+    scanner(0, (scan, calls) => {
+      scan();
+      const call = calls().find((line) => line.includes('kubeconform'));
+      const [, version, schemas] = call.match(
+        /^docker run --rm -i --network none -v \S+:\/source:ro ghcr\.io\/yannh\/kubeconform:\S+@sha256:[0-9a-f]{64} -strict -summary -kubernetes-version (\S+) -schema-location \/source\/(\S+)\/\{\{\.NormalizedKubernetesVersion\}\}-standalone\{\{\.StrictSuffix\}\}\/\{\{\.ResourceKind\}\}\{\{\.KindSuffix\}\}\.json -$/,
+      );
+      const tracked = execFileSync(
+        'git',
+        ['ls-files', schemas + '/v' + version + '-standalone-strict'],
+        { encoding: 'utf8' },
+      );
+      assert.match(tracked, /\/deployment-apps-v1\.json\n/);
+    }),
 );
