@@ -11,13 +11,15 @@ const gitleaks =
   'zricethezav/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f';
 const kubeconform =
   'ghcr.io/yannh/kubeconform:v0.8.0@sha256:faffaf43f95aa6425306e1ab8d6fcad72acb9049158f38e574c085ea1ec0f64e';
+// `secrets` stops after the secret scan, which needs no chart, cluster or image.
+assert.ok([undefined, 'secrets'].includes(process.argv[2]), 'Unknown mode ' + process.argv[2]);
 const work = mkdtempSync(join(tmpdir(), 'careflow-scan-'));
 const docker = (args, input) =>
   execFileSync('docker', ['run', '--rm', '-i', ...args], {
     input,
     stdio: ['pipe', 'inherit', 'inherit'],
   });
-try {
+scan: try {
   // Pass only tracked files to scanning tools. Never mount the Docker socket or user profiles.
   const files = execFileSync('git', ['ls-files', '-z'], { encoding: 'utf8' })
     .split('\0')
@@ -26,6 +28,18 @@ try {
     assert.ok(lstatSync(f).isFile(), f);
     cpSync(f, join(work, 'src', f));
   }
+  const mount = ['-v', join(work, 'src') + ':/source:ro'];
+  docker([
+    '--network',
+    'none',
+    ...mount,
+    gitleaks,
+    'dir',
+    '--redact',
+    '--no-banner',
+    '/source',
+  ]);
+  if (process.argv[2] === 'secrets') break scan;
   const chart = execFileSync(
     'helm',
     [
@@ -104,17 +118,6 @@ try {
       '\n---\n' +
       native.map((d) => d.toString().replace(/^---\r?\n/, '')).join('\n---\n'),
   );
-  const mount = ['-v', join(work, 'src') + ':/source:ro'];
-  docker([
-    '--network',
-    'none',
-    ...mount,
-    gitleaks,
-    'dir',
-    '--redact',
-    '--no-banner',
-    '/source',
-  ]);
   docker([
     ...mount,
     trivy,

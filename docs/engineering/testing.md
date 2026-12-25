@@ -51,7 +51,8 @@ Four expensive checks run only when the changed files can affect them: the brows
 - Read **Selected checks** in the job summary of `verify`, `offline` or `select`. It names each decision and the files behind it.
 - The rules live in [`scripts/ci/plan.mjs`](../../scripts/ci/plan.mjs). A file without a rule runs every check. Add a rule only when a check that always runs covers the file, or when you can name the checks it needs. Add the case to [the tests](../../scripts/platform/selection.test.mjs).
 - The `impact` job compares the rules with the Bazel graph. If it fails, a workspace gained a dependency that the rules do not know. Widen the rule that it names.
-- A skipped check is not evidence. Run it locally when in doubt, or add the `preview` label to rehearse the head.
+- A skipped check is not evidence. Run it locally when in doubt, or add the `preview` label. The label runs all four checks and starts the workflows again without a commit.
+- Before a rule skips a check, read the whole step. List every file the check reads, also outside its own workspace, and everything else the step does. The secret scan used to sit inside the image checks. It now runs for every change.
 - To run every check on every PR, run `gh variable set CAREFLOW_FULL_CI --body true`. Delete the variable to select again. A push to main always runs every check.
 
 Tag tests for registered invariants with literal titles such as `test('[SCH-001 SCH-003] release the slot once', async (t) => { … })`. Keep tagged tests at file scope. Assert both the observable outcome and persisted side effects. An ID identifies intent. The reviewer checks whether the assertions prove the rule.

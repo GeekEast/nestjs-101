@@ -32,15 +32,15 @@ jobs:
           node-version-file: package.json
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - run: pnpm install --frozen-lockfile
-      # The publisher trusts a successful run, so a head with the preview label is always rehearsed.
+      # Never selected. A change that skips the image checks still has its tracked files scanned.
+      - name: Scan tracked files for secrets
+        run: node scripts/platform/security.mjs secrets
       - name: Select the checks this change needs
         id: plan
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
-          FULL_REASON: >-
-            ${{ vars.CAREFLOW_FULL_CI == 'true' && 'the CAREFLOW_FULL_CI variable is set'
-            || contains(github.event.pull_request.labels.*.name, 'preview') && 'the preview label publishes this head'
-            || '' }}
+          LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+          CAREFLOW_FULL_CI: ${{ vars.CAREFLOW_FULL_CI }}
         run: node scripts/ci/plan.mjs >> "$GITHUB_STEP_SUMMARY"
       # Only an explicit false skips a selected check, so a missing answer runs it.
       - name: Validate AWS plans with a mock provider

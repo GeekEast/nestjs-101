@@ -1,9 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { delimiter, join } from 'node:path';
 import { parse } from 'yaml';
-import { audit, checks, report, rules, select } from '../ci/plan.mjs';
+import { audit, checks, forced, report, rules, select } from '../ci/plan.mjs';
 
 const api = '//apps/api';
 const apiTests = ['//apps/api:domain_test', '//apps/api:http_test', '//apps/api:openapi_test'];
@@ -63,6 +65,8 @@ test('a file without a rule runs every check', () => {
     'scripts/ci/plan.mjs',
     'compose.yaml',
     'apps/mobile/src/main.ts',
+    // The API image installs from this manifest.
+    'test/package.json',
   ]) {
     const plan = select(['docs/labs.md', file]);
     assert.match(plan.full, new RegExp('no rule covers `' + file.replaceAll('.', '\\.')), file);
@@ -72,6 +76,51 @@ test('a file without a rule runs every check', () => {
     select(['docs/labs.md'], 'this is not a pull request').full.includes('not a'),
     true,
   );
+});
+
+test('a file that a selected check reads from another workspace selects that check', () => {
+  // apps/web/test/system.spec.mjs serves the OpenAPI document to the API reference page.
+  const everywhere = ['browser', 'cluster', 'bazel'];
+  assert.deepEqual(selected(select(['apps/api/openapi.json'])), everywhere);
+  assert.deepEqual(
+    selected(select(['apps/api/src/appointments/controller.ts', 'apps/api/openapi.json'])),
+    everywhere,
+  );
+  assert.deepEqual(selected(select(['apps/api/src/appointments/controller.ts'])), [
+    'cluster',
+    'bazel',
+  ]);
+  // scripts/bazel/compare.mjs imports the asset manifest.
+  assert.deepEqual(selected(select(['scripts/platform/web-assets.mjs'])), [
+    'cluster',
+    'terraform',
+    'bazel',
+  ]);
+  assert.match(
+    readFileSync('apps/web/test/system.spec.mjs', 'utf8'),
+    /apps\/api\/openapi\.json/,
+  );
+  assert.match(readFileSync('scripts/bazel/compare.mjs', 'utf8'), /platform\/web-assets\.mjs/);
+});
+
+test('the preview label and the variable run every check, other labels do not', () => {
+  const base = 'a'.repeat(40);
+  assert.equal(forced({ base, labels: [] }), undefined);
+  assert.equal(forced({ base, labels: null, variable: '' }), undefined);
+  assert.equal(forced({ base, labels: ['documentation', 'preview-ready'] }), undefined);
+  assert.match(forced({ base, labels: ['documentation', 'preview'] }), /preview label/);
+  assert.match(forced({ base, labels: [], variable: 'true' }), /CAREFLOW_FULL_CI/);
+  assert.match(forced({ labels: [] }), /not a pull request/);
+
+  // The same documentation change, before and after the label.
+  const run = (labels) => {
+    const plan = select(['docs/labs.md'], forced({ base, labels }));
+    return report(plan, base)
+      .match(/\| (run|skip) \|/g)
+      .join('');
+  };
+  assert.equal(run(['documentation']), '| skip |'.repeat(4));
+  assert.equal(run(['documentation', 'preview']), '| run |'.repeat(4));
 });
 
 test('the audit reports a dependency that the path rules do not know', () => {
@@ -113,10 +162,20 @@ test('workflows skip a selected check only on an explicit false', () => {
   const planned = (job) => {
     const step = job.steps.find((s) => s.id === 'plan');
     assert.equal(step.run, 'node scripts/ci/plan.mjs >> "$GITHUB_STEP_SUMMARY"');
-    assert.equal(step.env.BASE, '${{ github.event.pull_request.base.sha }}');
-    assert.match(step.env.FULL_REASON, /vars\.CAREFLOW_FULL_CI == 'true'/);
+    // Every workflow gives the planner the same facts, so one label cannot select differently.
+    assert.deepEqual(step.env, {
+      BASE: '${{ github.event.pull_request.base.sha }}',
+      LABELS: '${{ toJSON(github.event.pull_request.labels.*.name) }}',
+      CAREFLOW_FULL_CI: '${{ vars.CAREFLOW_FULL_CI }}',
+    });
     return job.steps.slice(job.steps.indexOf(step) + 1);
   };
+  // A label added without a commit and a commit pushed with the label both start every workflow.
+  for (const name of ['verify', 'cloud', 'bazel']) {
+    const { types } = read(name).on.pull_request;
+    for (const type of ['opened', 'synchronize', 'reopened', 'labeled'])
+      assert.ok(types.includes(type), name + ' ' + type);
+  }
 
   const verify = planned(read('verify').jobs.verify);
   assert.equal(verify.find((s) => s.run?.includes('pnpm test:ui')).if, gate('browser'));
@@ -129,11 +188,11 @@ test('workflows skip a selected check only on an explicit false', () => {
   const offline = cloud.jobs.offline;
   assert.equal(offline.steps[0].with['fetch-depth'], 2);
   const steps = planned(offline);
-  // The private preview publisher trusts a successful run of this workflow.
-  assert.match(
-    offline.steps.find((s) => s.id === 'plan').env.FULL_REASON,
-    /contains\(github\.event\.pull_request\.labels\.\*\.name, 'preview'\)/,
+  // The secret scan is never selected and its failure fails the required job.
+  const scan = offline.steps.find(
+    (s) => s.run === 'node scripts/platform/security.mjs secrets',
   );
+  assert.deepEqual(Object.keys(scan), ['name', 'run']);
   assert.equal(
     steps.find((s) => s.name?.startsWith('Validate AWS plans')).if,
     gate('terraform'),
@@ -152,3 +211,42 @@ test('workflows skip a selected check only on an explicit false', () => {
     'node scripts/ci/plan.mjs --graph >> "$GITHUB_STEP_SUMMARY"',
   );
 });
+
+// A fake docker and helm record their arguments. Node.js cannot start a script as `docker` on Windows.
+test(
+  'the secret scan runs alone, offline and redacted, and its failure fails the step',
+  { skip: process.platform === 'win32' },
+  () => {
+    const bin = mkdtempSync(join(tmpdir(), 'careflow-scan-test-'));
+    const log = join(bin, 'calls');
+    const fake = (status) => {
+      for (const tool of ['docker', 'helm']) {
+        writeFileSync(
+          join(bin, tool),
+          '#!/bin/sh\necho "' + tool + ' $*" >> "' + log + '"\nexit ' + status + '\n',
+        );
+        chmodSync(join(bin, tool), 0o755);
+      }
+    };
+    const scan = (...mode) =>
+      execFileSync(process.execPath, ['scripts/platform/security.mjs', ...mode], {
+        env: { ...process.env, PATH: bin + delimiter + process.env.PATH },
+        stdio: 'pipe',
+      });
+    try {
+      fake(0);
+      scan('secrets');
+      const calls = readFileSync(log, 'utf8').trim().split('\n');
+      assert.equal(calls.length, 1);
+      assert.match(
+        calls[0],
+        /^docker run --rm -i --network none -v \S+:\/source:ro zricethezav\/gitleaks:\S+@sha256:[0-9a-f]{64} dir --redact --no-banner \/source$/,
+      );
+      fake(1);
+      assert.throws(() => scan('secrets'));
+      assert.throws(() => scan('images'), /Unknown mode images/);
+    } finally {
+      rmSync(bin, { recursive: true, force: true });
+    }
+  },
+);

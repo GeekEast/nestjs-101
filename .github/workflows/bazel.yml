@@ -9,6 +9,8 @@ on:
     paths-ignore:
       - infra/environments/dev/release.json
       - infra/environments/dev/web-release.json
+    # A label can change the selection, so it starts a new run.
+    types: [opened, synchronize, reopened, labeled]
   workflow_dispatch:
 
 permissions:
@@ -38,7 +40,8 @@ jobs:
         id: plan
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
-          FULL_REASON: ${{ vars.CAREFLOW_FULL_CI == 'true' && 'the CAREFLOW_FULL_CI variable is set' || '' }}
+          LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+          CAREFLOW_FULL_CI: ${{ vars.CAREFLOW_FULL_CI }}
         run: node scripts/ci/plan.mjs >> "$GITHUB_STEP_SUMMARY"
 
   # Fails when a changed Bazel target feeds a check that the path rules would skip.

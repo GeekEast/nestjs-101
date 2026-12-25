@@ -20,6 +20,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
+      actions: read
       contents: read
       pull-requests: write
     outputs:
@@ -32,8 +33,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           ACTION: ${{ github.event.action }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
         run: |
-          [[ "$REVISION" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$REVISION" =~ ^[0-9a-f]{40}$ && "$RUN_ID" =~ ^[0-9]+$ && "$RUN_ATTEMPT" =~ ^[0-9]+$ ]]
           number=$(gh api "repos/$GITHUB_REPOSITORY/commits/$REVISION/pulls" | node scripts/platform/eligible-preview.mjs)
           [[ -n "$number" ]] || exit 0
           if [[ "$ACTION" == requested ]]; then
@@ -43,6 +46,13 @@ jobs:
             fi
             NUMBER="$number" node scripts/platform/preview-comment.mjs updating
           else
+            # A successful run may have skipped the rehearsal, and the label can arrive while it runs.
+            # Only a rehearsal that succeeded in this attempt of the triggering run allows publishing.
+            jobs="repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/attempts/$RUN_ATTEMPT/jobs?per_page=100"
+            if [[ "$(gh api "$jobs" | node scripts/platform/rehearsed.mjs)" != rehearsed ]]; then
+              echo "Run $RUN_ID attempt $RUN_ATTEMPT did not rehearse $REVISION. Nothing is published." >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
             echo "number=$number" >> "$GITHUB_OUTPUT"
           fi
 

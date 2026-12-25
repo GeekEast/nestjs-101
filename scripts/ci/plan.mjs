@@ -16,18 +16,30 @@ const all = Object.keys(checks);
 export const rules = [
   // pnpm check validates documentation and runs the tests of these scripts.
   [/^docs\/|^[^/]+\.md$|^scripts\/(context|agent-hooks)\/|^scripts\/context\.mjs$/, []],
-  // The integration suite, the models and the proofs run on every change.
-  [/^(test|formal)\//, []],
+  // The integration suite, the models and the proofs run on every change. The test manifest has
+  // no rule, because the API image installs from it.
+  [/^test\/.*\.ts$|^formal\//, []],
   [/^scripts\/bazel\//, ['bazel']],
-  [/^(infra|scripts\/platform)\//, ['cluster', 'terraform']],
+  [/^infra\//, ['cluster', 'terraform']],
+  // The pnpm comparison in the Bazel jobs imports from here too.
+  [/^scripts\/platform\//, ['cluster', 'terraform', 'bazel']],
   [/^(Dockerfile|\.dockerignore)$/, ['cluster']],
   // Browser specifications and the gallery are tested in a browser and stay out of both images.
   [/^playwright\.config\.mjs$|^apps\/web\/test\//, ['browser']],
   [/^packages\/ui\/(stories|\.storybook)\//, ['browser', 'bazel']],
   [/^(apps\/web|packages\/ui|packages\/api-client)\//, ['browser', 'cluster', 'bazel']],
+  // A browser specification serves this document to the API reference page.
+  [/^apps\/api\/openapi\.json$/, ['browser', 'cluster', 'bazel']],
   [/^(apps\/api|packages\/contracts)\//, ['cluster', 'bazel']],
   [/^(pnpm-lock\.yaml|tsconfig\.base\.json)$/, ['browser', 'cluster', 'bazel']],
 ];
+
+// Why every check runs whatever changed. The preview label asks for a fully checked head.
+export function forced({ base, labels, variable }) {
+  if (variable === 'true') return 'the CAREFLOW_FULL_CI variable is set';
+  if (labels?.includes('preview')) return 'the pull request has the preview label';
+  if (!base) return 'this is not a pull request';
+}
 
 // Map each check to the changed files that need it. `full` explains why every check runs.
 export function select(files, full) {
@@ -78,7 +90,11 @@ export function report({ full, needed }, base) {
 
 if (import.meta.main) {
   const base = process.env.BASE;
-  let full = process.env.FULL_REASON || (base ? undefined : 'this is not a pull request');
+  let full = forced({
+    base,
+    labels: JSON.parse(process.env.LABELS || 'null'),
+    variable: process.env.CAREFLOW_FULL_CI,
+  });
   let files = [];
   if (!full)
     try {
