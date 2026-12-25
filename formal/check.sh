@@ -94,11 +94,12 @@ if [ "$target" = all ] || [ "$target" = breaker ]; then
   protocol Breaker noCooldown "$rules" RespectCooldown
 fi
 if [ "$target" = all ] || [ "$target" = preview ]; then
-  rules='NoRollback Truthful OthersKept Clean'
+  rules='NoRollback Truthful OthersKept Clean Republished'
   protocol Release normal "$rules" safe
   protocol Release noHeadCheck "$rules" NoRollback
   protocol Release checkFirst "$rules" NoRollback
   protocol Release noCompareAndSwap "$rules" OthersKept
   protocol Release reuseAny "$rules" Truthful
   protocol Release noVerify "$rules" Clean
+  protocol Release skipSame "$rules" Republished
 fi

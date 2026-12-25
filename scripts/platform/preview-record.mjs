@@ -13,6 +13,8 @@ const exact = (value, keys) =>
   !Array.isArray(value) &&
   Object.keys(value).sort().join() === [...keys].sort().join();
 const images = Object.keys(components);
+// `RegExp.test()` turns its input into text, so a list with one valid entry would pass.
+const matches = (pattern, value) => typeof value === 'string' && pattern.test(value);
 
 // One malformed record stops every preview, so a record is written only in this exact form.
 export function serialize(record) {
@@ -21,7 +23,7 @@ export function serialize(record) {
   const { number, head } = record.release;
   if (!Number.isSafeInteger(number) || number < 1)
     throw Error('Expected a pull request number');
-  if (!/^[0-9a-f]{40}$/.test(head)) throw Error('Expected a full Git SHA as the head');
+  if (!matches(/^[0-9a-f]{40}$/, head)) throw Error('Expected a full Git SHA as the head');
   const release = { number, head };
   for (const image of images) {
     const entry = record.release[image];
@@ -29,9 +31,9 @@ export function serialize(record) {
       throw Error('Expected a revision, a fingerprint and a digest for ' + image);
     const { revision, fingerprint, digest } = entry;
     if (
-      !/^[0-9a-f]{40}$/.test(revision) ||
-      !/^[0-9a-f]{64}$/.test(fingerprint) ||
-      !/^sha256:[0-9a-f]{64}$/.test(digest)
+      !matches(/^[0-9a-f]{40}$/, revision) ||
+      !matches(/^[0-9a-f]{64}$/, fingerprint) ||
+      !matches(/^sha256:[0-9a-f]{64}$/, digest)
     )
       throw Error('Expected a Git SHA, an input fingerprint and an image digest for ' + image);
     release[image] = { revision, fingerprint, digest };
@@ -43,19 +45,33 @@ export function serialize(record) {
 // otherwise. `store.read()` returns the branch as it is now. `store.write()` succeeds only on
 // that tip. The tip is read before the pull request is asked. A late publication that asks
 // first can pass with an old head and then replace a newer record.
+//
+// The answer tells the caller what it may do next.
+// - `stale`: nothing was written, because the pull request is closed or at another head.
+// - `written`: the record is on the branch and the pull request was at this head when it was
+//   asked last. Only this answer allows the caller to activate or announce the preview.
+// - `withdrawn`: the pull request closed after the write, and the record is gone again.
+// - `superseded`: the record is on the branch, and the pull request is no longer at this head.
+//   The publication of its current head replaces the record, and the cleanup of a closure
+//   removes it. The caller announces nothing.
 export function publish(store, record, current, attempts = 10) {
-  const text = serialize(record);
+  const content = serialize(record);
   const { number, head } = record.release;
   for (let attempt = 0; attempt < attempts; attempt++) {
     const branch = store.read();
     if (current(number) !== head) return 'stale';
-    if (branch.get(file(number)) === text) return 'unchanged';
-    if (!store.write(branch, file(number), text, 'Record preview ' + number + ' at ' + head))
+    // A record that is already there is committed again. The new tip makes the remote reject
+    // a cleanup that saw the pull request closed and has not pushed yet.
+    if (!store.write(branch, file(number), content, 'Record preview ' + number + ' at ' + head))
       continue;
     // The pull request may have closed after the check, and its cleanup may have found nothing.
-    if (current(number) !== undefined) return 'written';
-    retire(store, number, current, attempts);
-    return 'withdrawn';
+    let now = current(number);
+    if (now === undefined) {
+      if (retire(store, number, current, attempts) !== 'kept') return 'withdrawn';
+      // It reopened before the cleanup asked, so the record stayed.
+      now = current(number);
+    }
+    return now === head ? 'written' : 'superseded';
   }
   throw Error('The branch moved on every attempt');
 }

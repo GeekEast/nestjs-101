@@ -79,13 +79,26 @@ test('a record is written in one exact form or not at all', () => {
     'a Git SHA as fingerprint': broken((r) => (r.release.api.fingerprint = sha(1))),
     'a digest without its algorithm': broken((r) => (r.release.api.digest = 'f'.repeat(64))),
     'a tag in place of a digest': broken((r) => (r.release.web.digest = 'preview-7-' + sha(3))),
-  }))
+    'a head in a list': broken((r) => (r.release.head = [r.release.head])),
+    'a head as an object': broken((r) => (r.release.head = { toString: () => head })),
+    // A pattern alone would read a list with one valid entry as that entry.
+    ...Object.fromEntries(
+      ['api', 'web'].flatMap((image) =>
+        ['revision', 'fingerprint', 'digest'].map((field) => [
+          'the ' + field + ' of ' + image + ' in a list',
+          broken((r) => (r.release[image][field] = [r.release[image][field]])),
+        ]),
+      ),
+    ),
+  })) {
     assert.throws(() => serialize(value), /^Error: Expected /, name);
-
-  // A malformed record reaches no branch.
-  const store = memory();
-  assert.throws(() => publish(store, { release: shuffled, note: 'x' }, () => head));
-  assert.deepEqual(store.paths(), []);
+    // A malformed record is refused before the branch is read or written.
+    const untouched = {
+      read: () => assert.fail('read for ' + name),
+      write: () => assert.fail('written for ' + name),
+    };
+    assert.throws(() => publish(untouched, value, () => head), /^Error: Expected /, name);
+  }
 });
 
 test('a record follows the head, and a closed pull request keeps none', () => {
@@ -95,7 +108,11 @@ test('a record follows the head, and a closed pull request keeps none', () => {
   assert.equal(publish(store, record(7, 1), current), 'written');
   assert.equal(store.get(file(7)), serialize(record(7, 1)));
   assert.equal(file(7), 'previews/pr-7.json');
-  assert.equal(publish(store, record(7, 1), current), 'unchanged');
+  // A repeated publication writes again, so that the tip moves.
+  const before = store.read();
+  assert.equal(publish(store, record(7, 1), current), 'written');
+  assert.notEqual(store.read().tip, before.tip);
+  assert.equal(store.get(file(7)), serialize(record(7, 1)));
 
   // A publication for any head but the current one writes nothing.
   head = sha(2);
@@ -194,6 +211,53 @@ test('a write that lost the race reads and asks again', () => {
   assert.throws(() => retire(busy, 7, () => undefined, 3), /moved on every attempt/);
 });
 
+test('the answer of a publication says what the pull request was at when asked last', () => {
+  // `answers` are the heads that the pull request reports, one for each time it is asked.
+  const run = (...answers) => {
+    const store = memory();
+    const result = publish(store, record(7, 1), () => {
+      assert.ok(answers.length > 0, 'asked once more than expected');
+      const [answer] = answers.splice(0, 1);
+      return answer === undefined ? undefined : sha(answer);
+    });
+    assert.deepEqual(answers, [], 'asked less often than expected');
+    return [result, store.get(file(7)) === serialize(record(7, 1))];
+  };
+  assert.deepEqual(run(2), ['stale', false]);
+  assert.deepEqual(run(undefined), ['stale', false]);
+  assert.deepEqual(run(1, 1), ['written', true]);
+  // The head moved after the write. The record stays until the newer publication replaces it.
+  assert.deepEqual(run(1, 2), ['superseded', true]);
+  // It closed after the write and stayed closed.
+  assert.deepEqual(run(1, undefined, undefined), ['withdrawn', false]);
+  // It closed after the write and reopened before the cleanup asked. The record is still
+  // there, so the answer is never `withdrawn`.
+  assert.deepEqual(run(1, undefined, 1, 1), ['written', true]);
+  assert.deepEqual(run(1, undefined, 2, 2), ['superseded', true]);
+  assert.deepEqual(run(1, undefined, 1, 2), ['superseded', true]);
+  // It reopened and closed again. That closure brings its own cleanup.
+  assert.deepEqual(run(1, undefined, 1, undefined), ['superseded', true]);
+
+  // Another cleanup removed the record first.
+  const store = memory();
+  const answers = [sha(1), undefined, undefined];
+  const current = () => answers.shift();
+  const raced = {
+    read: () => store.read(),
+    write(...args) {
+      const done = store.write(...args);
+      if (answers.length === 2)
+        assert.equal(
+          retire(store, 7, () => undefined),
+          'removed',
+        );
+      return done;
+    },
+  };
+  assert.equal(publish(raced, record(7, 1), current), 'withdrawn');
+  assert.deepEqual(store.paths(), []);
+});
+
 // A small generator, so that a failing schedule can be repeated from its seed.
 function random(seed) {
   let state = seed;
@@ -207,7 +271,9 @@ function random(seed) {
 
 // One generated history of pull request 1 beside two others. Before every read, check and write
 // of an operation other events may happen, among them whole operations of other writers. It
-// returns the rules of formal/preview/Release.tla that the history broke.
+// returns which of four rules of formal/preview/Release.tla the history broke: NoRollback,
+// OthersKept, Clean and Republished. Truthful is checked by the model alone. Every record here
+// is made to match its head, so a wrong decision to reuse an image could not fail a history.
 function history(seed, publication = publish) {
   const next = random(seed);
   const pick = (list) => list[Math.floor(next() * list.length)];
@@ -216,8 +282,12 @@ function history(seed, publication = publish) {
   let open = true;
   let due = false;
   let highest = 0;
+  let closures = 0;
+  // A publication wrote and the pull request has not closed since that publication began.
+  let kept = false;
   const expected = new Map();
   const store = memory((path, text) => {
+    if (path === file(1) && text === undefined && kept) broken.add('Republished');
     if (path !== file(1) || text === undefined) return;
     const written = heads.indexOf(Number.parseInt(JSON.parse(text).release.head, 16));
     if (written < highest) broken.add('NoRollback');
@@ -246,15 +316,19 @@ function history(seed, publication = publish) {
   const events = [
     () => heads.push(heads.length + 1),
     // A closure starts one cleanup, which runs at some later moment.
-    () => ((open = false), (due = true)),
+    () => ((open = false), (due = true), (closures += 1), (kept = false)),
     () => (open = true),
     (depth) => {
       const [branch, ask] = actor(depth);
-      quietly(() => publication(branch, record(1, pick(heads)), ask));
+      const before = closures;
+      const result = quietly(() => publication(branch, record(1, pick(heads)), ask));
+      if (result === 'written' && closures === before) kept = true;
     },
     (depth) => {
       const [branch, ask] = actor(depth);
-      if (quietly(() => retire(branch, 1, ask))) due = false;
+      // Only a cleanup that began after the last closure counts as the cleanup of that closure.
+      const before = closures;
+      if (quietly(() => retire(branch, 1, ask)) && closures === before) due = false;
     },
     (depth) => {
       const [branch, ask] = actor(depth);
@@ -278,7 +352,7 @@ function history(seed, publication = publish) {
   return [...broken].sort();
 }
 
-test('generated histories keep every rule of the model', () => {
+test('generated histories keep the four rules about the order of writes', () => {
   for (let seed = 1; seed <= 2000; seed += 1)
     assert.deepEqual(history(seed), [], 'seed ' + seed);
 });
@@ -293,10 +367,26 @@ test('the generated histories catch a publication that asks before it reads', ()
       if (store.write(branch, file(number), serialize(value))) return 'written';
     }
   };
+  // A write that lands after a finished cleanup is rare, so the controls run more histories.
   const found = new Set();
-  for (let seed = 1; seed <= 2000; seed += 1)
+  for (let seed = 1; seed <= 8000; seed += 1)
     for (const rule of history(seed, asksFirst)) found.add(rule);
   assert.deepEqual([...found].sort(), ['Clean', 'NoRollback']);
+});
+
+test('the generated histories catch a publication that leaves an equal record alone', () => {
+  // No write means no new tip, so a cleanup that saw the pull request closed can still push.
+  const skipsSame = (store, value, current) => {
+    const { number, head } = value.release;
+    const branch = store.read();
+    if (current(number) !== head) return 'stale';
+    if (branch.get(file(number)) === serialize(value)) return 'written';
+    return publish(store, value, current);
+  };
+  const found = new Set();
+  for (let seed = 1; seed <= 8000; seed += 1)
+    for (const rule of history(seed, skipsSame)) found.add(rule);
+  assert.deepEqual([...found].sort(), ['Republished']);
 });
 
 function repositories(t) {
@@ -331,7 +421,10 @@ test('records are commits on a branch of a real Git repository', (t) => {
   assert.equal(publish(writer, record(7, 1), current), 'written');
   assert.equal(show(7) + '\n', serialize(record(7, 1)));
   assert.equal(writer.read().get(file(7)), serialize(record(7, 1)));
-  assert.equal(publish(writer, record(7, 1), current), 'unchanged');
+  // A repeated publication is a commit of its own with the same tree.
+  assert.equal(publish(writer, record(7, 1), current), 'written');
+  assert.equal(git('rev-list', '--count', 'preview-state'), '2');
+  assert.equal(git('diff', '--name-only', 'preview-state~1', 'preview-state'), '');
   head = sha(2);
   assert.equal(publish(store(), record(7, 2), current), 'written');
   assert.equal(
@@ -351,6 +444,7 @@ test('records are commits on a branch of a real Git repository', (t) => {
     'Remove preview 7',
     'Record preview 8 at ' + sha(5),
     'Record preview 7 at ' + sha(2),
+    'Record preview 7 at ' + sha(1),
     'Record preview 7 at ' + sha(1),
   ]);
   assert.equal(git('rev-list', '--count', '--min-parents=2', 'preview-state'), '0');
@@ -415,6 +509,69 @@ test('the remote rejects a write on an old tip, and the writer starts again', (t
   const seen = first.read();
   rmSync(remote, { recursive: true, force: true });
   assert.throws(() => first.write(seen, file(7), serialize(record(7, 2)), 'gone'));
+});
+
+test('a cleanup that saw an opt-out cannot remove a record that was published again', (t) => {
+  const { git, store, show, paths } = repositories(t);
+  const [cleaner, publisher] = [store(), store()];
+  let head = sha(1);
+  const current = () => head;
+  assert.equal(publish(publisher, record(7, 1), current), 'written');
+
+  // The label goes. The cleanup reads the tip, sees the opt-out and stops just before its
+  // push. The label returns at the same head and the same record is published again.
+  head = undefined;
+  const steps = [];
+  const paused = {
+    read: () => (steps.push('read'), cleaner.read()),
+    write(...args) {
+      if (steps.push('write') === 2) {
+        head = sha(1);
+        assert.equal(publish(publisher, record(7, 1), current), 'written');
+      }
+      return cleaner.write(...args);
+    },
+  };
+  const asked = [];
+  assert.equal(
+    retire(paused, 7, () => (asked.push(head), head)),
+    'kept',
+  );
+  // Its push was rejected, so it read and asked again and found the pull request opted in.
+  assert.deepEqual(steps, ['read', 'write', 'read']);
+  assert.deepEqual(asked, [undefined, sha(1)]);
+  assert.equal(show(7) + '\n', serialize(record(7, 1)));
+  assert.deepEqual(paths(), [file(7)]);
+  assert.deepEqual(git('log', '--format=%s', 'preview-state').split('\n'), [
+    'Record preview 7 at ' + sha(1),
+    'Record preview 7 at ' + sha(1),
+  ]);
+
+  // The other order: the cleanup pushes first. The publication is rejected, starts again and
+  // puts the record back.
+  head = undefined;
+  let raced = false;
+  const late = {
+    read: () => publisher.read(),
+    write(...args) {
+      if (!raced) {
+        raced = true;
+        const closed = head;
+        head = undefined;
+        assert.equal(retire(cleaner, 7, current), 'removed');
+        head = closed;
+      }
+      return publisher.write(...args);
+    },
+  };
+  head = sha(1);
+  assert.equal(publish(late, record(7, 1), current), 'written');
+  assert.equal(raced, true);
+  assert.equal(show(7) + '\n', serialize(record(7, 1)));
+  assert.equal(
+    git('log', '-1', '--format=%s', 'preview-state'),
+    'Record preview 7 at ' + sha(1),
+  );
 });
 
 test('separate processes writing at once all keep their records', async (t) => {
