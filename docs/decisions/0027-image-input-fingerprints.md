@@ -20,18 +20,20 @@ Keep three names apart.
 
 The allowlists beside the two Dockerfiles stay the single list of image inputs. The script reads each allowlist from the commit it describes. It accepts a file that excludes everything and then allows plain paths, one directory tree or a `*` inside one name. Any other rule gives that commit no fingerprint, and no fingerprint never counts as unchanged.
 
-The rest is proposed for a later change to the publisher and is not implemented.
+The rest is proposed for a later change to the publisher and is not implemented. The first step comes before all others.
 
+- Build the preview images from a checked-out tree, or from an archive of exactly the fingerprinted files. The publisher is the only place that builds from a Git address. Such a build ignores the allowlist and receives the whole repository. No record, reuse or deployment by digest may rest on a fingerprint until this is fixed.
 - Reuse an image only within one PR and only for an equal fingerprint. Equal inputs on main or another PR are no reason to reuse.
 - Write one release record per PR to a `preview-state` branch. It holds the PR head it describes and, for each image, the Git SHA it was built from, its fingerprint and its digest.
 - Deploy by digest. The API pod template takes the API digest and nothing that follows the PR head. The PR head and the record head go to an object that no pod references.
-- Build from a checked-out tree, or from an archive of exactly the fingerprinted files. The publisher builds from a Git address today, and such a build ignores the allowlist and receives the whole repository. A fingerprint is no evidence for that build.
 
 Rejected for now: the Bazel graph as evidence for a Docker image, rules_oci because it would replace the release build, PR labels as the record because every revision would create a repository label, and reuse across PRs.
 
 ## Consequences
 
 The report costs a second in a job that does not gate merging. A new kind of allowlist rule shows as an unknown fingerprint until the script learns it.
+
+The build difference is measurable today. The allowlist admits 50 of 417 tracked files to the API build. A Git address build copies all 417 into the build stage, and the API TypeScript configuration then also compiles the tests. The Web build copies 30 files outside its allowlist, among them tests, stories and Bazel files. The final images copy only the compiled output, so they are probably equal, and nothing proves it. The kind rehearsal and the Dev publication build from a checked-out tree. The rehearsal that allows a publication therefore exercises a different build from the one that is published.
 
 A lab on a disposable kind cluster tested the proposed delivery with Argo CD 3.6.7, a matrix of the pull request generator and a Git file generator on a separate branch, and a local Gitea in place of GitHub. The images were stand-ins pinned by digest. The proposal has to meet what the lab found.
 
