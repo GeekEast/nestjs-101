@@ -592,6 +592,59 @@ test('a cleanup takes no number from anyone and removes every record that is due
   );
 });
 
+test('a later cleanup without any pull request event removes what an earlier one left', () => {
+  const store = memory();
+  const record = (number) =>
+    serialize({
+      release: {
+        number,
+        head: sha(number),
+        api: entry(number, built(1, 1, number)),
+        web: entry(number, built(2, 2, number + 100)),
+      },
+    });
+  for (const number of [7, 8]) store.set(file(number), record(number));
+  // 7 is open and opted in. 8 has closed, and its own cleanup never ran or got no answer.
+  let answers = true;
+  const current = (number) => {
+    if (number === 8 && !answers) throw Error('Server Error');
+    return number === 7 ? sha(7) : undefined;
+  };
+  const outcome = () => sweep(store, current).map(({ number, answer }) => [number, answer]);
+
+  // GitHub does not answer for the closed pull request. Its record stays, and so does the
+  // record of the one that is still wanted.
+  answers = false;
+  assert.deepEqual(outcome(), [
+    [7, 'kept'],
+    [8, 'failed'],
+  ]);
+  assert.equal(store.get(file(7)), record(7));
+  assert.equal(store.get(file(8)), record(8));
+
+  // The next run is a scheduled or a manual one. Nothing happened to a pull request between.
+  answers = true;
+  assert.deepEqual(outcome(), [
+    [7, 'kept'],
+    [8, 'removed'],
+  ]);
+  assert.equal(store.get(file(7)), record(7));
+  assert.equal(store.get(file(8)), undefined);
+  // A run with nothing to do changes nothing.
+  assert.deepEqual(outcome(), [[7, 'kept']]);
+  assert.equal(store.get(file(7)), record(7));
+
+  // No answer for a pull request that is still wanted never removes its record either.
+  const failing = () => {
+    throw Error('Server Error');
+  };
+  assert.deepEqual(
+    sweep(store, failing).map(({ number, answer }) => [number, answer]),
+    [[7, 'failed']],
+  );
+  assert.equal(store.get(file(7)), record(7));
+});
+
 const repo = { full_name: 'GeekEast/nestjs-101' };
 const pull = (patch = {}) => ({
   number: 7,
@@ -842,9 +895,13 @@ test('only trusted code writes the record, away from the head, its images and AW
   // It starts after the comment cleanup, which runs when a pull request closes or loses a label.
   const cleanup = workflow('retire-preview-record.yml');
   const before = workflow('retire-preview-comment.yml');
+  // A daily run and a manual run remove what that run left behind. Neither takes an input.
   assert.deepEqual(cleanup.on, {
     workflow_run: { workflows: [before.name], types: ['completed'] },
+    schedule: [{ cron: '17 3 * * *' }],
+    workflow_dispatch: null,
   });
+  assert.deepEqual(Object.keys(cleanup.jobs), ['retire']);
   assert.equal(before.name, 'Retire private preview link');
   assert.deepEqual(before.on, { pull_request: { types: ['closed', 'unlabeled'] } });
   assert.deepEqual(cleanup.permissions, {});
@@ -863,7 +920,7 @@ test('only trusted code writes the record, away from the head, its images and AW
   assert.deepEqual(job.steps[1].env, { GH_TOKEN: '${{ github.token }}' });
   assert.doesNotMatch(
     text(cleanup.jobs),
-    /github\.event|secrets\.|id-token|docker|aws|artifact/,
+    /github\.event|inputs\.|secrets\.|id-token|docker|aws|artifact/,
   );
 
   // GitHub starts no pull_request_target workflow in a public repository unless a policy
@@ -1203,11 +1260,16 @@ test(
       // the caller has written, and the caller then fails with EPIPE now and then.
       'cat > /dev/null\necho "$*" >> "' +
         root +
-        '/gh.calls"\ncase "$*" in\n*comments*) echo "[[]]";;\n*) cat "' +
+        '/gh.calls"\nfor last; do :; done\ncase "$*" in\n*comments*) echo "[[]]";;\n*) own="' +
         root +
-        '/pull.json";;\nesac\n',
+        '/pull-${last##*/}.json"; if [ -f "$own" ]; then cat "$own"; else cat "' +
+        root +
+        '/pull.json"; fi;;\nesac\n',
     );
+    // What GitHub answers for every pull request, and for one of them alone.
     const state = (pr) => writeFileSync(join(root, 'pull.json'), JSON.stringify(pr));
+    const answer = (number, pr) =>
+      writeFileSync(join(root, 'pull-' + number + '.json'), JSON.stringify(pr));
     const start = (mode, env = {}) => {
       rmSync(join(root, 'output'), { force: true });
       rmSync(join(root, 'summary'), { force: true });
@@ -1299,24 +1361,52 @@ test(
       );
     assert.equal(git('rev-parse', 'preview-state'), before);
 
-    // An open pull request keeps its record. A closed one loses it. An error removes nothing.
-    start('retire');
-    assert.match(readFileSync(join(root, 'summary'), 'utf8'), /pull request 7: kept\./);
-    // The cleanup takes no number from its environment.
+    // A second pull request gets a record of its own.
+    answer(8, pull({ number: 8 }));
+    start('record', { ...images, NUMBER: '8' });
+    const tracked = () => git('ls-tree', '-r', '--name-only', 'preview-state').split('\n');
+    const wanted = git('show', 'preview-state:' + file(7));
+    const summary = () => readFileSync(join(root, 'summary'), 'utf8');
+    assert.deepEqual(tracked(), [file(7), file(8)]);
+
+    // Open pull requests keep their records. The cleanup takes no number from its environment.
     start('retire', { NUMBER: '' });
-    assert.match(readFileSync(join(root, 'summary'), 'utf8'), /pull request 7: kept\./);
-    state({ message: 'Server Error' });
-    assert.throws(() => start('retire'));
-    assert.equal(git('rev-parse', 'preview-state'), before);
+    assert.equal(
+      summary(),
+      'Preview release record of pull request 7: kept.\n' +
+        'Preview release record of pull request 8: kept.\n',
+    );
+
+    // Pull request 8 closes, and GitHub does not answer for it. The run fails and names it.
+    // Both records stay.
+    answer(8, { message: 'Server Error' });
+    assert.throws(() => start('retire', { NUMBER: '' }));
+    assert.equal(
+      summary(),
+      'Preview release record of pull request 7: kept.\n' +
+        'Preview release record of pull request 8: failed.\n',
+    );
+    assert.deepEqual(tracked(), [file(7), file(8)]);
+
+    // The next run is a scheduled or a manual one, with no event of a pull request between.
+    // GitHub answers again. The record that was left goes, and the one in use stays as it was.
+    answer(8, pull({ number: 8, state: 'closed' }));
+    start('retire', { NUMBER: '' });
+    assert.equal(
+      summary(),
+      'Preview release record of pull request 7: kept.\n' +
+        'Preview release record of pull request 8: removed.\n',
+    );
+    assert.deepEqual(tracked(), [file(7)]);
+    assert.equal(git('show', 'preview-state:' + file(7)), wanted);
+
+    // The last pull request closes, and the branch holds no record.
     state(pull({ state: 'closed' }));
     start('retire');
-    assert.match(readFileSync(join(root, 'summary'), 'utf8'), /pull request 7: removed\./);
+    assert.equal(summary(), 'Preview release record of pull request 7: removed.\n');
     assert.equal(git('ls-tree', '-r', '--name-only', 'preview-state'), '');
     start('retire');
-    assert.equal(
-      readFileSync(join(root, 'summary'), 'utf8'),
-      'No preview release record on the branch.\n',
-    );
+    assert.equal(summary(), 'No preview release record on the branch.\n');
 
     // The reporting job fails for a wrong prediction and for a missing report.
     state(pull());

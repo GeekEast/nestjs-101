@@ -6,12 +6,19 @@ on:
   workflow_run:
     workflows: [Retire private preview link]
     types: [completed]
+  # A pull request can change or remove that workflow, and GitHub may not answer when it runs.
+  # The daily run removes what was left behind, and a manual run does the same at once. Both
+  # take no input.
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
 
 permissions: {}
 
 jobs:
-  # Reads nothing of the run that started it. The branch says which pull requests have a
-  # record, and GitHub says which of them are still open and opted in.
+  # Reads nothing of the event that started it. The branch says which pull requests have a
+  # record, and GitHub says which of them are still open and opted in. A manual run can name
+  # any branch, and only one for main does anything.
   retire:
     if: github.repository == 'GeekEast/nestjs-101' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
