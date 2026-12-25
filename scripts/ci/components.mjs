@@ -34,10 +34,25 @@ export function allowlist(text) {
   return (path) => allowed.some((allow) => allow(path));
 }
 
+// The job that builds the preview images, as it is written in the publisher workflow. It holds
+// the build commands, their platform and arguments and the runner. Its text is an input of
+// every image, so a changed command changes every fingerprint and nobody has to remember it.
+export const publisher = '.github/workflows/private-preview.yml';
+export function recipe(workflow) {
+  const job = /^ {2}build:\n((?:(?: {4}.*)?\n)+)/m.exec(workflow.replace(/\r\n/g, '\n') + '\n');
+  if (!job || !job[1].includes('docker build'))
+    throw Error('Missing the build job of the publisher');
+  return job[1].replace(/\n+$/, '\n');
+}
+
 // `entries` lists every file of one commit as { mode, blob, path }. `read` returns the text of a
-// blob. The Dockerfile and the ignore file that applies to it are inputs too.
-export function inputs(entries, read, { dockerfile }) {
+// blob. The Dockerfile and the ignore file that applies to it are inputs too. `workflow` is the
+// text of the publisher workflow that builds the image. Without it the commit's own copy counts.
+export function inputs(entries, read, { dockerfile }, workflow) {
   const find = (path) => entries.find((entry) => entry.path === path);
+  const own = find(publisher);
+  if (workflow === undefined && !own) throw Error('Missing the build job of the publisher');
+  const job = recipe(workflow ?? read(own.blob));
   // Docker prefers the ignore file named after the Dockerfile and reads the root one only when
   // that file is absent. A preferred file with an unknown rule throws below and is not replaced.
   const rules = find(dockerfile + '.dockerignore') ?? find('.dockerignore');
@@ -45,6 +60,11 @@ export function inputs(entries, read, { dockerfile }) {
   const allow = allowlist(read(rules.blob));
   return entries
     .filter(({ path }) => path === dockerfile || path === rules.path || allow(path))
+    .concat({
+      mode: 'job',
+      blob: createHash('sha256').update(job).digest('hex'),
+      path: publisher + ' build job',
+    })
     .sort((a, b) => (a.path < b.path ? -1 : 1));
 }
 
@@ -69,7 +89,7 @@ function tree(commit) {
 const blob = (id) => execFileSync('git', ['cat-file', 'blob', id], { encoding: 'utf8' });
 
 // One commit's inputs per component. A commit that cannot be read or parsed has no fingerprint.
-export function snapshot(commit, list = tree, read = blob) {
+export function snapshot(commit, list = tree, read = blob, workflow) {
   let entries;
   try {
     entries = list(commit);
@@ -81,7 +101,7 @@ export function snapshot(commit, list = tree, read = blob) {
   return Object.fromEntries(
     Object.entries(components).map(([key, component]) => {
       try {
-        const files = inputs(entries, read, component);
+        const files = inputs(entries, read, component, workflow);
         return [key, { files, fingerprint: fingerprint(files) }];
       } catch (error) {
         return [key, { error: error.message }];
@@ -156,7 +176,7 @@ export function report({ head, base, previous }, snapshots) {
   }
   lines.push(
     '',
-    'A Git SHA names a commit. An input fingerprint hashes the Dockerfile, the ignore file that Docker applies to it and every file that file admits. An image digest names a pushed image and is not known here.',
+    'A Git SHA names a commit. An input fingerprint hashes the Dockerfile, the ignore file that Docker applies to it, every file that file admits and the build job of the preview publisher. An image digest names a pushed image and is not known here.',
     '',
     'The allowlist applies to a build from a checked-out tree, which is how every image is built. A build from a Git address would ignore it, and a fingerprint is no evidence for such a build.',
   );

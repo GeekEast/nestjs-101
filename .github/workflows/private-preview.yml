@@ -95,6 +95,11 @@ jobs:
     env:
       NUMBER: ${{ needs.gate.outputs.number }}
       REPOSITORY: ${{ secrets.CAREFLOW_ACCOUNT_ID }}.dkr.ecr.ap-southeast-2.amazonaws.com/careflow-sandbox
+    outputs:
+      api_digest: ${{ steps.pushed.outputs.api_digest }}
+      api_pushed: ${{ steps.pushed.outputs.api_pushed }}
+      web_digest: ${{ steps.pushed.outputs.web_digest }}
+      web_pushed: ${{ steps.pushed.outputs.web_pushed }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -123,12 +128,30 @@ jobs:
               grep -q ImageNotFoundException "$RUNNER_TEMP/error" || exit 1
               docker tag "$image" "$REPOSITORY:$tag"
               docker push "$REPOSITORY:$tag"
+              # Shadow mode reads this list. A failure to write it must not stop the preview.
+              echo "$tag" >> "$RUNNER_TEMP/pushed-tags" || true
             fi
             "${lookup[@]}" --query 'imageDetails[0].imageDigest' --output text | grep -Ex 'sha256:[a-f0-9]{64}'
           }
           publish "preview-sqs-$(sha256sum infra/local/emulator/Dockerfile | cut -d' ' -f1)" review:sqs
           publish "preview-web-$NUMBER-$REVISION" review:web
           publish "preview-$NUMBER-$REVISION" review:app
+      # Shadow mode only reads here. A failure of this step must not stop the preview.
+      - name: Report the digest behind each tag and whether this job pushed it
+        id: pushed
+        continue-on-error: true
+        run: |
+          for pair in "api preview-$NUMBER-$REVISION" "web preview-web-$NUMBER-$REVISION"; do
+            read -r name tag <<< "$pair"
+            digest=$(aws ecr describe-images --repository-name careflow-sandbox --image-ids "imageTag=$tag" \
+              --query 'imageDetails[0].imageDigest' --output text)
+            [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+            # A tag that existed keeps its earlier image, which is not the image that was built now.
+            pushed=false
+            if grep -Fxq -- "$tag" "$RUNNER_TEMP/pushed-tags" 2> /dev/null; then pushed=true; fi
+            echo "${name}_digest=$digest" >> "$GITHUB_OUTPUT"
+            echo "${name}_pushed=$pushed" >> "$GITHUB_OUTPUT"
+          done
 
   activate:
     needs: [gate, publish]
@@ -153,3 +176,110 @@ jobs:
           gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$NUMBER/labels" -f 'labels[]=preview-ready' --silent
           echo "Published pr-$NUMBER for $REVISION. Allow time for Argo CD to reconcile." >> "$GITHUB_STEP_SUMMARY"
           node scripts/platform/preview-comment.mjs published
+
+  # Shadow mode of selective publishing. The three jobs below keep a release record beside the
+  # preview and decide nothing. No job above waits for them or reads their result.
+  inspect:
+    needs: [gate, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      api_fingerprint: ${{ steps.inputs.outputs.api_fingerprint }}
+      web_fingerprint: ${{ steps.inputs.outputs.web_fingerprint }}
+      api_content: ${{ steps.content.outputs.api_content }}
+      web_content: ${{ steps.content.outputs.web_content }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The head is fetched as Git objects and never checked out, so no file of it is run or
+      # read from disk. The script and the build job it hashes come from main.
+      - name: Fingerprint the image inputs of the head with the script from main
+        id: inputs
+        run: |
+          objects="$RUNNER_TEMP/head.git"
+          git init -q --bare "$objects"
+          git --git-dir="$objects" fetch -q --depth 1 https://github.com/GeekEast/nestjs-101.git "$REVISION"
+          GIT_DIR="$objects" node scripts/platform/preview-shadow.mjs fingerprints >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: review-image
+          path: ${{ runner.temp }}/preview
+      - name: Hash what both images contain without starting them
+        id: content
+        run: |
+          docker load -q -i "$RUNNER_TEMP/preview/review.tar"
+          mkdir "$RUNNER_TEMP/content"
+          for pair in "api review:app" "web review:web"; do
+            read -r name image <<< "$pair"
+            docker image inspect "$image" > "$RUNNER_TEMP/content/$name.json"
+            container=$(docker create "$image")
+            hash=$(docker export "$container" |
+              node scripts/platform/image-content.mjs "$RUNNER_TEMP/content/$name.json" "$RUNNER_TEMP/content/$name.txt")
+            docker rm "$container" > /dev/null
+            echo "${name}_content=$hash" >> "$GITHUB_OUTPUT"
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: image-content
+          path: ${{ runner.temp }}/content
+          retention-days: 14
+
+  # The only job that writes to the repository. It runs the script from main on values that are
+  # checked as plain text. It loads no image, downloads no artifact and has no AWS identity.
+  record:
+    needs: [gate, inspect, publish]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: read
+    outputs:
+      report: ${{ steps.write.outputs.report }}
+      wrong: ${{ steps.write.outputs.wrong }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check the reuse prediction and write the release record
+        id: write
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ needs.gate.outputs.number }}
+          API_FINGERPRINT: ${{ needs.inspect.outputs.api_fingerprint }}
+          API_CONTENT: ${{ needs.inspect.outputs.api_content }}
+          API_DIGEST: ${{ needs.publish.outputs.api_digest }}
+          API_PUSHED: ${{ needs.publish.outputs.api_pushed }}
+          WEB_FINGERPRINT: ${{ needs.inspect.outputs.web_fingerprint }}
+          WEB_CONTENT: ${{ needs.inspect.outputs.web_content }}
+          WEB_DIGEST: ${{ needs.publish.outputs.web_digest }}
+          WEB_PUSHED: ${{ needs.publish.outputs.web_pushed }}
+        run: node scripts/platform/preview-shadow.mjs record
+
+  # Runs whatever happened above, so that a record that was not written is said on the pull
+  # request. It fails for a missing record or a wrong prediction. The preview is already enabled.
+  report:
+    needs: [gate, inspect, publish, record]
+    if: always() && needs.gate.outputs.number != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Post what shadow mode found
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ needs.gate.outputs.number }}
+          REPORT: ${{ needs.record.outputs.report }}
+          WRONG: ${{ needs.record.outputs.wrong }}
+          RESULTS: >-
+            Jobs: publish ${{ needs.publish.result }}, inspect ${{ needs.inspect.result }},
+            record ${{ needs.record.result }}.
+            [Run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})
+        run: node scripts/platform/preview-shadow.mjs comment

@@ -1,6 +1,8 @@
 // Keep one release record per pull request on a branch of its own. A record names the head it
 // describes and, for each image, the Git SHA it was built from, its input fingerprint and its
-// digest. Nothing calls this yet. formal/preview/Release.tla checks the order of the steps.
+// digest. An entry also holds a hash of the content of that image without timestamps, but only
+// when the publication that wrote it measured the very image behind the digest.
+// formal/preview/Release.tla checks the order of the steps.
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { components } from '../ci/components.mjs';
@@ -27,16 +29,26 @@ export function serialize(record) {
   const release = { number, head };
   for (const image of images) {
     const entry = record.release[image];
-    if (!exact(entry, ['revision', 'fingerprint', 'digest']))
-      throw Error('Expected a revision, a fingerprint and a digest for ' + image);
-    const { revision, fingerprint, digest } = entry;
+    const keys = ['revision', 'fingerprint', 'digest'];
+    const verified = exact(entry, [...keys, 'content']);
+    if (!verified && !exact(entry, keys))
+      throw Error(
+        'Expected a revision, a fingerprint, a digest and at most a content for ' + image,
+      );
+    const { revision, fingerprint, digest, content } = entry;
     if (
       !matches(/^[0-9a-f]{40}$/, revision) ||
       !matches(/^[0-9a-f]{64}$/, fingerprint) ||
-      !matches(/^sha256:[0-9a-f]{64}$/, digest)
+      !matches(/^sha256:[0-9a-f]{64}$/, digest) ||
+      (verified && !matches(/^[0-9a-f]{64}$/, content))
     )
-      throw Error('Expected a Git SHA, an input fingerprint and an image digest for ' + image);
-    release[image] = { revision, fingerprint, digest };
+      throw Error(
+        'Expected a Git SHA, an input fingerprint, an image digest and a content hash for ' +
+          image,
+      );
+    release[image] = verified
+      ? { revision, fingerprint, digest, content }
+      : { revision, fingerprint, digest };
   }
   return JSON.stringify({ release }, null, 2) + '\n';
 }

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -12,6 +12,7 @@ const image = (n) => ({
   revision: sha(n),
   fingerprint: n.toString(16).padStart(64, '0'),
   digest: 'sha256:' + n.toString(16).padStart(64, '0'),
+  content: (n + 1000).toString(16).padStart(64, '0'),
 });
 const record = (number, head) => ({
   release: { number, head: sha(head), api: image(head), web: image(head) },
@@ -49,12 +50,35 @@ test('a record is written in one exact form or not at all', () => {
   // The order of the keys in the input does not change the text.
   const { number, head, api, web } = good.release;
   const shuffled = {
-    web: { digest: web.digest, fingerprint: web.fingerprint, revision: web.revision },
+    web: {
+      content: web.content,
+      digest: web.digest,
+      fingerprint: web.fingerprint,
+      revision: web.revision,
+    },
     api,
     head,
     number,
   };
   assert.equal(serialize({ release: shuffled }), text);
+
+  // An entry may leave out its content, and only that. It then says that nobody measured the
+  // image behind the digest. The key is left out and never written as empty.
+  const { content, ...bare } = api;
+  assert.match(content, /^[0-9a-f]{64}$/);
+  for (const release of [
+    { number, head, api: bare, web },
+    { number, head, api, web: bare },
+    { number, head, api: bare, web: bare },
+  ]) {
+    const unverified = serialize({ release });
+    assert.deepEqual(JSON.parse(unverified), { release });
+    assert.notEqual(unverified, text);
+  }
+  assert.doesNotMatch(
+    serialize({ release: { number, head, api: bare, web: bare } }),
+    /content/,
+  );
 
   const broken = (change) => {
     const copy = JSON.parse(JSON.stringify(good));
@@ -70,6 +94,13 @@ test('a record is written in one exact form or not at all', () => {
     'a missing image': broken((r) => delete r.release.web),
     'an extra key in an image': broken((r) => (r.release.api.tag = 'x')),
     'a missing digest': broken((r) => delete r.release.api.digest),
+    'an empty content': broken((r) => (r.release.web.content = '')),
+    'a content of nothing': broken((r) => (r.release.web.content = null)),
+    'a content that is not set': {
+      release: { ...good.release, api: { ...api, content: undefined } },
+    },
+    'a content without a digest': broken((r) => delete r.release.web.digest),
+    'a digest as content': broken((r) => (r.release.api.content = r.release.api.digest)),
     'number zero': broken((r) => (r.release.number = 0)),
     'a number as text': broken((r) => (r.release.number = '7')),
     'a fraction': broken((r) => (r.release.number = 1.5)),
@@ -84,7 +115,7 @@ test('a record is written in one exact form or not at all', () => {
     // A pattern alone would read a list with one valid entry as that entry.
     ...Object.fromEntries(
       ['api', 'web'].flatMap((image) =>
-        ['revision', 'fingerprint', 'digest'].map((field) => [
+        ['revision', 'fingerprint', 'digest', 'content'].map((field) => [
           'the ' + field + ' of ' + image + ' in a list',
           broken((r) => (r.release[image][field] = [r.release[image][field]])),
         ]),
@@ -617,13 +648,4 @@ test('separate processes writing at once all keep their records', async (t) => {
     );
   assert.equal(git('rev-list', '--count', 'preview-state'), String(numbers.length));
   assert.equal(git('rev-list', '--count', '--min-parents=2', 'preview-state'), '0');
-});
-
-test('no workflow uses the record script yet', () => {
-  for (const name of readdirSync('.github/workflows'))
-    assert.doesNotMatch(
-      readFileSync('.github/workflows/' + name, 'utf8'),
-      /preview-record|preview-state/,
-      name,
-    );
 });
