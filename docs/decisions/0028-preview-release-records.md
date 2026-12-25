@@ -12,7 +12,7 @@ Several publications can run for one PR, and they do not finish in the order the
 
 [`scripts/platform/preview-record.mjs`](../../scripts/platform/preview-record.mjs) holds the record and the only two ways to change it. [ADR 0029](0029-shadow-selective-previews.md) lets the publisher write it in shadow mode, and the first publication creates the `preview-state` branch.
 
-A record is the file `previews/pr-<number>.json`. Its keys sit under `release`: the PR number, the head it describes and, for each image, the Git SHA it was built from, its input fingerprint, its digest and a hash of its content without timestamps. It is written in one exact form. Any other shape, a missing or an extra key, a tag in place of a digest, a short SHA or a list in place of a text is refused before the branch is read.
+A record is the file `previews/pr-<number>.json`. Its keys sit under `release`: the PR number, the head it describes and, for each image, the Git SHA it was built from, its input fingerprint and its digest. An entry may also hold a hash of the content of that image without timestamps. It does so only when the publication that wrote it measured the image behind the digest. It is written in one exact form. Any other shape, a missing or an extra key, a tag in place of a digest, a short SHA or a list in place of a text is refused before the branch is read.
 
 A publication writes its record in this order.
 

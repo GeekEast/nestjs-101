@@ -62,6 +62,24 @@ test('a record is written in one exact form or not at all', () => {
   };
   assert.equal(serialize({ release: shuffled }), text);
 
+  // An entry may leave out its content, and only that. It then says that nobody measured the
+  // image behind the digest. The key is left out and never written as empty.
+  const { content, ...bare } = api;
+  assert.match(content, /^[0-9a-f]{64}$/);
+  for (const release of [
+    { number, head, api: bare, web },
+    { number, head, api, web: bare },
+    { number, head, api: bare, web: bare },
+  ]) {
+    const unverified = serialize({ release });
+    assert.deepEqual(JSON.parse(unverified), { release });
+    assert.notEqual(unverified, text);
+  }
+  assert.doesNotMatch(
+    serialize({ release: { number, head, api: bare, web: bare } }),
+    /content/,
+  );
+
   const broken = (change) => {
     const copy = JSON.parse(JSON.stringify(good));
     change(copy);
@@ -76,7 +94,12 @@ test('a record is written in one exact form or not at all', () => {
     'a missing image': broken((r) => delete r.release.web),
     'an extra key in an image': broken((r) => (r.release.api.tag = 'x')),
     'a missing digest': broken((r) => delete r.release.api.digest),
-    'a missing content': broken((r) => delete r.release.web.content),
+    'an empty content': broken((r) => (r.release.web.content = '')),
+    'a content of nothing': broken((r) => (r.release.web.content = null)),
+    'a content that is not set': {
+      release: { ...good.release, api: { ...api, content: undefined } },
+    },
+    'a content without a digest': broken((r) => delete r.release.web.digest),
     'a digest as content': broken((r) => (r.release.api.content = r.release.api.digest)),
     'number zero': broken((r) => (r.release.number = 0)),
     'a number as text': broken((r) => (r.release.number = '7')),

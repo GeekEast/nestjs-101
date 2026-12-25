@@ -18,9 +18,13 @@ const short = (value) => '`' + value.replace(/^sha256:/, '').slice(0, 12) + '`';
 
 // What a selective publication would do with one image, and whether the image that was built
 // anyway agrees. `earlier` is the entry of the record on the branch. `now` holds the
-// fingerprint of the head and the content and digest of the image built from it.
+// fingerprint of the head and the content of the image built from it.
 export function judge(earlier, now) {
   if (!earlier) return { plan: 'build', why: 'no earlier record', check: 'none' };
+  // An entry without content names an image that no publication measured. It is no evidence
+  // for a reuse and none against one.
+  if (earlier.content === undefined)
+    return { plan: 'build', why: 'the recorded image is unverified', check: 'none' };
   if (earlier.fingerprint !== now.fingerprint)
     return {
       plan: 'build',
@@ -32,7 +36,7 @@ export function judge(earlier, now) {
   return { plan: 'reuse', check: earlier.content === now.content ? 'confirmed' : 'wrong' };
 }
 
-function row(name, earlier, now, { plan, why, check }, kept) {
+function row(name, earlier, entry, { plan, why, check }, pushed) {
   const would =
     plan === 'reuse'
       ? 'reused ' + short(earlier.digest) + ' built at ' + short(earlier.revision)
@@ -43,49 +47,66 @@ function row(name, earlier, now, { plan, why, check }, kept) {
     confirmed: 'same content as the recorded image',
     wrong: '**different content from the recorded image**',
   }[check];
-  const note = kept
-    ? '. The tag of this head already existed, so the earlier image stays'
-    : now.old
-      ? '. The tag of this head already existed. The content was measured on a new build'
-      : '';
+  const note = pushed
+    ? ''
+    : entry.content === undefined
+      ? '. The tag of this head already existed and no record vouches for what it holds. It is recorded without a content hash and is no baseline for a reuse'
+      : '. The tag of this head already existed, so the earlier image stays';
   return '| ' + [components[name].name, would, checked + note].join(' | ') + ' |';
 }
 
-// `now` maps each image to { fingerprint, content, digest, old }. `old` says that the tag of
-// this head was pushed before the image of this run was built. It returns the report, the answer of the publication,
-// the verdict for each image and the images with a wrong reuse prediction.
+// `now` maps each image to { fingerprint, content, digest, pushed }. `content` is measured on
+// the image that this run built. `digest` is what the registry holds under the tag of this
+// head. `pushed` says that this run pushed that tag, and only then is the digest the image
+// that was measured. It returns the report, the answer of the publication, the verdict for
+// each image and the images with a wrong reuse prediction.
 export function shadow({ number, head, now }, store, current) {
+  // Every value is checked before any of them is compared or written.
+  serialize({
+    release: {
+      number,
+      head,
+      ...Object.fromEntries(
+        names.map((name) => {
+          const { fingerprint, digest, content, pushed } = now[name];
+          if (typeof pushed !== 'boolean') throw Error('Expected to know who pushed ' + name);
+          return [name, { revision: head, fingerprint, digest, content }];
+        }),
+      ),
+    },
+  });
   const text = store.read().get(file(number));
   let earlier;
-  let unreadable = false;
+  let unusable = '';
   if (text !== undefined)
     try {
-      earlier = JSON.parse(text).release;
-      if (serialize({ release: earlier }) !== text) throw Error('Not in the exact form');
+      const release = JSON.parse(text).release;
+      if (serialize({ release }) !== text) throw Error('Not in the exact form');
+      // A record of another pull request under this path says nothing about this one.
+      if (release.number === number) earlier = release;
+      else unusable = 'names another pull request and was not used';
     } catch {
-      earlier = undefined;
-      unreadable = true;
+      unusable = 'could not be read and was treated as absent';
     }
   const release = { number, head };
   const rows = [];
   const wrong = [];
   const verdicts = {};
   for (const name of names) {
+    const { fingerprint, digest, content, pushed } = now[name];
     const verdict = judge(earlier?.[name], now[name]);
     verdicts[name] = verdict;
     if (verdict.check === 'wrong') wrong.push(name);
-    // An immutable tag keeps the image of an earlier run for the same head. The record keeps
-    // describing that image and not the one built now.
-    const kept = earlier?.[name].revision === head && earlier[name].digest === now[name].digest;
-    release[name] = kept
-      ? earlier[name]
-      : {
-          revision: head,
-          fingerprint: now[name].fingerprint,
-          digest: now[name].digest,
-          content: now[name].content,
-        };
-    rows.push(row(name, earlier?.[name], now[name], verdict, kept));
+    // The content measured now belongs to the digest only when this run pushed it. An existing
+    // tag keeps its earlier image. A record of this pull request that names that very image at
+    // this head still describes it. Otherwise nothing is known about what the image holds.
+    const same = earlier?.[name].revision === head && earlier[name].digest === digest;
+    release[name] = pushed
+      ? { revision: head, fingerprint, digest, content }
+      : same
+        ? earlier[name]
+        : { revision: head, fingerprint, digest };
+    rows.push(row(name, earlier?.[name], release[name], verdict, pushed));
   }
   const answer = publish(store, { release }, current);
   const outcome = {
@@ -108,8 +129,7 @@ export function shadow({ number, head, now }, store, current) {
     '',
     'Record: ' + outcome,
   ];
-  if (unreadable)
-    lines.push('', 'The record on the branch could not be read and was treated as absent.');
+  if (unusable) lines.push('', 'The record on the branch ' + unusable + '.');
   for (const name of wrong)
     lines.push(
       '',
@@ -177,9 +197,6 @@ const output = (name, value) => {
 
 // Update the one comment that carries the report, or say in it that no record was written.
 export function comment({ number, head, report, results }, api = gh) {
-  const pr = api(['repos/' + repository + '/pulls/' + number]);
-  // A newer head reports for itself.
-  if (pr.head.sha !== head) return 'skipped';
   const body =
     report ||
     [
@@ -202,6 +219,10 @@ export function comment({ number, head, report, results }, api = gh) {
         c.body?.startsWith(marker + '\n'),
     );
   if (existing?.body === body) return 'unchanged';
+  // Asked last, right before the write. A closure or a removed label leaves the head as it is,
+  // so the head alone would let a late report describe a record that the cleanup has removed.
+  // A newer head reports for itself.
+  if (current(number, api) !== head) return 'skipped';
   if (existing)
     api(['--method', 'PATCH', 'repos/' + repository + '/issues/comments/' + existing.id], body);
   else api(['--method', 'POST', comments], body);
@@ -221,13 +242,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     }
   } else if (mode === 'record') {
     const env = (name) => process.env[name.toUpperCase()] ?? '';
-    // A time as Docker and the registry write it. A missing or odd one gives no record, because
-    // it would otherwise read as a tag that this run pushed.
-    const time = (name) => {
-      const value = env(name);
-      if (!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?(Z|[+-]\d\d:\d\d)$/.test(value))
-        throw Error('Expected a time in ' + name.toUpperCase());
-      return Date.parse(value.replace(/(\.\d{3})\d+/, '$1'));
+    const flag = (name) => {
+      if (!['true', 'false'].includes(env(name)))
+        throw Error('Expected true or false in ' + name.toUpperCase());
+      return env(name) === 'true';
     };
     const now = Object.fromEntries(
       names.map((name) => [
@@ -236,7 +254,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
           fingerprint: env(name + '_fingerprint'),
           content: env(name + '_content'),
           digest: env(name + '_digest'),
-          old: time(name + '_pushed') < time(name + '_built'),
+          pushed: flag(name + '_pushed'),
         },
       ]),
     );

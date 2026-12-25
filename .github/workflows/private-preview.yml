@@ -128,6 +128,8 @@ jobs:
               grep -q ImageNotFoundException "$RUNNER_TEMP/error" || exit 1
               docker tag "$image" "$REPOSITORY:$tag"
               docker push "$REPOSITORY:$tag"
+              # Shadow mode reads this list. A failure to write it must not stop the preview.
+              echo "$tag" >> "$RUNNER_TEMP/pushed-tags" || true
             fi
             "${lookup[@]}" --query 'imageDetails[0].imageDigest' --output text | grep -Ex 'sha256:[a-f0-9]{64}'
           }
@@ -135,16 +137,18 @@ jobs:
           publish "preview-web-$NUMBER-$REVISION" review:web
           publish "preview-$NUMBER-$REVISION" review:app
       # Shadow mode only reads here. A failure of this step must not stop the preview.
-      - name: Report the digest behind each tag and when it was pushed
+      - name: Report the digest behind each tag and whether this job pushed it
         id: pushed
         continue-on-error: true
         run: |
           for pair in "api preview-$NUMBER-$REVISION" "web preview-web-$NUMBER-$REVISION"; do
             read -r name tag <<< "$pair"
-            aws ecr describe-images --repository-name careflow-sandbox --image-ids "imageTag=$tag" \
-              --query 'imageDetails[0].[imageDigest,imagePushedAt]' --output text > "$RUNNER_TEMP/pushed"
-            read -r digest pushed < "$RUNNER_TEMP/pushed"
-            [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ && "$pushed" =~ ^[0-9T:.+Z-]+$ ]]
+            digest=$(aws ecr describe-images --repository-name careflow-sandbox --image-ids "imageTag=$tag" \
+              --query 'imageDetails[0].imageDigest' --output text)
+            [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+            # A tag that existed keeps its earlier image, which is not the image that was built now.
+            pushed=false
+            if grep -Fxq -- "$tag" "$RUNNER_TEMP/pushed-tags" 2> /dev/null; then pushed=true; fi
             echo "${name}_digest=$digest" >> "$GITHUB_OUTPUT"
             echo "${name}_pushed=$pushed" >> "$GITHUB_OUTPUT"
           done
@@ -186,8 +190,6 @@ jobs:
       web_fingerprint: ${{ steps.inputs.outputs.web_fingerprint }}
       api_content: ${{ steps.content.outputs.api_content }}
       web_content: ${{ steps.content.outputs.web_content }}
-      api_built: ${{ steps.content.outputs.api_built }}
-      web_built: ${{ steps.content.outputs.web_built }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -213,15 +215,11 @@ jobs:
           for pair in "api review:app" "web review:web"; do
             read -r name image <<< "$pair"
             docker image inspect "$image" > "$RUNNER_TEMP/content/$name.json"
-            # A tag that was pushed before this image was built holds an earlier image.
-            built=$(docker image inspect --format '{{.Created}}' "$image")
-            [[ "$built" =~ ^[0-9T:.+Z-]+$ ]]
             container=$(docker create "$image")
             hash=$(docker export "$container" |
               node scripts/platform/image-content.mjs "$RUNNER_TEMP/content/$name.json" "$RUNNER_TEMP/content/$name.txt")
             docker rm "$container" > /dev/null
             echo "${name}_content=$hash" >> "$GITHUB_OUTPUT"
-            echo "${name}_built=$built" >> "$GITHUB_OUTPUT"
           done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -252,12 +250,10 @@ jobs:
           NUMBER: ${{ needs.gate.outputs.number }}
           API_FINGERPRINT: ${{ needs.inspect.outputs.api_fingerprint }}
           API_CONTENT: ${{ needs.inspect.outputs.api_content }}
-          API_BUILT: ${{ needs.inspect.outputs.api_built }}
           API_DIGEST: ${{ needs.publish.outputs.api_digest }}
           API_PUSHED: ${{ needs.publish.outputs.api_pushed }}
           WEB_FINGERPRINT: ${{ needs.inspect.outputs.web_fingerprint }}
           WEB_CONTENT: ${{ needs.inspect.outputs.web_content }}
-          WEB_BUILT: ${{ needs.inspect.outputs.web_built }}
           WEB_DIGEST: ${{ needs.publish.outputs.web_digest }}
           WEB_PUSHED: ${{ needs.publish.outputs.web_pushed }}
         run: node scripts/platform/preview-shadow.mjs record

@@ -11,6 +11,8 @@
 Each publication also posts a second comment, **Preview release record · shadow mode**. It decides nothing. Both images are still built and published for every head, and the link above does not wait for it. The comment says for each image whether a [selective publication](../decisions/0029-shadow-selective-previews.md) would have built it or reused the earlier one, and whether the image that was built anyway agrees.
 
 - **Would have reused, same content.** The prediction held.
+- **Recorded without a content hash.** The tag of this head existed before the run, for example after `preview` was removed and added again at one head. The registry keeps the earlier image, and this run did not measure it. Nothing is wrong. That image is no baseline, so the next head is reported as built.
+- **The record names another pull request.** The file was not used and is replaced by this publication. Find out who wrote it.
 - **Wrong reuse prediction.** The input fingerprint is unchanged and the image differs. The `report` job fails. Download the `image-content` artifact of this run and of the previous run for the PR and compare the two lists for that image. A file that only holds a time belongs in the skipped list of [`image-content.mjs`](../../scripts/platform/image-content.mjs). Any other file is an input that the allowlist does not name.
 - **No record was written.** The comment lists the result of each job. The preview is not affected. Read the failed job in the linked run.
 

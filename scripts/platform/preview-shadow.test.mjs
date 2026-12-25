@@ -21,18 +21,25 @@ import { comment, current, judge, shadow } from './preview-shadow.mjs';
 
 const sha = (n) => n.toString(16).padStart(40, '0');
 const hex = (n) => n.toString(16).padStart(64, '0');
-// One image as a run sees it. A new build always gets a new digest.
-const built = (inputs, files, digest, old = false) => ({
+// One image as a run sees it: the fingerprint of the head, the content of the image built now
+// and the digest behind the tag. A tag that existed was not pushed and keeps its digest.
+const built = (inputs, files, digest, pushed = true) => ({
   fingerprint: hex(inputs),
   content: hex(files),
   digest: 'sha256:' + hex(digest),
-  old,
+  pushed,
 });
 const entry = (head, image) => ({
   revision: sha(head),
   fingerprint: image.fingerprint,
   digest: image.digest,
   content: image.content,
+});
+// An entry for a tag that existed and that no record vouches for.
+const unverified = (head, image) => ({
+  revision: sha(head),
+  fingerprint: image.fingerprint,
+  digest: image.digest,
 });
 
 // A branch in memory. A write lands only on the tip that was read.
@@ -57,6 +64,7 @@ function memory() {
     },
   };
 }
+const rows = (report) => report.split('\n').filter((line) => /^\| (API|Web) image/.test(line));
 
 test('only an equal fingerprint predicts a reuse, and only equal content confirms it', () => {
   const earlier = entry(1, built(1, 1, 1));
@@ -79,6 +87,13 @@ test('only an equal fingerprint predicts a reuse, and only equal content confirm
   assert.deepEqual(judge(earlier, built(1, 1, 2)), { plan: 'reuse', check: 'confirmed' });
   // The fingerprint missed an input. A reuse would have kept an outdated image.
   assert.deepEqual(judge(earlier, built(1, 2, 2)), { plan: 'reuse', check: 'wrong' });
+  // An image that nobody measured is no baseline, whatever its fingerprint says.
+  for (const now of [built(1, 1, 2), built(1, 2, 2), built(2, 2, 2)])
+    assert.deepEqual(judge(unverified(1, built(1, 1, 1)), now), {
+      plan: 'build',
+      why: 'the recorded image is unverified',
+      check: 'none',
+    });
 });
 
 test('each run reports its prediction, checks it and records what was really published', () => {
@@ -87,8 +102,6 @@ test('each run reports its prediction, checks it and records what was really pub
   const current = () => sha(head);
   const run = (now, at = head) => shadow({ number: 7, head: sha(at), now }, store, current);
   const recorded = () => JSON.parse(store.get(file(7))).release;
-  const rows = (report) =>
-    report.split('\n').filter((line) => /^\| (API|Web) image/.test(line));
 
   // The first head: nothing to compare with.
   let api = built(10, 100, 1);
@@ -151,16 +164,20 @@ test('each run reports its prediction, checks it and records what was really pub
   assert.equal(result.answer, 'written');
   assert.deepEqual(recorded().api, entry(3, api));
 
-  // The same head again. Its tags exist, so the digests are the earlier ones and the record
-  // keeps describing those images.
+  // The same head again. Its tags exist, so nothing was pushed. The record of this pull request
+  // names those very images at this head and keeps describing them.
   const before = store.get(file(7));
-  result = run({ api: { ...api, old: true }, web: { ...web, old: true } });
+  result = run({ api: { ...api, pushed: false }, web: { ...web, pushed: false } });
   assert.deepEqual(result.wrong, []);
   assert.equal(store.get(file(7)), before);
   assert.match(rows(result.report)[0], /same content as the recorded image\. The tag of this/);
   assert.match(result.report, /so the earlier image stays/);
-  // A rebuild of one commit that differs is reported like any other wrong prediction.
-  result = run({ api: { ...api, content: hex(999), old: true }, web });
+  // A rebuild of one commit that differs is reported like any other wrong prediction, and the
+  // record keeps the content of the image that the tag holds.
+  result = run({
+    api: { ...api, content: hex(999), pushed: false },
+    web: { ...web, pushed: false },
+  });
   assert.deepEqual(result.wrong, ['api']);
   assert.equal(store.get(file(7)), before);
 
@@ -170,24 +187,26 @@ test('each run reports its prediction, checks it and records what was really pub
   assert.match(result.report, /Record: Not written\./);
   assert.equal(store.get(file(7)), before);
 
-  // A value that is no digest is refused before anything is written.
+  // A value that is no digest is refused before anything is compared or written, also for an
+  // image whose content would not be recorded.
   head = 4;
   assert.throws(() => run({ api: { ...api, digest: '' }, web }), /Expected a Git SHA/);
-  assert.throws(() => run({ api, web: { ...web, content: undefined } }), /Expected a Git SHA/);
+  for (const pushed of [true, false])
+    assert.throws(
+      () => run({ api, web: { ...web, content: undefined, pushed } }),
+      /Expected a Git SHA/,
+    );
+  for (const pushed of [undefined, 'true', 1])
+    assert.throws(() => run({ api: { ...api, pushed }, web }), /Expected to know who pushed/);
   assert.equal(store.get(file(7)), before);
 
-  // A tag that existed without a record: the content comes from a new build, and the report says so.
-  const empty = memory();
-  result = shadow(
-    { number: 7, head: sha(4), now: { api: { ...api, old: true }, web } },
-    empty,
-    current,
-  );
-  assert.match(rows(result.report)[0], /The content was measured on a new build \|$/);
-  assert.doesNotMatch(rows(result.report)[1], /tag of this head/);
-
   // A record that cannot be read counts as absent and is replaced.
-  for (const text of ['{', '{"release":{}}', serialize({ release: recorded() }).trim()]) {
+  for (const text of [
+    '{',
+    'null',
+    '{"release":{}}',
+    serialize({ release: recorded() }).trim(),
+  ]) {
     const broken = memory();
     broken.set(file(7), text);
     result = shadow({ number: 7, head: sha(4), now: { api, web } }, broken, current);
@@ -195,6 +214,182 @@ test('each run reports its prediction, checks it and records what was really pub
     assert.equal(result.verdicts.api.why, 'no earlier record');
     assert.equal(JSON.parse(broken.get(file(7))).release.head, sha(4));
   }
+});
+
+test('the content of a rebuild is never recorded for a tag that existed', () => {
+  const store = memory();
+  let head = 1;
+  let open = true;
+  const current = () => (open ? sha(head) : undefined);
+  const run = (now) => shadow({ number: 7, head: sha(head), now }, store, current);
+  const recorded = () => JSON.parse(store.get(file(7))).release;
+
+  // Head 1 is published. Its tags hold digests 1 and 2 with content 100 and 200.
+  const api = built(10, 100, 1);
+  const web = built(20, 200, 2);
+  run({ api, web });
+  // The label goes, and the cleanup removes the record. The tags stay in the registry.
+  open = false;
+  assert.equal(retire(store, 7, current), 'removed');
+  assert.equal(store.get(file(7)), undefined);
+
+  // The label returns at the same head. The rebuild of the API differs from the image that the
+  // tag still holds. Nothing vouches for that image, so no content is recorded for its digest.
+  open = true;
+  let result = run({
+    api: { ...api, content: hex(101), pushed: false },
+    web: { ...web, pushed: false },
+  });
+  assert.equal(result.answer, 'written');
+  assert.deepEqual(recorded(), {
+    number: 7,
+    head: sha(1),
+    api: unverified(1, api),
+    web: unverified(1, web),
+  });
+  assert.doesNotMatch(store.get(file(7)), /"content"/);
+  for (const line of rows(result.report))
+    assert.match(
+      line,
+      /built it: no earlier record \| not applicable\. The tag of this head already existed and no record vouches for what it holds\. It is recorded without a content hash and is no baseline for a reuse \|$/,
+    );
+
+  // The same head once more. The entry names this tag, and it stays without content.
+  result = run({
+    api: { ...api, content: hex(101), pushed: false },
+    web: { ...web, pushed: false },
+  });
+  assert.deepEqual(recorded().api, unverified(1, api));
+  assert.equal(result.verdicts.api.why, 'the recorded image is unverified');
+
+  // The next head has the fingerprint of head 1 and the content of the rebuild. Digest 1 holds
+  // content 100, so this must not confirm a reuse of it.
+  head = 2;
+  const next = { api: built(10, 101, 3), web: built(20, 200, 4) };
+  result = run(next);
+  for (const name of ['api', 'web'])
+    assert.deepEqual(result.verdicts[name], {
+      plan: 'build',
+      why: 'the recorded image is unverified',
+      check: 'none',
+    });
+  assert.deepEqual(result.wrong, []);
+  assert.doesNotMatch(result.report, /reused|same content/);
+  assert.match(rows(result.report)[0], /built it: the recorded image is unverified \| not/);
+  // This run pushed its tags, so its content belongs to its digests and is a baseline again.
+  assert.deepEqual(recorded(), {
+    number: 7,
+    head: sha(2),
+    api: entry(2, next.api),
+    web: entry(2, next.web),
+  });
+  head = 3;
+  result = run({ api: built(10, 101, 5), web: built(20, 201, 6) });
+  assert.deepEqual(
+    [result.verdicts.api.check, result.verdicts.web.check],
+    ['confirmed', 'wrong'],
+  );
+
+  // One image pushed and one tag that existed, as after a publication that failed half way.
+  head = 4;
+  const mixed = memory();
+  result = shadow(
+    {
+      number: 7,
+      head: sha(4),
+      now: { api: built(10, 101, 7), web: built(20, 201, 8, false) },
+    },
+    mixed,
+    current,
+  );
+  const half = JSON.parse(mixed.get(file(7))).release;
+  assert.deepEqual(half.api, entry(4, built(10, 101, 7)));
+  assert.deepEqual(half.web, unverified(4, built(20, 201, 8)));
+  assert.doesNotMatch(rows(result.report)[0], /tag of this head/);
+  assert.match(rows(result.report)[1], /no record vouches/);
+
+  // A record of this head that names another digest does not describe the tag either.
+  const other = memory();
+  other.set(
+    file(7),
+    serialize({
+      release: {
+        number: 7,
+        head: sha(4),
+        api: entry(4, built(10, 101, 70)),
+        web: entry(4, built(20, 201, 80)),
+      },
+    }),
+  );
+  shadow(
+    {
+      number: 7,
+      head: sha(4),
+      now: { api: built(10, 101, 7, false), web: built(20, 201, 8, false) },
+    },
+    other,
+    current,
+  );
+  assert.deepEqual(
+    JSON.parse(other.get(file(7))).release.api,
+    unverified(4, built(10, 101, 7)),
+  );
+});
+
+test('a record of another pull request under this path is no baseline', () => {
+  const current = () => sha(1);
+  const api = built(10, 100, 1);
+  const web = built(20, 200, 2);
+  // A record of pull request 7 in the exact form, copied to the path of pull request 8.
+  const foreign = serialize({
+    release: { number: 7, head: sha(1), api: entry(1, api), web: entry(1, web) },
+  });
+  // The new images have its fingerprints and its content. With its tags pushed, nothing of
+  // the other record may be reused. With existing tags of the same digests, nothing of it may
+  // be kept.
+  for (const pushed of [true, false]) {
+    const store = memory();
+    store.set(file(8), foreign);
+    const now = {
+      api: pushed ? built(10, 100, 3) : { ...api, pushed },
+      web: pushed ? built(20, 200, 4) : { ...web, pushed },
+    };
+    const result = shadow({ number: 8, head: sha(1), now }, store, current);
+    for (const name of ['api', 'web'])
+      assert.deepEqual(result.verdicts[name], {
+        plan: 'build',
+        why: 'no earlier record',
+        check: 'none',
+      });
+    assert.match(
+      result.report,
+      /\nThe record on the branch names another pull request and was not used\.\n/,
+    );
+    assert.doesNotMatch(result.report, /reused|same content|could not be read/);
+    // The publication of this pull request repairs the file.
+    assert.equal(result.answer, 'written');
+    const make = pushed ? entry : unverified;
+    assert.deepEqual(JSON.parse(store.get(file(8))).release, {
+      number: 8,
+      head: sha(1),
+      api: make(1, now.api),
+      web: make(1, now.web),
+    });
+  }
+  // The same record under its own path is the baseline of pull request 7.
+  const own = memory();
+  own.set(file(7), foreign);
+  const result = shadow(
+    {
+      number: 7,
+      head: sha(1),
+      now: { api: { ...api, pushed: false }, web: built(20, 200, 4) },
+    },
+    own,
+    current,
+  );
+  assert.deepEqual(result.verdicts.api, { plan: 'reuse', check: 'confirmed' });
+  assert.doesNotMatch(result.report, /another pull request/);
 });
 
 // A small generator, so that a failing history can be repeated from its seed.
@@ -210,22 +405,72 @@ function random(seed) {
 
 // One generated history of commits and publications. Every commit has the files that really
 // decide each image, kept here and never shown to the script. A fingerprint sees the `listed`
-// part of them. With `blind` set it misses the `hidden` part, as a wrong allowlist would.
-function history(seed, blind) {
+// part of them. The registry and what each of its digests really holds are kept here too.
+// - `blind`: the fingerprint misses the `hidden` part, as a wrong allowlist would.
+// - `drift`: something outside the commit changes between builds, such as a base image, so a
+//   rebuild of one commit can differ from the image that its tag holds.
+// - `lie`: the publisher says that it pushed every tag, also one that existed.
+function history(seed, { blind = false, drift = false, lie = false } = {}) {
   const next = random(seed);
   const pick = (list) => list[Math.floor(next() * list.length)];
-  const real = (commit, image) => commits[commit][image];
-  const print = (commit, image) =>
-    real(commit, image).listed * 1000 + (blind ? 0 : real(commit, image).hidden);
-  const files = (commit, image) =>
-    real(commit, image).listed * 1000 + real(commit, image).hidden;
   const commits = [{ api: { listed: 1, hidden: 1 }, web: { listed: 2, hidden: 1 } }];
+  const print = (commit, image) =>
+    commits[commit][image].listed * 1000 + (blind ? 0 : commits[commit][image].hidden);
+  let world = 0;
+  const files = (commit, image) =>
+    (commits[commit][image].listed * 1000 + commits[commit][image].hidden) * 1000 + world;
   const tags = new Map();
+  const holds = new Map();
   const store = memory();
   let open = true;
-  let builds = 0;
-  const seen = { confirmed: 0, wrong: 0, missed: 0, untruthful: 0, false: 0 };
+  const seen = { confirmed: 0, wrong: 0, missed: 0, false: 0, untruthful: 0, unverified: 0 };
   const current = () => (open ? sha(commits.length - 1) : undefined);
+  // Every content on the branch is what the digest beside it really holds, and every digest is
+  // the one behind the tag of the revision beside it.
+  const check = () => {
+    const text = store.get(file(7));
+    if (!text) return;
+    const { release } = JSON.parse(text);
+    for (const image of ['api', 'web']) {
+      const { revision, digest, content } = release[image];
+      if (digest !== tags.get(image + Number.parseInt(revision, 16))) seen.untruthful += 1;
+      if (content !== undefined && content !== holds.get(digest)) seen.untruthful += 1;
+    }
+  };
+  const publication = () => {
+    const commit = Math.floor(next() * commits.length);
+    const now = {};
+    for (const image of ['api', 'web']) {
+      const tag = image + commit;
+      const content = hex(files(commit, image));
+      const pushed = !tags.has(tag);
+      if (pushed) {
+        tags.set(tag, 'sha256:' + hex(holds.size + 1));
+        holds.set(tags.get(tag), content);
+      }
+      now[image] = {
+        fingerprint: hex(print(commit, image)),
+        content,
+        digest: tags.get(tag),
+        pushed: pushed || lie,
+      };
+    }
+    const text = store.get(file(7));
+    const earlier = text && JSON.parse(text).release;
+    const result = shadow({ number: 7, head: sha(commit), now }, store, current);
+    if (result.answer === 'written')
+      for (const image of ['api', 'web'])
+        if (JSON.parse(store.get(file(7))).release[image].content === undefined)
+          seen.unverified += 1;
+    for (const image of ['api', 'web']) {
+      const { plan, check: verdict } = result.verdicts[image];
+      if (plan !== 'reuse') continue;
+      // The image that a reuse would have kept, against the image that was built now.
+      const same = holds.get(earlier[image].digest) === now[image].content;
+      if (verdict === 'confirmed') seen[same ? 'confirmed' : 'missed'] += 1;
+      else seen[same ? 'false' : 'wrong'] += 1;
+    }
+  };
   const events = [
     // A push that changes a listed file, a hidden file or nothing that enters an image.
     () => {
@@ -242,62 +487,53 @@ function history(seed, blind) {
     () => (open = false),
     () => (open = true),
     () => retire(store, 7, current),
-    // A publication of any commit. Both images are built. A tag that exists keeps its digest.
-    () => {
-      const commit = Math.floor(next() * commits.length);
-      const now = {};
-      for (const image of ['api', 'web']) {
-        const tag = image + commit;
-        const old = tags.has(tag);
-        if (!old) tags.set(tag, (builds += 1));
-        now[image] = built(print(commit, image), files(commit, image), tags.get(tag), old);
-      }
-      const text = store.get(file(7));
-      const earlier = text && JSON.parse(text).release;
-      const result = shadow({ number: 7, head: sha(commit), now }, store, current);
-      for (const image of ['api', 'web']) {
-        const { plan, check } = result.verdicts[image];
-        if (plan !== 'reuse') continue;
-        const then = Number.parseInt(earlier[image].revision, 16);
-        const same = JSON.stringify(real(then, image)) === JSON.stringify(real(commit, image));
-        if (check === 'confirmed') seen[same ? 'confirmed' : 'missed'] += 1;
-        else seen[same ? 'false' : 'wrong'] += 1;
-      }
-      if (result.answer !== 'written') return;
-      // The record names images that were built from the files of the revision it names.
-      const release = JSON.parse(store.get(file(7))).release;
-      for (const image of ['api', 'web']) {
-        const from = Number.parseInt(release[image].revision, 16);
-        if (release[image].content !== hex(files(from, image))) seen.untruthful += 1;
-        if (release[image].digest !== 'sha256:' + hex(tags.get(image + commit)))
-          seen.untruthful += 1;
-      }
-    },
+    () => drift && (world += 1),
+    publication,
+    publication,
   ];
-  for (let step = 0; step < 30; step += 1) pick(events)();
+  for (let step = 0; step < 40; step += 1) {
+    pick(events)();
+    check();
+  }
   return seen;
 }
+const histories = (options) => {
+  const total = { confirmed: 0, wrong: 0, missed: 0, false: 0, untruthful: 0, unverified: 0 };
+  for (let seed = 1; seed <= 2000; seed += 1)
+    for (const [key, count] of Object.entries(history(seed, options))) total[key] += count;
+  return total;
+};
 
 test('generated histories confirm a reuse only when the real inputs are equal', () => {
-  const total = { confirmed: 0, wrong: 0, missed: 0, untruthful: 0, false: 0 };
-  for (let seed = 1; seed <= 2000; seed += 1)
-    for (const [key, count] of Object.entries(history(seed, false))) total[key] += count;
+  const total = histories();
   // With a fingerprint that sees every input no prediction is wrong.
   assert.ok(total.confirmed > 1000, 'reuses confirmed: ' + total.confirmed);
-  assert.deepEqual(
-    { ...total, confirmed: 0 },
-    { confirmed: 0, wrong: 0, missed: 0, untruthful: 0, false: 0 },
-  );
+  assert.ok(total.unverified > 100, 'entries without content: ' + total.unverified);
+  assert.deepEqual([total.wrong, total.missed, total.false, total.untruthful], [0, 0, 0, 0]);
 });
 
 test('the generated histories catch a fingerprint that misses an input', () => {
-  const total = { confirmed: 0, wrong: 0, missed: 0, untruthful: 0, false: 0 };
-  for (let seed = 1; seed <= 2000; seed += 1)
-    for (const [key, count] of Object.entries(history(seed, true))) total[key] += count;
+  const total = histories({ blind: true });
   // Every reuse after a hidden change is reported, and none is confirmed.
   assert.ok(total.wrong > 100, 'wrong predictions reported: ' + total.wrong);
   assert.ok(total.confirmed > 100);
   assert.deepEqual([total.missed, total.false, total.untruthful], [0, 0, 0]);
+});
+
+test('generated histories never record content for a digest that holds something else', () => {
+  // Rebuilds differ from the images behind existing tags. Every recorded content is still what
+  // its digest holds, and a confirmed reuse is a reuse of an image with the content built now.
+  const total = histories({ drift: true });
+  assert.ok(total.unverified > 1000, 'entries without content: ' + total.unverified);
+  assert.ok(total.confirmed > 100, 'reuses confirmed: ' + total.confirmed);
+  assert.ok(total.wrong > 100, 'reuses that drift broke: ' + total.wrong);
+  assert.deepEqual([total.missed, total.false, total.untruthful], [0, 0, 0]);
+});
+
+test('the generated histories catch a publisher that claims a tag it did not push', () => {
+  const total = histories({ drift: true, lie: true });
+  assert.ok(total.untruthful > 100, 'contents under a wrong digest: ' + total.untruthful);
+  assert.ok(total.missed > 10, 'reuses confirmed against another image: ' + total.missed);
 });
 
 const repo = { full_name: 'GeekEast/nestjs-101' };
@@ -341,18 +577,22 @@ test('the report is one comment of the bot, and a missing record is said in it',
   const marker = '<!-- careflow-preview-record -->\n';
   const post = (input, comments = [], pr = pull()) => {
     const calls = [];
+    const order = [];
     const api = (args, body) => {
-      if (args.at(-1).endsWith('/pulls/7')) return pr;
-      if (args[0] === '--paginate') return [comments];
+      if (args.at(-1).endsWith('/pulls/7')) return (order.push('pull request'), pr);
+      if (args[0] === '--paginate') return (order.push('comments'), [comments]);
+      order.push('write');
       calls.push([args, body]);
       return {};
     };
-    return [comment({ number: 7, head: sha(5), ...input }, api), calls];
+    return [comment({ number: 7, head: sha(5), ...input }, api), calls, order];
   };
   const report = marker + '### Preview release record · shadow mode\n\nNew\n';
+  // The pull request is asked last, after the comments are listed and right before the write.
   assert.deepEqual(post({ report }), [
     'created',
     [[['--method', 'POST', 'repos/GeekEast/nestjs-101/issues/7/comments'], report]],
+    ['comments', 'pull request', 'write'],
   ]);
   const own = { id: 31, user: bot, body: marker + 'Old\n' };
   const others = [
@@ -362,13 +602,28 @@ test('the report is one comment of the bot, and a missing record is said in it',
   assert.deepEqual(post({ report }, [...others, own]), [
     'updated',
     [[['--method', 'PATCH', 'repos/GeekEast/nestjs-101/issues/comments/31'], report]],
+    ['comments', 'pull request', 'write'],
   ]);
-  assert.deepEqual(post({ report }, [{ ...own, body: report }]), ['unchanged', []]);
-  // A run for an older head leaves the comment to the run of the current head.
-  assert.deepEqual(post({ report }, [own], pull({ head: { repo, sha: sha(6) } })), [
-    'skipped',
-    [],
-  ]);
+  assert.deepEqual(post({ report }, [{ ...own, body: report }]).slice(0, 2), ['unchanged', []]);
+
+  // A pull request that closed or lost the label keeps its head, and its cleanup may have
+  // removed the record already. A late report neither creates nor updates a comment. A run for
+  // an older head leaves the comment to the run of the current head.
+  for (const [name, patch] of [
+    ['closed', { state: 'closed' }],
+    ['without the label', { labels: [] }],
+    ['with the readiness label only', { labels: [{ name: 'preview-ready' }] }],
+    ['at a newer head', { head: { repo, sha: sha(6) } }],
+  ])
+    for (const comments of [[], [own], [...others, own]])
+      for (const input of [{ report }, { report: '', results: 'Jobs: record skipped.' }])
+        assert.deepEqual(
+          post(input, comments, pull(patch)),
+          ['skipped', [], ['comments', 'pull request']],
+          name,
+        );
+  // An error of the API is never read as a pull request that may still be written to.
+  assert.throws(() => post({ report }, [own], { message: 'Server Error' }));
 
   const [, [[, body]]] = post({
     report: '',
@@ -439,17 +694,24 @@ test('shadow mode cannot stop, delay or change the preview', () => {
   assert.deepEqual(jobs.activate.needs, ['gate', 'publish']);
   assert.equal(jobs.activate.if, undefined);
 
-  // The publishing step is as it was, and the added step comes last and cannot fail the job.
+  // The publishing step gained one line that notes a pushed tag and cannot fail. The added step
+  // comes last and cannot fail the job.
   const steps = jobs.publish.steps;
   const push = steps.findIndex((step) => step.name?.startsWith('Publish immutable tags'));
   assert.equal(steps[push].id, undefined);
   assert.equal(steps[push]['continue-on-error'], undefined);
   assert.match(steps[push].run, /publish "preview-\$NUMBER-\$REVISION" review:app\n$/);
+  assert.match(
+    steps[push].run,
+    / {4}docker push "\$REPOSITORY:\$tag"\n {4}# [^\n]*\n {4}echo "\$tag" >> "\$RUNNER_TEMP\/pushed-tags" \|\| true\n {2}fi\n/,
+  );
+  assert.equal(steps[push].run.match(/pushed-tags/g).length, 1);
   assert.equal(push, steps.length - 2);
   const pushed = steps.at(-1);
   assert.equal(pushed.id, 'pushed');
   assert.equal(pushed['continue-on-error'], true);
-  assert.doesNotMatch(pushed.run, /docker|put-image|batch-delete|ecr get-login/);
+  assert.doesNotMatch(pushed.run, /docker|put-image|batch-delete|ecr get-login|imagePushedAt/);
+  assert.match(pushed.run, /grep -Fxq -- "\$tag" "\$RUNNER_TEMP\/pushed-tags"/);
   assert.deepEqual(Object.keys(jobs.publish.outputs), [
     'api_digest',
     'api_pushed',
@@ -559,54 +821,145 @@ const outputs = (path) =>
   );
 
 test(
-  'the publishing job reports both digests, and a lookup that fails reports none',
+  'the publishing job says which tags it pushed, and saying so cannot stop a publication',
   { skip: process.platform === 'win32' },
   (t) => {
     const work = mkdtempSync(join(tmpdir(), 'careflow-shadow-pushed-'));
     t.after(() => rmSync(work, { recursive: true, force: true }));
-    const { run } = workflow('private-preview.yml').jobs.publish.steps.at(-1);
-    const env = (name) => ({
-      PATH: join(work, name) + delimiter + process.env.PATH,
-      RUNNER_TEMP: work,
-      GITHUB_OUTPUT: join(work, name + '.out'),
-      NUMBER: '7',
-      REVISION: sha(5),
-    });
+    const { steps } = workflow('private-preview.yml').jobs.publish;
+    const push = steps.find((step) => step.name?.startsWith('Publish immutable tags')).run;
+    const report = steps.at(-1).run;
+    const registry = join(work, 'registry');
+    const host = '123456789012.dkr.ecr.ap-southeast-2.amazonaws.com';
+    // A registry in a file. A tag that is in it is found, and a push adds a new digest.
     fake(
-      join(work, 'good'),
+      join(work, 'bin'),
       'aws',
-      'echo "$*" >> "' +
-        work +
-        '/calls"\ncase "$*" in\n*imageTag=preview-web-7-*) printf "sha256:' +
-        hex(2) +
-        '\\t2026-12-25T09:26:00.123000+00:00\\n";;\n*) printf "sha256:' +
-        hex(1) +
-        '\\t2026-12-24T01:02:03+00:00\\n";;\nesac\n',
+      [
+        'echo "$*" >> "$CALLS"',
+        '[ -z "$LOOKUP_FAILS" ] || { echo "AccessDeniedException" >&2; exit 254; }',
+        'case "$*" in',
+        '"ecr get-login-password") echo a-login-word;;',
+        '*describe-images*)',
+        '  tag=$(echo "$*" | sed -n "s/.*imageTag=\\([^ ]*\\).*/\\1/p")',
+        '  line=$(grep "^$tag " "$REGISTRY") || { echo "(ImageNotFoundException)" >&2; exit 254; }',
+        '  echo "${line#* }";;',
+        'esac',
+        '',
+      ].join('\n'),
     );
-    bash(run, env('good'));
-    assert.deepEqual(outputs(join(work, 'good.out')), {
-      api_digest: 'sha256:' + hex(1),
-      api_pushed: '2026-12-24T01:02:03+00:00',
-      web_digest: 'sha256:' + hex(2),
-      web_pushed: '2026-12-25T09:26:00.123000+00:00',
-    });
-    const calls = readFileSync(join(work, 'calls'), 'utf8').trim().split('\n');
-    assert.equal(calls.length, 2);
-    for (const call of calls)
-      assert.match(
-        call,
-        /^ecr describe-images --repository-name careflow-sandbox --image-ids imageTag=preview-(web-)?7-0{39}5 /,
-      );
+    fake(
+      join(work, 'bin'),
+      'docker',
+      [
+        'echo "$*" >> "$CALLS"',
+        'case "$1" in',
+        'login) cat > /dev/null;;',
+        'push)',
+        '  [ -z "$PUSH_FAILS" ] || exit 1',
+        '  printf "%s sha256:%064d\\n" "${2##*:}" "$(($(wc -l < "$REGISTRY") + 11))" >> "$REGISTRY";;',
+        'esac',
+        '',
+      ].join('\n'),
+    );
+    let count = 0;
+    // One job: its own temporary folder, the publishing step and then the reporting step.
+    const job = (env = {}, prepare = () => {}) => {
+      const temp = join(work, 'job-' + (count += 1));
+      mkdirSync(temp);
+      prepare(temp);
+      const all = {
+        PATH: join(work, 'bin') + delimiter + process.env.PATH,
+        RUNNER_TEMP: temp,
+        GITHUB_OUTPUT: join(temp, 'out'),
+        CALLS: join(temp, 'calls'),
+        REGISTRY: registry,
+        REPOSITORY: host + '/careflow-sandbox',
+        NUMBER: '7',
+        REVISION: sha(5),
+        ...env,
+      };
+      bash(push, all);
+      const pushes = readFileSync(all.CALLS, 'utf8')
+        .split('\n')
+        .filter((line) => line.startsWith('push '))
+        .map((line) => line.split(':').at(-1).replace(/-.*/, ''));
+      bash(report, all);
+      return { pushes, ...outputs(all.GITHUB_OUTPUT) };
+    };
+    const held = (tag) =>
+      readFileSync(registry, 'utf8')
+        .split('\n')
+        .find((line) => line.startsWith(tag + ' '))
+        ?.split(' ')[1];
+    const api = 'preview-7-' + sha(5);
+    const web = 'preview-web-7-' + sha(5);
 
-    // An error or an answer that is no digest writes no output for that image.
+    // A first publication pushes every tag and says so.
+    writeFileSync(registry, '');
+    const first = job();
+    assert.deepEqual(first, {
+      pushes: ['preview', 'preview', 'preview'],
+      api_digest: held(api),
+      api_pushed: 'true',
+      web_digest: held(web),
+      web_pushed: 'true',
+    });
+    assert.match(first.api_digest, /^sha256:[0-9]{64}$/);
+    assert.notEqual(first.api_digest, first.web_digest);
+
+    // A second job for the same head pushes nothing, and its digests are the earlier ones.
+    assert.deepEqual(job(), {
+      pushes: [],
+      api_digest: first.api_digest,
+      api_pushed: 'false',
+      web_digest: first.web_digest,
+      web_pushed: 'false',
+    });
+
+    // After a publication that failed half way only the missing tag is pushed.
+    writeFileSync(registry, web + ' ' + first.web_digest + '\n');
+    const half = job();
+    assert.deepEqual([half.api_pushed, half.web_pushed], ['true', 'false']);
+    assert.equal(half.pushes.length, 2);
+    assert.equal(half.web_digest, first.web_digest);
+
+    // The list of pushed tags cannot be written. Every image is still published. Nothing then
+    // says that a tag was pushed, so no content will be recorded for it.
+    writeFileSync(registry, '');
+    const blocked = job({}, (temp) => mkdirSync(join(temp, 'pushed-tags')));
+    assert.equal(blocked.pushes.length, 3);
+    assert.deepEqual([blocked.api_pushed, blocked.web_pushed], ['false', 'false']);
+    assert.equal(blocked.api_digest, held(api));
+
+    // A push that fails and a lookup that fails still stop the publication as before.
+    writeFileSync(registry, '');
+    assert.throws(() => job({ PUSH_FAILS: '1' }));
+    assert.equal(readFileSync(registry, 'utf8'), '');
+    assert.throws(() => job({ LOOKUP_FAILS: '1' }));
+    assert.equal(readFileSync(registry, 'utf8'), '');
+    assert.doesNotMatch(readFileSync(join(work, 'job-' + count, 'calls'), 'utf8'), /^push /m);
+
+    // In the reporting step an error or an answer that is no digest writes no output.
     for (const [name, script] of [
       ['failing', 'exit 254\n'],
-      ['none', 'printf "None\\tNone\\n"\n'],
-      ['odd', 'printf "sha256:' + hex(1) + '\\tyesterday; rm -rf\\n"\n'],
+      ['none', 'echo None\n'],
+      ['odd', 'echo "sha256:' + hex(1) + ' x"\n'],
     ]) {
       fake(join(work, name), 'aws', script);
-      assert.throws(() => bash(run, env(name)), name);
-      assert.ok(!existsSync(join(work, name + '.out')), name);
+      const out = join(work, name + '.out');
+      assert.throws(
+        () =>
+          bash(report, {
+            PATH: join(work, name) + delimiter + process.env.PATH,
+            RUNNER_TEMP: work,
+            GITHUB_OUTPUT: out,
+            NUMBER: '7',
+            REVISION: sha(5),
+          }),
+        name,
+      );
+      assert.ok(!existsSync(out), name);
     }
   },
 );
@@ -713,7 +1066,7 @@ test(
       'docker',
       'echo "$*" >> "' +
         work +
-        '/docker.calls"\ncase "$*" in\n"image inspect --format"*) echo "$TIME";;\nimage*) cat "' +
+        '/docker.calls"\ncase "$*" in\nimage*) cat "' +
         work +
         '/inspect.json";;\ncreate*) echo "container-$2";;\nexport*) cat "' +
         work +
@@ -725,27 +1078,19 @@ test(
       PATH: join(work, 'bin') + delimiter + process.env.PATH,
       RUNNER_TEMP: work,
       GITHUB_OUTPUT: second,
-      TIME: '2026-12-25T09:26:05.098651033Z',
     });
     async function* archive() {
       yield readFileSync(join(work, 'image.tar'));
     }
     const expected = content(await manifest(archive()), settings(inspected[0]));
-    assert.deepEqual(outputs(second), {
-      api_content: expected,
-      api_built: '2026-12-25T09:26:05.098651033Z',
-      web_content: expected,
-      web_built: '2026-12-25T09:26:05.098651033Z',
-    });
+    assert.deepEqual(outputs(second), { api_content: expected, web_content: expected });
     assert.deepEqual(readFileSync(join(work, 'docker.calls'), 'utf8').trim().split('\n'), [
       'load -q -i ' + work + '/preview/review.tar',
       'image inspect review:app',
-      'image inspect --format {{.Created}} review:app',
       'create review:app',
       'export container-review:app',
       'rm container-review:app',
       'image inspect review:web',
-      'image inspect --format {{.Created}} review:web',
       'create review:web',
       'export container-review:web',
       'rm container-review:web',
@@ -754,21 +1099,6 @@ test(
       readFileSync(join(work, 'content', 'api.txt'), 'utf8'),
       /^\{.*\}\nfile 0644 0:0 "app\/main\.js" 5 /,
     );
-
-    // A build time that is no time stops the step before it can write a line of output.
-    for (const time of ['', 'now\napi_content=' + '0'.repeat(64), '2026 12 25']) {
-      rmSync(join(work, 'content'), { recursive: true, force: true });
-      rmSync(second, { force: true });
-      assert.throws(() =>
-        bash(steps.find((step) => step.id === 'content').run, {
-          PATH: join(work, 'bin') + delimiter + process.env.PATH,
-          RUNNER_TEMP: work,
-          GITHUB_OUTPUT: second,
-          TIME: time,
-        }),
-      );
-      assert.ok(!existsSync(second), JSON.stringify(time));
-    }
   },
 );
 
@@ -824,14 +1154,12 @@ test(
     const images = {
       API_FINGERPRINT: hex(10),
       API_CONTENT: hex(100),
-      API_BUILT: '2026-12-25T09:04:59.999999999Z',
       API_DIGEST: 'sha256:' + hex(1),
-      API_PUSHED: '2026-12-25T09:05:00.5+00:00',
+      API_PUSHED: 'true',
       WEB_FINGERPRINT: hex(20),
       WEB_CONTENT: hex(200),
-      WEB_BUILT: '2026-12-25T09:05:20.05570388Z',
       WEB_DIGEST: 'sha256:' + hex(2),
-      WEB_PUSHED: '2026-12-24T09:05:00+00:00',
+      WEB_PUSHED: 'false',
     };
     state(pull());
     const [printed, written] = start('record', images);
@@ -843,11 +1171,16 @@ test(
       /^report<<([0-9a-f-]{36})\n<!-- careflow-preview-record -->\n[\s\S]*\n\1\nwrong<<([0-9a-f-]{36})\n\n\2\n$/,
     );
     assert.match(written, /\| API image \| built it: no earlier record \| not applicable \|/);
-    // Only the Web tag is older than the run.
+    // The Web tag existed, and no record vouches for it. Its entry gets no content.
     assert.match(
       written,
-      /\| Web image \| built it: no earlier record \| not applicable\. The tag of this head already existed\. The content was measured on a new build \|/,
+      /\| Web image \| built it: no earlier record \| not applicable\. The tag of this head already existed and no record vouches for what it holds\./,
     );
+    assert.deepEqual(JSON.parse(git('show', 'preview-state:' + file(7))).release.web, {
+      revision: sha(5),
+      fingerprint: hex(20),
+      digest: 'sha256:' + hex(2),
+    });
     assert.doesNotMatch(readFileSync(join(root, 'summary'), 'utf8'), /careflow-preview-record/);
     assert.deepEqual(JSON.parse(git('show', 'preview-state:' + file(7))).release.api, {
       revision: sha(5),
@@ -870,16 +1203,15 @@ test(
     const before = git('rev-parse', 'preview-state');
     assert.throws(() => start('record', { ...images, WEB_DIGEST: '' }), /Expected a Git SHA/);
     assert.throws(() => start('record', { ...images, NUMBER: '7;x' }), /Invalid PR number/);
-    // A time that is missing or odd is no reason to call a tag new.
+    // Only a plain yes or no says who pushed a tag.
     for (const [name, value] of [
-      ['API_BUILT', ''],
-      ['WEB_BUILT', 'now'],
-      ['API_PUSHED', 'None'],
-      ['WEB_PUSHED', '2026-12-25 09:05:00'],
+      ['API_PUSHED', ''],
+      ['WEB_PUSHED', 'yes'],
+      ['API_PUSHED', '2026-12-25T09:05:00+00:00'],
     ])
       assert.throws(
         () => start('record', { ...images, [name]: value }),
-        RegExp('Expected a time in ' + name),
+        RegExp('Expected true or false in ' + name),
       );
     assert.equal(git('rev-parse', 'preview-state'), before);
 
