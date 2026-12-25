@@ -63,10 +63,19 @@ jobs:
     timeout-minutes: 15
     permissions: {}
     steps:
-      - name: Build the exact head without checkout, AWS, tokens or shared caches
+      # A build from a Git address ignores the allowlist beside each Dockerfile and receives the
+      # whole repository. Fetch the head with plain Git, so that each image gets its allowed files.
+      - name: Build the exact head from its tree without AWS, tokens or shared caches
+        env:
+          # The head may name any large file server. Docker never contacted one either.
+          GIT_LFS_SKIP_SMUDGE: '1'
         run: |
-          docker build --platform linux/amd64 -t review:app "https://github.com/GeekEast/nestjs-101.git#$REVISION"
-          docker build --platform linux/amd64 -f apps/web/Dockerfile -t review:web "https://github.com/GeekEast/nestjs-101.git#$REVISION"
+          git init -q head && cd head
+          git fetch -q --depth 1 https://github.com/GeekEast/nestjs-101.git "$REVISION"
+          git -c core.hooksPath=/dev/null checkout -q FETCH_HEAD
+          [[ "$(git rev-parse HEAD)" == "$REVISION" ]]
+          docker build --platform linux/amd64 -t review:app .
+          docker build --platform linux/amd64 -f apps/web/Dockerfile -t review:web .
           docker save -o "$RUNNER_TEMP/review.tar" review:app review:web
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
