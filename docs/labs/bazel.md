@@ -250,3 +250,5 @@ The tool rows in the first table had their downloads cached from an earlier run.
 2. On Linux change `source_map` to `False`. Expect the options validator to fail before you can ship a missing source map. Explain why Windows does not catch it.
 3. Build in one worktree, then in a second one at the same commit. Expect disk cache hits. Explain which cache made that possible and why the local action cache could not.
 4. Write down what evidence you would need, beyond a cache hit, before leaving a deployed API image unchanged. Compare your answer with the release boundaries in [ADR 0015](../decisions/0015-web-delivery.md).
+
+See [checks selected in CI](../engineering/testing.md#checks-selected-in-ci) for how a pull request chooses its checks.
