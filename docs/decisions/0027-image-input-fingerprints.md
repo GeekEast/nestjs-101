@@ -38,20 +38,20 @@ The build difference was measured before the publisher changed. The allowlist ad
 
 A lab on a disposable kind cluster tested the proposed delivery with Argo CD 3.6.7, a matrix of the pull request generator and a Git file generator on a separate branch, and a local Gitea in place of GitHub. The images were stand-ins pinned by digest. The proposal has to meet what the lab found.
 
-| Case                                 | Observed                                                                                                  | Needed                                                                  |
-| ------------------------------------ | --------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| Labelled PR without a record         | No Application and no error                                                                               | The first publication creates the record                                |
-| Record deleted while the PR is open  | The Application and its pods are deleted                                                                  | Deleting a record is the teardown                                       |
-| Web digest changes, API digest stays | The API pod keeps its identity with no restart. The Web pod is replaced                                   | Pass the API pod only the API digest                                    |
-| Head changes, both digests stay      | No pod is replaced                                                                                        | Record the new head so that the preview still names it                  |
-| Head moves before the record         | No pod is replaced. The two heads differ in the release object                                            | Verify a preview by the record head and the running digests             |
-| An older run writes last             | The preview returns to the older digests                                                                  | Write only for the live head, one writer per PR, and reject a lost race |
-| Digest that was never pushed         | The running API pod is removed first and its data is lost                                                 | Write the record after the registry confirms each digest                |
-| Truncated record, or a missing field | Running previews stay. No preview updates until the file is repaired, and recovery took up to six minutes | Validate the record before the push                                     |
-| Valid record for another PR number   | Only that Application reports an error. Its pods stay                                                     | Keep content checks in the chart                                        |
-| Two writers from one tip             | The second push is rejected and succeeds after a rebase                                                   | Retry the write                                                         |
-| PR closed or label removed           | The Application is gone within seconds. The record stays in Git                                           | Delete the record on retirement                                         |
-| PR reopened or label restored        | The old record is deployed at once without a publication                                                  | Never leave a record that the publisher would not write now             |
+| Case | Observed | Needed |
+|---|---|---|
+| Labelled PR without a record | No Application and no error | The first publication creates the record |
+| Record deleted while the PR is open | The Application and its pods are deleted | Deleting a record is the teardown |
+| Web digest changes, API digest stays | The API pod keeps its identity with no restart. The Web pod is replaced | Pass the API pod only the API digest |
+| Head changes, both digests stay | No pod is replaced | Record the new head so that the preview still names it |
+| Head moves before the record | No pod is replaced. The two heads differ in the release object | Verify a preview by the record head and the running digests |
+| An older run writes last | The preview returns to the older digests | Write only for the live head, one writer per PR, and reject a lost race |
+| Digest that was never pushed | The running API pod is removed first and its data is lost | Write the record after the registry confirms each digest |
+| Truncated record, or a missing field | Running previews stay. No preview updates until the file is repaired, and recovery took up to six minutes | Validate the record before the push |
+| Valid record for another PR number | Only that Application reports an error. Its pods stay | Keep content checks in the chart |
+| Two writers from one tip | The second push is rejected and succeeds after a rebase | Retry the write |
+| PR closed or label removed | The Application is gone within seconds. The record stays in Git | Delete the record on retirement |
+| PR reopened or label restored | The old record is deployed at once without a publication | Never leave a record that the publisher would not write now |
 
 A new record was visible after 6 to 180 seconds, because Argo CD caches the branch tip for about three minutes. The lab did not cover GitHub rate limits, a real registry, the shared gateway or more than one node.
 
