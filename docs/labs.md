@@ -55,6 +55,12 @@ Read [the context strategy](../apps/api/src/access/clinic.ts) and [guard](../app
 
 **Design exercise.** Add policy revisioning. Change the fee while a consultation is in progress. Decide whether booking, start or completion fixes the price. Persist the chosen revision and verify existing invoices remain stable.
 
+### P0-11 · Inspect the hybrid service catalogue
+
+In the care lab, sign in as a synthetic North patient and call `GET /care-catalogue` through Swagger. Expect General consultation with video, phone and two in-person options. Only the latter include site addresses. Check that this works before publishing any slots.
+
+Change only the clinic header to South and expect 403. Sign in with a South practitioner instead and expect one in-person site. Compare the results with `GET /slots`. Which result can tell a patient whether a doctor is available? See [the service-first design](decisions/0034-hybrid-catalogue.md).
+
 ## 5. Model a consultation
 
 Start `pnpm start care` and run `pnpm demo care`. Read [the state machine](../apps/api/src/appointments/domain.ts), [chart edits](../apps/api/src/care/consultations.ts) and [billing](../apps/api/src/care/billing.ts).

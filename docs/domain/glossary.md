@@ -4,7 +4,12 @@ Use these terms in discussions, DTOs and reviews. [The ontology](ontology.md) re
 
 | Term | Meaning in this lab | Code or storage |
 |---|---|---|
-| Clinic | Tenant and unit of appointment ownership. North and south are protected. Sandbox is reserved for anonymous demos. | `Clinic` and `members.clinic` |
+| Organization | Healthcare tenant. The existing clinic key identifies it. One organization can operate several physical sites and offer remote care. | `organizations.clinic` |
+| Location | One physical site with an address and local time zone. Its ID is scoped to an organization. | `locations` |
+| Healthcare service | What the patient seeks. General consultation is the initial half-hour service. | `healthcare_services` |
+| Consultation mode | How care is delivered, independent of booking and payment channels. | `video`, `phone`, `in_person` |
+| Service option | A supported mode for one service, with a location only for in-person care. A booking still needs a slot. | `service_options` |
+| Clinic | Existing tenant key and boundary of appointment ownership. North and South are protected. The anonymous sandbox has no catalogue. | `Clinic` and `members.clinic` |
 | Member | One account in one clinic. A handle is unique within that clinic. | `Member` |
 | Actor | Request identity with member ID, clinic, role and grants. The sandbox supplies a synthetic administrator. | `Actor` |
 | Patient | Member receiving care. Their intake profile spans their appointments in this clinic. | `role = patient`, `profile` |

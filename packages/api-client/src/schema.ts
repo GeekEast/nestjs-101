@@ -304,6 +304,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/care-catalogue': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['CatalogueController_list'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/clinician/availability': {
     parameters: {
       query?: never;
@@ -640,6 +656,16 @@ export interface components {
       /** Format: uuid */
       slotId: string;
     };
+    CareCatalogue: {
+      organization: components['schemas']['Organization'];
+      services: components['schemas']['HealthcareService'][];
+    };
+    CareLocation: {
+      address: string;
+      id: string;
+      name: string;
+      timeZone: string;
+    };
     ChartView: {
       documents: string[];
       followUp?: string;
@@ -703,9 +729,24 @@ export interface components {
       startsAt: string;
       version: number;
     };
+    HealthcareService: {
+      /** @enum {integer} */
+      durationMinutes: 30;
+      id: string;
+      name: string;
+      /** @description Supported modes and sites only. Availability belongs to scheduling. */
+      options: (
+        components['schemas']['RemoteOption'] | components['schemas']['InPersonOption']
+      )[];
+    };
     HistoryView: {
       events: components['schemas']['EventView'][];
       state: components['schemas']['AppointmentView'];
+    };
+    InPersonOption: {
+      location: components['schemas']['CareLocation'];
+      /** @enum {string} */
+      mode: 'in_person';
     };
     IntakeAnswers: {
       allergies: string;
@@ -734,6 +775,12 @@ export interface components {
       /** @example Synthetic encounter only */
       notes: string;
       summary?: string;
+    };
+    Organization: {
+      defaultTimeZone: string;
+      /** @enum {string} */
+      id: 'north' | 'south';
+      name: string;
     };
     PatientInput: {
       allergies?: Record<string, never>;
@@ -812,6 +859,10 @@ export interface components {
       name: string;
       /** @enum {string} */
       role: 'patient';
+    };
+    RemoteOption: {
+      /** @enum {string} */
+      mode: 'video' | 'phone';
     };
     RescheduleInput: {
       /** @description Version of the appointment reviewed by the caller. A stale version returns 409. */
@@ -1534,6 +1585,29 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+    };
+  };
+  CatalogueController_list: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
+        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-clinic'?: 'north' | 'south';
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CareCatalogue'];
+        };
       };
     };
   };

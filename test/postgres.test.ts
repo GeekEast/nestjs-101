@@ -1526,3 +1526,127 @@ test('[BIL-005 BIL-004 BIL-003] private Stripe billing excludes simulation and r
     2,
   );
 });
+
+test('[CAT-001 IAM-001] service catalogue is organization scoped and separate from availability', async (t) => {
+  const { db, http, patient, staff } = await clinic(t, 'care');
+  const path = '/care-catalogue';
+  const north = await patient();
+  const south = await staff('doctor', 'south');
+  const read = async (actor: typeof north) =>
+    (await http.get(path).set(actor.headers).expect(200)).body;
+
+  await http.get(path).expect(401);
+  await http.get(path).set(north.headers).set('x-clinic', 'south').expect(403);
+  await http
+    .get(path)
+    .set((await staff('admin')).headers)
+    .expect(403);
+  const catalog = await read(north);
+  assert.deepEqual(catalog.organization, {
+    id: 'north',
+    name: 'North clinic',
+    defaultTimeZone: 'Australia/Sydney',
+  });
+  assert.equal(catalog.services.length, 1);
+  const [service] = catalog.services;
+  assert.equal(service.id, 'general-consultation');
+  assert.equal(service.name, 'General consultation');
+  assert.equal(service.durationMinutes, 30);
+  assert.deepEqual(service.options.slice(0, 2), [{ mode: 'video' }, { mode: 'phone' }]);
+  assert.equal(service.options.length, 4);
+  const [, , harbour, garden] = service.options;
+  assert.equal(harbour.mode, 'in_person');
+  assert.equal(harbour.location.id, 'harbour');
+  assert.ok(harbour.location.address);
+  assert.equal(harbour.location.timeZone, 'Australia/Sydney');
+  assert.equal(garden.location.id, 'park');
+  assert.deepEqual(await read(await staff('doctor')), catalog);
+  const other = await read(south);
+  assert.equal(other.organization.id, 'south');
+  assert.equal(other.services[0].options.length, 3);
+  assert.equal(other.services[0].options[2].location.id, 'river');
+  assert.deepEqual((await http.get('/slots').set(north.headers).expect(200)).body, []);
+
+  // A local site ID can also exist in a different organization.
+  await db.query(
+    "INSERT INTO locations VALUES ('south','harbour','Other site','Example St','Australia/Sydney',true)",
+  );
+  assert.deepEqual(await read(north), catalog);
+  await db.query("UPDATE locations SET active=false WHERE clinic='north' AND id='harbour'");
+  assert.deepEqual((await read(north)).services[0].options, [
+    { mode: 'video' },
+    { mode: 'phone' },
+    garden,
+  ]);
+  await db.query("UPDATE healthcare_services SET active=false WHERE clinic='north'");
+  assert.deepEqual((await read(north)).services, []);
+  assert.deepEqual(await read(south), other);
+  await db.query("DELETE FROM service_options WHERE clinic='south' AND location_id IS NULL");
+  await db.query("UPDATE locations SET active=false WHERE clinic='south'");
+  assert.deepEqual((await read(south)).services, []);
+  await db.query(
+    "DELETE FROM service_options WHERE clinic='south'; DELETE FROM healthcare_services WHERE clinic='south'",
+  );
+  await db.query("DELETE FROM locations WHERE clinic='south'");
+  await db.query("DELETE FROM organizations WHERE clinic='south'");
+  await http.get(path).set(south.headers).expect(503);
+});
+
+test('[CAT-002] a service option has one same-organization site exactly for in-person care', async (t) => {
+  const { db } = await isolatedDatabase(t, 'care');
+  const add = (mode: string, location: string | null) =>
+    db.query(
+      "INSERT INTO service_options(clinic,service_id,mode,location_id) VALUES ('north','general-consultation',$1,$2)",
+      [mode, location],
+    );
+  await assert.rejects(add('in_person', 'river'), { code: '23503' });
+  await assert.rejects(add('in_person', null), { code: '23514' });
+  await assert.rejects(add('video', 'harbour'), { code: '23514' });
+  await assert.rejects(add('phone', 'park'), { code: '23514' });
+  await assert.rejects(add('unknown', null), { code: '23514' });
+  await assert.rejects(add('phone', null), { code: '23505' });
+  await assert.rejects(add('in_person', 'park'), { code: '23505' });
+  await assert.rejects(db.query('UPDATE healthcare_services SET duration_minutes=15'), {
+    code: '23514',
+  });
+  assert.deepEqual(await db.runMigrations(), []);
+});
+
+test('[EVT-001] catalogue migration preserves existing appointments without inventing a mode', async (t) => {
+  const { db, http, patient, staff, slot } = await clinic(t, 'care');
+  // Exercise this migration on an occupied slot without rewinding unrelated migrations.
+  const migration = db.migrations.find(
+    (m) => m.constructor.name === 'HybridCatalogue1780000000010',
+  );
+  assert.ok(migration);
+  const runner = db.createQueryRunner();
+  try {
+    await migration.down(runner);
+    const owner = await patient();
+    const slotId = await slot(await staff('doctor'));
+    const booked = await http
+      .post('/appointments')
+      .set(owner.headers)
+      .send({ patientId: owner.id, slotId })
+      .expect(201);
+    const history = async () =>
+      (
+        await http
+          .get('/appointments/' + booked.body.id)
+          .set(owner.headers)
+          .expect(200)
+      ).body;
+    const before = await history();
+    await migration.up(runner);
+    assert.deepEqual(await history(), before);
+    assert.deepEqual(await reconcile(db), {
+      appointments: 1,
+      events: 1,
+      pending: 1,
+      issues: [],
+    });
+    await http.get('/care-catalogue').set(owner.headers).expect(200);
+  } finally {
+    await runner.release();
+  }
+});

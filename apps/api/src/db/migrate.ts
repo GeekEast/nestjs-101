@@ -20,6 +20,7 @@ async function migrate() {
       GRANT SELECT,INSERT,UPDATE,DELETE ON sessions,waiting_tickets TO careflow_api;
       GRANT SELECT,INSERT ON facts,audit,outbox TO careflow_api;
       GRANT SELECT ON activity_inbox TO careflow_api;
+      GRANT SELECT ON organizations,locations,healthcare_services,service_options TO careflow_api;
       GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO careflow_api;
       GRANT SELECT, UPDATE ON outbox TO careflow_relay;
       GRANT SELECT(event_id,traceparent,created_at) ON outbox TO careflow_worker;

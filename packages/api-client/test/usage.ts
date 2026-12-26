@@ -71,3 +71,16 @@ export async function schedule(patientId: string, slotId: string) {
   await client.DELETE('/appointments');
   return result.data?.id;
 }
+
+// A service advertises capabilities. It does not reserve a slot.
+export async function catalogue() {
+  const { data } = await createApiClient('patient').GET('/care-catalogue');
+  return data?.services.flatMap((service) =>
+    service.options.map((option) => {
+      if (option.mode === 'in_person') return option.location.timeZone;
+      // @ts-expect-error Remote consultations have no physical location.
+      void option.location;
+      return data.organization.defaultTimeZone;
+    }),
+  );
+}
