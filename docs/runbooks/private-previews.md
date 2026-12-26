@@ -3,34 +3,36 @@
 ## Review a change
 
 1. Open an owner-authored PR from a trusted branch of this repository targeting main. Add `preview` only after reviewing the code and who can push. Leave `preview-ready` to automation. Forks and other authors use [kind](operations.md).
-2. The label runs every selected check for the head. The publisher builds only after the kind rehearsal succeeded in the Cloud preflight run that triggered it. A run that skipped the rehearsal publishes nothing and says so in its summary. The publisher fetches that head and builds both images from its tree, so each image receives only the files that the allowlist beside its Dockerfile admits. The rehearsal and Dev build the same way. After Cloud preflight and image publication, connect to Tailscale and follow **Open Web** for the directory or **Open Swagger UI** in the GitHub Actions PR comment. It points to `https://pr-<number>.<preview-zone>/docs`. The comment confirms publication of both images. Each preview has an API pod with local data and a separate Nginx pod without egress. The four-pod quota accommodates two simultaneous previews. Argo polling and startup can still take several minutes. Retry a 502 after the rollout. Use a clean browser profile. Register a synthetic patient, obtain a bearer token and book a seeded slot. Check the patient timeline. Never enter real records or Dev credentials.
-3. Push a change. The same comment switches to an update notice while the next build runs. Expect several minutes of downtime, a fresh database, new credentials and an empty queue. Confirm the previous login fails. Closing the PR or removing `preview` triggers Argo cleanup and replaces the link with a disabled notice. Verify the Application, Deployments, Services, ConfigMap and policies are gone. The shared wildcard still resolves and the gateway should report an unavailable upstream.
+2. Wait for Cloud preflight and **Publish private preview** on the current head. The label requests the full checks. The publisher requires a successful kind rehearsal in that same preflight attempt. A skipped rehearsal publishes nothing.
+3. Connect to Tailscale and use **Patient**, **Clinician** or **Open Swagger UI** in the Actions comment. The four-pod quota fits two previews. Allow several minutes for Argo polling and startup. Retry a transient 502. Verify the [deployed revision](pr-demos.md#establish-the-recording-target) before acceptance. Use only synthetic records and disposable credentials.
+4. Push an update. The last published link and `preview-ready` label can remain while checks run or fail. Neither proves the latest head is live. Check the full release SHA again before testing.
+5. Close the PR or remove `preview` to retire it. Verify the disabled link, removal of the state paths below and cascading deletion of the Application, Deployments, Services, ConfigMap and policies. The wildcard still resolves after retirement.
 
-## Shadow release record
+## Selective publishing
 
-Each publication also posts a second comment, **Preview release record · shadow mode**. It decides nothing. Both images are still built and published for every head, and the link above does not wait for it. The comment says for each image whether a [selective publication](../decisions/0029-shadow-selective-previews.md) would have built it or reused the earlier one, and whether the image that was built anyway agrees.
+The [publisher](../../.github/workflows/private-preview.yml) computes API and Web fingerprints from the PR tree. Reuse requires a valid record and marker for this PR, matching inputs and a registry tag that still resolves to the recorded digest. Missing tags at planning time cause a rebuild. Unknown inputs force a build. Registry errors and unexpected digests stop publication. Inspect the failed run before retrying.
 
-- **Would have reused, same content.** The prediction held.
-- **Recorded without a content hash.** The tag of this head existed before the run, for example after `preview` was removed and added again at one head. The registry keeps the earlier image, and this run did not measure it. Nothing is wrong. That image is no baseline, so the next head is reported as built.
-- **The record names another pull request.** The file was not used and is replaced by this publication. Find out who wrote it.
-- **Wrong reuse prediction.** The input fingerprint is unchanged and the image differs. The `report` job fails. Download the `image-content` artifact of this run and of the previous run for the PR and compare the two lists for that image. A file that only holds a time belongs in the skipped list of [`image-content.mjs`](../../scripts/platform/image-content.mjs). Any other file is an input that the allowlist does not name.
-- **No record was written.** The comment lists the result of each job. The preview is not affected. Read the failed job in the linked run.
+| Change | Images built with reusable previous inputs | Expected state |
+|---|---|---|
+| First publication | Both | Fresh API Pod, database and queue |
+| Web only | Web | API Pod, bookings and unexpired sessions survive |
+| Documentation only | Neither | Both Pods stay in place and the release head advances |
+| API only | API | Web stays in place. Register a new patient |
+| Shared image input | Both | Both Pods change and the API starts fresh |
 
-The record of a PR is `previews/pr-<number>.json` on the `preview-state` branch. Closing the PR or removing `preview` removes it through **Retire preview release record**, which starts after **Retire private preview link** and removes every record whose PR is closed or no longer opted in. A run that fails names the record it could not decide and leaves it. The same cleanup runs daily at 03:17 UTC and removes what was left. To remove it at once, run the workflow by hand on `main` with `gh workflow run retire-preview-record.yml --ref main`. It takes no input and never removes the record of a PR that is open and opted in. GitHub turns the daily run off after 60 days without activity in the repository. Enable the workflow again in the Actions tab. Never edit the branch by hand and never push to it with force. A wrong record is replaced by the next publication.
+The emulator is checked separately. The [API Pod template](../../infra/preview/templates/pod.yaml) uses the API digest and omits the changing PR revision label in record mode. PostgreSQL stores accounts, bookings and sessions on an `emptyDir` volume in that Pod. A Web rollout leaves the volume and PR host intact, so the browser can keep using an unexpired session cookie. Any API Pod replacement, including eviction, loses that volume. Compare Pod UIDs and check session expiry before diagnosing a reset.
+
+The record of a PR is `previews/pr-<number>.json` on the `preview-state` branch. Closing the PR or removing `preview` removes it through **Retire preview release record**, which starts after **Retire private preview link** and removes every record whose PR is closed or no longer opted in. A run that fails names the record it could not decide and leaves it. The cleanup also runs daily at 03:17 UTC. To run it immediately use `gh workflow run retire-preview-record.yml --ref main`. Never edit or force-push the branch.
 
 The writer also commits an empty marker at `rollouts/<number>/<head>/<api-digest-hex>/<web-digest-hex>/ready`. The marker and JSON change together. Cleanup handles both paths and can remove either one left behind. If JSON is damaged, leave the PR open and republish through the trusted workflow. Check that the replacement matches the head and both published digests. Never reconstruct a marker by hand.
 
-## Rehearse the candidate locally
-
-Leave `CAREFLOW_SELECTIVE_PREVIEWS` unset. The live renderer still expects two tags for every head. Read [the cutover prerequisites](../decisions/0030-preview-record-rehearsal.md#revisit) before changing either side.
+## Rehearse locally
 
 Run `pnpm cloud:preview-publish` with Docker, Git and Bash (Git for Windows on Windows). The lab runs the workflow build shell against synthetic files and the real allowlists. A temporary Registry listens on the Docker engine's loopback interface. A separate temporary Git remote receives the records. The lab checks actual builds and pushes for a cold start (three including the emulator), Web only (one), documentation (zero), API only (one) and shared inputs (two). It compares both recorded digests to Registry responses and removes its containers, image tags and directories. This exercises neither GitHub credentials nor ECR.
 
 Run `pnpm cloud:preview-records` with Docker Desktop or Docker Engine, kind, kubectl, Helm, Git and curl available. The command builds the local images, creates a disposable kind cluster with a private kubeconfig and installs the pinned Argo CD Core controllers. It serves a synthetic PR list and a temporary Git repository on the kind network. It needs no cloud credentials.
 
 The lab truncates PR 19's JSON while it stays open. Check that its Pods keep their identities and that PR 18 retains its patient session after documentation and Web changes. The API replacement resets that session. PR 18 must roll out and clean up while PR 19 is still broken. A new publication repairs PR 19. Its final closure must remove its resources even with the marker still present. The harness removes its cluster and Git server on exit.
-
-The [candidate](../decisions/0030-preview-record-rehearsal.md) uses `preview-set.mjs --records` in the lab only. Keep the operator bootstrap below on the default renderer. The two labs check publication and consumption independently.
 
 ## Protect the state writer
 
@@ -62,18 +64,25 @@ Set the Actions repository variable `PREVIEW_ZONE` to the delegated hostname, su
 - Initialize [preview-dns](../../infra/preview-dns/main.tf) with the existing protected S3 backend and project allowlist. Supply `account_id`, `zone_name` and `tailnet_ip`. Inspect a saved plan and obtain approval before applying. Delegate only the new child with the four names from `terraform output delegation`. Verify the wildcard at the parent and a recursive resolver. Re-plan the address if the Tailscale device is replaced.
 - Inspect existing policies before applying [policies.yaml](../../infra/preview-platform/policies.yaml). The controller switch is cluster-wide. Verify policy endpoints and attempt a TCP connection from a throwaway Deployment to a known reachable Dev service. Stop if it connects. A standalone pod does not test the same enforcement.
 - Download cert-manager from the Jetstack Helm repository using the package named in [the checksum](../../infra/preview-platform/cert-manager.sha256). Verify SHA-256 before installing release `cert-manager` in namespace `cert-manager` with [these values](../../infra/preview-platform/cert-manager.yaml). Confirm permission to use the ACME subscriber agreement. The controller uses Pod Identity and may write only challenge TXT records in the child zone.
+- Verify [writer protection](#protect-the-state-writer) and the `preview-state` branch. Drain in-flight publications before switching modes. For an existing installation, check every opted-in PR has a valid marker and matching record before switching. A PR without a marker cannot produce an Application.
 - Install the shared gateway and create the restricted project and ApplicationSet from the verified Dev output. The domain and zone ID are operator inputs. Never publish rendered manifests. Review existing Argo health after enabling policies.
 
 ```sh
 helm upgrade --install preview-edge infra/preview-edge -n careflow-edge \
   --set-string "domain=$PREVIEW_ZONE,zoneId=$(terraform -chdir=infra/preview-dns output -raw zone_id)"
 kubectl -n careflow-edge wait certificate/preview-edge --for=condition=Ready --timeout=10m
-terraform -chdir=infra/environments/dev output -json sandbox | node scripts/platform/preview-set.mjs | kubectl apply -f -
+terraform -chdir=infra/environments/dev output -json sandbox | node scripts/platform/preview-set.mjs --records | kubectl apply -f -
 kubectl -n argocd get applicationset careflow-previews
 ```
 
+Verify the ApplicationSet has a Matrix generator reading `preview-state` and no reconciliation error. Only then enable selective publishing with `gh variable set CAREFLOW_SELECTIVE_PREVIEWS --body true`. Keep this variable enabled on reinstalls. Omitting `--records` selects the legacy renderer, which expects two tags for every head. Confirm a real publication with the [demo verifier](pr-demos.md#establish-the-recording-target).
+
+## Roll back selective publishing
+
+Drain runs and pause new pushes. Prefer retiring disposable previews first, with reviewer agreement. Unset the variable with `gh variable delete CAREFLOW_SELECTIVE_PREVIEWS` to restore the full publisher. If previews remain, republish every active head through Cloud preflight and verify both legacy tags for each head before changing the renderer. Full publication can interrupt previews and reset their data. Reapply the reviewed ApplicationSet without `--records` only after those checks. Verify Argo health and the live revision before resuming reviews.
+
 ## Diagnose and retire
 
-Check the current PR head, both labels, image tags and ApplicationSet conditions. Public GitHub polling can be rate limited. Inspect quota, image pulls and readiness in `careflow-previews`. Confirm DNS with a public resolver if local rebinding protection filters the private address. Never bypass certificate validation. Check Certificate, Order and Challenge status before retrying issuance. Preserve port forwarding for Dev.
+Check the current PR head, both labels, release record, marker and ApplicationSet conditions. Compare the Application's `careflow.dev/release-head` annotation and running digests with the published head and record. Older component build SHAs are valid on reuse. Public GitHub polling can be rate limited. Inspect quota, image pulls and readiness in `careflow-previews`. Confirm DNS with a public resolver if local rebinding protection filters the private address. Never bypass certificate validation. Check Certificate, Order and Challenge status before retrying issuance. Preserve port forwarding for Dev.
 
 Unlabel previews first and verify cascading deletion. Immutable registry images persist after a PR closes. Review preview-only tags for manual removal while preserving release digests. Shared DNS, gateway, certificate controller and any extra nodes can incur costs. To retire the feature, remove the ApplicationSet and project, uninstall the gateway, remove child delegation at the parent and wait for caches to expire before seeking approval to destroy the DNS root. Remove the service and namespaces only after checking for other consumers. Do not disable cluster-wide network policy or remove shared CRDs as part of PR cleanup.

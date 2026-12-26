@@ -32,14 +32,14 @@ Never pass credentials, session state, browser profiles, signed links or private
 ## Establish the recording target
 
 1. Follow [private previews](private-previews.md#review-a-change) for a reviewed owner branch. Never grant a fork access or set `preview-ready` yourself. Pin the full GitHub PR `head.sha`. Ignore the synthetic merge ref. Wait for Cloud preflight and **Publish private preview** on that head. Discover the host with `pnpm dev:links --env preview`.
-2. Run the read-only check below from the trusted workspace. Retry while deployment progresses, for example every 20 seconds for up to 10 minutes. The Actions comment confirms publication. Argo CD must report a healthy, synced Application with exactly one ready Web Pod and one ready backend Pod. The live tag renderer requires both immutable PR tags for the full SHA.
+2. Run the read-only check below from the trusted workspace. Retry while deployment progresses, for example every 20 seconds for up to 10 minutes. The Actions comment confirms publication. Argo CD must report a healthy, synced Application with exactly one ready Web Pod and one ready backend Pod. A visible link and `preview-ready` can still refer to an older publication during an update.
 3. On Tailscale, verify the expected private HTTPS origin for this PR against the configured preview zone. Require valid TLS, a successful `/api/health/ready` and the actual portal. Stop on unexpected redirects. Use browser automation in a fresh profile with live same-origin API traffic. Smoke-test the acceptance journey and a negative case. A green workload check alone cannot establish routing or user behavior.
 
 ```sh
 pnpm exec node scripts/platform/pr-demo.mjs <number> <full-head-sha>
 ```
 
-With the [record renderer](../decisions/0030-preview-record-rehearsal.md), the check reads the PR record and matching marker from one commit on `preview-state`. The full publication head must match the PR and both Argo chart inputs. A reused component may have an older build revision. Its Pod specification and runtime image ID must prove the recorded digest. This includes initialization, migration, API, relay, worker and Web. The check reads the record and PR again before returning. A change to another PR alone is harmless.
+With the live [record renderer](../decisions/0030-preview-record-rehearsal.md), the check reads the PR record and matching marker from one commit on `preview-state`. The full publication head must match the PR and both Argo chart inputs. A reused component may have an older build revision. Its Pod specification and runtime image ID must prove the recorded digest. This includes initialization, migration, API, relay, worker and Web. The check reads the record and PR again before returning. A change to another PR alone is harmless.
 
 If the runtime reports an unrelated image ID, the marker is missing or the evidence changes during verification, stop recording and report the blocker. Never substitute a head tag, a short SHA or a configured image for missing runtime evidence.
 

@@ -1,6 +1,6 @@
 # Write preview release records in one fixed order
 
-Status · Proposed
+Status · Accepted
 
 ## Context
 
@@ -10,7 +10,7 @@ Several publications can run for one PR, and they do not finish in the order the
 
 ## Decision
 
-[`scripts/platform/preview-record.mjs`](../../scripts/platform/preview-record.mjs) holds the record and the only two ways to change it. [ADR 0029](0029-shadow-selective-previews.md) lets the publisher write it in shadow mode, and the first publication creates the `preview-state` branch.
+[`scripts/platform/preview-record.mjs`](../../scripts/platform/preview-record.mjs) holds the record and the only two ways to change it. [ADR 0029](0029-shadow-selective-previews.md) tested this writer in shadow mode. [ADR 0030](0030-preview-record-rehearsal.md) adds a marker in the same commit on `preview-state` for the live ApplicationSet.
 
 A record is the file `previews/pr-<number>.json`. Its keys sit under `release`: the PR number, the head it describes and, for each image, the Git SHA it was built from, its input fingerprint and its digest. An entry may also hold a hash of the content of that image without timestamps. It does so only when the publication that wrote it measured the image behind the digest. It is written in one exact form. Any other shape, a missing or an extra key, a tag in place of a digest, a short SHA or a list in place of a text is refused before the branch is read.
 
@@ -33,7 +33,7 @@ Rejected: a lock on the branch, because a publication that stops would hold it. 
 
 ## Consequences
 
-The record decides nothing about a preview yet. One job of the publisher and one cleanup job have write access to the repository to keep it.
+The publisher reads the record to decide reuse. Argo reads the marker to select digests. The [state writer rules](../runbooks/private-previews.md#protect-the-state-writer) cover both publication and cleanup.
 
 The model has limits. A publication that stops between its push and its second look can leave a record for a closed PR, so the deployment must keep asking for an open, opted-in PR and must not take a record alone as a reason to deploy. The model has one image and two heads, and the head never returns to an earlier commit. It checks safety only. It does not show that a record ever catches up with the head.
 
@@ -41,7 +41,7 @@ The last rule covers a publication that saw no closure after it read the tip. On
 
 The [tests](../../scripts/platform/preview-record.test.mjs) run four of these rules against the script: 2,000 generated histories on a branch in memory, races against a real Git repository and four separate processes that write at once. The generated histories interleave whole operations before each step of another. They do not interleave two operations step by step, which only the model covers.
 
-Only the model checks that a recorded image was built from the inputs of the recorded head. The script does not decide about reuse yet, and every generated record matches its head, so a wrong decision could not fail a history. When the publisher reuses images, its histories must track the real build inputs on their own and include a control that reuses an image after an input changed.
+The record writer tests assume each image matches its head. The model also checks this assumption. Verify reuse separately with the [publication rehearsal](../runbooks/private-previews.md#rehearse-locally).
 
 ## Revisit
 

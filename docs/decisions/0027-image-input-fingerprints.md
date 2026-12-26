@@ -1,10 +1,10 @@
 # Name image inputs before reusing a preview image
 
-Status · Proposed
+Status · Accepted
 
 ## Context
 
-A [private preview](0014-private-previews.md) replaces everything on every push. The [publisher](../../.github/workflows/private-preview.yml) builds both images again, removes `preview-ready` so that Argo CD deletes the Application, and tags the API pod with the PR head. A change to one button or one document therefore gives the reviewer a new database, new accounts and an empty queue. Five recent publications spent 46 to 66 seconds building and 98 to 133 seconds publishing after a Cloud preflight of about eight minutes. Keeping the review data matters more than the time.
+Under the original [private preview](0014-private-previews.md) design, every push replaces everything. The [publisher](../../.github/workflows/private-preview.yml) builds both images again, removes `preview-ready` so that Argo CD deletes the Application, and tags the API pod with the PR head. A change to one button or one document therefore gives the reviewer a new database, new accounts and an empty queue. Five recent publications spent 46 to 66 seconds building and 98 to 133 seconds publishing after a Cloud preflight of about eight minutes. Keeping the review data matters more than the time.
 
 Dev already publishes the API and Web separately, each with its own [release record](0016-dev-auto-promotion.md). [ADR 0026](0026-selective-checks.md) selects checks from changed paths. Neither states which files can change an image. Both images are built by Docker and pnpm, so a Bazel cache hit is no evidence that an image is unchanged.
 
@@ -22,7 +22,7 @@ The allowlists beside the two Dockerfiles stay the single list of image inputs. 
 
 Every image is built from a checked-out tree, so that the allowlist is what a build receives. Docker ignores the allowlist for a build from a Git address and hands it the whole repository. The preview publisher built that way until it was changed to fetch the head and build from its tree. A [test](../../scripts/platform/private-preview.test.mjs) keeps a Git address out of every workflow and package script. A fingerprint is evidence only for a build from a tree.
 
-The rest is proposed for a later change to the publisher and decides nothing yet. [ADR 0029](0029-shadow-selective-previews.md) runs the first two points in shadow mode, where both images are still built for every head.
+[ADR 0029](0029-shadow-selective-previews.md) rehearsed reuse in shadow mode. [ADR 0030](0030-preview-record-rehearsal.md) adopted the following policy for the live publisher.
 
 - Reuse an image only within one PR and only for an equal fingerprint. Equal inputs on main or another PR are no reason to reuse.
 - Write one release record per PR to a `preview-state` branch. It holds the PR head it describes and, for each image, the Git SHA it was built from, its fingerprint, its digest and, when it was measured, a hash of its content. [ADR 0028](0028-preview-release-records.md) fixes the form of the record and the order in which it is written.
@@ -55,8 +55,8 @@ A lab on a disposable kind cluster tested the proposed delivery with Argo CD 3.6
 
 A new record was visible after 6 to 180 seconds, because Argo CD caches the branch tip for about three minutes. The lab did not cover GitHub rate limits, a real registry, the shared gateway or more than one node.
 
-Adopting the proposal changes the ApplicationSet on the live cluster, gives the publisher write access to one branch and changes `preview-ready` from "this head is published" to "a current record exists". Each needs its own approval.
+The [live rollout](0030-preview-record-rehearsal.md) changed the ApplicationSet and introduced an App-only state writer. The `preview-ready` label can refer to a prior publication while a new head is in flight.
 
 ## Revisit
 
-Accept or replace this record when the publisher changes. Drop the report if no reuse follows it. Reconsider rules_oci when Bazel builds a release image, and reuse across PRs when preview builds become slow enough to matter.
+Reconsider rules_oci when Bazel builds a release image, and reuse across PRs when preview builds become slow enough to matter.

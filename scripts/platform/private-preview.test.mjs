@@ -296,31 +296,37 @@ test('only the reviewed main chart can render a PR application in the limited na
   assert.equal(set.syncPolicy.preserveResourcesOnDeletion, false);
 });
 
-test('record mode joins one PR directory without parsing any shared JSON', () => {
+test('the operator bootstrap joins one PR directory without parsing any shared JSON', () => {
   const sandbox = {
     region: 'ap-southeast-2',
     repository: '123456789012.dkr.ecr.ap-southeast-2.amazonaws.com/careflow-sandbox',
   };
   const render = (...args) =>
     parseAllDocuments(run('preview-set', sandbox, ...args)).map((doc) => doc.toJS().spec);
-  const [original, live] = render();
-  const [project, candidate] = render('--records');
+  const guide = readFileSync('docs/runbooks/private-previews.md', 'utf8');
+  const bootstrap = guide.split('## Operator bootstrap')[1].split('\n## ')[0];
+  assert.ok(
+    bootstrap.includes('| node scripts/platform/preview-set.mjs --records | kubectl apply'),
+    'the live ApplicationSet needs --records to consume selective releases',
+  );
+  const [original, legacy] = render();
+  const [project, live] = render('--records');
   assert.deepEqual(project, original);
-  const [pulls, records] = candidate.generators[0].matrix.generators;
-  assert.deepEqual(pulls, live.generators[0]);
+  const [pulls, records] = live.generators[0].matrix.generators;
+  assert.deepEqual(pulls, legacy.generators[0]);
   assert.equal(records.git.repoURL, project.sourceRepos[0]);
   assert.equal(records.git.revision, 'preview-state');
   assert.equal(records.git.files, undefined);
   assert.deepEqual(records.git.directories, [{ path: 'rollouts/{{ .number }}/*/*/*' }]);
   assert.equal(
-    candidate.template.metadata.annotations['careflow.dev/release-head'],
+    live.template.metadata.annotations['careflow.dev/release-head'],
     '{{ index .path.segments 2 }}',
   );
-  assert.deepEqual(candidate.syncPolicy, live.syncPolicy);
-  assert.deepEqual(candidate.template.metadata.finalizers, live.template.metadata.finalizers);
+  assert.deepEqual(live.syncPolicy, legacy.syncPolicy);
+  assert.deepEqual(live.template.metadata.finalizers, legacy.template.metadata.finalizers);
   for (const [i, component] of ['api', 'web'].entries()) {
-    const source = candidate.template.spec.sources[i];
-    const before = live.template.spec.sources[i];
+    const source = live.template.spec.sources[i];
+    const before = legacy.template.spec.sources[i];
     assert.deepEqual(source, {
       ...before,
       helm: {

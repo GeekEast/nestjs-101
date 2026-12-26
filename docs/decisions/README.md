@@ -32,7 +32,7 @@ Keep accepted history. Record a replacement in a new [decision](template.md) and
 | 0024 | [Publish the reviewed consultation summary at completion](0024-visit-summary.md) | Accepted |
 | 0025 | [Adopt Bazel one build target at a time](0025-bazel-foundation.md) | Accepted |
 | 0026 | [Select expensive checks from the changed files](0026-selective-checks.md) | Accepted |
-| 0027 | [Name image inputs before reusing a preview image](0027-image-input-fingerprints.md) | Proposed |
-| 0028 | [Write preview release records in one fixed order](0028-preview-release-records.md) | Proposed |
-| 0029 | [Check selective preview publishing in shadow mode before it decides](0029-shadow-selective-previews.md) | Proposed |
-| 0030 | [Rehearse independent preview rollouts in kind](0030-preview-record-rehearsal.md) | Proposed |
+| 0027 | [Name image inputs before reusing a preview image](0027-image-input-fingerprints.md) | Accepted |
+| 0028 | [Write preview release records in one fixed order](0028-preview-release-records.md) | Accepted |
+| 0029 | [Check selective preview publishing in shadow mode before it decides](0029-shadow-selective-previews.md) | Superseded |
+| 0030 | [Publish and deploy preview images independently](0030-preview-record-rehearsal.md) | Accepted |
