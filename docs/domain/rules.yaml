@@ -115,3 +115,7 @@ CAT-002:
   rule: Within an organization each service has at most one option per remote mode and one in-person option per location. Only in-person options require a site and it must belong to that organization.
   source: apps/api/src/db/schema.ts
   anchor: CONSTRAINT physical_location_only
+CAT-003:
+  rule: Only the signed-in patient's own completed in-person visits can supply a recent practice. Next times exclude occupied slots and patient conflicts within the organization.
+  source: apps/api/src/directory.ts
+  anchor: "AND status='completed' AND terms->>'mode'='in_person'"

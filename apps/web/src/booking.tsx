@@ -94,7 +94,6 @@ export function BookingOptions({
 }) {
   const service = services.find((s) => s.options.some((o) => o.id === selected.id))!;
   const modes = [...new Set(service.options.map((o) => o.mode))];
-  const sites = service.options.filter((o) => o.mode === 'in_person');
   return (
     <div className="booking-options">
       <ServicePicker
@@ -119,21 +118,6 @@ export function BookingOptions({
           );
         })}
       </ChoiceGroup>
-      {selected.mode === 'in_person' && (
-        <SelectField
-          label="Practice location"
-          hint={selected.location.address}
-          disabled={disabled}
-          value={selected.id}
-          onChange={(e) => select(e.target.value)}
-        >
-          {sites.map((o) => (
-            <option value={o.id} key={o.id}>
-              {o.location.name}
-            </option>
-          ))}
-        </SelectField>
-      )}
     </div>
   );
 }

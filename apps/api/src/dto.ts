@@ -89,6 +89,14 @@ export class Page {
   @Max(10000)
   offset = 0;
 }
+export class PracticeFilter {
+  @ApiProperty() @IsString() @Matches(/\S/) @MaxLength(128) serviceId!: string;
+  @ApiPropertyOptional({ format: 'uuid' })
+  @ValidateIf((_, v) => v !== undefined)
+  @IsUUID()
+  doctorId?: string;
+}
+
 export class SlotFilter extends Page {
   @ApiPropertyOptional({
     format: 'uuid',

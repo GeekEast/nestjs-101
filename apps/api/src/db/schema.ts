@@ -391,6 +391,33 @@ ALTER TABLE healthcare_services DROP COLUMN fee_cents;`);
   }
 }
 
+export class PracticeDiscovery1780000000012 implements MigrationInterface {
+  async up(q: QueryRunner) {
+    await q.query(`
+      ALTER TABLE locations
+        ADD COLUMN latitude double precision CHECK (latitude BETWEEN -90 AND 90),
+        ADD COLUMN longitude double precision CHECK (longitude BETWEEN -180 AND 180),
+        ADD COLUMN locality text,
+        ADD CONSTRAINT coordinate_pair CHECK ((latitude IS NULL) = (longitude IS NULL));
+
+      -- Fictional practices. Preserve existing addresses and reviewed booking terms.
+      UPDATE locations l SET latitude=p.lat, longitude=p.lng, locality=p.area
+        FROM (VALUES
+          ('north','park',-33.796,151.184,'Chatswood NSW 2067'),
+          ('north','harbour',-33.860,151.210,'Sydney NSW 2000'),
+          ('south','river',-33.814,151.005,'Parramatta NSW 2150')
+        ) AS p(clinic,id,lat,lng,area)
+        WHERE l.clinic=p.clinic AND l.id=p.id;
+    `);
+  }
+
+  async down(q: QueryRunner) {
+    await q.query(
+      'ALTER TABLE locations DROP COLUMN latitude, DROP COLUMN longitude, DROP COLUMN locality',
+    );
+  }
+}
+
 export function databaseOptions(url: string) {
   return {
     type: 'postgres' as const,
@@ -409,6 +436,7 @@ export function databaseOptions(url: string) {
       CheckoutPolling1780000000009,
       HybridCatalogue1780000000010,
       HybridBooking1780000000011,
+      PracticeDiscovery1780000000012,
     ],
     poolSize: 5,
     connectTimeoutMS: 3000,

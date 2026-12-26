@@ -7,6 +7,7 @@ Use these terms in discussions, DTOs and reviews. [The ontology](ontology.md) re
 | Organization | Healthcare tenant. The existing clinic key identifies it. One organization can operate several physical sites and offer remote care. | `organizations.clinic` |
 | Location | One physical site with an address and local time zone. Its ID is scoped to an organization. | `locations` |
 | Healthcare service | What the patient seeks. General consultation is the initial half-hour service. | `healthcare_services` |
+| Practice discovery | Compare active sites for one service inside the signed-in organization. Straight-line distances use a temporary search origin in the browser. | `GET /practices` |
 | Consultation mode | How care is delivered, independent of booking and payment channels. | `video`, `phone`, `in_person` |
 | Service option | A supported mode for one service, with a location only for in-person care. A booking still needs a slot. | `service_options` |
 | Clinic | Existing tenant key and boundary of appointment ownership. North and South are protected. The anonymous sandbox has no catalogue. | `Clinic` and `members.clinic` |

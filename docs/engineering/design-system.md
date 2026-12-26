@@ -32,6 +32,8 @@ Both portals use the warm paper surface, plum actions and display headings. Use 
 
 Review [patient billing](http://127.0.0.1:6006/?path=/story/careflow-system--patient-billing) at phone width. Show visit time, clinician and full amount before confirmation. Label simulation clearly and keep card fields outside CareFlow. In the [Stripe Sandbox story](http://127.0.0.1:6006/?path=/story/careflow-system--stripe-sandbox), distinguish starting checkout from checking an existing attempt. Use one **Pay now** action. Ask for confirmation with the exact AUD amount. Never ask patients to choose a test provider. Distinguish a failed read from an empty list. Test dismissing the dialog with Escape and verify the paid and refunded states have no payment action.
 
+Practice search uses a picker dialog. Keep its search field anchored while suggestions change. Choosing a result updates the calendar and closes the dialog. Escape keeps the current practice. A failed location lookup must leave manual search available.
+
 Check the [hybrid booking story](http://127.0.0.1:6006/?path=/story/careflow-system--hybrid-booking). Verify that changing mode clears the chosen time. Confirm keyboard navigation, location and AUD fee at phone width.
 
 For [patient rescheduling](../runbooks/web-delivery.md#reschedule-a-visit), check the [review and recovery states](http://127.0.0.1:6006/?path=/story/careflow-system--reschedule-states). Keep the current and proposed times explicitly labelled. Dismissing the dialog must not release a slot.

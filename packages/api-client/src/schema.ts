@@ -528,6 +528,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/practices': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['DirectoryController_practices'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/practitioners': {
     parameters: {
       query?: never;
@@ -833,6 +849,17 @@ export interface components {
     Payment: {
       /** @enum {string} */
       channel: 'card' | 'medicare';
+    };
+    PracticeView: {
+      /** Format: date-time */
+      lastVisit: string | null;
+      latitude: number | null;
+      locality: string | null;
+      longitude: number | null;
+      /** Format: date-time */
+      nextAt: string | null;
+      /** Format: uuid */
+      optionId: string;
     };
     PractitionerView: {
       clinic: string;
@@ -2010,6 +2037,33 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+    };
+  };
+  DirectoryController_practices: {
+    parameters: {
+      query: {
+        doctorId?: string;
+        serviceId: string;
+      };
+      header?: {
+        /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
+        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-clinic'?: 'north' | 'south';
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Practice hints for the current patient. Confirm a current slot separately. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PracticeView'][];
+        };
       };
     };
   };

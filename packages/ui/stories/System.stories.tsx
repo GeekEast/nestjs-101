@@ -564,6 +564,8 @@ export const ScheduleOverview: Story = {
 export const HybridBooking: Story = {
   render: function Hybrid() {
     const [mode, setMode] = useState('video');
+    const [practice, setPractice] = useState('Harbour practice');
+    const [open, setOpen] = useState(false);
     return (
       <Page title="General consultation">
         <p>30 min · $80.00 AUD</p>
@@ -573,9 +575,38 @@ export const HybridBooking: Story = {
           <Choice value="in_person">In person</Choice>
         </ChoiceGroup>
         {mode === 'in_person' && (
-          <SelectField label="Practice location" hint="1 Example Quay, Sydney NSW">
-            <option>Harbour practice</option>
-          </SelectField>
+          <>
+            <strong>{practice}</strong>
+            <Dialog
+              open={open}
+              onOpenChange={setOpen}
+              trigger={<Button variant="secondary">Find a practice</Button>}
+              title="Find a practice"
+              description="North clinic · General consultation · $80.00 AUD"
+            >
+              <TextField
+                label="Suburb, postcode or practice"
+                defaultValue="Chatswood, NSW 2067"
+                readOnly
+              />
+              <p>Approximate straight-line distances</p>
+              {['Park practice', 'Harbour practice'].map((name, i) => (
+                <Button
+                  variant="secondary"
+                  key={name}
+                  onClick={() => {
+                    setPractice(name);
+                    setOpen(false);
+                  }}
+                >
+                  {name} · {i ? '7.5 km' : '0.1 km'}
+                </Button>
+              ))}
+              <Alert tone="warning">
+                Location unavailable. Enter a suburb or postcode instead.
+              </Alert>
+            </Dialog>
+          </>
         )}
         {mode === 'phone' ? (
           <Alert>No phone appointments available. Try another visit type.</Alert>
@@ -591,7 +622,7 @@ export const HybridBooking: Story = {
               cancel="Change selection"
               onConfirm={() => {}}
             >
-              <p>{mode === 'video' ? 'Video' : 'In person · Harbour practice'} · $80.00 AUD</p>
+              <p>{mode === 'video' ? 'Video' : 'In person · ' + practice} · $80.00 AUD</p>
             </Dialog>
           </Card>
         )}

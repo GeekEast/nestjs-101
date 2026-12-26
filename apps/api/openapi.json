@@ -996,6 +996,74 @@
         ]
       }
     },
+    "/practices": {
+      "get": {
+        "operationId": "DirectoryController_practices",
+        "parameters": [
+          {
+            "name": "serviceId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "doctorId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-clinic",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "north",
+                "south"
+              ],
+              "default": "north"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-careflow-portal",
+            "required": false,
+            "description": "Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "patient",
+                "clinician"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Practice hints for the current patient. Confirm a current slot separately.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PracticeView"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Directory"
+        ]
+      }
+    },
     "/appointments": {
       "post": {
         "operationId": "AppointmentsController_book",
@@ -3114,6 +3182,45 @@
         "required": [
           "doctorId",
           "startsAt"
+        ]
+      },
+      "PracticeView": {
+        "type": "object",
+        "properties": {
+          "optionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "latitude": {
+            "type": "number",
+            "nullable": true
+          },
+          "longitude": {
+            "type": "number",
+            "nullable": true
+          },
+          "locality": {
+            "type": "string",
+            "nullable": true
+          },
+          "nextAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "lastVisit": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        },
+        "required": [
+          "optionId",
+          "latitude",
+          "longitude",
+          "locality",
+          "nextAt",
+          "lastVisit"
         ]
       },
       "SlotView": {
