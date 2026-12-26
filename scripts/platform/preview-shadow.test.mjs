@@ -872,15 +872,34 @@ test('only trusted code writes the record, away from the head, its images and AW
   assert.doesNotMatch(fetch, /checkout|worktree|reset|archive|submodule/);
 
   // The job that may write loads no image, downloads no artifact and has no AWS identity.
-  assert.deepEqual(record.permissions, { contents: 'write', 'pull-requests': 'read' });
+  const writer = {
+    id: 'writer',
+    uses: workflow('publish-cloud.yml').jobs.propose.steps.find((step) => step.id === 'app')
+      .uses,
+    with: {
+      'client-id': '${{ secrets.PROMOTION_CLIENT_ID }}',
+      'private-key': '${{ secrets.PROMOTION_PRIVATE_KEY }}',
+      'permission-contents': 'write',
+    },
+  };
+  const checkWriter = (job) => {
+    assert.equal(job.environment, 'dev-promotion');
+    assert.deepEqual(job.permissions, { contents: 'read', 'pull-requests': 'read' });
+    assert.deepEqual(job.steps[1], writer);
+    assert.equal(job.steps[2].env.PREVIEW_STATE_TOKEN, '${{ steps.writer.outputs.token }}');
+    assert.equal(job.steps[2].env.GH_TOKEN, '${{ github.token }}');
+    assert.doesNotMatch(text(job.steps.filter((step) => step.id !== 'writer')), /secrets\./);
+  };
+  checkWriter(record);
   assert.deepEqual(record.needs, ['gate', 'inspect', 'publish']);
-  assert.doesNotMatch(
-    text(record),
-    /secrets\.|id-token|aws|docker|artifact|REVISION\b.*fetch|git /,
-  );
+  assert.doesNotMatch(text(record), /id-token|aws|docker|artifact|REVISION\b.*fetch|git /);
   assert.deepEqual(
     record.steps.map((step) => step.uses?.split('@')[0] ?? step.run),
-    ['actions/checkout', 'node scripts/platform/preview-shadow.mjs record'],
+    [
+      'actions/checkout',
+      'actions/create-github-app-token',
+      'node scripts/platform/preview-shadow.mjs record',
+    ],
   );
   assert.deepEqual(
     report.steps.map((step) => step.uses?.split('@')[0] ?? step.run),
@@ -895,11 +914,20 @@ test('only trusted code writes the record, away from the head, its images and AW
   // It starts after the comment cleanup, which runs when a pull request closes or loses a label.
   const cleanup = workflow('retire-preview-record.yml');
   const before = workflow('retire-preview-comment.yml');
-  // A daily run and a manual run remove what that run left behind. Neither takes an input.
+  // Only a manual run can ask to verify the empty branch after cleanup.
   assert.deepEqual(cleanup.on, {
     workflow_run: { workflows: [before.name], types: ['completed'] },
     schedule: [{ cron: '17 3 * * *' }],
-    workflow_dispatch: null,
+    workflow_dispatch: {
+      inputs: {
+        verify_writer: {
+          type: 'boolean',
+          default: false,
+          description:
+            'Verify App access with an empty commit on an empty preview-state branch',
+        },
+      },
+    },
   });
   assert.deepEqual(Object.keys(cleanup.jobs), ['retire']);
   assert.equal(before.name, 'Retire private preview link');
@@ -910,18 +938,26 @@ test('only trusted code writes the record, away from the head, its images and AW
     job.if,
     "github.repository == 'GeekEast/nestjs-101' && github.ref == 'refs/heads/main'",
   );
-  assert.deepEqual(job.permissions, { contents: 'write', 'pull-requests': 'read' });
+  checkWriter(job);
   assert.deepEqual(job.steps[0].with, { 'persist-credentials': false });
   assert.deepEqual(
     job.steps.map((step) => step.uses?.split('@')[0] ?? step.run),
-    ['actions/checkout', 'node scripts/platform/preview-shadow.mjs retire'],
+    [
+      'actions/checkout',
+      'actions/create-github-app-token',
+      'node scripts/platform/preview-shadow.mjs retire',
+      'node scripts/platform/preview-shadow.mjs verify-writer',
+    ],
   );
   // Nothing of the run that started it reaches the job, not even a pull request number.
-  assert.deepEqual(job.steps[1].env, { GH_TOKEN: '${{ github.token }}' });
-  assert.doesNotMatch(
-    text(cleanup.jobs),
-    /github\.event|inputs\.|secrets\.|id-token|docker|aws|artifact/,
+  assert.equal(
+    job.steps[3].if,
+    "github.event_name == 'workflow_dispatch' && inputs.verify_writer",
   );
+  assert.deepEqual(job.steps[3].env, {
+    PREVIEW_STATE_TOKEN: '${{ steps.writer.outputs.token }}',
+  });
+  assert.doesNotMatch(text(cleanup.jobs), /github\.event\.|id-token|docker|aws|artifact/);
 
   // GitHub starts no pull_request_target workflow in a public repository unless a policy
   // allows it, so a job on that event never runs here.
@@ -1285,7 +1321,8 @@ test(
             GIT_CONFIG_GLOBAL: join(root, 'gitconfig'),
             GITHUB_OUTPUT: join(root, 'output'),
             GITHUB_STEP_SUMMARY: join(root, 'summary'),
-            GH_TOKEN: 'not-a-real-token',
+            GH_TOKEN: 'read-only-token',
+            PREVIEW_STATE_TOKEN: 'not-a-real-token',
             NUMBER: '7',
             REVISION: sha(5),
             ...env,
@@ -1308,6 +1345,8 @@ test(
       WEB_PUSHED: 'false',
     };
     state(pull());
+    assert.throws(() => start('verify-writer'));
+    assert.throws(() => start('retire', { PREVIEW_STATE_TOKEN: '' }));
     const [printed, written] = start('record', images);
     // The header that carries the token is masked before Git can print it.
     const basic = Buffer.from('x-access-token:not-a-real-token').toString('base64');
@@ -1328,6 +1367,7 @@ test(
       digest: 'sha256:' + hex(2),
     });
     assert.doesNotMatch(readFileSync(join(root, 'summary'), 'utf8'), /careflow-preview-record/);
+    assert.throws(() => start('verify-writer'));
     assert.deepEqual(JSON.parse(git('show', 'preview-state:' + file(7))).release.api, {
       revision: sha(5),
       fingerprint: hex(10),
@@ -1407,6 +1447,10 @@ test(
     assert.equal(git('ls-tree', '-r', '--name-only', 'preview-state'), '');
     start('retire');
     assert.equal(summary(), 'No preview release record on the branch.\n');
+    const previous = git('rev-parse', 'preview-state');
+    start('verify-writer');
+    assert.equal(git('rev-parse', 'preview-state^'), previous);
+    assert.equal(git('ls-tree', '-r', '--name-only', 'preview-state'), '');
 
     // The reporting job fails for a wrong prediction and for a missing report.
     state(pull());

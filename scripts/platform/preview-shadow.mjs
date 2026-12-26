@@ -169,8 +169,9 @@ export function current(number, api = gh) {
 
 // The branch on GitHub. The token travels in a header that Git reads from the environment, so
 // it appears in no command line and no file.
-function branch() {
-  const basic = Buffer.from('x-access-token:' + process.env.GH_TOKEN).toString('base64');
+function branch(token = process.env.PREVIEW_STATE_TOKEN) {
+  if (!token) throw Error('Missing preview state credential');
+  const basic = Buffer.from('x-access-token:' + token).toString('base64');
   console.log('::add-mask::' + basic);
   Object.assign(process.env, {
     GIT_CONFIG_COUNT: '1',
@@ -282,6 +283,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     appendFileSync(process.env.GITHUB_STEP_SUMMARY, result.report.replace(marker + '\n', ''));
     output('report', result.report);
     output('wrong', result.wrong.join(' '));
+  } else if (mode === 'verify-writer') {
+    branch().verifyWriter();
+    console.log('Verified preview state writer on an empty tree.');
   } else if (mode === 'retire') {
     const answers = sweep(branch(), current);
     appendFileSync(
@@ -307,5 +311,5 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     console.log(comment({ number: number(), head, report, results }));
     // The run turns red where a reader looks, and the preview itself has already been enabled.
     if (wrong || !report) process.exitCode = 1;
-  } else throw Error('Expected fingerprints, record, retire or comment');
+  } else throw Error('Expected fingerprints, record, retire, verify-writer or comment');
 }
