@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import { isDeepStrictEqual } from 'node:util';
 import { DataSource } from 'typeorm';
 import type { Fact } from '@careflow/contracts';
 import { replay } from '../appointments/domain';
@@ -51,6 +52,7 @@ export async function reconcile(db: DataSource) {
           state.slotId !== visit.slotId ||
           +state.startsAt !== +visit.startsAt ||
           state.status !== visit.status ||
+          !isDeepStrictEqual(state.terms, visit.terms) ||
           state.version !== visit.version
         )
           issues.push({ id, issue: 'snapshot drift' });

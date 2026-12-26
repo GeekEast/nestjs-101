@@ -1,7 +1,8 @@
 import { ForbiddenException, Injectable } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { DataSource, EntityManager } from 'typeorm';
-import type { Fact } from '@careflow/contracts';
+import { readCatalogue, termsFor } from '../catalogue';
+import type { BookingTerms, Fact } from '@careflow/contracts';
 import { Actor, apply, canSee, requireComplete, RuleViolation } from '../appointments/domain';
 import { Appointments, Change } from '../appointments/port';
 import { ChartRow, Member, Slot, Visit } from './schema';
@@ -83,7 +84,11 @@ export class SqlAppointments implements Appointments {
           throw new RuleViolation('missing');
 
         const slotId = 'slotId' in change ? change.slotId : previous!.slotId;
-        const slot = await tx.findOneBy(Slot, { clinic, id: slotId });
+        const slot = await tx.findOne(Slot, {
+          where: { clinic, id: slotId },
+          select: { id: true, startsAt: true, doctorId: true, optionIds: true },
+          ...('slotId' in change ? { lock: { mode: 'pessimistic_read' as const } } : {}),
+        });
         if (!slot || (actor.role === 'practitioner' && slot.doctorId !== actor.id))
           throw new RuleViolation('missing');
         if ('slotId' in change && +slot.startsAt <= Date.now()) throw new RuleViolation('past');
@@ -93,6 +98,32 @@ export class SqlAppointments implements Appointments {
         )
           throw new RuleViolation('transition');
 
+        let terms: BookingTerms | undefined;
+        if (change.kind === 'booked' || change.kind === 'rescheduled') {
+          const optionId =
+            change.kind === 'booked' ? change.optionId : previous?.terms?.optionId;
+          if (optionId) {
+            if (!slot.optionIds.includes(optionId)) throw new RuleViolation('transition');
+            const { services } = await readCatalogue(tx, clinic);
+            const service = services.find((s) => s.options.some((o) => o.id === optionId));
+            const option = service?.options.find((o) => o.id === optionId);
+            if (!service || !option) throw new RuleViolation('transition');
+            if (change.kind === 'booked') {
+              if (option.quote !== change.quote) throw new RuleViolation('quote');
+              terms = termsFor(service, option);
+            } else {
+              const agreed = previous!.terms!;
+              if (
+                agreed.serviceId !== service.id ||
+                agreed.mode !== option.mode ||
+                (option.mode === 'in_person' &&
+                  (agreed.location?.id !== option.location.id ||
+                    agreed.location.address !== option.location.address))
+              )
+                throw new RuleViolation('transition');
+            }
+          } else if (slot.optionIds.length) throw new RuleViolation('transition');
+        }
         // Only a server-side ticket can supply an appointment UUID.
         const id = change.kind === 'booked' ? (change.ticketId ?? randomUUID()) : change.id;
         if (change.kind === 'booked' && change.ticketId) {
@@ -103,6 +134,7 @@ export class SqlAppointments implements Appointments {
           if (count !== 1) throw new RuleViolation('occupied');
         }
         const event: Fact = {
+          ...(terms ? { schemaVersion: 2 as const, terms } : {}),
           eventId: randomUUID(),
           appointmentId: id,
           clinic,
@@ -139,7 +171,7 @@ export class SqlAppointments implements Appointments {
           requireComplete(chart, change.expectedRevision);
           await tx.query(
             'INSERT INTO invoices(appointment_id,clinic,cents) VALUES ($1,$2,$3)',
-            [id, clinic, change.cents],
+            [id, clinic, previous!.terms?.cents ?? change.cents],
           );
         }
         await tx.query(

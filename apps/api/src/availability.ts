@@ -18,14 +18,27 @@ import {
   ApiNoContentResponse,
   ApiOkResponse,
   ApiProperty,
+  ApiPropertyOptional,
   ApiTags,
 } from '@nestjs/swagger';
-import { IsDateString, Matches } from 'class-validator';
+import {
+  ArrayNotEmpty,
+  ArrayMaxSize,
+  ArrayUnique,
+  IsArray,
+  IsUUID,
+  ValidateIf,
+  IsDateString,
+  Matches,
+} from 'class-validator';
 import { DataSource } from 'typeorm';
 import { randomUUID } from 'node:crypto';
 import { Current, Roles } from './access/access';
 import { Actor, RuleViolation } from './appointments/domain';
 import { audit } from './db/audit';
+
+import { readCatalogue } from './catalogue';
+import { TermsView } from './terms-view';
 
 class Week {
   @ApiProperty({ format: 'date', description: 'First Sydney calendar date, inclusive' })
@@ -35,6 +48,14 @@ class Week {
 }
 const grid = /^[1-9]\d{3}-\d\d-\d\dT(?:[01]\d|2[0-3]):(?:00|30):00Z$/;
 class RangeInput {
+  @ApiPropertyOptional({ type: [String] })
+  @ValidateIf((_, v) => v !== undefined)
+  @IsArray()
+  @ArrayNotEmpty()
+  @ArrayMaxSize(32)
+  @ArrayUnique()
+  @IsUUID('all', { each: true })
+  optionIds?: string[];
   @ApiProperty({ format: 'date-time', example: '2035-02-01T22:00:00Z' })
   @IsDateString({ strict: true })
   @Matches(grid)
@@ -52,6 +73,8 @@ class Published {
   @ApiProperty() count!: number;
 }
 class ScheduleEntry {
+  @ApiPropertyOptional({ type: [String] }) optionIds?: string[];
+  @ApiPropertyOptional() terms?: TermsView;
   @ApiProperty({ format: 'uuid' }) id!: string;
   @ApiProperty() startsAt!: Date;
   @ApiProperty({ type: String, nullable: true }) patientName!: string | null;
@@ -75,8 +98,9 @@ export function splitRange({ startsAt, endsAt }: RangeInput) {
 export class Availability {
   constructor(private readonly db: DataSource) {}
   week({ id, clinic }: Actor, from: string): Promise<ScheduleEntry[]> {
-    return this.db.query(
-      `SELECT s.id,s."startsAt",p.name AS "patientName"
+    return this.db
+      .query<ScheduleEntry[]>(
+        `SELECT s.id,s."startsAt",s.option_ids AS "optionIds",a.terms,p.name AS "patientName"
  FROM slots s
  LEFT JOIN appointments a ON a.clinic=s.clinic AND a."slotId"=s.id
    AND a."doctorId"=s."doctorId" AND a.status<>'cancelled'
@@ -85,19 +109,40 @@ export class Availability {
    AND s."startsAt">=($3::date::timestamp AT TIME ZONE 'Australia/Sydney')
    AND s."startsAt"<(($3::date+7)::timestamp AT TIME ZONE 'Australia/Sydney')
  ORDER BY s."startsAt"`,
-      [clinic, id, from],
-    );
+        [clinic, id, from],
+      )
+      .then((rows) =>
+        rows.map(({ optionIds, terms, ...row }) => ({
+          ...row,
+          ...(optionIds?.length ? { optionIds } : {}),
+          ...(terms ? { terms } : {}),
+        })),
+      );
   }
   publish(actor: Actor, range: RangeInput) {
     const times = splitRange(range);
     return this.db.transaction(async (tx) => {
+      const optionIds = range.optionIds ?? [];
+      if (optionIds.length) {
+        const catalogue = await readCatalogue(tx, actor.clinic);
+        if (
+          !catalogue.services.some((service) => {
+            const selected = service.options.filter((o) => optionIds.includes(o.id));
+            return (
+              selected.length === optionIds.length &&
+              selected.filter((o) => o.mode === 'in_person').length <= 1
+            );
+          })
+        )
+          throw new ConflictException('Choose active options for one service');
+      }
       // Acquire keys in time order. An overlap rolls back every slot and audit entry.
       const rows: { id: string }[] = await tx.query(
-        `INSERT INTO slots(id,clinic,"doctorId","startsAt")
- SELECT id,$1,$2,t FROM unnest($3::uuid[],$4::timestamptz[]) AS input(id,t) ORDER BY t
- ON CONFLICT (clinic,"doctorId","startsAt") DO UPDATE SET published=true
+        `INSERT INTO slots(id,clinic,"doctorId","startsAt",option_ids)
+ SELECT id,$1,$2,t,$5::uuid[] FROM unnest($3::uuid[],$4::timestamptz[]) AS input(id,t) ORDER BY t
+ ON CONFLICT (clinic,"doctorId","startsAt") DO UPDATE SET published=true,option_ids=EXCLUDED.option_ids
  WHERE NOT slots.published RETURNING id`,
-        [actor.clinic, actor.id, times.map(() => randomUUID()), times],
+        [actor.clinic, actor.id, times.map(() => randomUUID()), times, optionIds],
       );
       if (rows.length !== times.length)
         throw new ConflictException('Range overlaps a published slot');

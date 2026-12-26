@@ -44,6 +44,7 @@ test('mobile signup, patient session restoration, logout failure and retry', asy
     const request = route.request();
     const clinic = request.headers()['x-clinic'];
     const path = new URL(request.url()).pathname;
+    if (path === '/api/care-catalogue') return route.fulfill({ status: 404, json: {} });
     if (['/api/appointments', '/api/practitioners', '/api/slots'].includes(path)) {
       expect(active).toBe(true);
       expect(clinic).toBe('south');

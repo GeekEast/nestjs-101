@@ -23,6 +23,10 @@ SCH-006:
   rule: A reschedule carrying a reviewed version may commit only if it matches the locked appointment. A stale request changes no appointment, fact, audit or outbox entry.
   source: apps/api/src/db/appointments.ts
   anchor: previous!.version !== change.expectedVersion
+SCH-007:
+  rule: All modes on one slot compete for one booking. The selected option must be active and offered. A move preserves the service, mode, site and agreed AUD fee. The invoice uses that fee.
+  source: apps/api/src/db/appointments.ts
+  anchor: if (!slot.optionIds.includes(optionId))
 IAM-001:
   rule: In protected labs the selected clinic must equal the authenticated actor's clinic.
   source: apps/api/src/access/access.ts

@@ -49,6 +49,7 @@ async function mock(context) {
     if (path === 'session' && state.expired) return send({}, 401);
     if (path === 'session')
       return send({ ...member, expiresAt: new Date(Date.now() + 900000).toISOString() });
+    if (path === 'care-catalogue') return send({}, 404);
     if (path === 'appointments') return send([visit]);
     if (path === 'practitioners') return send([doctor]);
     if (['slots', 'availability'].includes(path)) return send([]);

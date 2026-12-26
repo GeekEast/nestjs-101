@@ -40,8 +40,33 @@ async function mock(page, mode = 'normal', team = doctors, openings = times) {
     expect(req.headers()['x-clinic']).toBe('north');
     if (url.pathname === '/api/auth/session')
       return reply({ ...patient, expiresAt: new Date(Date.now() + 900000).toISOString() });
+    if (url.pathname === '/api/care-catalogue')
+      return mode === 'hybrid'
+        ? reply({
+            organization: { id: 'north' },
+            services: [
+              {
+                id: 'general',
+                name: 'General consultation',
+                durationMinutes: 30,
+                feeCents: 8000,
+                options: [
+                  { mode: 'video', id: 'video', quote: 'v' },
+                  { mode: 'phone', id: 'phone', quote: 'p' },
+                  ...['Harbour', 'Park'].map((name) => ({
+                    id: name,
+                    quote: 'quote-' + name,
+                    mode: 'in_person',
+                    location: { name, address: name + ' Street' },
+                  })),
+                ],
+              },
+            ],
+          })
+        : reply({}, 404);
     if (url.pathname === '/api/practitioners') return reply(team);
     if (url.pathname === '/api/slots') {
+      if (mode === 'hybrid' && url.searchParams.get('optionId') !== 'Park') return reply([]);
       const id = url.searchParams.get('doctorId');
       return reply(
         slots.filter(
@@ -77,7 +102,11 @@ async function mock(page, mode = 'normal', team = doctors, openings = times) {
       return reply({ ...previous, status: 'cancelled' }, 201);
     }
     expect(url.pathname).toBe('/api/appointments');
-    expect(req.postDataJSON()).toEqual({ slotId: 'time0', patientId: 'person' });
+    expect(req.postDataJSON()).toEqual({
+      slotId: 'time0',
+      patientId: 'person',
+      ...(mode === 'hybrid' ? { optionId: 'Park', quote: 'quote-Park' } : {}),
+    });
     if (mode === 'conflict') {
       slots = times.slice(1);
       return reply({}, 409);
@@ -85,6 +114,17 @@ async function mock(page, mode = 'normal', team = doctors, openings = times) {
     appointments = [
       {
         ...times[0],
+        ...(mode === 'hybrid'
+          ? {
+              terms: {
+                optionId: 'Park',
+                mode: 'in_person',
+                serviceName: 'General consultation',
+                cents: 8000,
+                location: { name: 'Park', address: 'Park Street' },
+              },
+            }
+          : {}),
         id: 'visit',
         slotId: 'time0',
         patientId: patient.id,
@@ -589,4 +629,26 @@ test('an unsuccessful session recheck hides and discards the booking review', as
   resume();
   await button(page, 'Try again').click();
   await expect(button(page, 'Review booking')).toBeDisabled();
+});
+
+test('review and book the selected practice at the quoted fee on a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await mock(page, 'hybrid');
+  await page.goto(booking);
+  await expect(page.getByRole('radio', { name: 'Video' })).toBeChecked();
+  await page.getByRole('radio', { name: 'In person' }).click();
+  await page.getByLabel('Practice location').selectOption('Park');
+  await button(page, 'Select earliest').click();
+  await button(page, 'Review booking').click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('Park Street');
+  await expect(dialog).toContainText('$80.00 AUD');
+  await button(page, 'Confirm booking').click();
+  await expect(page.locator('.scheduled-visit')).toContainText('Park Street');
+  await button(page, 'Reschedule').click();
+  await expect(page.getByRole('radio')).toHaveCount(0);
+  await expect(page.getByText('No available times')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+    375,
+  );
 });

@@ -6,9 +6,9 @@ These are responsibility boundaries within a modular monolith. The [workspace gr
 |---|---|---|---|
 | Identity and directory | Clinic membership, account credentials, roles and intake profile | Verified actor and scoped profile lookup | Appointment capacity or payment |
 | [Service catalogue](../decisions/0034-hybrid-catalogue.md) | Organization metadata, physical locations, services and supported options, provisioned by migration | Read-only catalogue in the verified clinic | Practitioner availability, appointment capacity or fee settlement |
-| Scheduling | Slot publication and withdrawal, assigned practitioner, appointment snapshot and fact versions | Clinician week, appointment commands, history and versioned facts | Permission to read notes or whether an invoice is paid |
+| Scheduling | Slot publication and withdrawal, assigned practitioner, offered options, agreed terms, appointment snapshot and fact versions | Clinician week, appointment commands, history and versioned facts | Permission to read notes or whether an invoice is paid |
 | Clinical care | Visit intake, scheduled arrivals, calls, chart contents, patient summaries, mock decisions and document markers | Appointment lock, scoped visit history and completion preconditions | Patient identity, fee settlement or queue order |
-| Billing | Invoice amount at completion, payment and refund transitions | Completion transaction, patient self-service, verified Stripe test sessions and finance claim for staff simulations | Whether a request is clinically approved |
+| Billing | Invoice at completion using the agreed fee or legacy clinic policy, payment and refund transitions | Completion transaction, patient self-service, verified Stripe test sessions and finance claim for staff simulations | Whether a request is clinically approved |
 | Walk-in waiting room | Pending queue entries and the head ticket for a clinic | Join, select by sequence and consume in SQL | Final appointment uniqueness, which belongs to SQL |
 | Activity and notification | Inbox and patient timeline | Appointment facts, local projection or SQS ID | Whether a booking committed |
 | Audit | Append-only application evidence of selected successful operations | Local writes with actor and target | Current appointment status |

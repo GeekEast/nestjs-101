@@ -1,5 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Badge, Button, Card, Dialog, SelectField, Skeleton } from '@careflow/ui';
+import { catalogue, titles, ServicePicker, type Service } from '../booking';
+import {
+  Alert,
+  Toggle,
+  Badge,
+  Button,
+  Card,
+  Dialog,
+  SelectField,
+  Skeleton,
+} from '@careflow/ui';
 import {
   CalendarDays,
   ChevronLeft,
@@ -25,9 +35,16 @@ import {
 import './schedule.css';
 
 type Notice = { tone: 'success' | 'warning' | 'danger'; text: string };
-type Draft = { date: string; start?: string; end?: string };
+type Draft = {
+  serviceId?: string;
+  optionIds?: string[];
+  date: string;
+  start?: string;
+  end?: string;
+};
 function AddAvailability({
   draft,
+  services,
   update,
   days,
   entries,
@@ -35,6 +52,7 @@ function AddAvailability({
   close,
 }: {
   draft: Draft;
+  services?: Service[];
   update: (value: Draft) => void;
   days: string[];
   entries: Entry[];
@@ -44,6 +62,11 @@ function AddAvailability({
   const now = Date.now();
   const today = localDate(now);
   const { date, start, end } = draft;
+  const service = services?.find((s) => s.id === draft.serviceId) ?? services?.[0];
+  const optionIds = service?.options
+    .filter((o) => (draft.optionIds ? draft.optionIds.includes(o.id) : o.mode !== 'in_person'))
+    .map((o) => o.id);
+
   const expired = date < today || (start && Date.parse(start) <= now);
   const options = boundaries(date).filter((v) => Date.parse(v) > now);
 
@@ -73,13 +96,51 @@ function AddAvailability({
           <X size={18} />
         </Button>
       </div>
+      {services && service && optionIds && (
+        <div className="booking-options">
+          <ServicePicker
+            services={services}
+            service={service}
+            select={(s) => update({ ...draft, serviceId: s.id, optionIds: undefined })}
+          />
+          <div className="publish-options" role="group" aria-label="Offered consultation types">
+            {service.options.map((o) => {
+              const pressed = optionIds.includes(o.id);
+              return (
+                <Toggle
+                  key={o.id}
+                  pressed={pressed}
+                  onClick={() => {
+                    const keep = service.options
+                      .filter(
+                        (other) =>
+                          optionIds.includes(other.id) &&
+                          other.id !== o.id &&
+                          !(o.mode === 'in_person' && other.mode === 'in_person'),
+                      )
+                      .map((other) => other.id);
+                    update({ ...draft, optionIds: pressed ? keep : [...keep, o.id] });
+                  }}
+                >
+                  {o.mode === 'in_person' ? o.location.name : titles[o.mode]}
+                </Toggle>
+              );
+            })}
+          </div>
+          <p>
+            Offer remote visits and up to one practice location. Each time can be booked once.
+          </p>
+          {!optionIds.length && <Alert tone="warning">Select at least one visit type.</Alert>}
+        </div>
+      )}
+      {services && !service && <Alert tone="warning">No active services available.</Alert>}
       <div className="range-fields">
         <SelectField
           label="Date"
           autoFocus
           value={date}
           onChange={(e) => {
-            update({ date: e.target.value });
+            update({ ...draft, date: e.target.value, start: undefined, end: undefined });
           }}
         >
           {date < today && (
@@ -101,7 +162,7 @@ function AddAvailability({
               label="Start time"
               value={startsAt}
               onChange={(e) => {
-                update({ date, start: e.target.value });
+                update({ ...draft, start: e.target.value, end: undefined });
               }}
             >
               {starts.map((s) => (
@@ -113,7 +174,7 @@ function AddAvailability({
             <SelectField
               label="End time"
               value={endsAt}
-              onChange={(e) => update({ date, start: startsAt, end: e.target.value })}
+              onChange={(e) => update({ ...draft, start: startsAt, end: e.target.value })}
             >
               {ends.map((s) => (
                 <option value={s} key={s}>
@@ -123,8 +184,8 @@ function AddAvailability({
               ))}
             </SelectField>
             <Button
-              disabled={!!expired || overlaps}
-              onClick={() => submit({ startsAt, endsAt })}
+              disabled={!!expired || overlaps || (!!services && !optionIds?.length)}
+              onClick={() => submit({ startsAt, endsAt, optionIds })}
             >
               Publish {count} {count === 1 ? 'slot' : 'slots'}
             </Button>
@@ -226,7 +287,11 @@ export function ClinicianSchedule({
       : current;
   });
   const [revision, refresh] = useState(0);
-  const [snapshot, setSnapshot] = useState<{ owner: Session; rows: Entry[] }>();
+  const [snapshot, setSnapshot] = useState<{
+    owner: Session;
+    rows: Entry[];
+    services?: Service[];
+  }>();
   const entries = snapshot?.owner === practitioner ? snapshot.rows : undefined;
   const axis = useMemo(
     () => weekAxis(from, entries?.map((e) => e.startsAt) ?? []),
@@ -257,11 +322,19 @@ export function ClinicianSchedule({
   useEffect(() => {
     if (checking) return;
     const ctrl = new AbortController();
-    week(clinic, from, ctrl.signal)
-      .then((rows) => {
+    Promise.all([
+      week(clinic, from, ctrl.signal),
+      catalogue(
+        'clinician',
+        clinic,
+        AbortSignal.any([ctrl.signal, AbortSignal.timeout(10000)]),
+      ),
+    ])
+      .then(([rows, services]) => {
         if (!ctrl.signal.aborted) {
           setSnapshot({
             owner: practitioner,
+            services,
             rows: rows.sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt)),
           });
           setFailed(false);
@@ -449,6 +522,7 @@ export function ClinicianSchedule({
           {draft && (
             <AddAvailability
               draft={draft}
+              services={snapshot?.services}
               update={setDraft}
               entries={entries}
               days={days}
@@ -551,7 +625,13 @@ export function ClinicianSchedule({
                               tabIndex={next === slot ? -1 : undefined}
                             >
                               <strong className="tile-time">{time}</strong>
-                              <span>{next === slot ? 'Next patient' : 'Booked'}</span>
+                              <span>
+                                {slot.terms
+                                  ? (slot.terms.location?.name ?? titles[slot.terms.mode])
+                                  : next === slot
+                                    ? 'Next patient'
+                                    : 'Booked'}
+                              </span>
                               <b>{slot.patientName}</b>
                             </div>
                           );
@@ -585,6 +665,19 @@ export function ClinicianSchedule({
                           >
                             <div>
                               <Badge>{clinics[clinic]}</Badge>
+                              <p>
+                                {snapshot?.services
+                                  ?.flatMap((s) =>
+                                    s.options
+                                      .filter((o) => slot.optionIds?.includes(o.id))
+                                      .map((o) =>
+                                        o.mode === 'in_person'
+                                          ? o.location.name
+                                          : titles[o.mode],
+                                      ),
+                                  )
+                                  .join(' · ')}
+                              </p>
                               <p>
                                 {dateLabel(date)} · {time}
                               </p>

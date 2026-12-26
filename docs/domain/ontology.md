@@ -24,7 +24,7 @@ erDiagram
 
 ## Interpret the relationships
 
-- In protected care labs, the clinic key identifies an organization. Locations never partition member identities. A service may support remote care and several physical sites. A remote option has no location. See [ADR 0034](../decisions/0034-hybrid-catalogue.md) for the service-first booking plan. Current slots and historical visits carry no mode.
+- In protected care labs, the clinic key identifies an organization. Locations never partition member identities. A service may support remote care and several physical sites. A remote option has no location. See [ADR 0034](../decisions/0034-hybrid-catalogue.md) for the service-first booking plan. [Hybrid availability](../decisions/0035-hybrid-booking.md) offers several options on one slot. The appointment retains the selected terms. Visits predating these terms remain unspecified.
 - A slot may be referenced by many cancelled appointments and at most one non-cancelled appointment. A move changes the snapshot's slot. Earlier slots remain in the ordered facts. Every active visit requires a published slot. The clinician can withdraw an unoccupied future time and republish it with the same ID.
 - A patient member and a practitioner member are distinct roles. A practitioner signing into another clinic gets a distinct identity. No global patient or practitioner identifier links the two organizations.
 - An arrival tracks attendance on an existing appointment. A call reserves one clinician until release, withdrawal, a move, cancellation or completion. Neither check-in nor call changes the booking version. The assigned clinician starts the called visit.

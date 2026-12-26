@@ -1,3 +1,4 @@
+import { VisitTerms } from '../booking';
 import { useEffect, useState } from 'react';
 import { createApiClient, type components } from '@careflow/api-client';
 import { Alert, Button, Skeleton } from '@careflow/ui';
@@ -95,6 +96,7 @@ function VisitDetail({ row, member, recheck }: Access & { row: RecordRow }) {
   return (
     <>
       <p className="visit-meta">Appointment · {date.format(new Date(row.startsAt))}</p>
+      <VisitTerms terms={row.terms} />
       <SharedText summary={chart.summary} followUp={chart.followUp} />
       <PrescriptionOutcome status={chart.prescription} />
       {chart.intake && (
@@ -113,6 +115,7 @@ function VisitDetail({ row, member, recheck }: Access & { row: RecordRow }) {
             member.clinic +
             '&doctorId=' +
             encodeURIComponent(row.doctorId) +
+            (row.terms ? '&optionId=' + encodeURIComponent(row.terms.optionId) : '') +
             '#book-title'
           }
         >

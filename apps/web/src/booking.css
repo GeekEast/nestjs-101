@@ -1,0 +1,51 @@
+.booking-options {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.service-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.service-line span,
+.visit-terms {
+  color: var(--color-muted);
+  font-size: 0.92rem;
+}
+.visit-terms strong {
+  color: var(--color-ink);
+}
+.booking-options [role='radiogroup'],
+.publish-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(148px, 100%), 1fr));
+  gap: 10px;
+}
+.booking-options .cf-choice {
+  gap: 10px;
+  padding: 12px 14px;
+}
+.publish-options button {
+  padding: 8px 12px;
+}
+.add-hours .booking-options {
+  margin-block: 16px;
+}
+@media (max-width: 560px) {
+  .booking-options [role='radiogroup'] {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .booking-options .cf-choice {
+    flex-direction: column;
+    justify-content: center;
+    padding: 10px 2px;
+    gap: 6px;
+    font-size: 0.88rem;
+  }
+  .booking-options .cf-choice > span:last-child {
+    display: none;
+  }
+}

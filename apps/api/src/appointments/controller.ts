@@ -9,13 +9,15 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { Current, Needs } from '../access/access';
-import { AppointmentFilter, BookInput, RescheduleInput } from '../dto';
+import { AppointmentFilter, BookingRef, BookInput, RescheduleInput } from '../dto';
 import { kinds } from '@careflow/contracts';
 import { Actor } from './domain';
 import { AppointmentHistory, ChangeAppointment } from './handlers';
 import { Appointments } from './port';
+import { TermsView } from '../terms-view';
 
-class AppointmentView extends BookInput {
+class AppointmentView extends BookingRef {
+  @ApiPropertyOptional() terms?: TermsView;
   @ApiPropertyOptional({ enum: ['draft', 'submitted'] }) intakeStatus?: 'draft' | 'submitted';
   @ApiProperty({ format: 'uuid' }) id!: string;
   @ApiProperty() clinic!: string;
@@ -25,7 +27,9 @@ class AppointmentView extends BookInput {
   @ApiProperty({ enum: ['scheduled', 'cancelled', 'in_progress', 'completed'] })
   status!: string;
 }
-class EventView extends BookInput {
+class EventView extends BookingRef {
+  @ApiPropertyOptional({ enum: [2], type: 'integer' }) schemaVersion?: 2;
+  @ApiPropertyOptional() terms?: TermsView;
   @ApiProperty() clinic!: string;
   @ApiProperty({ format: 'uuid' }) appointmentId!: string;
   @ApiProperty({ format: 'uuid' }) eventId!: string;
@@ -57,6 +61,8 @@ export class AppointmentsController {
       new ChangeAppointment(actor, {
         kind: 'booked',
         patientId: body.patientId,
+        optionId: body.optionId,
+        quote: body.quote,
         slotId: body.slotId,
       }),
     );

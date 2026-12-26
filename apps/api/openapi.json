@@ -932,6 +932,16 @@
             }
           },
           {
+            "name": "optionId",
+            "required": false,
+            "in": "query",
+            "description": "Only matching openings. Omit for legacy times without terms.",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
             "name": "doctorId",
             "required": false,
             "in": "query",
@@ -2806,9 +2816,92 @@
           "claims"
         ]
       },
+      "CareLocation": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "address": {
+            "type": "string"
+          },
+          "timeZone": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "address",
+          "timeZone"
+        ]
+      },
+      "TermsView": {
+        "type": "object",
+        "properties": {
+          "optionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "serviceId": {
+            "type": "string"
+          },
+          "serviceName": {
+            "type": "string"
+          },
+          "durationMinutes": {
+            "type": "integer",
+            "enum": [
+              30
+            ]
+          },
+          "cents": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "currency": {
+            "type": "string",
+            "enum": [
+              "AUD"
+            ]
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "video",
+              "phone",
+              "in_person"
+            ]
+          },
+          "location": {
+            "$ref": "#/components/schemas/CareLocation"
+          }
+        },
+        "required": [
+          "optionId",
+          "serviceId",
+          "serviceName",
+          "durationMinutes",
+          "cents",
+          "currency",
+          "mode"
+        ]
+      },
       "ScheduleEntry": {
         "type": "object",
         "properties": {
+          "optionIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "terms": {
+            "$ref": "#/components/schemas/TermsView"
+          },
           "id": {
             "type": "string",
             "format": "uuid"
@@ -2831,6 +2924,12 @@
       "RangeInput": {
         "type": "object",
         "properties": {
+          "optionIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "startsAt": {
             "type": "string",
             "format": "date-time",
@@ -3053,6 +3152,13 @@
           "patientId": {
             "type": "string",
             "format": "uuid"
+          },
+          "optionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "quote": {
+            "type": "string"
           }
         },
         "required": [
@@ -3070,6 +3176,9 @@
           "patientId": {
             "type": "string",
             "format": "uuid"
+          },
+          "terms": {
+            "$ref": "#/components/schemas/TermsView"
           },
           "intakeStatus": {
             "type": "string",
@@ -3127,6 +3236,15 @@
           "patientId": {
             "type": "string",
             "format": "uuid"
+          },
+          "schemaVersion": {
+            "type": "integer",
+            "enum": [
+              2
+            ]
+          },
+          "terms": {
+            "$ref": "#/components/schemas/TermsView"
           },
           "clinic": {
             "type": "string"
@@ -3216,6 +3334,14 @@
       "RemoteOption": {
         "type": "object",
         "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "quote": {
+            "type": "string",
+            "description": "Review token for the current service, mode, location and AUD fee."
+          },
           "mode": {
             "type": "string",
             "enum": [
@@ -3225,35 +3351,22 @@
           }
         },
         "required": [
-          "mode"
-        ]
-      },
-      "CareLocation": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          },
-          "address": {
-            "type": "string"
-          },
-          "timeZone": {
-            "type": "string"
-          }
-        },
-        "required": [
           "id",
-          "name",
-          "address",
-          "timeZone"
+          "quote",
+          "mode"
         ]
       },
       "InPersonOption": {
         "type": "object",
         "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "quote": {
+            "type": "string",
+            "description": "Review token for the current service, mode, location and AUD fee."
+          },
           "mode": {
             "type": "string",
             "enum": [
@@ -3265,6 +3378,8 @@
           }
         },
         "required": [
+          "id",
+          "quote",
           "mode",
           "location"
         ]
@@ -3295,6 +3410,10 @@
       "HealthcareService": {
         "type": "object",
         "properties": {
+          "feeCents": {
+            "type": "integer",
+            "minimum": 1
+          },
           "id": {
             "type": "string"
           },
@@ -3323,6 +3442,7 @@
           }
         },
         "required": [
+          "feeCents",
           "id",
           "name",
           "durationMinutes",
@@ -3763,6 +3883,9 @@
       "VisitRecord": {
         "type": "object",
         "properties": {
+          "terms": {
+            "$ref": "#/components/schemas/TermsView"
+          },
           "id": {
             "type": "string",
             "format": "uuid"

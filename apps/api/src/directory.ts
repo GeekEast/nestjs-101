@@ -112,6 +112,15 @@ export class Directory {
       .andWhere(
         `NOT EXISTS (SELECT 1 FROM appointments a WHERE a.clinic=s.clinic AND a."slotId"=s.id AND a.status <> 'cancelled')`,
       );
+    if (filter.optionId)
+      query.andWhere(
+        `:optionId=ANY(s.option_ids) AND EXISTS (
+      SELECT 1 FROM service_options o JOIN healthcare_services h ON h.clinic=o.clinic AND h.id=o.service_id
+      LEFT JOIN locations l ON l.clinic=o.clinic AND l.id=o.location_id
+      WHERE o.clinic=s.clinic AND o.id=:optionId AND h.active AND (o.location_id IS NULL OR l.active))`,
+        { optionId: filter.optionId },
+      );
+    else query.andWhere('cardinality(s.option_ids)=0');
     if (filter.doctorId) query.andWhere('s.doctorId=:id', { id: filter.doctorId });
     return query
       .orderBy('s.startsAt', 'ASC')

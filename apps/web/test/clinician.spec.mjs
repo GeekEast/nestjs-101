@@ -30,6 +30,29 @@ async function mock(page, options = {}) {
         ).toISOString(),
       });
     }
+    if (url.pathname === '/api/care-catalogue')
+      return options.hybrid
+        ? send({
+            organization: { id: 'north' },
+            services: [
+              {
+                id: 'general',
+                name: 'General consultation',
+                feeCents: 8000,
+                durationMinutes: 30,
+                options: [
+                  { mode: 'video', id: 'v' },
+                  { mode: 'phone', id: 'p' },
+                  ...['Harbour', 'Park'].map((name) => ({
+                    mode: 'in_person',
+                    id: name,
+                    location: { name },
+                  })),
+                ],
+              },
+            ],
+          })
+        : send({}, 404);
     expect(url.pathname.startsWith('/api/clinician/availability')).toBe(true);
     if (req.method() === 'GET') return send(rows);
     writes.push([req.method(), url.pathname, req.postDataJSON()]);
@@ -209,4 +232,19 @@ test('a new overlapping slot blocks a restored draft', async ({ page }) => {
   await expect(button(page, 'Publish 6 slots')).toBeDisabled();
   await expect(page.getByText(/range overlaps/)).toBeVisible();
   expect(writes).toEqual([]);
+});
+
+test('offers one practice alongside remote modes on a shared range', async ({ page }) => {
+  const writes = await mock(page, { hybrid: true });
+  await button(page, 'Add availability').click();
+  await button(page, 'Video').click();
+  await button(page, 'Phone').click();
+  await expect(button(page, 'Publish 6 slots')).toBeDisabled();
+  await button(page, 'Video').click();
+  await button(page, 'Harbour').click();
+  await button(page, 'Park').click();
+  await expect(button(page, 'Harbour')).toHaveAttribute('aria-pressed', 'false');
+  await button(page, 'Publish 6 slots').click();
+  await expect(page.getByText('Availability published.')).toBeVisible();
+  expect(writes[0][2].optionIds).toEqual(['v', 'Park']);
 });

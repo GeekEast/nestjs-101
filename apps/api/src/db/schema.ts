@@ -1,5 +1,5 @@
 import { Column, Entity, MigrationInterface, PrimaryColumn, QueryRunner } from 'typeorm';
-import type { Clinic } from '@careflow/contracts';
+import type { BookingTerms, Clinic } from '@careflow/contracts';
 import type { Role, Status, Appointment, Chart } from '../appointments/domain';
 
 @Entity('members')
@@ -17,6 +17,7 @@ export class Member {
 
 @Entity('slots')
 export class Slot {
+  @Column('uuid', { name: 'option_ids', array: true, select: false }) optionIds!: string[];
   @PrimaryColumn('uuid') id!: string;
   @Column('text') clinic!: Clinic;
   @Column('uuid') doctorId!: string;
@@ -25,6 +26,14 @@ export class Slot {
 
 @Entity('appointments')
 export class Visit implements Appointment {
+  @Column('jsonb', {
+    nullable: true,
+    transformer: {
+      to: (terms?: BookingTerms) => terms,
+      from: (terms: BookingTerms | null) => terms ?? undefined,
+    },
+  })
+  terms?: BookingTerms;
   @PrimaryColumn('uuid') id!: string;
   @Column('text') clinic!: Clinic;
   @Column('uuid') patientId!: string;
@@ -332,6 +341,56 @@ export class HybridCatalogue1780000000010 implements MigrationInterface {
   }
 }
 
+export class HybridBooking1780000000011 implements MigrationInterface {
+  async up(q: QueryRunner) {
+    await q.query(`
+ALTER TABLE healthcare_services ADD COLUMN fee_cents integer CHECK (fee_cents>0);
+UPDATE healthcare_services SET fee_cents=CASE WHEN clinic='south' THEN 6500 ELSE 8000 END;
+ALTER TABLE healthcare_services ALTER COLUMN fee_cents SET NOT NULL;
+ALTER TABLE service_options ADD COLUMN id uuid NOT NULL DEFAULT gen_random_uuid() UNIQUE;
+ALTER TABLE slots ADD COLUMN option_ids uuid[] NOT NULL DEFAULT '{}';
+ALTER TABLE appointments ADD COLUMN terms jsonb;
+
+-- Older writers cannot silently turn a hybrid opening into an unspecified visit.
+CREATE FUNCTION enforce_slot_option() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE offered uuid[];
+BEGIN
+ SELECT option_ids INTO offered FROM slots WHERE clinic=NEW.clinic AND id=NEW."slotId" FOR SHARE;
+ IF (NEW.terms IS NULL AND cardinality(offered)>0)
+ OR (NEW.terms IS NOT NULL AND ((NEW.terms->>'optionId')::uuid=ANY(offered)) IS NOT TRUE)
+ OR (TG_OP='UPDATE' AND OLD.terms IS DISTINCT FROM NEW.terms) THEN
+ RAISE EXCEPTION 'Incompatible booking' USING ERRCODE='23514',CONSTRAINT='visit_option';
+ END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER check_slot_option BEFORE INSERT OR UPDATE OF "slotId",terms ON appointments
+ FOR EACH ROW EXECUTE FUNCTION enforce_slot_option();
+
+CREATE FUNCTION enforce_invoice_fee() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+ IF EXISTS(SELECT FROM appointments WHERE clinic=NEW.clinic AND id=NEW.appointment_id
+ AND (terms->>'cents')::integer <> NEW.cents) THEN
+ RAISE EXCEPTION 'Invoice differs from agreed fee' USING ERRCODE='23514',CONSTRAINT='invoice_fee';
+ END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER check_invoice_fee BEFORE INSERT OR UPDATE OF cents ON invoices
+ FOR EACH ROW EXECUTE FUNCTION enforce_invoice_fee();
+`);
+  }
+  async down(q: QueryRunner) {
+    await q.query(`
+DROP TRIGGER check_invoice_fee ON invoices;
+DROP FUNCTION enforce_invoice_fee();
+DROP TRIGGER check_slot_option ON appointments;
+DROP FUNCTION enforce_slot_option();
+ALTER TABLE appointments DROP COLUMN terms;
+ALTER TABLE slots DROP COLUMN option_ids;
+ALTER TABLE service_options DROP COLUMN id;
+ALTER TABLE healthcare_services DROP COLUMN fee_cents;`);
+  }
+}
+
 export function databaseOptions(url: string) {
   return {
     type: 'postgres' as const,
@@ -349,6 +408,7 @@ export function databaseOptions(url: string) {
       SandboxCheckout1780000000008,
       CheckoutPolling1780000000009,
       HybridCatalogue1780000000010,
+      HybridBooking1780000000011,
     ],
     poolSize: 5,
     connectTimeoutMS: 3000,

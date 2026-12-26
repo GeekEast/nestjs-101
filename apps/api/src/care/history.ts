@@ -1,13 +1,15 @@
 import { Controller, Get, Query } from '@nestjs/common';
 import { IQueryHandler, QueryBus, QueryHandler } from '@nestjs/cqrs';
-import { ApiOkResponse, ApiProperty, ApiTags } from '@nestjs/swagger';
+import { ApiOkResponse, ApiPropertyOptional, ApiProperty, ApiTags } from '@nestjs/swagger';
 import { DataSource } from 'typeorm';
 import { Current, Roles } from '../access/access';
 import type { Actor } from '../appointments/domain';
 import { Page } from '../dto';
 import { sampleClinicians } from '../db/sample-schedule';
 
+import { TermsView } from '../terms-view';
 class VisitRecord {
+  @ApiPropertyOptional() terms?: TermsView;
   @ApiProperty({ format: 'uuid' }) id!: string;
   @ApiProperty({ format: 'uuid' }) doctorId!: string;
   @ApiProperty() name!: string;
@@ -31,7 +33,7 @@ export class VisitHistory implements IQueryHandler<ListVisits> {
     // the list and authorize the audited chart read separately on expansion.
     const rows: (VisitRecord & { handle: string })[] = await this.db.query(
       `
-      SELECT a.id,a."doctorId",a."startsAt",a.status,m.name,m.handle,
+      SELECT a.id,a."doctorId",a."startsAt",a.status,a.terms,m.name,m.handle,
         (f.payload->>'at')::timestamptz AS "completedAt"
       FROM appointments a
       JOIN facts f ON f.clinic=a.clinic AND f.appointment_id=a.id AND f.version=a.version
@@ -42,7 +44,8 @@ export class VisitHistory implements IQueryHandler<ListVisits> {
     `,
       [actor.clinic, actor.id, page.limit, page.offset],
     );
-    return rows.map(({ handle, ...row }) => ({
+    return rows.map(({ handle, terms, ...row }) => ({
+      ...(terms ? { terms } : {}),
       ...row,
       name: patient ? (sampleClinicians.get(handle)?.name ?? row.name) : row.name,
     }));
