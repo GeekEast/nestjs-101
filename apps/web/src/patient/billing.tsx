@@ -1,0 +1,261 @@
+import { useEffect, useRef, useState } from 'react';
+import { createApiClient, type components } from '@careflow/api-client';
+import { Alert, Badge, Button, Dialog, Skeleton } from '@careflow/ui';
+import { ArrowLeft, ArrowRight, RefreshCw } from 'lucide-react';
+import { clinicFromUrl, type Session } from './identity';
+import './billing.css';
+
+const api = createApiClient('patient');
+type Invoice = components['schemas']['PatientInvoice'];
+type Notice = { tone: 'success' | 'warning'; text: string };
+const size = 8;
+const price = new Intl.NumberFormat('en-AU', { style: 'currency', currency: 'AUD' });
+const visitDate = new Intl.DateTimeFormat('en-AU', {
+  dateStyle: 'medium',
+  timeStyle: 'short',
+  timeZone: 'Australia/Sydney',
+});
+
+export function BillingLink() {
+  return (
+    <a className="room-link" href={'/patient?clinic=' + clinicFromUrl() + '&view=billing'}>
+      Billing <ArrowRight size={16} aria-hidden />
+    </a>
+  );
+}
+
+function valid(row: Invoice) {
+  return (
+    row.appointmentId &&
+    row.clinician &&
+    Number.isFinite(Date.parse(row.startsAt)) &&
+    Number.isSafeInteger(row.cents) &&
+    row.cents > 0 &&
+    (row.status === 'pending'
+      ? row.channel === null
+      : ['paid', 'refunded'].includes(row.status) &&
+        (row.channel === 'card' || row.channel === 'medicare'))
+  );
+}
+
+type Access = { member: Session; recheck: () => void };
+export function Billing({ member, checking, recheck }: Access & { checking: boolean }) {
+  return (
+    <main className="billing">
+      <a className="room-link" href={'/patient?clinic=' + member.clinic}>
+        <ArrowLeft size={16} aria-hidden /> My appointments
+      </a>
+      {checking ? (
+        <Skeleton label="Checking your session" />
+      ) : (
+        <Invoices member={member} recheck={recheck} />
+      )}
+    </main>
+  );
+}
+
+function Invoices({ member, recheck }: Access) {
+  const [rows, setRows] = useState<Invoice[]>();
+  const [error, setError] = useState(false);
+  const [page, setPage] = useState(0);
+  const [reload, setReload] = useState(0);
+  const [notice, setNotice] = useState<Notice>();
+  const [saving, setSaving] = useState(false);
+  const payment = useRef<AbortController | null>(null);
+  const title = useRef<HTMLHeadingElement>(null);
+  useEffect(() => () => payment.current?.abort(), []);
+  useEffect(() => {
+    const ctrl = new AbortController();
+    api
+      .GET('/invoices', {
+        params: {
+          header: { 'x-clinic': member.clinic },
+          query: { limit: size + 1, offset: size * page },
+        },
+        signal: AbortSignal.any([ctrl.signal, AbortSignal.timeout(10000)]),
+      })
+      .then(({ response, data }) => {
+        if (ctrl.signal.aborted) return;
+        if ([401, 403].includes(response.status)) return recheck();
+        if (!response.ok || !Array.isArray(data) || !data.every(valid))
+          throw Error('Invalid invoice list');
+        setRows(data);
+      })
+      .catch(() => {
+        if (!ctrl.signal.aborted) setError(true);
+      });
+    return () => ctrl.abort();
+  }, [member.clinic, page, reload, recheck]);
+
+  function refresh(next = page, message?: Notice) {
+    setNotice(message);
+    setRows(undefined);
+    setError(false);
+    setPage(next);
+    setReload((n) => n + 1);
+    title.current?.focus();
+  }
+
+  async function pay(row: Invoice) {
+    if (payment.current) return;
+    const ctrl = new AbortController();
+    payment.current = ctrl;
+    setNotice(undefined);
+    setSaving(true);
+    let message: Notice = {
+      tone: 'warning',
+      text: 'We could not confirm the payment. Check the latest invoice status before trying again.',
+    };
+    try {
+      const { response } = await api.POST('/invoices/{id}/simulate-payment', {
+        params: { header: { 'x-clinic': member.clinic }, path: { id: row.appointmentId } },
+        body: { channel: 'card' },
+        signal: AbortSignal.any([ctrl.signal, AbortSignal.timeout(10000)]),
+      });
+      if (ctrl.signal.aborted) return;
+      if ([401, 403].includes(response.status)) return recheck();
+      if (response.status === 204)
+        message = {
+          tone: 'success',
+          text:
+            'Paid ' +
+            price.format(row.cents / 100) +
+            ' for your visit with ' +
+            row.clinician +
+            '. No money was charged.',
+        };
+      else if (response.status === 409)
+        message = {
+          tone: 'warning',
+          text: 'This invoice has changed. Check its latest status below.',
+        };
+    } catch {
+      // The transaction may have committed. Only repeat the read.
+    }
+    if (ctrl.signal.aborted) return;
+    payment.current = null;
+    setSaving(false);
+    refresh(0, message);
+  }
+
+  const visible = rows?.slice(0, size);
+  const due = visible?.filter((row) => row.status === 'pending');
+  const history = visible?.filter((row) => row.status !== 'pending');
+  function line(row: Invoice) {
+    const amount = price.format(row.cents / 100);
+    const date = visitDate.format(new Date(row.startsAt));
+    return (
+      <li className="bill-line" key={row.appointmentId}>
+        <div className="bill-visit">
+          <strong>{row.clinician}</strong>
+          <time dateTime={row.startsAt}>{date}</time>
+        </div>
+        <span className="bill-amount">{amount}</span>
+        {row.status === 'pending' ? (
+          <Dialog
+            trigger={
+              <Button
+                disabled={saving}
+                aria-label={'Review payment for ' + row.clinician + ', ' + date}
+              >
+                Review payment
+              </Button>
+            }
+            title="Confirm simulated payment"
+            description="This uses a demo card. No money will be charged."
+            confirm={'Simulate payment of ' + amount}
+            cancel="Go back"
+            onConfirm={() => void pay(row)}
+          >
+            <div className="bill-review">
+              <strong>{row.clinician}</strong>
+              <span>{date} · Sydney time</span>
+              <div>
+                <span>Consultation</span>
+                <strong>{amount} AUD</strong>
+              </div>
+            </div>
+          </Dialog>
+        ) : (
+          <div className="bill-result">
+            <Badge tone={row.status === 'paid' ? 'success' : 'neutral'}>
+              {row.status === 'paid' ? 'Paid' : 'Refunded'}
+            </Badge>
+            <span>{row.channel === 'card' ? 'Demo card' : 'Demo Medicare'}</span>
+          </div>
+        )}
+      </li>
+    );
+  }
+
+  return (
+    <>
+      <div className="bill-heading">
+        <h1 ref={title} className="cf-title" tabIndex={-1}>
+          Billing
+        </h1>
+        <Button variant="ghost" onClick={() => refresh()} disabled={saving || !rows}>
+          <RefreshCw size={16} aria-hidden /> Refresh
+        </Button>
+      </div>
+      <p className="bill-note">Simulated payments only. No money changes hands.</p>
+      {saving && <Alert>Confirming simulated payment…</Alert>}
+      {notice && <Alert tone={notice.tone}>{notice.text}</Alert>}
+      {error ? (
+        <div className="bill-retry">
+          <Alert tone="danger">We could not load your invoices.</Alert>
+          <Button onClick={() => refresh(page, notice)}>Try again</Button>
+        </div>
+      ) : !rows ? (
+        <Skeleton label="Loading invoices" />
+      ) : (
+        <>
+          {!rows.length && (
+            <p className="bill-empty">
+              {page
+                ? 'No more invoices.'
+                : 'Your invoices will appear here after a consultation is completed.'}
+            </p>
+          )}
+          {!!due?.length && (
+            <section aria-labelledby="due">
+              <h2 id="due" className="cf-heading">
+                Amount due
+              </h2>
+              <ul className="bill-due">{due.map(line)}</ul>
+            </section>
+          )}
+          {!!history?.length && (
+            <section aria-labelledby="payments">
+              <h2 id="payments" className="cf-heading">
+                Payment history
+              </h2>
+              <ul>{history.map(line)}</ul>
+            </section>
+          )}
+          {!!rows.length && (
+            <p className="bill-caption">Visit dates in Sydney time · All amounts in AUD</p>
+          )}
+          {(page > 0 || rows.length > size) && (
+            <nav aria-label="Invoice pages">
+              <Button
+                variant="secondary"
+                disabled={saving || !page}
+                onClick={() => refresh(page - 1)}
+              >
+                Previous
+              </Button>
+              <Button
+                variant="secondary"
+                disabled={saving || rows.length <= size || (page + 1) * size > 10000}
+                onClick={() => refresh(page + 1)}
+              >
+                Next
+              </Button>
+            </nav>
+          )}
+        </>
+      )}
+    </>
+  );
+}

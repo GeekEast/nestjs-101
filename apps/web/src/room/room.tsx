@@ -3,6 +3,7 @@ import { createApiClient, type components } from '@careflow/api-client';
 import { Alert, Button, Dialog, Skeleton } from '@careflow/ui';
 import { ArrowLeft, ArrowRight, RefreshCw } from 'lucide-react';
 import { currentPortal, type Session } from '../patient/identity';
+import { BillingLink } from '../patient/billing';
 import { RoomIntake } from '../visits/intake';
 import { HistoryLink, PrescriptionOutcome, SharedText } from '../visits/history';
 import './room.css';
@@ -39,6 +40,7 @@ export function RoomLink() {
         Waiting room <ArrowRight size={16} aria-hidden />
       </a>
       <HistoryLink />
+      {currentPortal === 'patient' && <BillingLink />}
     </nav>
   );
 }
@@ -444,7 +446,12 @@ export function WaitingRoom({
               submit={(action) => void act(action, current)}
             />
           )}
-          {finished && <HistoryLink />}
+          {finished && (
+            <nav className="visit-links" aria-label="After your visit">
+              <HistoryLink />
+              <BillingLink />
+            </nav>
+          )}
         </section>
       )}
       {rows && !patient && (

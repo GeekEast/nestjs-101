@@ -81,7 +81,7 @@ The baseline is [57a8266](https://github.com/GeekEast/nestjs-101/commit/57a8266)
 | Preview release record | Generated histories and TLC | [Record tests](../../scripts/platform/preview-record.test.mjs) race two writers on a real Git branch and run four processes at once. [TLA+](../../formal/preview/Release.tla) checks late publications, closure and reopening |
 | Reuse prediction for a preview image | Generated histories with a blind fingerprint | [Shadow tests](../../scripts/platform/preview-shadow.test.mjs) keep the real inputs of every commit apart from its fingerprint and run the added workflow steps against stand-ins. [Content tests](../../scripts/platform/image-content.test.mjs) read archives that tar itself writes |
 | Event replay | Sample streams and bad versions | [Generated histories](../../apps/api/test/domain.property.test.ts) check every snapshot split. Lean proves `replay_append` |
-| Billing conservation | Invoice amount and payment race | [HTTP and SQL](../../test/postgres.test.ts) check immutable cents and one audit per transition. Lean proves `conservation` |
+| Billing conservation | Invoice amount and payment race | [HTTP and SQL](../../test/postgres.test.ts) check patient ownership, immutable cents, retries across replicas and audit rollback. [Browser tests](../../apps/web/test/room.spec.mjs) lose a payment response. Lean proves `conservation` |
 | Refund bound | Single successful refund | [Refund race](../../test/postgres.test.ts) rejects unpaid, repeated and unauthorized refunds. Lean proves `refund_bound` |
 | Authorization policy | Endpoint denials | [Chart role and relationship matrix](../../apps/api/test/domain.property.test.ts), HTTP denials and Lean `chart_policy`, `notes_private` and `draft_hidden` |
 

@@ -20,6 +20,45 @@ import './stories.css';
 export default { title: 'CareFlow/System' } satisfies Meta;
 type Story = StoryObj;
 
+export const PatientBilling: Story = {
+  render: () => (
+    <Page title="Patient billing">
+      <Card>
+        <h2 className="cf-heading">Amount due</h2>
+        <p>Dr Mia Chen · $80.00 AUD</p>
+        <Dialog
+          trigger={<Button>Review payment</Button>}
+          title="Confirm simulated payment"
+          description="This uses a demo card. No money will be charged."
+          confirm="Simulate payment of $80.00"
+          cancel="Go back"
+          onConfirm={() => {}}
+        >
+          <strong>Dr Mia Chen · 7 Jan 2035</strong>
+        </Dialog>
+      </Card>
+      <Alert>Confirming simulated payment…</Alert>
+      <Alert tone="success">
+        Paid $80.00 for your visit with Dr Mia Chen. No money was charged.
+      </Alert>
+      <Card>
+        <h2 className="cf-heading">Payment history</h2>
+        <p>
+          <Badge tone="success">Paid</Badge> Demo card · $80.00
+        </p>
+        <p>
+          <Badge>Refunded</Badge> Demo card · $65.00
+        </p>
+      </Card>
+      <Alert tone="warning">
+        We could not confirm the payment. Check the latest invoice status before trying again.
+      </Alert>
+      <Alert tone="danger">We could not load your invoices.</Alert>
+      <Button variant="secondary">Try again</Button>
+    </Page>
+  ),
+};
+
 export const PrescriptionReview: Story = {
   render: () => (
     <Page title="Prescription review">

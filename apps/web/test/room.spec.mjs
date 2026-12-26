@@ -131,6 +131,110 @@ async function mock(context) {
   return state;
 }
 
+const bill = {
+  appointmentId: visit.id,
+  clinician: doctor.name,
+  startsAt: visit.startsAt,
+  cents: 8000,
+  status: 'pending',
+  channel: null,
+};
+
+test('patients review a simulated payment and recover a lost response without replay', async ({
+  page,
+  context,
+}, info) => {
+  await mock(context);
+  let invoice = bill;
+  let posts = 0;
+  let offline = false;
+  await page.route(/\/api\/invoices[/?]/, (route) => {
+    const req = route.request();
+    expect(req.headers()['x-careflow-portal']).toBe('patient');
+    expect(req.headers()['x-clinic']).toBe('north');
+    if (req.method() === 'GET') {
+      if (offline) return route.abort();
+      return route.fulfill({ json: [invoice] });
+    }
+    expect(new URL(req.url()).pathname).toBe('/api/invoices/visit/simulate-payment');
+    expect(req.postDataJSON()).toEqual({ channel: 'card' });
+    posts++;
+    invoice = { ...bill, status: 'paid', channel: 'card' };
+    offline = true;
+    return route.abort();
+  });
+  await page.goto('/patient?view=history');
+  await page.getByRole('link', { name: 'Billing' }).click();
+  const review = page.getByRole('button', { name: /Review payment/ });
+  await expect(review).toBeVisible();
+  await inspect(page, info, 'billing-due');
+  await page.setViewportSize({ width: 320, height: 760 });
+  await review.click();
+  await expect(page.getByRole('dialog')).toContainText('Dr Mia Chen');
+  await expect(page.getByRole('dialog')).toContainText('$80.00 AUD');
+  await inspect(page, info, 'billing-confirm');
+  await page.keyboard.press('Escape');
+  await expect(review).toBeFocused();
+  expect(posts).toBe(0);
+  await review.click();
+  await button(page, 'Simulate payment of $80.00').click();
+  await expect(page.getByRole('alert')).toContainText('could not load');
+  await expect(review).toHaveCount(0);
+  offline = false;
+  await button(page, 'Try again').click();
+  await expect(page.getByText('Paid', { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(page.getByText('Demo card')).toBeVisible();
+  await expect(review).toHaveCount(0);
+  await inspect(page, info, 'billing-paid');
+  expect(posts).toBe(1);
+});
+
+test('billing handles an empty account, settled pages and a confirmed payment', async ({
+  page,
+  context,
+}, info) => {
+  await mock(context);
+  const rows = [];
+  await page.route(/\/api\/invoices[/?]/, (route) => {
+    const req = route.request();
+    if (req.method() === 'POST') {
+      rows[0] = { ...bill, status: 'paid', channel: 'card' };
+      return route.fulfill({ status: 204 });
+    }
+    const params = new URL(req.url()).searchParams;
+    const from = Number(params.get('offset'));
+    return route.fulfill({ json: rows.slice(from, from + Number(params.get('limit'))) });
+  });
+  await page.goto('/patient');
+  await page.getByRole('link', { name: 'Billing' }).click();
+  await expect(page.getByText(/Your invoices will appear/)).toBeVisible();
+  rows.push(
+    bill,
+    ...Array.from({ length: 8 }, (_, i) => ({
+      ...bill,
+      appointmentId: String(i),
+      status: 'refunded',
+      channel: 'medicare',
+      clinician: 'Dr Example ' + i,
+    })),
+  );
+  await button(page, 'Refresh').click();
+  await expect(page.getByText('Refunded')).toHaveCount(7);
+  await button(page, 'Next').click();
+  await expect(page.getByText('Dr Example 7')).toBeVisible();
+  await expect(page.getByRole('button', { name: /Review payment/ })).toHaveCount(0);
+  await button(page, 'Previous').click();
+  await page.getByRole('button', { name: /Review payment/ }).click();
+  await button(page, 'Simulate payment of $80.00').click();
+  await expect(page.getByText(/No money was charged/)).toBeVisible();
+  await expect(page.getByText('Paid', { exact: true })).toBeVisible();
+  await inspect(page, info, 'billing-history');
+  await page.goto('/clinician?view=history');
+  await expect(page.getByRole('heading', { name: 'Visit history' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Billing' })).toHaveCount(0);
+});
+
 test('a lost request response recovers without replay and a decline is final', async ({
   page,
   context,

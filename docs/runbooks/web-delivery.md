@@ -35,6 +35,17 @@ Switch to a calendar tab during a booking review or while editing a range, then 
 
 Visible room tabs read PostgreSQL through the API every five seconds. **Refresh** requests an immediate read. If a response is lost, check the current state before retrying. Closing a tab does not withdraw a check-in. There is no automatic timeout, video or background notification.
 
+### Patient billing and payments
+
+Use a synthetic patient and the assigned clinician in the same clinic. This lab records simulated full payments only. Never enter payment details.
+
+1. Open **Billing** from the patient appointment screen. A new patient has no invoices. Finish a consultation in the [waiting room](#consultation-waiting-room). Return to **Billing** from the completed room or **Visit history**. Confirm the clinician, Sydney appointment time and amount match the completed visit.
+2. Open **Review payment** in two tabs. Dismiss one dialog with Escape. Reload and check the invoice is still due. Confirm in both tabs. Each should show the same paid invoice on refresh. Only one payment audit entry should exist.
+3. Reload after a lost response. The page reads the current invoices before offering another attempt. Retry a failed read with **Try again**. A paid or refunded row has no payment action. Empty and unavailable states must remain distinct.
+4. Sign in as another synthetic patient. Verify the first patient's invoices are absent. Check the [finance exercise](../labs.md#5-model-a-consultation) for staff-only actions.
+
+Roll out the API before Web. Older Web clients can ignore the added endpoints. With an older API the new list can be unavailable. Roll back Web independently. No schema change, payment provider or data replay is required.
+
 ### Prescription requests and decisions
 
 1. Start a consultation with the same two tabs. As the patient, choose **Request review** and confirm **Send request**. This is optional and available once per active visit.

@@ -1,0 +1,108 @@
+.portal main.billing {
+  display: block;
+  width: min(840px, 91%);
+  min-height: 0;
+  padding-block: 24px 64px;
+  overflow-wrap: anywhere;
+}
+.bill-heading,
+.billing nav,
+.bill-review div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.bill-heading {
+  margin-top: 22px;
+}
+.billing .cf-title {
+  font-size: clamp(2.25rem, 5vw, 3.25rem);
+  letter-spacing: -0.035em;
+}
+.billing .bill-note {
+  color: var(--color-muted);
+  padding: 0;
+  margin: 6px 0 24px;
+}
+.billing .cf-heading {
+  margin: 32px 0 12px;
+  font-size: 1.55rem;
+}
+.bill-due {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-panel);
+  padding-inline: clamp(16px, 3vw, 28px);
+}
+.bill-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 11rem;
+  align-items: center;
+  gap: 16px 32px;
+  padding-block: 22px;
+  font-variant-numeric: tabular-nums;
+  border-top: 1px solid var(--color-border);
+}
+.bill-due .bill-line:first-child {
+  border-top: none;
+}
+.bill-visit,
+.bill-review {
+  display: grid;
+  gap: 4px;
+}
+.bill-visit strong,
+.bill-amount {
+  font-size: 1.15rem;
+  font-weight: 600;
+}
+.bill-due .bill-amount {
+  font-size: 1.5rem;
+}
+.bill-visit time,
+.bill-result,
+.bill-caption,
+.bill-review > span {
+  color: var(--color-muted);
+  font-size: 0.9rem;
+}
+.bill-review div {
+  margin-top: 12px;
+  border-top: 1px solid var(--color-border);
+  padding-top: 16px;
+}
+.bill-result {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.billing .bill-caption,
+.billing .bill-empty {
+  border-top: 1px solid var(--color-border);
+  padding: 18px 0;
+  margin: 22px 0 0;
+}
+.bill-retry {
+  display: grid;
+  justify-items: start;
+  gap: 16px;
+  margin-top: 20px;
+}
+@media (max-width: 680px) {
+  .bill-line {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 14px 10px;
+  }
+  .bill-line button,
+  .bill-result {
+    grid-column: 1 / -1;
+    justify-content: center;
+  }
+  .bill-result {
+    justify-content: flex-start;
+  }
+}

@@ -15,6 +15,21 @@ export async function simulatedReview(id: string) {
 }
 
 // Compile only. No HTTP requests are sent.
+export async function billing() {
+  const client = createApiClient('patient');
+  const header = { 'x-clinic': 'north' } as const;
+  const { data } = await client.GET('/invoices', { params: { header, query: { limit: 8 } } });
+  const invoice = data?.find((row) => row.status === 'pending');
+  if (!invoice) return;
+  const params = { header, path: { id: invoice.appointmentId } };
+  await client.POST('/invoices/{id}/simulate-payment', { params, body: { channel: 'card' } });
+  await client.POST('/invoices/{id}/simulate-payment', {
+    params,
+    // @ts-expect-error Patients cannot choose the invoice amount.
+    body: { channel: 'card', cents: 1 },
+  });
+}
+
 export async function schedule(patientId: string, slotId: string) {
   const client = createApiClient();
   const doctors = await client.GET('/practitioners', {

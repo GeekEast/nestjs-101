@@ -1,21 +1,99 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Post } from '@nestjs/common';
-import { ApiProperty, ApiTags } from '@nestjs/swagger';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Query,
+} from '@nestjs/common';
+import { ApiNoContentResponse, ApiOkResponse, ApiProperty, ApiTags } from '@nestjs/swagger';
 import { IsIn } from 'class-validator';
 import { DataSource } from 'typeorm';
 import { Current, Needs, Roles } from '../access/access';
 import { Actor, RuleViolation } from '../appointments/domain';
 import { visit } from '../db/appointments';
 import { audit } from '../db/audit';
+import { sampleClinicians } from '../db/sample-schedule';
+import { Page } from '../dto';
+
+class PatientInvoice {
+  @ApiProperty({ format: 'uuid' }) appointmentId!: string;
+  @ApiProperty() clinician!: string;
+  @ApiProperty() startsAt!: Date;
+  @ApiProperty({ type: 'integer', minimum: 1 }) cents!: number;
+  @ApiProperty({ enum: ['pending', 'paid', 'refunded'] }) status!:
+    'pending' | 'paid' | 'refunded';
+  @ApiProperty({ type: String, enum: ['card', 'medicare'], nullable: true })
+  channel!: 'card' | 'medicare' | null;
+}
+
+class PatientPayment {
+  @ApiProperty({ enum: ['card'] }) @IsIn(['card']) channel!: 'card';
+}
 
 class Payment {
   @ApiProperty({ enum: ['card', 'medicare'] }) @IsIn(['card', 'medicare']) channel!:
     'card' | 'medicare';
 }
 @ApiTags('Simulated billing')
-@Controller('invoices/:id')
+@Controller('invoices')
 export class BillingController {
   constructor(private readonly db: DataSource) {}
+
   @Get()
+  @Roles('patient')
+  @ApiOkResponse({ type: [PatientInvoice] })
+  async list(@Current() actor: Actor, @Query() page: Page): Promise<PatientInvoice[]> {
+    const rows: (PatientInvoice & { handle: string })[] = await this.db.query(
+      `SELECT i.appointment_id AS "appointmentId", a."startsAt", i.cents, i.status, i.channel,
+              m.name AS clinician, m.handle
+         FROM invoices i
+         JOIN appointments a ON a.clinic=i.clinic AND a.id=i.appointment_id
+         JOIN members m ON m.clinic=a.clinic AND m.id=a."doctorId"
+        WHERE i.clinic=$1 AND a."patientId"=$2
+        ORDER BY (i.status='pending') DESC, a."startsAt" DESC, a.id DESC
+        LIMIT $3 OFFSET $4`,
+      [actor.clinic, actor.id, page.limit, page.offset],
+    );
+    return rows.map(({ handle, ...invoice }) => ({
+      ...invoice,
+      clinician: sampleClinicians.get(handle)?.name ?? invoice.clinician,
+    }));
+  }
+
+  @Post(':id/simulate-payment')
+  @Roles('patient')
+  @HttpCode(204)
+  @ApiNoContentResponse({
+    description: 'This invoice is paid by simulated card, including retries.',
+  })
+  async simulate(
+    @Current() actor: Actor,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: PatientPayment,
+  ) {
+    await this.db.transaction(async (tx) => {
+      // Serialize retries and finance actions on the same invoice. Never lock a stranger's bill.
+      const [invoice]: Pick<PatientInvoice, 'status' | 'channel'>[] = await tx.query(
+        `SELECT i.status, i.channel FROM invoices i
+         JOIN appointments a ON a.clinic=i.clinic AND a.id=i.appointment_id
+         WHERE i.clinic=$1 AND i.appointment_id=$2 AND a."patientId"=$3 FOR UPDATE OF i`,
+        [actor.clinic, id, actor.id],
+      );
+      if (!invoice) throw new RuleViolation('missing');
+      if (invoice.status === 'paid' && invoice.channel === body.channel) return;
+      if (invoice.status !== 'pending') throw new RuleViolation('transition');
+      await tx.query(
+        "UPDATE invoices SET status='paid', channel=$3 WHERE clinic=$1 AND appointment_id=$2",
+        [actor.clinic, id, body.channel],
+      );
+      await audit(tx, actor, 'payment.simulate', id);
+    });
+  }
+
+  @Get(':id')
   @Roles('patient', 'admin')
   async get(@Current() actor: Actor, @Param('id', ParseUUIDPipe) id: string) {
     await visit(this.db.manager, actor, id);
@@ -26,12 +104,12 @@ export class BillingController {
     if (!invoice) throw new RuleViolation('missing');
     return invoice;
   }
-  @Post('pay')
+  @Post(':id/pay')
   @Needs('finance')
   pay(@Current() actor: Actor, @Param('id', ParseUUIDPipe) id: string, @Body() body: Payment) {
     return this.change(actor, id, body.channel);
   }
-  @Post('refund')
+  @Post(':id/refund')
   @Needs('finance')
   refund(@Current() actor: Actor, @Param('id', ParseUUIDPipe) id: string) {
     return this.change(actor, id);

@@ -3,6 +3,7 @@ import { createApiClient, type components } from '@careflow/api-client';
 import { Alert, Button, Skeleton } from '@careflow/ui';
 import { ArrowLeft, ArrowRight, ChevronDown } from 'lucide-react';
 import { IntakeDetails } from './intake';
+import { BillingLink } from '../patient/billing';
 import { currentPortal, clinicFromUrl, type Session } from '../patient/identity';
 import './history.css';
 
@@ -186,10 +187,13 @@ export function VisitHistory({ member, checking, recheck }: Access & { checking:
     );
   return (
     <main className="visit-history">
-      <a className="room-link" href={location.pathname + '?clinic=' + member.clinic}>
-        <ArrowLeft size={16} aria-hidden />
-        {patient ? 'My appointments' : 'My schedule'}
-      </a>
+      <div className="room-heading">
+        <a className="room-link" href={location.pathname + '?clinic=' + member.clinic}>
+          <ArrowLeft size={16} aria-hidden />
+          {patient ? 'My appointments' : 'My schedule'}
+        </a>
+        {patient && <BillingLink />}
+      </div>
       <h1 className="cf-title" id="history-title" tabIndex={-1}>
         Visit history
       </h1>

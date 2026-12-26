@@ -20,7 +20,11 @@ export function selectClinic(clinic: Clinic) {
     location.pathname +
       '?clinic=' +
       clinic +
-      (view === 'waiting' || view === 'history' ? '&view=' + view : ''),
+      (view === 'waiting' ||
+      view === 'history' ||
+      (view === 'billing' && currentPortal === 'patient')
+        ? '&view=' + view
+        : ''),
   );
 }
 

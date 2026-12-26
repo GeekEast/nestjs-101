@@ -817,6 +817,106 @@ test('[CLN-005 CLN-002 IAM-002] one simulated prescription request and one final
   );
 });
 
+test('[BIL-003 BIL-001 IAM-002] patient card retries across replicas settle one owned invoice once', async (t) => {
+  const { http, db, config, cleanups, patient, staff, slot } = await clinic(t, 'care');
+  const replica = await api(config);
+  cleanups.push(() => replica.close());
+  const peer = request(replica.getHttpServer());
+  const owner = await patient();
+  const other = await patient();
+  const south = await patient('south');
+  const doctor = await staff('doctor');
+  const admin = await staff('admin');
+  const list = (who = owner) => http.get('/invoices').set(who.headers);
+  await http.get('/invoices').expect(401);
+  await list(doctor).expect(403);
+  await list().query({ limit: 101 }).expect(400);
+  const { body } = await http
+    .post('/appointments')
+    .set(owner.headers)
+    .send({ patientId: owner.id, slotId: await slot(doctor) })
+    .expect(201);
+  const path = '/appointments/' + body.id;
+  const invoice = '/invoices/' + body.id;
+  const pay = (client = http, who = owner) =>
+    client.post(invoice + '/simulate-payment').set(who.headers);
+  const card = { channel: 'card' };
+  await list().expect(200, []);
+  await pay().send(card).expect(404);
+  const arrival = await http
+    .post(path + '/check-in')
+    .set(owner.headers)
+    .send({ expectedVersion: 1 })
+    .expect(201);
+  await http
+    .post(path + '/call')
+    .set(doctor.headers)
+    .send(arrival.body)
+    .expect(201);
+  await http
+    .post(path + '/start')
+    .set(doctor.headers)
+    .expect(201);
+  await http
+    .post(path + '/notes')
+    .set(doctor.headers)
+    .send({ notes: 'Private' })
+    .expect(201);
+  await http
+    .post(path + '/complete')
+    .set(doctor.headers)
+    .expect(201);
+  const [row] = (await list().expect(200)).body;
+  assert.deepEqual(row, {
+    appointmentId: body.id,
+    clinician: 'Dr Mia Chen',
+    startsAt: '2099-01-01T09:00:00.000Z',
+    cents: 8000,
+    status: 'pending',
+    channel: null,
+  });
+  await list().query({ offset: 1 }).expect(200, []);
+  for (const unauthorized of [other, south]) {
+    await list(unauthorized).expect(200, []);
+    await pay(http, unauthorized).send(card).expect(404);
+  }
+  await pay(http, doctor).send(card).expect(403);
+  await pay()
+    .send({ ...card, cents: 1 })
+    .expect(400);
+  await pay().send({ channel: 'medicare' }).expect(400);
+  await http
+    .post(invoice + '/pay')
+    .set(owner.headers)
+    .send(card)
+    .expect(403);
+  await db.query(
+    "ALTER TABLE audit ADD CONSTRAINT reject_payment CHECK(action <> 'payment.simulate')",
+  );
+  await pay().send(card).expect(500);
+  await list().expect(200, [row]);
+  await db.query('ALTER TABLE audit DROP CONSTRAINT reject_payment');
+  await Promise.all([pay().send(card).expect(204), pay(peer).send(card).expect(204)]);
+  await pay().send(card).expect(204);
+  await list().expect(200, [{ ...row, ...card, status: 'paid' }]);
+  await http
+    .post(invoice + '/refund')
+    .set(owner.headers)
+    .expect(403);
+  await http
+    .post(invoice + '/refund')
+    .set(admin.headers)
+    .expect(201);
+  await pay(peer).send(card).expect(409);
+  await list().expect(200, [{ ...row, ...card, status: 'refunded' }]);
+  assert.deepEqual(
+    await db.query("SELECT actor_id FROM audit WHERE target=$1 AND action='payment.simulate'", [
+      body.id,
+    ]),
+    [{ actor_id: owner.id }],
+  );
+});
+
 test('[CLN-001 CLN-002 BIL-001 BIL-002 IAM-002] assignment, closure, invoice and chart boundaries', async (t) => {
   const { http, db, patient, staff, slot } = await clinic(t, 'care');
   for (const [site, cents] of [
@@ -898,6 +998,11 @@ test('[CLN-001 CLN-002 BIL-001 BIL-002 IAM-002] assignment, closure, invoice and
       (await Promise.all([pay(), pay()])).map((r) => r.status).sort(),
       [201, 409],
     );
+    await http
+      .post(invoice + '/simulate-payment')
+      .set(p.headers)
+      .send({ channel: 'card' })
+      .expect(409);
     assert.deepEqual(
       (await Promise.all([refund(), refund()])).map((r) => r.status).sort(),
       [201, 409],
