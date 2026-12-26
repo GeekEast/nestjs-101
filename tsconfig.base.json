@@ -12,6 +12,7 @@
     "noFallthroughCasesInSwitch": true,
     "sourceMap": true,
     "composite": true,
+    "removeComments": true,
     "declarationMap": true,
     "types": ["node"]
   }
