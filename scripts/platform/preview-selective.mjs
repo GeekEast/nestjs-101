@@ -160,7 +160,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     }
     case 'plan': {
       const choice = plan(
-        branch().read(),
+        branch(process.env.GH_TOKEN).read(),
         number,
         head,
         JSON.parse(process.env.HASHES),

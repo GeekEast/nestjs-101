@@ -44,4 +44,6 @@ The lab keeps PR 19 open with truncated JSON while PR 18 rolls out and closes. I
 
 ## Revisit
 
-The [demo verifier](../runbooks/pr-demos.md) checks the published head and both running digests in record mode. Before a live cutover, restrict the state writer and republish any eligible PR with a legacy JSON-only record. Drain in-flight publications before switching the ApplicationSet and enabling the candidate. Rolling back to the tag renderer requires publishing both legacy tags for each current head first. Neither lab changes a cluster outside kind or changes repository settings.
+The [demo verifier](../runbooks/pr-demos.md) checks the published head and both running digests in record mode. The selective writer uses the same [App and branch rules](../runbooks/private-previews.md#protect-the-state-writer) as the shadow writer and cleanup. The planner reads records with its read-only workflow token.
+
+Before a live cutover, verify the writer boundary and republish any eligible PR with a legacy JSON-only record. Drain in-flight publications before switching the ApplicationSet and enabling the candidate. Rolling back to the tag renderer requires publishing both legacy tags for each current head first. Neither lab changes a cluster outside kind or changes repository settings.

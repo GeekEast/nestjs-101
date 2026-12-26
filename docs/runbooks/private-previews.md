@@ -32,6 +32,14 @@ The lab truncates PR 19's JSON while it stays open. Check that its Pods keep the
 
 The [candidate](../decisions/0030-preview-record-rehearsal.md) uses `preview-set.mjs --records` in the lab only. Keep the operator bootstrap below on the default renderer. The two labs check publication and consumption independently.
 
+## Protect the state writer
+
+Keep the `dev-promotion` environment limited to the `main` branch, with the CareFlow App installed on this repository only. The record and cleanup jobs request Contents write for Git. The normal workflow token reads PRs. Never copy the private key into a branch or a repository secret.
+
+1. Merge the App-backed writer before enforcing the new rule. Drain old runs. On an existing empty branch run `gh workflow run retire-preview-record.yml --ref main -f verify_writer=true`. This performs the normal sweep, then fast-forwards the same empty tree once. The optional check refuses an absent or populated branch. Leave it off for routine cleanup.
+2. In GitHub rulesets, target exactly `refs/heads/preview-state`. Keep the existing deletion and non-fast-forward blocks with no bypass. In a separate active ruleset restrict creation and updates with the installed CareFlow App as the only always-bypass integration. Use the App ID, never the installation or bot user ID.
+3. Repeat the manual verification. Confirm the new commit has the previous tip as its only parent and the tree is unchanged. Check the effective rules and the bypass lists. If the writer fails, pause publication, check the selected App, main restriction and installation permissions, and retry. If necessary disable only the new writer rule while repairing access.
+
 ## Browser acceptance
 
 After the smoke test, follow [PR demos](pr-demos.md) for visible outcomes while the exact head is live. Finish before asking for acceptance. Closing the PR retires its recording target.

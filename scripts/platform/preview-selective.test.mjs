@@ -134,9 +134,20 @@ test('selective mode preserves readiness, gates activation and isolates privileg
   for (const step of publish.steps.filter((s) => /docker (build|push)|pushed-tags/.test(s.run)))
     assert.equal(step.if, "needs.gate.outputs.selective != 'true'");
   assert.equal(commit.if, enabled);
-  assert.deepEqual(commit.permissions, { contents: 'write', 'pull-requests': 'read' });
+  assert.deepEqual(commit.permissions, { contents: 'read', 'pull-requests': 'read' });
+  assert.equal(commit.environment, 'dev-promotion');
+  assert.deepEqual(
+    commit.steps[1],
+    parse(readFileSync(publisher, 'utf8')).jobs.record.steps[1],
+  );
+  assert.equal(commit.steps[2].env.PREVIEW_STATE_TOKEN, '${{ steps.writer.outputs.token }}');
+  assert.equal(commit.steps[2].env.GH_TOKEN, '${{ github.token }}');
+  assert.doesNotMatch(
+    JSON.stringify(plan),
+    /PREVIEW_STATE_TOKEN|PROMOTION_|create-github-app-token/,
+  );
   assert.deepEqual(commit.needs, ['gate', 'publish']);
-  assert.doesNotMatch(JSON.stringify(commit), /artifact|docker|id-token|secrets\.|aws/);
+  assert.doesNotMatch(JSON.stringify(commit), /artifact|docker|id-token|aws/);
   assert.match(
     activate.if,
     /needs.commit.result == 'success' && needs.commit.outputs.result == 'written'/,

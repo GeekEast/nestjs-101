@@ -162,6 +162,21 @@ export function gitStore(remote, directory, branch = 'preview-state') {
         },
       };
     },
+    verifyWriter() {
+      const state = this.read();
+      if (!state.tip || state.list().length)
+        throw Error('Expected an existing empty state branch');
+      const tree = git(['rev-parse', state.tip + '^{tree}']);
+      const commit = git([
+        'commit-tree',
+        tree,
+        '-p',
+        state.tip,
+        '-m',
+        'Verify preview state writer',
+      ]);
+      git(['push', '-q', remote, commit + ':' + ref]);
+    },
     write({ tip }, path, text, message) {
       git(tip ? ['read-tree', tip] : ['read-tree', '--empty']);
       const number = /^previews\/pr-([1-9][0-9]{0,8})\.json$/.exec(path)?.[1];
