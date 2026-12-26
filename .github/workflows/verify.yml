@@ -26,11 +26,13 @@ env:
     docs/decisions/README.md
 
 concurrency:
-  group: verify-${{ github.workflow }}-${{ github.ref }}
+  group: verify-${{ github.workflow }}-${{ github.event.pull_request.state == 'closed' && github.run_id || github.ref }}
   cancel-in-progress: true
 
 jobs:
   verify:
+    # Editing a merged PR can reference a deleted head. Keep open PR metadata checks.
+    if: github.event_name != 'pull_request' || github.event.pull_request.state == 'open'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     outputs:

@@ -19,6 +19,19 @@ test('workspace scripts and CI use the same exact Node.js release', () => {
   assert.equal(setup.with['node-version'], undefined);
 });
 
+test('verify only runs on open PRs and a post-merge edit cannot cancel main', () => {
+  const workflow = parse(readFileSync('.github/workflows/verify.yml', 'utf8'));
+  assert.ok(workflow.on.pull_request.types.includes('edited'));
+  assert.equal(
+    workflow.jobs.verify.if,
+    "github.event_name != 'pull_request' || github.event.pull_request.state == 'open'",
+  );
+  assert.match(
+    workflow.concurrency.group,
+    /github.event.pull_request.state == 'closed' && github.run_id \|\| github.ref/,
+  );
+});
+
 test('pin pulled Compose images and all inputs to the locally built AWS Emulator', () => {
   const { services } = parse(readFileSync('compose.yaml', 'utf8'));
   for (const [name, service] of Object.entries(services)) {
