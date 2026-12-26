@@ -404,6 +404,10 @@ export function Appointments({
   const earliest = data?.slots.find((slot) => !occupied.has(Date.parse(slot.startsAt)));
   const selected = data?.selected;
   const service = data?.services?.find((s) => s.options.some((o) => o.id === selected?.id));
+  // Keep the current option and its layout together until its replacement is ready.
+  const switchingOption =
+    loading && !moving && !!selected && !!filter.optionId && filter.optionId !== selected.id;
+  const showOpenings = !loading || switchingOption;
   const hasVisits = !!data?.visits.length && !moving;
   const next = data?.visits.find((visit) => Date.parse(visit.startsAt) > Date.now());
   return (
@@ -578,7 +582,9 @@ export function Appointments({
                 <RefreshCw size={16} aria-hidden /> Refresh
               </Button>
             </div>
-            {!loading && !moving && !data.visits.length && <p>No scheduled appointments.</p>}
+            {showOpenings && !moving && !data.visits.length && (
+              <p>No scheduled appointments.</p>
+            )}
             {!moving && data.services && selected && (
               <BookingOptions
                 services={data.services}
@@ -591,13 +597,22 @@ export function Appointments({
                 }}
               />
             )}
-            {!moving && filter.optionId && selected && filter.optionId !== selected.id && (
-              <Alert tone="warning">
-                Your previous visit type is unavailable. Review the current options.
-              </Alert>
+            {!loading &&
+              !moving &&
+              filter.optionId &&
+              selected &&
+              filter.optionId !== selected.id && (
+                <Alert tone="warning">
+                  Your previous visit type is unavailable. Review the current options.
+                </Alert>
+              )}
+            {switchingOption && (
+              <span className="sr-only" role="status">
+                Loading appointments
+              </span>
             )}
-            {!loading && earliest && !filter.offset && (
-              <div className="first-opening">
+            {showOpenings && earliest && !filter.offset && (
+              <div className="first-opening" inert={switchingOption}>
                 <div className="visit-doctor">
                   <Portrait doctor={data.directory.get(earliest.doctorId)} />
                   <div>
@@ -649,7 +664,7 @@ export function Appointments({
                   </Choice>
                   {[...data.directory.values()].map((doctor) => {
                     const opening =
-                      !loading &&
+                      showOpenings &&
                       !filter.offset &&
                       data.slots.find(
                         (slot) =>
@@ -674,10 +689,10 @@ export function Appointments({
                 </ChoiceGroup>
               </details>
             )}
-            {loading ? (
+            {!showOpenings ? (
               <Skeleton label="Loading appointments" />
             ) : (
-              <>
+              <div className="opening-results" inert={switchingOption}>
                 {data.slots.length === 0 && (
                   <div className="no-times">
                     <Clock3 aria-hidden size={25} />
@@ -830,7 +845,7 @@ export function Appointments({
                     </Dialog>
                   </div>
                 )}
-              </>
+              </div>
             )}
           </section>
         </div>

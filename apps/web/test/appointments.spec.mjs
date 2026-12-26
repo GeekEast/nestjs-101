@@ -652,3 +652,62 @@ test('review and book the selected practice at the quoted fee on a phone', async
     375,
   );
 });
+
+for (const width of [390, 1280]) {
+  test(`visit type stays anchored while times refresh at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await mock(page, 'hybrid');
+    const slots = Array.from({ length: 18 }, (_, i) => ({
+      ...times[0],
+      id: 'slot' + i,
+      startsAt: new Date(Date.parse(times[0].startsAt) + i * 1800000).toISOString(),
+    }));
+    await page.route('**/api/slots?*', (route) => route.fulfill({ json: slots }));
+    await page.goto(booking);
+    const modes = page.getByRole('radiogroup', { name: 'Consultation type' });
+    const position = () =>
+      modes.evaluate((el) => [el.getBoundingClientRect().top, window.scrollY]);
+    await expect(button(page, 'Select earliest')).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    await page.evaluate(() => window.scrollTo(0, 150));
+    const start = await position();
+    expect(start[1]).toBe(150);
+    for (const name of ['In person', 'Video']) {
+      let release;
+      const waiting = new Promise((resolve) => {
+        release = resolve;
+      });
+      await page.route(
+        '**/api/slots?*',
+        async (route) => {
+          await waiting;
+          await route.fallback();
+        },
+        { times: 1 },
+      );
+      const request = page.waitForRequest('**/api/slots?*');
+      const mode = modes.getByRole('radio', { name });
+      await mode.click();
+      await request;
+      try {
+        expect(await position()).toEqual(start);
+        for (const target of [
+          page.locator('.first-opening button'),
+          page.locator('.opening-times button').first(),
+        ]) {
+          expect(
+            await target.evaluate((el) => {
+              el.focus({ preventScroll: true });
+              return document.activeElement === el;
+            }),
+          ).toBe(false);
+        }
+      } finally {
+        release();
+      }
+      await expect(mode).toBeChecked();
+      await expect(button(page, 'Select earliest')).toBeEnabled();
+      expect(await position()).toEqual(start);
+    }
+  });
+}
