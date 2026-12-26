@@ -18,6 +18,14 @@ Each publication also posts a second comment, **Preview release record · shadow
 
 The record of a PR is `previews/pr-<number>.json` on the `preview-state` branch. Closing the PR or removing `preview` removes it through **Retire preview release record**, which starts after **Retire private preview link** and removes every record whose PR is closed or no longer opted in. A run that fails names the record it could not decide and leaves it. The same cleanup runs daily at 03:17 UTC and removes what was left. To remove it at once, run the workflow by hand on `main` with `gh workflow run retire-preview-record.yml --ref main`. It takes no input and never removes the record of a PR that is open and opted in. GitHub turns the daily run off after 60 days without activity in the repository. Enable the workflow again in the Actions tab. Never edit the branch by hand and never push to it with force. A wrong record is replaced by the next publication.
 
+## Protect the state writer
+
+Keep the `dev-promotion` environment limited to the `main` branch, with the CareFlow App installed on this repository only. The record and cleanup jobs request Contents write for Git. The normal workflow token reads PRs. Never copy the private key into a branch or a repository secret.
+
+1. Merge the App-backed writer before enforcing the new rule. Drain old runs. On an existing empty branch run `gh workflow run retire-preview-record.yml --ref main -f verify_writer=true`. This performs the normal sweep, then fast-forwards the same empty tree once. The optional check refuses an absent or populated branch. Leave it off for routine cleanup.
+2. In GitHub rulesets, target exactly `refs/heads/preview-state`. Keep the existing deletion and non-fast-forward blocks with no bypass. In a separate active ruleset restrict creation and updates with the installed CareFlow App as the only always-bypass integration. Use the App ID, never the installation or bot user ID.
+3. Repeat the manual verification. Confirm the new commit has the previous tip as its only parent and the tree is unchanged. Check the effective rules and the bypass lists. If the writer fails, pause publication, check the selected App, main restriction and installation permissions, and retry. If necessary disable only the new writer rule while repairing access.
+
 ## Browser acceptance
 
 After the smoke test, follow [PR demos](pr-demos.md) for visible outcomes while the exact head is live. Finish before asking for acceptance. Closing the PR retires its recording target.

@@ -7,11 +7,15 @@ on:
     workflows: [Retire private preview link]
     types: [completed]
   # A pull request can change or remove that workflow, and GitHub may not answer when it runs.
-  # The daily run removes what was left behind, and a manual run does the same at once. Both
-  # take no input.
+  # The daily run removes what was left behind, and a manual run does the same at once.
   schedule:
     - cron: '17 3 * * *'
   workflow_dispatch:
+    inputs:
+      verify_writer:
+        type: boolean
+        description: Verify App access with an empty commit on an empty preview-state branch
+        default: false
 
 permissions: {}
 
@@ -20,17 +24,30 @@ jobs:
   # record, and GitHub says which of them are still open and opted in. A manual run can name
   # any branch, and only one for main does anything.
   retire:
+    environment: dev-promotion
     if: github.repository == 'GeekEast/nestjs-101' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
-      contents: write
+      contents: read
       pull-requests: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - id: writer
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ secrets.PROMOTION_CLIENT_ID }}
+          private-key: ${{ secrets.PROMOTION_PRIVATE_KEY }}
+          permission-contents: write
       - name: Remove every record whose pull request is closed or no longer opted in
         env:
+          PREVIEW_STATE_TOKEN: ${{ steps.writer.outputs.token }}
           GH_TOKEN: ${{ github.token }}
         run: node scripts/platform/preview-shadow.mjs retire
+      - name: Verify the writer without creating a release
+        if: github.event_name == 'workflow_dispatch' && inputs.verify_writer
+        env:
+          PREVIEW_STATE_TOKEN: ${{ steps.writer.outputs.token }}
+        run: node scripts/platform/preview-shadow.mjs verify-writer

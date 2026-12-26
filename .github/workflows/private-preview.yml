@@ -230,11 +230,12 @@ jobs:
   # The only job that writes to the repository. It runs the script from main on values that are
   # checked as plain text. It loads no image, downloads no artifact and has no AWS identity.
   record:
+    environment: dev-promotion
     needs: [gate, inspect, publish]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
-      contents: write
+      contents: read
       pull-requests: read
     outputs:
       report: ${{ steps.write.outputs.report }}
@@ -243,9 +244,16 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - id: writer
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ secrets.PROMOTION_CLIENT_ID }}
+          private-key: ${{ secrets.PROMOTION_PRIVATE_KEY }}
+          permission-contents: write
       - name: Check the reuse prediction and write the release record
         id: write
         env:
+          PREVIEW_STATE_TOKEN: ${{ steps.writer.outputs.token }}
           GH_TOKEN: ${{ github.token }}
           NUMBER: ${{ needs.gate.outputs.number }}
           API_FINGERPRINT: ${{ needs.inspect.outputs.api_fingerprint }}
