@@ -1,8 +1,10 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Get,
   HttpCode,
+  Injectable,
   Param,
   ParseUUIDPipe,
   Post,
@@ -17,13 +19,13 @@ import { visit } from '../db/appointments';
 import { audit } from '../db/audit';
 import { sampleClinicians } from '../db/sample-schedule';
 import { Page } from '../dto';
-import { SandboxGateway } from './checkout';
+import { CheckoutResult } from './checkout';
 
 class PatientInvoice {
   @ApiProperty({ enum: ['stripe-sandbox', 'unavailable'], required: false })
   checkout?: 'stripe-sandbox' | 'unavailable';
   @ApiProperty({ required: false }) inCheckout?: boolean;
-  @ApiProperty({ required: false }) canSimulate?: boolean;
+  @ApiProperty({ required: false, deprecated: true }) canSimulate?: boolean;
   @ApiProperty({ format: 'uuid' }) appointmentId!: string;
   @ApiProperty() clinician!: string;
   @ApiProperty() startsAt!: Date;
@@ -42,12 +44,46 @@ class Payment {
   @ApiProperty({ enum: ['card', 'medicare'] }) @IsIn(['card', 'medicare']) channel!:
     'card' | 'medicare';
 }
-@ApiTags('Simulated billing')
+export abstract class PaymentProvider {
+  abstract readonly kind: 'simulated' | 'stripe-sandbox';
+  abstract start(actor: Actor, id: string): Promise<CheckoutResult>;
+}
+
+@Injectable()
+export class SimulatedPayment implements PaymentProvider {
+  readonly kind = 'simulated';
+  constructor(private readonly db: DataSource) {}
+
+  async start(actor: Actor, id: string): Promise<CheckoutResult> {
+    await this.db.transaction(async (tx) => {
+      // Serialize retries and finance actions on the same invoice. Never lock a stranger's bill.
+      const [invoice]: (Pick<PatientInvoice, 'status' | 'channel'> & { reserved: boolean })[] =
+        await tx.query(
+          `SELECT i.status, i.channel, i.stripe_attempt IS NOT NULL AS reserved FROM invoices i
+         JOIN appointments a ON a.clinic=i.clinic AND a.id=i.appointment_id
+         WHERE i.clinic=$1 AND i.appointment_id=$2 AND a."patientId"=$3 FOR UPDATE OF i`,
+          [actor.clinic, id, actor.id],
+        );
+      if (!invoice) throw new RuleViolation('missing');
+      if (invoice.reserved) throw new RuleViolation('transition');
+      if (invoice.status === 'paid' && invoice.channel === 'card') return;
+      if (invoice.status !== 'pending') throw new RuleViolation('transition');
+      await tx.query(
+        "UPDATE invoices SET status='paid', channel=$3 WHERE clinic=$1 AND appointment_id=$2",
+        [actor.clinic, id, 'card'],
+      );
+      await audit(tx, actor, 'payment.simulate', id);
+    });
+    return { status: 'paid' };
+  }
+}
+
+@ApiTags('Billing')
 @Controller('invoices')
 export class BillingController {
   constructor(
     private readonly db: DataSource,
-    private readonly gateway: SandboxGateway,
+    private readonly payments: PaymentProvider,
   ) {}
 
   @Get()
@@ -67,19 +103,35 @@ export class BillingController {
         [actor.clinic, actor.id, page.limit, page.offset],
       );
     return rows.map(({ handle, reserved, ...invoice }) => ({
-      ...(reserved || (this.gateway.enabled && invoice.status === 'pending')
+      ...(reserved || (this.payments.kind === 'stripe-sandbox' && invoice.status === 'pending')
         ? {
             checkout:
-              !this.gateway.enabled && invoice.status === 'pending'
+              this.payments.kind === 'simulated' && invoice.status === 'pending'
                 ? ('unavailable' as const)
                 : ('stripe-sandbox' as const),
-            ...(this.gateway.dual && !reserved ? { canSimulate: true } : {}),
             inCheckout: reserved && invoice.status === 'pending',
           }
         : {}),
       ...invoice,
       clinician: sampleClinicians.get(handle)?.name ?? invoice.clinician,
     }));
+  }
+
+  @Post(':id/payment')
+  @Roles('patient')
+  @HttpCode(200)
+  @ApiOkResponse({ type: CheckoutResult })
+  payment(
+    @Current() actor: Actor,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: unknown,
+  ) {
+    if (
+      body != null &&
+      (typeof body !== 'object' || Array.isArray(body) || Object.keys(body).length)
+    )
+      throw new BadRequestException('Payment takes no input');
+    return this.payments.start(actor, id);
   }
 
   @Post(':id/simulate-payment')
@@ -89,30 +141,12 @@ export class BillingController {
     description: 'This invoice is paid by simulated card, including retries.',
   })
   async simulate(
+    @Body() _body: PatientPayment,
     @Current() actor: Actor,
     @Param('id', ParseUUIDPipe) id: string,
-    @Body() body: PatientPayment,
   ) {
-    await this.db.transaction(async (tx) => {
-      // Serialize retries and finance actions on the same invoice. Never lock a stranger's bill.
-      const [invoice]: (Pick<PatientInvoice, 'status' | 'channel'> & { reserved: boolean })[] =
-        await tx.query(
-          `SELECT i.status, i.channel, i.stripe_attempt IS NOT NULL AS reserved FROM invoices i
-         JOIN appointments a ON a.clinic=i.clinic AND a.id=i.appointment_id
-         WHERE i.clinic=$1 AND i.appointment_id=$2 AND a."patientId"=$3 FOR UPDATE OF i`,
-          [actor.clinic, id, actor.id],
-        );
-      if (!invoice) throw new RuleViolation('missing');
-      if (invoice.reserved || (this.gateway.enabled && !this.gateway.dual))
-        throw new RuleViolation('transition');
-      if (invoice.status === 'paid' && invoice.channel === body.channel) return;
-      if (invoice.status !== 'pending') throw new RuleViolation('transition');
-      await tx.query(
-        "UPDATE invoices SET status='paid', channel=$3 WHERE clinic=$1 AND appointment_id=$2",
-        [actor.clinic, id, body.channel],
-      );
-      await audit(tx, actor, 'payment.simulate', id);
-    });
+    if (this.payments.kind !== 'simulated') throw new RuleViolation('transition');
+    await this.payments.start(actor, id);
   }
 
   @Get(':id')
@@ -129,7 +163,7 @@ export class BillingController {
   @Post(':id/pay')
   @Needs('finance')
   pay(@Current() actor: Actor, @Param('id', ParseUUIDPipe) id: string, @Body() body: Payment) {
-    if (this.gateway.enabled && !this.gateway.dual) throw new RuleViolation('transition');
+    if (this.payments.kind === 'stripe-sandbox') throw new RuleViolation('transition');
     return this.change(actor, id, body.channel);
   }
   @Post(':id/refund')

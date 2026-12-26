@@ -27,24 +27,20 @@ export const StripeSandbox: Story = {
         <h2 className="cf-heading">Amount due</h2>
         <p>Dr Mia Chen · $80.00 AUD</p>
         <Dialog
-          trigger={<Button>Review payment</Button>}
-          title="Stripe test payment"
+          trigger={<Button>Pay now</Button>}
+          title="Confirm payment"
           description="Use a test card on Stripe Checkout. No money will be charged."
-          confirm="Continue to Stripe"
+          confirm="Confirm $80.00 AUD"
           cancel="Go back"
           onConfirm={() => {}}
         >
           <strong>Dr Mia Chen · 7 Jan 2035</strong>
         </Dialog>
       </Card>
-      <ChoiceGroup aria-label="Payment method" defaultValue="stripe">
-        <Choice value="stripe">Stripe test card</Choice>
-        <Choice value="demo">Simulate in CareFlow</Choice>
-      </ChoiceGroup>
       <Alert>
-        Waiting for Stripe confirmation. Check payment to verify the result or resume checkout.
+        Waiting for Stripe confirmation. This page updates automatically. Use Pay now to resume
+        checkout.
       </Alert>
-      <Button>Check payment</Button>
       <Alert tone="warning">Checkout expired. Review the invoice to start again.</Alert>
       <Badge tone="success">Paid</Badge> Stripe test card
     </Page>
@@ -58,10 +54,10 @@ export const PatientBilling: Story = {
         <h2 className="cf-heading">Amount due</h2>
         <p>Dr Mia Chen · $80.00 AUD</p>
         <Dialog
-          trigger={<Button>Review payment</Button>}
-          title="Confirm simulated payment"
-          description="This uses a demo card. No money will be charged."
-          confirm="Simulate payment of $80.00"
+          trigger={<Button>Pay now</Button>}
+          title="Confirm payment"
+          description="This payment is simulated. No money will be charged."
+          confirm="Confirm $80.00 AUD"
           cancel="Go back"
           onConfirm={() => {}}
         >

@@ -72,7 +72,7 @@ BIL-004:
   source: apps/api/src/care/checkout.ts
   anchor: payment.stripe_sandbox
 BIL-005:
-  rule: Dual billing permits simulation only before Stripe reserves the invoice. Private reconciliation can read an existing session but never starts checkout or pays by simulation.
+  rule: The API selects one payment provider per environment. Stripe rejects patient and staff simulation even before reservation. Private reconciliation can read an existing session but never starts checkout or pays by simulation.
   source: apps/api/src/care/checkout.ts
   anchor: async reconcileDue()
 EVT-001:

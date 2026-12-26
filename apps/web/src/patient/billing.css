@@ -106,9 +106,3 @@
     justify-content: flex-start;
   }
 }
-
-.bill-methods {
-  display: grid;
-  gap: 8px;
-  margin-top: 16px;
-}

@@ -897,7 +897,15 @@ test('[BIL-003 BIL-001 IAM-002] patient card retries across replicas settle one 
   await pay().send(card).expect(500);
   await list().expect(200, [row]);
   await db.query('ALTER TABLE audit DROP CONSTRAINT reject_payment');
-  await Promise.all([pay().send(card).expect(204), pay(peer).send(card).expect(204)]);
+  const payNow = (client = http, who = owner) =>
+    client.post(invoice + '/payment').set(who.headers);
+  for (const stranger of [other, south]) await payNow(http, stranger).expect(404);
+  await payNow(http, doctor).expect(403);
+  await payNow().send({ cents: 1 }).expect(400);
+  await Promise.all([
+    payNow().expect(200, { status: 'paid' }),
+    payNow(peer).expect(200, { status: 'paid' }),
+  ]);
   await pay().send(card).expect(204);
   await list().expect(200, [{ ...row, ...card, status: 'paid' }]);
   await http
@@ -1275,7 +1283,7 @@ test('[BIL-004 BIL-001 IAM-002] sandbox checkout binds one owned invoice to one 
       key: 'sk_test_fixture',
       origin: 'http://localhost:5173',
       signingSecret,
-      dual: false,
+      polling: false,
     },
   });
   cleanups.push(() => app.close());
@@ -1398,20 +1406,20 @@ test('[BIL-004 BIL-001 IAM-002] sandbox checkout binds one owned invoice to one 
   );
 });
 
-test('[BIL-005 BIL-004 BIL-003] dual checkout excludes simulation and reconciles across replicas', async (t) => {
+test('[BIL-005 BIL-004 BIL-003] private Stripe billing excludes simulation and reconciles across replicas', async (t) => {
   const { config, db, http, patient, staff, slot, cleanups } = await clinic(t, 'care');
   const owner = await patient();
   const doctor = await staff('doctor');
-  const dual = {
+  const sandbox = {
     ...config,
     stripe: {
       key: 'rk_test_fixture',
       origin: 'http://localhost:5173',
       signingSecret: '',
-      dual: true,
+      polling: true,
     },
   };
-  const apps = await Promise.all([api(dual), api(dual)]);
+  const apps = await Promise.all([api(sandbox), api(sandbox)]);
   const client = request(apps[0].getHttpServer());
   let reads = 0;
   let fail = true;
@@ -1469,17 +1477,32 @@ test('[BIL-005 BIL-004 BIL-003] dual checkout excludes simulation and reconciles
     );
     paths.push('/invoices/' + body.id);
   }
-  assert.equal((await list())[0].canSimulate, true);
+  assert.equal((await list())[0].canSimulate, undefined);
+  assert.equal((await list())[0].checkout, 'stripe-sandbox');
   const simulate = (path: string) =>
     client
       .post(path + '/simulate-payment')
       .set(owner.headers)
       .send({ channel: 'card' });
-  const checkout = (path: string) => client.post(path + '/checkout').set(owner.headers);
-  await simulate(paths[0]).expect(204);
+  const checkout = (path: string) => client.post(path + '/payment').set(owner.headers);
+  await simulate(paths[0]).expect(409);
+  const admin = await staff('admin');
+  await client
+    .post(paths[0] + '/pay')
+    .set(admin.headers)
+    .send({ channel: 'card' })
+    .expect(409);
+  await checkout(paths[0]).send({ provider: 'simulated' }).expect(400);
+  // A previously simulated invoice keeps its history when the provider changes.
+  await http
+    .post(paths[0] + '/payment')
+    .set(owner.headers)
+    .expect(200, { status: 'paid' });
+  assert.equal((await list())[2].checkout, undefined);
   await checkout(paths[0]).expect(409);
   for (const path of paths.slice(1)) {
-    await checkout(path).expect(200);
+    const session = await checkout(path).expect(200);
+    assert.equal(session.body.status, 'open');
     await simulate(path).expect(409);
   }
   assert.equal((await list())[0].canSimulate, undefined);

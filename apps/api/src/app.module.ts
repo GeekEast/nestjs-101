@@ -11,7 +11,7 @@ import { AppointmentsController } from './appointments/controller';
 import { ChangeHandler, HistoryHandler } from './appointments/handlers';
 import { Appointments } from './appointments/port';
 import { SandboxGateway, CheckoutService, CheckoutController } from './care/checkout';
-import { BillingController } from './care/billing';
+import { BillingController, PaymentProvider, SimulatedPayment } from './care/billing';
 import { Charts, ConsultationsController } from './care/consultations';
 import { IntakeController, IntakeService } from './care/intake';
 import { RoomController, ConsultationRoom } from './care/room';
@@ -50,6 +50,7 @@ class SchedulingModule {}
   ],
   providers: [
     CheckoutService,
+    SimulatedPayment,
     SandboxGateway,
     IntakeService,
     Charts,
@@ -75,7 +76,18 @@ export class AppModule {
         CqrsModule.forRoot(),
         SchedulingModule,
         ...(care
-          ? [{ module: CareModule, providers: [{ provide: SETTINGS, useValue: config }] }]
+          ? [
+              {
+                module: CareModule,
+                providers: [
+                  { provide: SETTINGS, useValue: config },
+                  {
+                    provide: PaymentProvider,
+                    useExisting: config.stripe ? CheckoutService : SimulatedPayment,
+                  },
+                ],
+              },
+            ]
           : []),
         ...(timeline ? [DeliveryModule.register({ batchSize: 25, pollMs: 500 })] : []),
       ],
