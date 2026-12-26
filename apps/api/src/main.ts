@@ -1,3 +1,4 @@
+// Preview rehearsal marker for an API-only image input.
 import 'reflect-metadata';
 import { createApi, settings } from './index';
 import { DataSource } from 'typeorm';
