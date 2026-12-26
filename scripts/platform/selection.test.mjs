@@ -156,6 +156,18 @@ test('the report names the decision and the files behind it', () => {
   assert.match(text, /\| Terraform mock plans \| skip \| none \|/);
 });
 
+test('Bazel can compare the event base even after main advances beyond the merge parents', () => {
+  const { jobs } = parse(readFileSync('.github/workflows/bazel.yml', 'utf8'));
+  for (const job of [jobs.select, jobs.impact]) {
+    const checkout = job.steps.find((s) => s.uses?.startsWith('actions/checkout@'));
+    assert.equal(checkout.with['fetch-depth'], 0);
+    assert.equal(checkout.with['persist-credentials'], false);
+    for (const step of job.steps.filter((s) => s.run?.includes('scripts/ci/'))) {
+      assert.equal(step.env.BASE, '${{ github.event.pull_request.base.sha }}');
+    }
+  }
+});
+
 test('workflows skip a selected check only on an explicit false', () => {
   const read = (name) => parse(readFileSync('.github/workflows/' + name + '.yml', 'utf8'));
   const gate = (check) => 'steps.plan.outputs.' + check + " != 'false'";

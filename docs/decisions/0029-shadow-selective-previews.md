@@ -1,6 +1,8 @@
 # Check selective preview publishing in shadow mode before it decides
 
-Status · Proposed
+Status · Superseded
+
+[ADR 0030](0030-preview-record-rehearsal.md) records the switch to selective publication. This shadow path remains available for rollback.
 
 ## Context
 

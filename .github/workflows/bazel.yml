@@ -31,8 +31,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          # The merge commit and the base it is compared with.
-          fetch-depth: 2
+          # The event base can be older than both parents of the synthetic merge.
+          fetch-depth: 0
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: package.json
@@ -53,19 +53,22 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 2
+          # Audit against the same event base as select, even after a Dev promotion.
+          fetch-depth: 0
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: package.json
-      # Read only. The fingerprints decide nothing yet.
+      # Read only. Preview publication computes its own fingerprints.
       - name: Report the inputs of both images
         env:
           HEAD: ${{ github.event.pull_request.head.sha }}
           BASE: ${{ github.event.pull_request.base.sha }}
           PREVIOUS: ${{ github.event.before }}
         run: |
-          # The previous head is outside a shallow checkout. Without it the report says so.
-          [[ "$PREVIOUS" =~ ^[0-9a-f]{40}$ ]] && git fetch --quiet --depth 1 origin "$PREVIOUS" || true
+          # A force-pushed previous head may be unreachable. Its comparison is optional.
+          if [[ "$PREVIOUS" =~ ^[0-9a-f]{40}$ ]] && ! git cat-file -e "$PREVIOUS^{commit}" 2>/dev/null; then
+            git fetch --quiet --depth 1 origin "$PREVIOUS" || true
+          fi
           node scripts/ci/components.mjs >> "$GITHUB_STEP_SUMMARY"
       - name: Install verified Bazelisk and target-determinator
         working-directory: ${{ runner.temp }}

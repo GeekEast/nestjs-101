@@ -1,6 +1,6 @@
-# Rehearse independent preview rollouts in kind
+# Publish and deploy preview images independently
 
-Status · Proposed
+Status · Accepted
 
 ## Context
 
@@ -8,7 +8,7 @@ The [shadow publisher](0029-shadow-selective-previews.md) checked the two image 
 
 ## Decision
 
-Keep the tag-based ApplicationSet as the default. Exercise the candidate in a disposable cluster with `pnpm cloud:preview-records`. The candidate joins two generators in order.
+Use the record-based ApplicationSet for private previews. Keep the tag renderer for rollback. Rehearse the live configuration in a disposable cluster with `pnpm cloud:preview-records`. The ApplicationSet joins two generators in order.
 
 1. The PR generator retains the author, base and label filters. Its input is an open PR, even when an older record still exists after closure.
 2. The Git directory generator matches `rollouts/<number>/*/*/*` on `preview-state`. An eligible PR without a matching directory produces no Application.
@@ -24,7 +24,7 @@ Both charts come from main. The renderer restores the digest prefix. Each chart 
 
 ### Selective publication
 
-The [publisher](../../.github/workflows/private-preview.yml) keeps the existing shadow path by default. The candidate runs only when the repository variable `CAREFLOW_SELECTIVE_PREVIEWS` equals `true`. Leave it unset while Argo CD expects head tags. The candidate keeps the previous ready label and published link during an update.
+The [publisher](../../.github/workflows/private-preview.yml) runs with `CAREFLOW_SELECTIVE_PREVIEWS=true` and the ApplicationSet rendered with `--records`. This supersedes the shadow rollout in [ADR 0029](0029-shadow-selective-previews.md). The publisher keeps the previous ready label and published link during an update.
 
 1. A trusted job fingerprints bare Git objects using the build recipe on main. It accepts only a canonical record for this PR with its matching marker. For each matching input fingerprint it checks an immutable registry tag containing the component, PR number, original build revision and fingerprint against the recorded digest. Legacy tags need a cold build. Unknown inputs get a fresh random key for this run.
 2. The credential-free build job receives only the selection. It saves exactly the images built. When both images qualify for reuse, it skips the checkout, Docker commands and artifact transfer. The publisher checks the trusted emulator separately by its Dockerfile hash.
@@ -38,12 +38,14 @@ We tried a Helm file parameter referencing a second source at another revision o
 
 The original Git file generator stopped the entire set on a single truncated JSON file. The directory generator never parses record contents. A broken JSON file leaves the last published marker intact. The next successful publication replaces both paths. Cleanup discovers either path and removes both by PR number, including when the JSON is missing. The [write ordering](0028-preview-release-records.md) and single fast-forward check still apply. Git tests verify the physical tree after concurrent publications and cleanup.
 
-This isolates record corruption. The state branch, Git connectivity and controller remain shared dependencies. Treat marker paths as trusted deployment inputs. Someone with branch write access could change a digest or create duplicate matches. Deletion and force-push protection alone do not prevent ordinary writes.
+This isolates record corruption. The state branch, Git connectivity and controller remain shared dependencies. Treat marker paths as trusted deployment inputs. Someone with branch write access could change a digest or create duplicate matches. The [writer rules](../runbooks/private-previews.md#protect-the-state-writer) restrict creation and updates to the CareFlow App and block deletion and force pushes.
 
 The lab keeps PR 19 open with truncated JSON while PR 18 rolls out and closes. It checks Application status, Deployment images, Pod identities, a synthetic session and cascading deletion before repairing PR 19. The two image variants of each component differ by a Docker label. The GitHub response is synthetic. The lab does not exercise GitHub authentication, cloud registry access, the shared gateway or Tailscale.
+
+[PR #104](https://github.com/GeekEast/nestjs-101/pull/104) verified the live cutover. Cold, Web-only, documentation-only, API-only and shared changes built two, one, zero, one and two application images respectively. Web and documentation changes preserved the API Pod and valid sessions. API replacement reset the temporary database.
 
 ## Revisit
 
 The [demo verifier](../runbooks/pr-demos.md) checks the published head and both running digests in record mode. The selective writer uses the same [App and branch rules](../runbooks/private-previews.md#protect-the-state-writer) as the shadow writer and cleanup. The planner reads records with its read-only workflow token.
 
-Before a live cutover, verify the writer boundary and republish any eligible PR with a legacy JSON-only record. Drain in-flight publications before switching the ApplicationSet and enabling the candidate. Rolling back to the tag renderer requires publishing both legacy tags for each current head first. Neither lab changes a cluster outside kind or changes repository settings.
+Follow the [operator guide](../runbooks/private-previews.md#operator-bootstrap) for recovery and rollback.
