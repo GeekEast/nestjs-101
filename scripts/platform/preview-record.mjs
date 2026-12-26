@@ -8,6 +8,12 @@ import { join } from 'node:path';
 import { components } from '../ci/components.mjs';
 
 export const file = (number) => 'previews/pr-' + number + '.json';
+// The Git directory generator consumes only these three validated identifiers.
+// The empty file makes the directory visible to Git. Never parse a previous
+// JSON file to find it, even during repair or cleanup.
+export const marker = ({ number, head, api, web }) =>
+  ['rollouts', number, head, api.digest.slice(7), web.digest.slice(7), 'ready'].join('/');
+const owner = (path) => /^rollouts\/([1-9][0-9]{0,8})\//.exec(path)?.[1];
 
 const exact = (value, keys) =>
   value !== null &&
@@ -18,12 +24,12 @@ const images = Object.keys(components);
 // `RegExp.test()` turns its input into text, so a list with one valid entry would pass.
 const matches = (pattern, value) => typeof value === 'string' && pattern.test(value);
 
-// One malformed record stops every preview, so a record is written only in this exact form.
+// Both the audit record and the rollout marker originate from this checked value.
 export function serialize(record) {
   if (!exact(record, ['release']) || !exact(record.release, ['number', 'head', ...images]))
     throw Error('Expected a release with a number, a head and one entry per image');
   const { number, head } = record.release;
-  if (!Number.isSafeInteger(number) || number < 1)
+  if (!Number.isSafeInteger(number) || number < 1 || number > 999999999)
     throw Error('Expected a pull request number');
   if (!matches(/^[0-9a-f]{40}$/, head)) throw Error('Expected a full Git SHA as the head');
   const release = { number, head };
@@ -93,7 +99,10 @@ export function retire(store, number, current, attempts = 10) {
   for (let attempt = 0; attempt < attempts; attempt++) {
     const branch = store.read();
     if (current(number) !== undefined) return 'kept';
-    if (branch.get(file(number)) === undefined) return 'absent';
+    // A damaged or oversized JSON blob must not have to be read to retire it.
+    const present =
+      branch.list?.().includes(file(number)) ?? branch.get(file(number)) !== undefined;
+    if (!present) return 'absent';
     if (store.write(branch, file(number), undefined, 'Remove preview ' + number))
       return 'removed';
   }
@@ -131,16 +140,25 @@ export function gitStore(remote, directory, branch = 'preview-state') {
         git(['fetch', '-q', remote, '+' + ref + ':refs/tip']);
         tip = git(['rev-parse', 'refs/tip']);
       }
+      const paths = tip
+        ? raw(['ls-tree', '-r', '--name-only', '-z', tip]).split('\0').filter(Boolean)
+        : [];
       return {
         tip,
         get(path) {
-          if (!tip || !git(['ls-tree', tip, '--', path])) return undefined;
+          if (!paths.includes(path)) return undefined;
           return raw(['cat-file', 'blob', tip + ':' + path]);
         },
-        // Every path on the branch, for a cleanup that takes no pull request number from anyone.
+        // Sweep each PR once, even if a damaged branch has only its marker.
         list() {
-          const paths = tip ? git(['ls-tree', '-r', '--name-only', '-z', tip]) : '';
-          return paths.split('\0').filter(Boolean);
+          return [
+            ...new Set(
+              paths.map((path) => {
+                const number = owner(path);
+                return number ? file(number) : path;
+              }),
+            ),
+          ];
         },
       };
     },
@@ -161,11 +179,23 @@ export function gitStore(remote, directory, branch = 'preview-state') {
     },
     write({ tip }, path, text, message) {
       git(tip ? ['read-tree', tip] : ['read-tree', '--empty']);
-      // Mode 0 removes the path. A bare repository has no work tree to add from or remove in.
-      const blob =
-        text === undefined ? '' : git(['hash-object', '-w', '--stdin'], { input: text });
-      const entry = blob ? '100644 ' + blob : '0 ' + '0'.repeat(40);
-      git(['update-index', '--index-info'], { input: entry + '\t' + path + '\n' });
+      const number = /^previews\/pr-([1-9][0-9]{0,8})\.json$/.exec(path)?.[1];
+      if (!number) throw Error('Invalid record path');
+      const prefix = 'rollouts/' + number + '/';
+      const previous = raw(['ls-files', '-z', '--', prefix]).split('\0').filter(Boolean);
+      const remove = (name) => '0 ' + '0'.repeat(40) + '\t' + name;
+      const add = (name, input) =>
+        '100644 ' + git(['hash-object', '-w', '--stdin'], { input }) + '\t' + name;
+      const edits = previous.map(remove);
+      if (text === undefined) edits.push(remove(path));
+      else {
+        const record = JSON.parse(text);
+        if (serialize(record) !== text || file(record.release.number) !== path)
+          throw Error('Invalid record for ' + path);
+        edits.push(add(path, text), add(marker(record.release), ''));
+      }
+      // One tree, one commit and one fast-forward check for both paths.
+      git(['update-index', '-z', '--index-info'], { input: edits.join('\0') + '\0' });
       const commit = git([
         'commit-tree',
         git(['write-tree']),

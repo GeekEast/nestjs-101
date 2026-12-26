@@ -16,7 +16,7 @@ import { delimiter, dirname, join } from 'node:path';
 import { parse } from 'yaml';
 import { publisher, snapshot } from '../ci/components.mjs';
 import { content, manifest, settings } from './image-content.mjs';
-import { file, gitStore, retire, serialize } from './preview-record.mjs';
+import { file, gitStore, marker, retire, serialize } from './preview-record.mjs';
 import { comment, current, judge, shadow, sweep } from './preview-shadow.mjs';
 
 const sha = (n) => n.toString(16).padStart(40, '0');
@@ -806,15 +806,26 @@ const workflow = (name) => parse(readFileSync('.github/workflows/' + name, 'utf8
 test('shadow mode cannot stop, delay or change the preview', () => {
   const { jobs } = workflow('private-preview.yml');
   const shadowJobs = ['inspect', 'record', 'report'];
-  assert.deepEqual(Object.keys(jobs), ['gate', 'build', 'publish', 'activate', ...shadowJobs]);
+  assert.deepEqual(Object.keys(jobs), [
+    'gate',
+    'plan',
+    'build',
+    'publish',
+    'commit',
+    'activate',
+    ...shadowJobs,
+  ]);
   // No job of the preview waits for a shadow job or reads one.
-  for (const name of ['gate', 'build', 'publish', 'activate']) {
+  for (const name of ['gate', 'plan', 'build', 'publish', 'commit', 'activate']) {
     for (const needed of [jobs[name].needs ?? []].flat())
       assert.ok(!shadowJobs.includes(needed), name + ' needs ' + needed);
     assert.doesNotMatch(JSON.stringify(jobs[name]), /needs\.(inspect|record|report)\b/, name);
   }
-  assert.deepEqual(jobs.activate.needs, ['gate', 'publish']);
-  assert.equal(jobs.activate.if, undefined);
+  assert.deepEqual(jobs.activate.needs, ['gate', 'publish', 'commit']);
+  assert.match(
+    jobs.activate.if,
+    /needs\.publish\.result == 'success' && \(needs\.gate\.outputs\.selective == 'false' \|\|/,
+  );
 
   // The publishing step gained one line that notes a pushed tag and cannot fail. The added step
   // comes last and cannot fail the job.
@@ -835,6 +846,7 @@ test('shadow mode cannot stop, delay or change the preview', () => {
   assert.doesNotMatch(pushed.run, /docker|put-image|batch-delete|ecr get-login|imagePushedAt/);
   assert.match(pushed.run, /grep -Fxq -- "\$tag" "\$RUNNER_TEMP\/pushed-tags"/);
   assert.deepEqual(Object.keys(jobs.publish.outputs), [
+    'record',
     'api_digest',
     'api_pushed',
     'web_digest',
@@ -843,10 +855,13 @@ test('shadow mode cannot stop, delay or change the preview', () => {
   assert.deepEqual(jobs.publish.permissions, { contents: 'read', 'id-token': 'write' });
 
   // The report runs whatever happened and only for a pull request that the gate let through.
-  assert.equal(jobs.report.if, "always() && needs.gate.outputs.number != ''");
+  assert.equal(
+    jobs.report.if,
+    "always() && needs.gate.outputs.number != '' && needs.gate.outputs.selective != 'true'",
+  );
   assert.deepEqual(jobs.report.needs, ['gate', 'inspect', 'publish', 'record']);
   assert.deepEqual(jobs.report.permissions, { contents: 'read', 'pull-requests': 'write' });
-  assert.equal(jobs.inspect.if, undefined);
+  assert.equal(jobs.inspect.if, "needs.gate.outputs.selective != 'true'");
   assert.equal(jobs.record.if, undefined);
 });
 
@@ -968,9 +983,17 @@ test('only trusted code writes the record, away from the head, its images and AW
   const writers = [];
   for (const name of readdirSync('.github/workflows'))
     for (const [id, job] of Object.entries(workflow(name).jobs))
-      if (/preview-shadow\.mjs (record|retire)|preview-record|preview-state/.test(text(job)))
+      if (
+        /preview-shadow\.mjs (record|retire)|preview-selective\.mjs commit|preview-record|preview-state/.test(
+          text(job),
+        )
+      )
         writers.push(name + ' ' + id);
-  assert.deepEqual(writers, ['private-preview.yml record', 'retire-preview-record.yml retire']);
+  assert.deepEqual(writers, [
+    'private-preview.yml commit',
+    'private-preview.yml record',
+    'retire-preview-record.yml retire',
+  ]);
 });
 
 // The steps below run as the runner would run them, against local stand-ins for GitHub, AWS
@@ -1306,12 +1329,12 @@ test(
     const state = (pr) => writeFileSync(join(root, 'pull.json'), JSON.stringify(pr));
     const answer = (number, pr) =>
       writeFileSync(join(root, 'pull-' + number + '.json'), JSON.stringify(pr));
-    const start = (mode, env = {}) => {
+    const start = (mode, env = {}, script = 'preview-shadow') => {
       rmSync(join(root, 'output'), { force: true });
       rmSync(join(root, 'summary'), { force: true });
       const printed = execFileSync(
         process.execPath,
-        ['scripts/platform/preview-shadow.mjs', mode],
+        ['scripts/platform/' + script + '.mjs', mode],
         {
           encoding: 'utf8',
           stdio: 'pipe',
@@ -1404,7 +1427,15 @@ test(
     // A second pull request gets a record of its own.
     answer(8, pull({ number: 8 }));
     start('record', { ...images, NUMBER: '8' });
-    const tracked = () => git('ls-tree', '-r', '--name-only', 'preview-state').split('\n');
+    const tracked = () => {
+      const all = git('ls-tree', '-r', '--name-only', 'preview-state').split('\n');
+      const records = all.filter((path) => path.startsWith('previews/'));
+      const markers = records.map((path) =>
+        marker(JSON.parse(git('show', 'preview-state:' + path)).release),
+      );
+      assert.deepEqual(all, [...records, ...markers].sort());
+      return records;
+    };
     const wanted = git('show', 'preview-state:' + file(7));
     const summary = () => readFileSync(join(root, 'summary'), 'utf8');
     assert.deepEqual(tracked(), [file(7), file(8)]);
@@ -1469,5 +1500,72 @@ test(
     );
     assert.equal(code({ REPORT: 'r', WRONG: 'api' }), 1);
     assert.equal(code({ REPORT: '', WRONG: '', RESULTS: 'Jobs: record failure.' }), 1);
+
+    // Switch the same PR to selective mode. Exercise job outputs across the CLI
+    // boundary, including the credentialed publisher with local stand-ins.
+    const bin = join(root, 'bin');
+    const calls = join(root, 'docker.calls');
+    const registry = join(root, 'registry');
+    writeFileSync(registry, '');
+    fake(
+      bin,
+      'aws',
+      [
+        'case "$*" in',
+        '"ecr get-login-password") echo synthetic;;',
+        '*describe-images*)',
+        '  for arg; do case "$arg" in imageTag=*) key=${arg#imageTag=};; esac; done',
+        '  grep -Fxq "$key" "$REGISTRY" || { echo "(ImageNotFoundException)" >&2; exit 254; }',
+        '  echo "sha256:$(echo "$key" | sha256sum | cut -d" " -f1)";;',
+        '*) exit 1;;',
+        'esac',
+      ].join('\n'),
+    );
+    fake(
+      bin,
+      'docker',
+      [
+        'echo "$*" >> "$CALLS"',
+        'case "$1" in',
+        'login) cat >/dev/null;;',
+        'push) echo "${2##*:}" >> "$REGISTRY";;',
+        'esac',
+      ].join('\n'),
+    );
+    const publish = (revision, api, web, expected) => {
+      state(pull({ head: { repo, sha: revision } }));
+      const invoke = (mode, env) => {
+        start(
+          mode,
+          {
+            REVISION: revision,
+            CALLS: calls,
+            REGISTRY: registry,
+            REPOSITORY: 'lab.invalid/test',
+            ...env,
+          },
+          'preview-selective',
+        );
+        return outputs(join(root, 'output'));
+      };
+      const next = invoke('plan', { HASHES: JSON.stringify({ api, web }) });
+      assert.equal(next.build, expected);
+      writeFileSync(calls, '');
+      const { record } = invoke('publish', { PLAN: next.plan });
+      assert.equal(invoke('commit', { RECORD: record }).result, 'written');
+      const actual = JSON.parse(git('show', 'preview-state:' + file(7)));
+      assert.deepEqual(actual, JSON.parse(record));
+      assert.equal(actual.release.head, revision);
+      return readFileSync(calls, 'utf8');
+    };
+    assert.equal(publish(sha(5), hex(1), hex(2), 'both').match(/^push /gm).length, 3);
+    assert.equal(publish(sha(6), hex(1), hex(2), 'none'), '');
+    const webOnly = publish(sha(7), hex(1), hex(3), 'web');
+    assert.match(webOnly, /tag review:web /);
+    assert.doesNotMatch(webOnly, /review:app|review:sqs/);
+    assert.equal(webOnly.match(/^push /gm).length, 1);
+    const latest = JSON.parse(git('show', 'preview-state:' + file(7))).release;
+    assert.equal(latest.api.revision, sha(5));
+    assert.equal(latest.web.revision, sha(7));
   },
 );

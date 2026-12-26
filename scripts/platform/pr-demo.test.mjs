@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { checkPreview, demoBody } from './pr-demo.mjs';
+import { file, marker, serialize } from './preview-record.mjs';
 
 const sha = 'a'.repeat(40);
 const repo = { full_name: 'GeekEast/nestjs-101' };
@@ -96,6 +97,121 @@ test('detects a push during inspection even when the short SHA is unchanged', as
     return f.call(tool, args);
   };
   await assert.rejects(checkPreview('42', sha, race, context), /changed during verification/);
+});
+
+function recordedPreview() {
+  const f = preview();
+  const repository = f.app.spec.sources[0].helm.valuesObject.repository;
+  const entry = (hash, revision) => ({
+    digest: 'sha256:' + hash.repeat(64),
+    revision,
+    fingerprint: hash.repeat(64),
+  });
+  const release = {
+    number: 42,
+    head: sha,
+    api: entry('1', 'b'.repeat(40)),
+    web: entry('2', sha),
+  };
+  f.app.metadata = { annotations: { 'careflow.dev/release-head': sha } };
+  f.app.spec.sources = ['api', 'web'].map((key, i) => {
+    const digest = release[key].digest;
+    const image = repository + '@' + digest;
+    const pod = f.items[i];
+    pod.spec = {
+      containers: pod.status.containerStatuses.map((c) => {
+        c.imageID = i ? digest : 'docker-pullable://' + image;
+        c.image = image;
+        return { name: c.name, image };
+      }),
+    };
+    if (!i) {
+      pod.spec.initContainers = ['initialize', 'migrate'].map((name) => ({ name, image }));
+      pod.status.initContainerStatuses = pod.spec.initContainers.map((c) => ({
+        ...c,
+        imageID: image,
+        state: { terminated: { exitCode: 0 } },
+      }));
+    }
+    return {
+      path: i ? 'infra/web' : 'infra/preview',
+      helm: {
+        valuesObject: {
+          repository,
+          number: '42',
+          revision: sha,
+          record: { number: '42', digest },
+        },
+      },
+    };
+  });
+  let tip = 0;
+  const files = new Map([
+    [file(42), serialize({ release })],
+    [marker(release), ''],
+  ]);
+  const call = (tool, args) => {
+    if (tool === 'gh' && args[1].endsWith('/git/ref/heads/preview-state'))
+      return JSON.stringify({ object: { sha: String(++tip).repeat(40) } });
+    if (tool === 'gh' && args[1].includes('/contents/')) {
+      const [path, ref] = args[1].split('/contents/')[1].split('?ref=');
+      assert.equal(ref, String(tip).repeat(40));
+      if (!files.has(path)) throw Error('Missing file');
+      return JSON.stringify({
+        type: 'file',
+        path,
+        encoding: 'base64',
+        content: Buffer.from(files.get(path)).toString('base64'),
+      });
+    }
+    return f.call(tool, args);
+  };
+  return { ...f, files, release, call, check: () => checkPreview('42', sha, call, context) };
+}
+
+test('a current release can reuse an earlier API build while unrelated state writes continue', async () => {
+  assert.equal(await recordedPreview().check(), 'Intent\n');
+});
+
+test('record mode rejects stale or partial evidence without falling back to head tags', async () => {
+  for (const modify of [
+    (f) => f.files.delete(file(42)),
+    (f) => f.files.set(file(42), '{'),
+    (f) => f.files.set(file(42), serialize({ release: { ...f.release, number: 43 } })),
+    (f) =>
+      f.files.set(
+        file(42),
+        serialize({ release: { ...f.release, head: sha.slice(0, 39) + 'c' } }),
+      ),
+    (f) => f.files.delete(marker(f.release)),
+    (f) => f.files.set(marker(f.release), 'bad marker'),
+    (f) => delete f.app.metadata.annotations['careflow.dev/release-head'],
+    (f) => (f.app.metadata.annotations['careflow.dev/release-head'] = 'b'.repeat(40)),
+    (f) => (f.app.spec.sources[1].helm.valuesObject.record.digest = f.release.api.digest),
+    (f) => (f.app.spec.sources[0].helm.valuesObject.record.number = '41'),
+    (f) => (f.items[1].spec.containers[0].image = 'wrong'),
+    (f) => (f.items[1].status.containerStatuses[0].imageID = f.release.api.digest),
+    (f) => (f.items[0].status.containerStatuses[1].imageID = 'other@' + f.release.api.digest),
+    (f) => (f.items[0].status.containerStatuses[2].imageID = 'containerd://unknown'),
+    (f) => (f.items[0].status.initContainerStatuses[0].imageID = f.release.web.digest),
+    (f) => (f.items[0].status.initContainerStatuses[1].state.terminated.exitCode = 1),
+  ]) {
+    const f = recordedPreview();
+    modify(f);
+    await assert.rejects(f.check);
+  }
+});
+
+test('a different release for the same head during Pod inspection invalidates the demo', async () => {
+  const f = recordedPreview();
+  const call = (tool, args) => {
+    if (tool === 'kubectl' && args.includes('pods')) {
+      f.release.api.revision = sha;
+      f.files.set(file(42), serialize({ release: f.release }));
+    }
+    return f.call(tool, args);
+  };
+  await assert.rejects(checkPreview('42', sha, call, context), /Release changed/);
 });
 
 test('replaces only owned media and recorded SHA, preserving human text and line endings', () => {

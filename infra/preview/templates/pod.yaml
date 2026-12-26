@@ -4,7 +4,12 @@
 {{- $emulator := "careflow-aws:local" }}
 {{- if not .Values.local }}
 {{- if not (regexMatch "^[0-9]{12}[.]dkr[.]ecr[.]ap-southeast-2[.]amazonaws[.]com/careflow-sandbox$" .Values.repository) }}{{ fail "Use the immutable sandbox registry" }}{{ end }}
+{{- if hasKey .Values "record" }}
+{{- if not (and (eq .Values.record.number .Values.number) (regexMatch "^sha256:[a-f0-9]{64}$" .Values.record.digest)) }}{{ fail "Expected the API digest for this PR" }}{{ end }}
+{{- $image = printf "%s@%s" .Values.repository .Values.record.digest }}
+{{- else }}
 {{- $image = printf "%s:preview-%s-%s" .Values.repository .Values.number .Values.revision }}
+{{- end }}
 {{- $emulator = printf "%s:preview-sqs-f3f88256705d7048c1dbe37814b65c6439556ca4ae2544ce3929877a95cad821" .Values.repository }}
 {{- end }}
 apiVersion: v1
@@ -24,7 +29,11 @@ spec:
     matchLabels: {app: {{ $name }}}
   template:
     metadata:
+      {{- if hasKey .Values "record" }}
+      labels: {app: {{ $name }}}
+      {{- else }}
       labels: {app: {{ $name }}, revision: {{ .Values.revision | quote }}}
+      {{- end }}
       annotations:
         runtime: {{ (.Files.Glob "*.cjs").AsConfig | sha256sum }}
     spec:

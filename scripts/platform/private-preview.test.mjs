@@ -10,7 +10,7 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
@@ -25,8 +25,8 @@ const pr = {
   user: { login: 'GeekEast' },
   labels: [{ name: 'preview' }],
 };
-const run = (script, input) =>
-  execFileSync(process.execPath, ['scripts/platform/' + script + '.mjs'], {
+const run = (script, input, ...args) =>
+  execFileSync(process.execPath, ['scripts/platform/' + script + '.mjs', ...args], {
     encoding: 'utf8',
     input: JSON.stringify(input),
     env: { ...process.env, REVISION: revision },
@@ -125,7 +125,7 @@ test('preview publishing separates head builds, AWS and label permissions', () =
   assert.deepEqual(publish.permissions, { contents: 'read', 'id-token': 'write' });
   assert.doesNotMatch(JSON.stringify(publish), /docker run|kubectl|pull-requests/);
   assert.match(JSON.stringify(activate), /eligible-preview/);
-  assert.deepEqual(activate.needs, ['gate', 'publish']);
+  assert.deepEqual(activate.needs, ['gate', 'publish', 'commit']);
   assert.deepEqual(activate.permissions, { contents: 'read', 'pull-requests': 'write' });
   const step = activate.steps.at(-1);
   assert.equal(step.env.PREVIEW_ZONE, '${{ vars.PREVIEW_ZONE }}');
@@ -213,7 +213,7 @@ test(
           '/calls"\n',
       );
       chmodSync(join(bin, 'docker'), 0o755);
-      const start = (revision, name) => {
+      const start = (revision, name, choice = 'both') => {
         const cwd = join(work, name);
         mkdirSync(cwd);
         return execFileSync(
@@ -227,6 +227,7 @@ test(
               ...build.steps[0].env,
               PATH: bin + delimiter + process.env.PATH,
               REVISION: revision,
+              BUILD_IMAGES: choice,
               RUNNER_TEMP: work,
               GIT_CONFIG_COUNT: '1',
               GIT_CONFIG_KEY_0: 'url.file://' + origin + '.insteadOf',
@@ -244,6 +245,20 @@ test(
       ]);
       // A revision that the repository does not hold builds nothing.
       rmSync(join(work, 'calls'));
+      start(head, 'docs', 'none');
+      assert.ok(!existsSync(join(work, 'calls')));
+      for (const [choice, image] of [
+        ['api', 'app'],
+        ['web', 'web'],
+      ]) {
+        start(head, choice, choice);
+        const calls = readFileSync(join(work, 'calls'), 'utf8').trim().split('\n');
+        assert.equal(calls.length, 2);
+        assert.ok(calls[0].endsWith('review:' + image + ' .' + suffix));
+        assert.equal(calls[1], 'save -o ' + work + '/review.tar review:' + image + suffix);
+        rmSync(join(work, 'calls'));
+      }
+      assert.throws(() => start(head, 'unknown', ''));
       assert.throws(() => start('0'.repeat(40), 'missing'));
       assert.ok(!existsSync(join(work, 'calls')));
     } finally {
@@ -280,3 +295,80 @@ test('only the reviewed main chart can render a PR application in the limited na
   }
   assert.equal(set.syncPolicy.preserveResourcesOnDeletion, false);
 });
+
+test('record mode joins one PR directory without parsing any shared JSON', () => {
+  const sandbox = {
+    region: 'ap-southeast-2',
+    repository: '123456789012.dkr.ecr.ap-southeast-2.amazonaws.com/careflow-sandbox',
+  };
+  const render = (...args) =>
+    parseAllDocuments(run('preview-set', sandbox, ...args)).map((doc) => doc.toJS().spec);
+  const [original, live] = render();
+  const [project, candidate] = render('--records');
+  assert.deepEqual(project, original);
+  const [pulls, records] = candidate.generators[0].matrix.generators;
+  assert.deepEqual(pulls, live.generators[0]);
+  assert.equal(records.git.repoURL, project.sourceRepos[0]);
+  assert.equal(records.git.revision, 'preview-state');
+  assert.equal(records.git.files, undefined);
+  assert.deepEqual(records.git.directories, [{ path: 'rollouts/{{ .number }}/*/*/*' }]);
+  assert.equal(
+    candidate.template.metadata.annotations['careflow.dev/release-head'],
+    '{{ index .path.segments 2 }}',
+  );
+  assert.deepEqual(candidate.syncPolicy, live.syncPolicy);
+  assert.deepEqual(candidate.template.metadata.finalizers, live.template.metadata.finalizers);
+  for (const [i, component] of ['api', 'web'].entries()) {
+    const source = candidate.template.spec.sources[i];
+    const before = live.template.spec.sources[i];
+    assert.deepEqual(source, {
+      ...before,
+      helm: {
+        valuesObject: {
+          ...before.helm.valuesObject,
+          revision: '{{ index .path.segments 2 }}',
+          record: {
+            number: '{{ index .path.segments 1 }}',
+            digest: 'sha256:{{ index .path.segments ' + (component === 'api' ? 3 : 4) + ' }}',
+          },
+        },
+      },
+    });
+  }
+});
+
+test(
+  'each preview chart rejects invalid records without falling back to a head tag',
+  { skip: spawnSync('helm', ['version', '--short']).error?.code === 'ENOENT' },
+  () => {
+    const repository = '123456789012.dkr.ecr.ap-southeast-2.amazonaws.com/careflow-sandbox';
+    const digest = 'sha256:' + 'b'.repeat(64);
+    for (const chart of ['preview', 'web']) {
+      const render = (record) =>
+        execFileSync('helm', ['template', 'test', 'infra/' + chart, '-f', '-'], {
+          input: JSON.stringify({ repository, preview: true, number: '18', revision, record }),
+          encoding: 'utf8',
+          stdio: ['pipe', 'pipe', 'pipe'],
+        });
+      const images = (record) =>
+        parseAllDocuments(render(record))
+          .map((doc) => doc.toJS())
+          .find((resource) => resource?.kind === 'Deployment')
+          .spec.template.spec.containers.map((c) => c.image);
+      const tag = repository + ':preview' + (chart === 'web' ? '-web' : '') + '-18-' + revision;
+      assert.ok(images().every((image) => image === tag));
+      assert.ok(
+        images({ number: '18', digest }).every((image) => image === repository + '@' + digest),
+      );
+      for (const invalid of [
+        { number: '19', digest },
+        { number: '18', digest: 'latest' },
+        { number: '18', digest: '' },
+        { number: '18' },
+        {},
+      ]) {
+        assert.throws(() => render(invalid));
+      }
+    }
+  },
+);

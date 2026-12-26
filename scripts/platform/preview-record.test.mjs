@@ -102,6 +102,7 @@ test('a record is written in one exact form or not at all', () => {
     'a content without a digest': broken((r) => delete r.release.web.digest),
     'a digest as content': broken((r) => (r.release.api.content = r.release.api.digest)),
     'number zero': broken((r) => (r.release.number = 0)),
+    'a number outside the PR gate': broken((r) => (r.release.number = 1000000000)),
     'a number as text': broken((r) => (r.release.number = '7')),
     'a fraction': broken((r) => (r.release.number = 1.5)),
     'a short head': broken((r) => (r.release.head = 'abc1234')),
@@ -434,7 +435,24 @@ function repositories(t) {
     return gitStore(remote, directory);
   };
   const show = (number) => git('show', 'preview-state:' + file(number));
-  const paths = () => git('ls-tree', '-r', '--name-only', 'preview-state').split('\n');
+  // Check the physical tree too. An old marker left after a retry would create
+  // two Applications with the same name.
+  const paths = () => {
+    const all = git('ls-tree', '-r', '--name-only', 'preview-state')
+      .split('\n')
+      .filter(Boolean);
+    const files = all.filter((path) => path.startsWith('previews/'));
+    const markers = files.map((path) => {
+      const { number, head, api, web } = JSON.parse(
+        git('show', 'preview-state:' + path),
+      ).release;
+      return ['rollouts', number, head, api.digest.slice(7), web.digest.slice(7), 'ready'].join(
+        '/',
+      );
+    });
+    assert.deepEqual(all, [...files, ...markers].sort());
+    return files;
+  };
   return { root, remote, git, store, show, paths };
 }
 
@@ -470,7 +488,7 @@ test('records are commits on a branch of a real Git repository', (t) => {
   assert.deepEqual(paths(), [file(8)]);
   assert.equal(show(8) + '\n', serialize(record(8, 5)));
 
-  // One commit per change, each on the one before, and nothing but records in the tree.
+  // Each change writes the record and its marker together on the previous tip.
   assert.deepEqual(git('log', '--format=%s', 'preview-state').split('\n'), [
     'Remove preview 7',
     'Record preview 8 at ' + sha(5),
@@ -483,6 +501,68 @@ test('records are commits on a branch of a real Git repository', (t) => {
     git('log', '-1', '--format=%an <%ae>', 'preview-state'),
     'careflow-preview <careflow-preview@careflow.invalid>',
   );
+});
+
+test('a damaged record cannot block another PR, retain an orphan marker or redirect a write', (t) => {
+  const { git, remote, store, paths } = repositories(t);
+  const writer = store();
+  const publishHead = (number, n) =>
+    assert.equal(
+      publish(writer, record(number, n), () => sha(n)),
+      'written',
+    );
+  publishHead(7, 1);
+  publishHead(70, 1);
+  const before = writer.read();
+  assert.throws(() => writer.write(before, file(7), serialize(record(70, 2)), 'mismatch'));
+  assert.throws(() => writer.write(before, file(7), '{"release":[', 'truncated'));
+  assert.equal(writer.read().tip, before.tip);
+  // Simulate external damage in the bare remote without using the validating writer.
+  const damage = (remove) => {
+    git('read-tree', 'preview-state');
+    const entry = remove
+      ? '0 ' + '0'.repeat(40)
+      : '100644 ' + git('hash-object', '-w', '--stdin');
+    execFileSync('git', ['update-index', '--index-info'], {
+      cwd: remote,
+      input: entry + '\t' + file(7) + '\n',
+    });
+    const commit = git(
+      '-c',
+      'user.name=Lab',
+      '-c',
+      'user.email=lab@example.invalid',
+      'commit-tree',
+      git('write-tree'),
+      '-p',
+      'preview-state',
+      '-m',
+      'damage',
+    );
+    git('update-ref', 'refs/heads/preview-state', commit);
+  };
+  damage(false);
+  publishHead(70, 2);
+  assert.equal(writer.read().get(file(7)), '');
+  assert.ok(
+    git('ls-tree', '-r', '--name-only', 'preview-state', '--', 'rollouts/7/').endsWith(
+      '/ready',
+    ),
+  );
+  publishHead(7, 3);
+  assert.deepEqual(paths(), [file(7), file(70)]);
+  damage(true);
+  assert.deepEqual(writer.read().list().sort(), [file(7), file(70)]);
+  assert.equal(
+    retire(writer, 7, () => undefined),
+    'removed',
+  );
+  assert.deepEqual(paths(), [file(70)]);
+  assert.equal(
+    retire(writer, 70, () => undefined),
+    'removed',
+  );
+  assert.deepEqual(paths(), []);
 });
 
 test('the remote rejects a write on an old tip, and the writer starts again', (t) => {

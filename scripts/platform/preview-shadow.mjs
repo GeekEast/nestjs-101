@@ -169,7 +169,7 @@ export function current(number, api = gh) {
 
 // The branch on GitHub. The token travels in a header that Git reads from the environment, so
 // it appears in no command line and no file.
-function branch(token = process.env.PREVIEW_STATE_TOKEN) {
+export function branch(token = process.env.PREVIEW_STATE_TOKEN) {
   if (!token) throw Error('Missing preview state credential');
   const basic = Buffer.from('x-access-token:' + token).toString('base64');
   console.log('::add-mask::' + basic);

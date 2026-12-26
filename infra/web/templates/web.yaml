@@ -5,7 +5,12 @@
 {{- $name = printf "careflow-pr-%s-web" .Values.number }}
 {{- if not .Values.local }}
 {{- if not (regexMatch "^[0-9]{12}[.]dkr[.]ecr[.]ap-southeast-2[.]amazonaws[.]com/careflow-sandbox$" .Values.repository) }}{{ fail "Use the preview registry" }}{{ end }}
+{{- if hasKey .Values "record" }}
+{{- if not (and (eq .Values.record.number .Values.number) (regexMatch "^sha256:[a-f0-9]{64}$" .Values.record.digest)) }}{{ fail "Expected the Web digest for this PR" }}{{ end }}
+{{- $image = printf "%s@%s" .Values.repository .Values.record.digest }}
+{{- else }}
 {{- $image = printf "%s:preview-web-%s-%s" .Values.repository .Values.number .Values.revision }}
+{{- end }}
 {{- end }}
 {{- else if not .Values.local }}
 {{- if not (regexMatch "^[0-9]{12}[.]dkr[.]ecr[.]ap-southeast-2[.]amazonaws[.]com/careflow-[a-z0-9-]+@sha256:[a-f0-9]{64}$" $image) }}{{ fail "Pin the Web ECR image by digest" }}{{ end }}
