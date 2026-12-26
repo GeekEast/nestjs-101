@@ -40,3 +40,4 @@ void start().catch(() => {
   console.error('API startup failed. Check settings, connectivity and pending migrations.');
   process.exit(1);
 });
+// Private preview delivery rehearsal.
