@@ -30,6 +30,8 @@ Both portals use the warm paper surface, plum actions and display headings. Use 
 
 ## Verification
 
+Review [patient billing](http://127.0.0.1:6006/?path=/story/careflow-system--patient-billing) at phone width. Show visit time, clinician and full amount before confirmation. Label every payment as simulated and never show card fields. Distinguish a failed read from an empty list. Test dismissing the dialog with Escape and verify the paid and refunded states have no payment action.
+
 For [patient rescheduling](../runbooks/web-delivery.md#reschedule-a-visit), check the [review and recovery states](http://127.0.0.1:6006/?path=/story/careflow-system--reschedule-states). Keep the current and proposed times explicitly labelled. Dismissing the dialog must not release a slot.
 
 The [clinician workspace](../runbooks/web-delivery.md#clinician-availability) uses the shared session shell and form controls. The week becomes a daily list on narrow screens. Tap a day to focus the list and tap it again to return to the week. The [schedule overview](http://127.0.0.1:6006/?path=/story/careflow-system--schedule-overview) prioritizes today and the next patient in the selected week. Empty dates can be expanded. Available times expose a withdrawal dialog, booked times show the assigned patient's display name and past openings have no action. Check the [availability states](http://127.0.0.1:6006/?path=/story/careflow-system--availability-states) and test a full week with the live API.

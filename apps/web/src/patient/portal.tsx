@@ -3,6 +3,7 @@ import { Alert, Badge, Brand, Button, Card, Skeleton } from '@careflow/ui';
 import { LogOut, ShieldCheck } from 'lucide-react';
 import { Hills } from '../design/art';
 import { Appointments } from './appointments';
+import { Billing } from './billing';
 import { Credentials } from './credentials';
 import {
   currentPortal,
@@ -163,8 +164,15 @@ export function Portal({ clinician }: { clinician: boolean }) {
   );
 
   const view = new URLSearchParams(location.search).get('view');
-  if (member && (view === 'waiting' || view === 'history')) {
-    const Page = view === 'waiting' ? WaitingRoom : VisitHistory;
+  const Page =
+    view === 'waiting'
+      ? WaitingRoom
+      : view === 'history'
+        ? VisitHistory
+        : view === 'billing' && patient
+          ? Billing
+          : undefined;
+  if (member && Page) {
     return (
       <div className="portal workspace">
         {header}

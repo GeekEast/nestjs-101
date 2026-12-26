@@ -352,6 +352,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/invoices': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['BillingController_list'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/invoices/{id}': {
     parameters: {
       query?: never;
@@ -394,6 +410,22 @@ export interface paths {
     get?: never;
     put?: never;
     post: operations['BillingController_refund'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/invoices/{id}/simulate-payment': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['BillingController_simulate'];
     delete?: never;
     options?: never;
     head?: never;
@@ -664,6 +696,22 @@ export interface components {
       draft?: components['schemas']['IntakeAnswers'];
       revision: number;
       submitted?: components['schemas']['SubmittedIntake'];
+    };
+    PatientInvoice: {
+      /** Format: uuid */
+      appointmentId: string;
+      cents: number;
+      /** @enum {string|null} */
+      channel: 'card' | 'medicare' | null;
+      clinician: string;
+      /** Format: date-time */
+      startsAt: string;
+      /** @enum {string} */
+      status: 'pending' | 'paid' | 'refunded';
+    };
+    PatientPayment: {
+      /** @enum {string} */
+      channel: 'card';
     };
     Payment: {
       /** @enum {string} */
@@ -1544,6 +1592,32 @@ export interface operations {
       };
     };
   };
+  BillingController_list: {
+    parameters: {
+      query?: {
+        limit?: number;
+        offset?: number;
+      };
+      header?: {
+        /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
+        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-clinic'?: 'north' | 'south';
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PatientInvoice'][];
+        };
+      };
+    };
+  };
   BillingController_get: {
     parameters: {
       query?: never;
@@ -1610,6 +1684,34 @@ export interface operations {
     requestBody?: never;
     responses: {
       201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  BillingController_simulate: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
+        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-clinic'?: 'north' | 'south';
+      };
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PatientPayment'];
+      };
+    };
+    responses: {
+      /** @description This invoice is paid by simulated card, including retries. */
+      204: {
         headers: {
           [name: string]: unknown;
         };

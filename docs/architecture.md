@@ -60,7 +60,7 @@ A directory read is a conventional controller → service → repository path. S
 | A patient has one visit per start time per clinic | Partial unique index `one_per_patient` | A different practitioner does not bypass it |
 | Rescheduling preserves identity | Locked visit and immutable practitioner in [apply](../apps/api/src/appointments/domain.ts) | The old slot is freed only when the update commits |
 | Late edits cannot cross completion | All chart writers and lifecycle commands take the visit row lock first | Completion checks the [reviewed draft](decisions/0024-visit-summary.md), notes and pending requests. A stale review or later edit gets 409 |
-| Completion creates one invoice | Same transaction and invoice primary key | Failed completion rolls back. Payment and refund use conditional updates |
+| Completion creates one invoice | Same transaction and invoice primary key | Failed completion rolls back. [Patient retries](decisions/0031-patient-payments.md) lock the owned invoice. Staff payments and refunds use conditional updates |
 | An actor cannot choose a tenant by header alone | Guard compares requested clinic to verified identity, then scoped lookups and composite foreign keys | Wrong tenant header gives 403. Out-of-scope appointment ID gives 404 |
 
 Fixed starts reduce overlap detection to equality. Variable-duration visits would need range overlap protection. The patient portal submits the reviewed appointment version with a reschedule. The transaction checks it after locking and authorizing the visit. Two moves from the same version cannot both commit. Legacy clients that omit the version retain serialized last-write behavior.

@@ -77,6 +77,10 @@ Starting from the step 1 requests with appropriate identities, use `/appointment
 
 Admin can simulate `POST /invoices/{id}/pay` with `{"channel":"card"}` or `{"channel":"medicare"}`, then `POST /invoices/{id}/refund`. Here the ID is the appointment ID. Repeating either transition returns 409.
 
+**Patient payment exercise.** As the patient, list your invoices with `GET /invoices`. Pending invoices come first, then settled invoices. Each group is ordered by visit time and appointment ID, newest first. Dates describe visits. The list shows current payment status, not a transaction ledger.
+
+Send `POST /invoices/{id}/simulate-payment` twice with `{"channel":"card"}`. Both return 204 for an owned card payment. A row lock serializes attempts and the status update and audit insert commit together. Check the single audit entry. Try a different patient (404), a client-supplied amount (400), then a retry after a staff refund (409). The existing [Lean proof](../formal/lean/CareFlow.lean) covers balance under repeated full payments and refunds. The database test covers access, locking and rollback. A real payment provider would require a separate protocol for external effects.
+
 **Concurrency exercise.** Open one booking in two tabs and review two different times with the same clinician. Confirm both. Inspect `POST /appointments/{id}/reschedule`. Both send `expectedVersion: 1`. Only one succeeds and the other receives 409 with code `stale`. Check for one reschedule fact. Compare the [two-tab model](../formal/scheduling/Reschedule.tla) with the legacy API behavior when the version is omitted. As an extension, design an HTTP `If-Match` variant using 412 and decide how to handle conflicting preconditions.
 
 ## 6. Extract a read model
