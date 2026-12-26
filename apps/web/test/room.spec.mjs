@@ -140,6 +140,42 @@ const bill = {
   channel: null,
 };
 
+test('dual mode offers simulation before reservation and refreshes a returned payment without writing', async ({
+  page,
+  context,
+}, info) => {
+  await mock(context);
+  let invoice = { ...bill, checkout: 'stripe-sandbox', canSimulate: true };
+  let posts = 0;
+  await page.route(/\/api\/invoices[/?]/, (route) => {
+    const request = route.request();
+    if (request.method() === 'GET') return route.fulfill({ json: [invoice] });
+    expect(new URL(request.url()).pathname).toBe('/api/invoices/visit/simulate-payment');
+    posts++;
+    invoice = { ...bill, status: 'paid', channel: 'card' };
+    return route.fulfill({ status: 204 });
+  });
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.goto('/patient?view=billing');
+  await page.getByRole('button', { name: /Review payment/ }).click();
+  await expect(page.getByRole('radio', { name: 'Stripe test card' })).toBeChecked();
+  await inspect(page, info, 'dual-review');
+  await page.getByRole('radio', { name: 'Simulate in CareFlow' }).click();
+  await button(page, 'Simulate payment of $80.00').click();
+  await expect(page.getByText('Demo card', { exact: true })).toBeVisible();
+  invoice = { ...bill, checkout: 'stripe-sandbox', inCheckout: true };
+  await page.goto('/patient?view=billing&checkout=return');
+  await page.getByRole('button', { name: /Check payment for/ }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await expect(page.getByRole('radio')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  invoice = { ...invoice, status: 'paid', channel: 'card', inCheckout: false };
+  await expect(page.getByText('Stripe test card', { exact: true })).toBeVisible({
+    timeout: 12000,
+  });
+  expect(posts).toBe(1);
+});
+
 test('Stripe Checkout checks the server result and never trusts a return link', async ({
   page,
   context,

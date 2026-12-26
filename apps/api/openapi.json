@@ -3255,6 +3255,9 @@
           "inCheckout": {
             "type": "boolean"
           },
+          "canSimulate": {
+            "type": "boolean"
+          },
           "appointmentId": {
             "type": "string",
             "format": "uuid"

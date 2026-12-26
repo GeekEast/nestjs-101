@@ -5,7 +5,7 @@ import { AppModule } from './app.module';
 import { configureHttp } from './http';
 import type { Settings } from './settings';
 
-export { SandboxGateway } from './care/checkout';
+export { SandboxGateway, CheckoutService } from './care/checkout';
 export { settings, type Lab, type Settings } from './settings';
 export { databaseOptions } from './db/schema';
 export { reconcile } from './db/reconcile';
@@ -14,7 +14,7 @@ export { publishNext, consumeActivity } from './cloud/delivery';
 export async function createApi(config: Settings, options?: NestApplicationOptions) {
   const app = await NestFactory.create(AppModule.register(config), {
     ...options,
-    rawBody: !!config.stripe,
+    rawBody: !!config.stripe?.signingSecret,
   });
   configureHttp(app, config.secure);
   return app;

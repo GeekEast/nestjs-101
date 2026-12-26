@@ -4,7 +4,7 @@ import request from 'supertest';
 import { clinic } from './clinic';
 import { api, isolatedDatabase } from './support';
 import { createHmac } from 'node:crypto';
-import { SandboxGateway, reconcile } from '@careflow/api';
+import { CheckoutService, SandboxGateway, reconcile } from '@careflow/api';
 
 test('reconciliation detects drift without repairing it or classifying backlog as corruption', async (t) => {
   const { db, register, http, slot } = await clinic(t, 'postgres');
@@ -1271,7 +1271,12 @@ test('[BIL-004 BIL-001 IAM-002] sandbox checkout binds one owned invoice to one 
   const signingSecret = 'whsec_fixture';
   const app = await api({
     ...config,
-    stripe: { key: 'sk_test_fixture', origin: 'http://localhost:5173', signingSecret },
+    stripe: {
+      key: 'sk_test_fixture',
+      origin: 'http://localhost:5173',
+      signingSecret,
+      dual: false,
+    },
   });
   cleanups.push(() => app.close());
   const client = request(app.getHttpServer());
@@ -1390,5 +1395,111 @@ test('[BIL-004 BIL-001 IAM-002] sandbox checkout binds one owned invoice to one 
   assert.deepEqual(
     await db.query("SELECT actor_id FROM audit WHERE action='payment.stripe_sandbox'"),
     [{ actor_id: owner.id }],
+  );
+});
+
+test('[BIL-005 BIL-004 BIL-003] dual checkout excludes simulation and reconciles across replicas', async (t) => {
+  const { config, db, http, patient, staff, slot, cleanups } = await clinic(t, 'care');
+  const owner = await patient();
+  const doctor = await staff('doctor');
+  const dual = {
+    ...config,
+    stripe: {
+      key: 'rk_test_fixture',
+      origin: 'http://localhost:5173',
+      signingSecret: '',
+      dual: true,
+    },
+  };
+  const apps = await Promise.all([api(dual), api(dual)]);
+  const client = request(apps[0].getHttpServer());
+  let reads = 0;
+  let fail = true;
+  for (const app of apps) {
+    cleanups.push(() => app.close());
+    const service = app.get(CheckoutService);
+    await service.onModuleDestroy(); // Drive the timer manually in this race.
+    t.mock.method(
+      app.get(SandboxGateway),
+      'checkout',
+      async ({
+        attempt,
+        session,
+        cents,
+      }: {
+        attempt: string;
+        session: string | null;
+        cents: number;
+      }) => {
+        const state = {
+          object: 'checkout.session',
+          id: 'cs_test_' + attempt,
+          client_reference_id: attempt,
+          mode: 'payment',
+          currency: 'aud',
+          amount_total: cents,
+          livemode: false,
+        };
+        if (!session)
+          return { ...state, status: 'open', url: 'https://checkout.stripe.com/c/pay/fixture' };
+        reads++;
+        assert.equal(session, state.id);
+        if (fail && reads === 1) throw Error('provider timeout');
+        return {
+          ...state,
+          status: 'complete',
+          payment_status: 'paid',
+          payment_intent: 'pi_' + attempt,
+        };
+      },
+    );
+  }
+  const list = async () => (await client.get('/invoices').set(owner.headers).expect(200)).body;
+  await client.post('/webhooks/stripe').expect(404);
+  const paths: string[] = [];
+  for (const time of ['09:00', '09:30', '10:00']) {
+    const { body } = await http
+      .post('/appointments')
+      .set(owner.headers)
+      .send({ patientId: owner.id, slotId: await slot(doctor, '2099-01-01T' + time + ':00Z') })
+      .expect(201);
+    await db.query(
+      "INSERT INTO invoices (appointment_id,clinic,cents) VALUES ($1,'north',8000)",
+      [body.id],
+    );
+    paths.push('/invoices/' + body.id);
+  }
+  assert.equal((await list())[0].canSimulate, true);
+  const simulate = (path: string) =>
+    client
+      .post(path + '/simulate-payment')
+      .set(owner.headers)
+      .send({ channel: 'card' });
+  const checkout = (path: string) => client.post(path + '/checkout').set(owner.headers);
+  await simulate(paths[0]).expect(204);
+  await checkout(paths[0]).expect(409);
+  for (const path of paths.slice(1)) {
+    await checkout(path).expect(200);
+    await simulate(path).expect(409);
+  }
+  assert.equal((await list())[0].canSimulate, undefined);
+  const scan = () => Promise.all(apps.map((app) => app.get(CheckoutService).reconcileDue()));
+  await scan();
+  assert.equal(reads, 2);
+  assert.equal((await list())[0].status, 'pending');
+  await scan();
+  assert.equal(reads, 2);
+  fail = false;
+  await db.query("UPDATE invoices SET stripe_check_after=now() WHERE status='pending'");
+  await scan();
+  await scan();
+  assert.equal(reads, 3);
+  assert.deepEqual(
+    (await list()).map((r: { status: string }) => r.status),
+    ['paid', 'paid', 'paid'],
+  );
+  assert.equal(
+    (await db.query("SELECT * FROM audit WHERE action='payment.stripe_sandbox'")).length,
+    2,
   );
 });

@@ -23,6 +23,7 @@ class PatientInvoice {
   @ApiProperty({ enum: ['stripe-sandbox', 'unavailable'], required: false })
   checkout?: 'stripe-sandbox' | 'unavailable';
   @ApiProperty({ required: false }) inCheckout?: boolean;
+  @ApiProperty({ required: false }) canSimulate?: boolean;
   @ApiProperty({ format: 'uuid' }) appointmentId!: string;
   @ApiProperty() clinician!: string;
   @ApiProperty() startsAt!: Date;
@@ -72,6 +73,7 @@ export class BillingController {
               !this.gateway.enabled && invoice.status === 'pending'
                 ? ('unavailable' as const)
                 : ('stripe-sandbox' as const),
+            ...(this.gateway.dual && !reserved ? { canSimulate: true } : {}),
             inCheckout: reserved && invoice.status === 'pending',
           }
         : {}),
@@ -101,7 +103,8 @@ export class BillingController {
           [actor.clinic, id, actor.id],
         );
       if (!invoice) throw new RuleViolation('missing');
-      if (invoice.reserved || this.gateway.enabled) throw new RuleViolation('transition');
+      if (invoice.reserved || (this.gateway.enabled && !this.gateway.dual))
+        throw new RuleViolation('transition');
       if (invoice.status === 'paid' && invoice.channel === body.channel) return;
       if (invoice.status !== 'pending') throw new RuleViolation('transition');
       await tx.query(
@@ -126,7 +129,7 @@ export class BillingController {
   @Post(':id/pay')
   @Needs('finance')
   pay(@Current() actor: Actor, @Param('id', ParseUUIDPipe) id: string, @Body() body: Payment) {
-    if (this.gateway.enabled) throw new RuleViolation('transition');
+    if (this.gateway.enabled && !this.gateway.dual) throw new RuleViolation('transition');
     return this.change(actor, id, body.channel);
   }
   @Post(':id/refund')

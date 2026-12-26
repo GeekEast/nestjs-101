@@ -121,3 +121,26 @@ test('billing defaults to simulation and refuses live, incomplete or Preview set
   ])
     assert.throws(() => settings('cloud', { ...sandbox, ...invalid }));
 });
+
+test('private dual billing requires a restricted test credential and an HTTPS patient origin in cloud', () => {
+  const env = {
+    DATABASE_URL: 'postgres://localhost/fixture',
+    JWT_SECRET: 'fixture'.repeat(5),
+    DOCTOR_PASSWORD: 'unused',
+    SECOND_PASSWORD: 'unused',
+    ADMIN_PASSWORD: 'unused',
+    DESK_PASSWORD: 'unused',
+    BILLING_MODE: 'dual-sandbox',
+    STRIPE_SECRET_KEY: 'rk_test_fixture',
+    PATIENT_ORIGIN: 'https://patient.example.org',
+  };
+  assert.equal(settings('cloud', env).stripe?.dual, true);
+  assert.equal(settings('cloud', env).stripe?.signingSecret, '');
+  for (const invalid of [
+    { STRIPE_SECRET_KEY: 'sk_test_fixture' },
+    { STRIPE_SECRET_KEY: 'rk_live_disabled' },
+    { PATIENT_ORIGIN: 'http://localhost' },
+    { PREVIEW_ROLE: 'api' },
+  ])
+    assert.throws(() => settings('cloud', { ...env, ...invalid }));
+});

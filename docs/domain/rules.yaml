@@ -71,6 +71,10 @@ BIL-004:
   rule: Only a matching paid Stripe test session for the exact AUD invoice amount can settle a reserved checkout. Replays cannot add another settlement or audit.
   source: apps/api/src/care/checkout.ts
   anchor: payment.stripe_sandbox
+BIL-005:
+  rule: Dual billing permits simulation only before Stripe reserves the invoice. Private reconciliation can read an existing session but never starts checkout or pays by simulation.
+  source: apps/api/src/care/checkout.ts
+  anchor: async reconcileDue()
 EVT-001:
   rule: A stream starts at version 1, increments by one and retains clinic, appointment, patient and practitioner identity.
   source: apps/api/src/appointments/domain.ts

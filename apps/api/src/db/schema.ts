@@ -261,6 +261,19 @@ export class SandboxCheckout1780000000008 implements MigrationInterface {
   }
 }
 
+export class CheckoutPolling1780000000009 implements MigrationInterface {
+  async up(q: QueryRunner) {
+    await q.query(`
+      ALTER TABLE invoices ADD COLUMN stripe_check_after timestamptz;
+      CREATE INDEX due_checkouts ON invoices(stripe_check_after NULLS FIRST, appointment_id)
+        WHERE stripe_session IS NOT NULL AND status='pending';
+    `);
+  }
+  async down(q: QueryRunner) {
+    await q.query('ALTER TABLE invoices DROP COLUMN stripe_check_after');
+  }
+}
+
 export function databaseOptions(url: string) {
   return {
     type: 'postgres' as const,
@@ -276,6 +289,7 @@ export function databaseOptions(url: string) {
       CompletedVisits1780000000006,
       VisitIntake1780000000007,
       SandboxCheckout1780000000008,
+      CheckoutPolling1780000000009,
     ],
     poolSize: 5,
     connectTimeoutMS: 3000,

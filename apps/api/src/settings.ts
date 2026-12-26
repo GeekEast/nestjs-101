@@ -23,26 +23,35 @@ export function settings(
   const jwtSecret = value('JWT_SECRET', secure);
   if (secure && jwtSecret.length < 32) throw new Error('JWT_SECRET too short');
   const database = value('DATABASE_URL');
-  const stripe = care && env.BILLING_MODE === 'stripe-sandbox';
-  if (env.BILLING_MODE && !['simulated', 'stripe-sandbox'].includes(env.BILLING_MODE))
+  const dual = env.BILLING_MODE === 'dual-sandbox';
+  const stripe = care && (dual || env.BILLING_MODE === 'stripe-sandbox');
+  if (
+    env.BILLING_MODE &&
+    !['simulated', 'stripe-sandbox', 'dual-sandbox'].includes(env.BILLING_MODE)
+  )
     throw new Error('Invalid BILLING_MODE');
   function sandbox() {
     if (env.PREVIEW_ROLE) throw new Error('Stripe is unavailable in Preview');
     const key = value('STRIPE_SECRET_KEY');
-    const signingSecret = value('STRIPE_WEBHOOK_SECRET');
+    const signingSecret = value('STRIPE_WEBHOOK_SECRET', !dual);
     const origin = value('PATIENT_ORIGIN');
     const url = new URL(origin);
-    if (!/^[sr]k_test_[a-zA-Z0-9]+$/.test(key) || !/^whsec_[a-zA-Z0-9]+$/.test(signingSecret))
+    if (
+      !/^[sr]k_test_[a-zA-Z0-9]+$/.test(key) ||
+      (dual ? !key.startsWith('rk_test_') : !/^whsec_[a-zA-Z0-9]+$/.test(signingSecret))
+    )
       throw new Error('Stripe requires sandbox credentials');
     if (
       url.origin !== origin ||
       !(
         url.protocol === 'https:' ||
-        (url.protocol === 'http:' && ['127.0.0.1', 'localhost'].includes(url.hostname))
+        (lab !== 'cloud' &&
+          url.protocol === 'http:' &&
+          ['127.0.0.1', 'localhost'].includes(url.hostname))
       )
     )
       throw new Error('Expected an HTTPS or loopback PATIENT_ORIGIN');
-    return { key, signingSecret, origin };
+    return { key, signingSecret, origin, dual };
   }
   const samplesRequested =
     (['clinics', 'care'].includes(lab) && args.includes('--sample-schedule')) ||
