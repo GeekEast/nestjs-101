@@ -27,7 +27,7 @@ import { SETTINGS, Settings } from '../settings';
 type Session = Stripe.Checkout.Session;
 type Attempt = { attempt: string; session: string | null; cents: number };
 
-class CheckoutResult {
+export class CheckoutResult {
   @ApiProperty({ enum: ['open', 'paid', 'expired'] }) status!: 'open' | 'paid' | 'expired';
   @ApiProperty({ required: false }) url?: string;
 }
@@ -44,8 +44,8 @@ export class SandboxGateway {
     return !!this.client;
   }
 
-  get dual() {
-    return this.config.stripe?.dual === true;
+  get polling() {
+    return this.config.stripe?.polling === true;
   }
 
   async checkout({ attempt, session, cents }: Attempt, clinic: string): Promise<Session> {
@@ -102,11 +102,12 @@ export class CheckoutService implements OnApplicationBootstrap, OnModuleDestroy 
     private readonly gateway: SandboxGateway,
   ) {}
 
+  readonly kind = 'stripe-sandbox';
   private timer?: NodeJS.Timeout;
   private running?: Promise<void>;
 
   onApplicationBootstrap() {
-    if (!this.gateway.dual) return;
+    if (!this.gateway.polling) return;
     this.timer = setInterval(() => {
       if (this.running) return;
       this.running = this.reconcileDue()
@@ -126,7 +127,7 @@ export class CheckoutService implements OnApplicationBootstrap, OnModuleDestroy 
   }
 
   async reconcileDue() {
-    if (!this.gateway.dual) return;
+    if (!this.gateway.polling) return;
     // Commit the claim before I/O. A crash delays a read until the next lease.
     const due: (Attempt & { clinic: string; session: string })[] = await this.db.query(`
       WITH due AS (

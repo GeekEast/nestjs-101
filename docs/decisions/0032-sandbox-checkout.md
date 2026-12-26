@@ -1,6 +1,6 @@
 # Reserve a patient invoice before Stripe Sandbox Checkout
 
-Status · Accepted
+Status · Superseded
 
 ## Context
 
@@ -23,3 +23,5 @@ The [local exercise](../runbooks/web-delivery.md#stripe-sandbox) uses a dedicate
 ## Revisit
 
 Introduce a ledger and separately scaled reconciliation worker before supporting real money, refunds, partial payments or delayed payment methods. Review provider retention and callback delivery before enabling a shared environment.
+
+See [ADR 0033](0033-payment-provider.md) for provider selection.

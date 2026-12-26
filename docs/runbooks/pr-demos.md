@@ -74,7 +74,7 @@ pnpm exec node scripts/platform/pr-demo.mjs <number> <full-head-sha> mp4 > .loca
 gh pr edit <number> --repo GeekEast/nestjs-101 --body-file body.md --attach ./demo.mp4
 ```
 
-4. Read the saved body and head again. Check one Demo, the correct full recorded SHA, durable GitHub attachments, no local paths and unchanged surrounding Markdown. Open the public PR in a clean signed-out browser. Play the inline video and check that time advances and the result is readable, or confirm each image loads. Recheck required checks because editing the description can retrigger Verify.
+4. Read the saved body and head again. Check one Demo, the correct full recorded SHA, durable GitHub attachments, no local paths and unchanged surrounding Markdown. Open the public PR in a clean signed-out browser. Play the inline video and check that time advances and the result is readable, or confirm each image loads. Recheck required checks after editing an open PR. Verify still checks its English metadata. Edits after closure skip the job and cannot cancel a main run.
 5. Report the PR link, recorded SHA and observed result. On partial upload or failed rendering, inspect the live body before retrying. Repair only your edit, retain prior verified evidence with its original SHA and report the failed stage. Do not claim publication from CLI success alone. Clean up temporary sessions and recordings. Demo failure does not block unrelated work or waive the smoke test, review or explicit acceptance.
 
 ## What runs where

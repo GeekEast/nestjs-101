@@ -119,10 +119,10 @@ test('billing defaults to simulation and refuses live, incomplete or Preview set
     { PATIENT_ORIGIN: 'https://example.org/path' },
     { PREVIEW_ROLE: 'api' },
   ])
-    assert.throws(() => settings('cloud', { ...sandbox, ...invalid }));
+    assert.throws(() => settings('care', { ...sandbox, ...invalid }));
 });
 
-test('private dual billing requires a restricted test credential and an HTTPS patient origin in cloud', () => {
+test('private Stripe billing requires a restricted test credential and an HTTPS patient origin in cloud', () => {
   const env = {
     DATABASE_URL: 'postgres://localhost/fixture',
     JWT_SECRET: 'fixture'.repeat(5),
@@ -130,13 +130,31 @@ test('private dual billing requires a restricted test credential and an HTTPS pa
     SECOND_PASSWORD: 'unused',
     ADMIN_PASSWORD: 'unused',
     DESK_PASSWORD: 'unused',
-    BILLING_MODE: 'dual-sandbox',
+    BILLING_MODE: 'stripe-sandbox',
     STRIPE_SECRET_KEY: 'rk_test_fixture',
     PATIENT_ORIGIN: 'https://patient.example.org',
   };
-  assert.equal(settings('cloud', env).stripe?.dual, true);
+  assert.equal(settings('cloud', env).stripe?.polling, true);
+  for (const mode of [undefined, 'dual-sandbox']) {
+    assert.deepEqual(
+      settings('cloud', { ...env, BILLING_MODE: mode }).stripe,
+      settings('cloud', env).stripe,
+    );
+  }
+  assert.equal(settings('cloud', { ...env, BILLING_MODE: 'simulated' }).stripe, undefined);
+  assert.equal(
+    settings('cloud', {
+      ...env,
+      STRIPE_SECRET_KEY: undefined,
+      BILLING_MODE: undefined,
+      PREVIEW_ROLE: 'api',
+    }).stripe,
+    undefined,
+  );
+  assert.throws(() => settings('care', { ...env, BILLING_MODE: 'dual-sandbox' }));
   assert.equal(settings('cloud', env).stripe?.signingSecret, '');
   for (const invalid of [
+    { STRIPE_SECRET_KEY: '' },
     { STRIPE_SECRET_KEY: 'sk_test_fixture' },
     { STRIPE_SECRET_KEY: 'rk_live_disabled' },
     { PATIENT_ORIGIN: 'http://localhost' },

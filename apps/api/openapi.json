@@ -1802,7 +1802,63 @@
           }
         },
         "tags": [
-          "Simulated billing"
+          "Billing"
+        ]
+      }
+    },
+    "/invoices/{id}/payment": {
+      "post": {
+        "operationId": "BillingController_payment",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-clinic",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "north",
+                "south"
+              ],
+              "default": "north"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-careflow-portal",
+            "required": false,
+            "description": "Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "patient",
+                "clinician"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckoutResult"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Billing"
         ]
       }
     },
@@ -1861,7 +1917,7 @@
           }
         },
         "tags": [
-          "Simulated billing"
+          "Billing"
         ]
       }
     },
@@ -1910,7 +1966,7 @@
           }
         },
         "tags": [
-          "Simulated billing"
+          "Billing"
         ]
       }
     },
@@ -1969,7 +2025,7 @@
           }
         },
         "tags": [
-          "Simulated billing"
+          "Billing"
         ]
       }
     },
@@ -2018,7 +2074,7 @@
           }
         },
         "tags": [
-          "Simulated billing"
+          "Billing"
         ]
       }
     },
@@ -3256,7 +3312,8 @@
             "type": "boolean"
           },
           "canSimulate": {
-            "type": "boolean"
+            "type": "boolean",
+            "deprecated": true
           },
           "appointmentId": {
             "type": "string",
@@ -3299,6 +3356,25 @@
           "channel"
         ]
       },
+      "CheckoutResult": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "open",
+              "paid",
+              "expired"
+            ]
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
       "PatientPayment": {
         "type": "object",
         "properties": {
@@ -3326,25 +3402,6 @@
         },
         "required": [
           "channel"
-        ]
-      },
-      "CheckoutResult": {
-        "type": "object",
-        "properties": {
-          "status": {
-            "type": "string",
-            "enum": [
-              "open",
-              "paid",
-              "expired"
-            ]
-          },
-          "url": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "status"
         ]
       },
       "RoomEntry": {
