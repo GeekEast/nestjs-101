@@ -6,6 +6,8 @@ import {
   Inject,
   Injectable,
   NotFoundException,
+  OnApplicationBootstrap,
+  OnModuleDestroy,
   Param,
   ParseUUIDPipe,
   Post,
@@ -42,6 +44,10 @@ export class SandboxGateway {
     return !!this.client;
   }
 
+  get dual() {
+    return this.config.stripe?.dual === true;
+  }
+
   async checkout({ attempt, session, cents }: Attempt, clinic: string): Promise<Session> {
     if (!this.client || !this.config.stripe) throw new NotFoundException();
     const back = this.config.stripe.origin + '/patient?clinic=' + clinic + '&view=billing';
@@ -75,6 +81,7 @@ export class SandboxGateway {
 
   event(body: Buffer | undefined, signature: string | undefined) {
     if (!this.client || !this.config.stripe) throw new NotFoundException();
+    if (!this.config.stripe.signingSecret) throw new NotFoundException();
     if (!body || !signature) throw new BadRequestException();
     try {
       return this.client.webhooks.constructEvent(
@@ -89,11 +96,66 @@ export class SandboxGateway {
 }
 
 @Injectable()
-export class CheckoutService {
+export class CheckoutService implements OnApplicationBootstrap, OnModuleDestroy {
   constructor(
     private readonly db: DataSource,
     private readonly gateway: SandboxGateway,
   ) {}
+
+  private timer?: NodeJS.Timeout;
+  private running?: Promise<void>;
+
+  onApplicationBootstrap() {
+    if (!this.gateway.dual) return;
+    this.timer = setInterval(() => {
+      if (this.running) return;
+      this.running = this.reconcileDue()
+        .catch(() => {
+          console.warn('Sandbox checkout scan failed');
+        })
+        .finally(() => {
+          this.running = undefined;
+        });
+    }, 10000);
+    this.timer.unref();
+  }
+
+  async onModuleDestroy() {
+    clearInterval(this.timer);
+    await this.running;
+  }
+
+  async reconcileDue() {
+    if (!this.gateway.dual) return;
+    // Commit the claim before I/O. A crash delays a read until the next lease.
+    const due: (Attempt & { clinic: string; session: string })[] = await this.db.query(`
+      WITH due AS (
+        SELECT appointment_id FROM invoices
+        WHERE status='pending' AND stripe_session IS NOT NULL
+          AND (stripe_check_after IS NULL OR stripe_check_after<=now())
+        ORDER BY stripe_check_after NULLS FIRST, appointment_id
+        LIMIT 4 FOR UPDATE SKIP LOCKED
+      ), claimed AS (
+        UPDATE invoices i SET stripe_check_after=now()+interval '30 seconds'
+          FROM due WHERE i.appointment_id=due.appointment_id
+          RETURNING i.stripe_attempt AS attempt, i.stripe_session AS session, i.cents, i.clinic
+      )
+      SELECT * FROM claimed
+    `);
+    await Promise.all(
+      due.map(async (row) => {
+        try {
+          const session = await this.gateway.checkout(row, row.clinic);
+          if (session.id !== row.session || session.client_reference_id !== row.attempt)
+            throw new Error('Mismatched checkout');
+          if (session.status !== 'open') await this.apply(session);
+        } catch {
+          // A single invalid session must not block or disclose any other invoice.
+          console.warn('Sandbox checkout verification deferred');
+        }
+      }),
+    );
+  }
 
   async start(actor: Actor, id: string): Promise<CheckoutResult> {
     if (!this.gateway.enabled) throw new NotFoundException();
@@ -189,7 +251,7 @@ export class CheckoutService {
         row.status === 'pending'
       ) {
         await tx.query(
-          'UPDATE invoices SET stripe_attempt=NULL,stripe_session=NULL WHERE stripe_session=$1',
+          'UPDATE invoices SET stripe_attempt=NULL,stripe_session=NULL,stripe_check_after=NULL WHERE stripe_session=$1',
           [session.id],
         );
         return { status: 'expired' as const };
@@ -206,7 +268,7 @@ export class CheckoutService {
         return { status: 'paid' as const };
       if (row.status !== 'pending') throw new RuleViolation('transition');
       await tx.query(
-        "UPDATE invoices SET status='paid',channel='card',stripe_payment=$2 WHERE stripe_session=$1",
+        "UPDATE invoices SET status='paid',channel='card',stripe_payment=$2,stripe_check_after=NULL WHERE stripe_session=$1",
         [session.id, payment],
       );
       await tx.query(

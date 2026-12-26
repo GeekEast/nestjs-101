@@ -38,6 +38,16 @@ terraform -chdir=infra/environments/dev output -json sandbox | pnpm exec node sc
 
 4. Confirm both Applications are Synced and Healthy, check the migration and all four image digests. Run a synthetic booking and verify its timeline and trace. Keep the originals restricted during the recovery window. Retire them explicitly after accepting the migration. The parity command requires the originals and is for the initial transfer only.
 
+## Private Dev payments
+
+Keep Preview and CI on simulation. The optional Dev configuration uses the existing API Secret and the Tailscale patient origin. It never requires a publicly reachable webhook, a developer machine or Stripe access from Web.
+
+1. Verify that the API, migration and Web support dual billing with `pnpm dev:release`. Apply the additive due-time migration before enabling polling. Discover the current patient HTTPS origin with `pnpm dev:doctor --env dev`. Do not include the path.
+2. In the dedicated Stripe Sandbox, issue a restricted test key with Checkout Sessions write permission. Use a private operator session to update the existing API entry in Secrets Manager. Preserve all existing fields. Add only `BILLING_MODE=dual-sandbox`, `STRIPE_SECRET_KEY` (restricted test key) and `PATIENT_ORIGIN`. Keep the prior version available. Do not rerun initial seeding or compare to the retired bootstrap Secret. Do not put the key in Terraform, Git, logs, command arguments or CI.
+3. Wait for the API ExternalSecret to refresh. Check the three fields privately, roll only the API deployment and verify both replicas and the existing login flow. In Billing, pay one synthetic invoice with **Simulate in CareFlow** and another with **Stripe test card**. Follow the [test card guidance](web-delivery.md#stripe-sandbox). A reserved invoice only offers **Check payment**. Verify **Paid** after a reload. No Stripe credentials are needed by the relay, worker, migration or Preview.
+4. Every ten seconds each API replica claims up to four due sessions with a thirty-second retry interval. Only a verified terminal session changes the invoice. Open sessions remain reserved. A failed read is retried. Repeated verification warnings require checking outbound connectivity, sandbox access and matching session references. If no session was saved, use **Check payment** to retry creation with the original key. The browser only refreshes its local invoice list.
+5. To rotate, replace the restricted key in the same sandbox, sync and roll before expiring the old key. To roll back, first reconcile or expire open sessions. Remove the three fields while retaining current unrelated credentials, sync and roll before deploying an older API. Keep the additive migration. Never reset a reservation to simulate a payment.
+
 ## Investigate delivery
 
 For stable HTTPS names across rollouts, see [optional Tailscale access](tailscale.md). Keep the local port-forward available for diagnosis.

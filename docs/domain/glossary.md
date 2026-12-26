@@ -19,7 +19,7 @@ Use these terms in discussions, DTOs and reviews. [The ontology](ontology.md) re
 | Consultation summary | Patient-facing text and optional follow-up published at completion. The revision identifies the clinician's saved draft. | `chart.summary`, `chart.followUp`, `chart.revision` |
 | Prescription request | One optional simulated review during an active visit. The assigned clinician's decision is final and issues no prescription. | `chart.prescription` |
 | Invoice | Amount owed for a completed appointment, in integer AUD cents for this lab. | `invoices.appointment_id` |
-| Checkout attempt | A server-issued reservation shared by Stripe Sandbox retries until verified expiry or settlement. | `invoices.stripe_attempt` |
+| Checkout attempt | A server-issued reservation shared by Stripe Sandbox retries until verified expiry or settlement. It excludes simulated payment while active. | `invoices.stripe_attempt` |
 | Payment or refund | A conditional change to one invoice's status. Refunds apply only to simulated payments. No payment ledger or insurer claim is submitted. | `pending → paid → refunded` |
 | Arrival | One check-in for an already scheduled visit. A new arrival gets a fresh ID even if the appointment stays the same. | `appointments.arrival_id`, `arrived_at`, `called_at` |
 | Ticket | Server-issued waiting-room identity reused as appointment ID on successful matching. | `waiting_tickets.id` |

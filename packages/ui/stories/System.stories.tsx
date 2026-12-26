@@ -37,6 +37,10 @@ export const StripeSandbox: Story = {
           <strong>Dr Mia Chen · 7 Jan 2035</strong>
         </Dialog>
       </Card>
+      <ChoiceGroup aria-label="Payment method" defaultValue="stripe">
+        <Choice value="stripe">Stripe test card</Choice>
+        <Choice value="demo">Simulate in CareFlow</Choice>
+      </ChoiceGroup>
       <Alert>
         Waiting for Stripe confirmation. Check payment to verify the result or resume checkout.
       </Alert>

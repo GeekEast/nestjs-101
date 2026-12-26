@@ -127,7 +127,7 @@ During a partition, linearizable operations and successful responses from every 
 
 ## Production gaps
 
-- No real clinical, financial or messaging providers. The notification is simulated. Real external side effects need a provider idempotency strategy and reconciliation. Simulation stays the default. [Stripe Sandbox](decisions/0032-sandbox-checkout.md) optionally confirms hosted card checkout by signed webhook or authenticated session retrieval.
+- No real clinical, financial or messaging providers. The notification is simulated. Real external side effects need a provider idempotency strategy and reconciliation. Simulation stays the default. [Stripe Sandbox](decisions/0032-sandbox-checkout.md) optionally confirms hosted card checkout by signed webhook or authenticated session retrieval. [Dual mode](runbooks/operations.md#private-dev-payments) checks existing sessions from the API, even when the browser is closed.
 - Application-scoped tenancy, shared demo staff secrets, local HTTP, SQL sessions and limited audit coverage. Activity includes pseudonymous IDs and times. Audit includes successful chart/profile reads and workflow changes. Neither is a comprehensive access log.
 - Generic HTTP retries lack an idempotency key. The queue token covers only waiting-room assignment. No automatic repair, stream upcasting or guaranteed message order. Queue retention is finite.
 - A patient may check in early for the exercises. The assigned doctor can then call and start a future visit. See [the arrival protocol](decisions/0003-postgresql.md#scheduled-arrivals). Past completed relationships retain profile access in this model. Review both policies before expanding the domain.

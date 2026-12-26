@@ -737,6 +737,7 @@ export interface components {
     PatientInvoice: {
       /** Format: uuid */
       appointmentId: string;
+      canSimulate?: boolean;
       cents: number;
       /** @enum {string|null} */
       channel: 'card' | 'medicare' | null;
