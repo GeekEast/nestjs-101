@@ -1,0 +1,5 @@
+# Australian postcode reference
+
+[GeoNames](https://www.geonames.org/) supplies the [Australian postal code extract](https://download.geonames.org/export/zip/AU.zip) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See the [source description](https://download.geonames.org/export/zip/readme.txt). GeoNames supplies estimated locations without warranty. CareFlow's people, practices and street addresses are fictional.
+
+The source archive SHA-256 is `05d93f9315b1f4022ba9799116eeac5ba79dbd643c1d5f66badf75a303646a74`. To reproduce [the search index](../../apps/web/src/patient/au-postcodes.tsv), read AU.txt as tab-separated UTF-8, stable-sort by descending integer accuracy (column 12), replace curly apostrophes with ASCII apostrophes and retain columns 3, 5, 2, 10 and 11 in that order. Keep the first occurrence of each locality, state and postcode combination. Write tab-separated lines with LF endings, no header. Preserve leading zeros. Update this digest and recheck ambiguous searches when refreshing the file.

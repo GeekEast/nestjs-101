@@ -64,6 +64,25 @@ async function mock(page, mode = 'normal', team = doctors, openings = times) {
             ],
           })
         : reply({}, 404);
+    if (url.pathname === '/api/practices')
+      return reply([
+        {
+          optionId: 'Harbour',
+          latitude: -33.86,
+          longitude: 151.21,
+          locality: 'Sydney NSW 2000',
+          nextAt: null,
+          lastVisit: null,
+        },
+        {
+          optionId: 'Park',
+          latitude: -33.796,
+          longitude: 151.184,
+          locality: 'Chatswood NSW 2067',
+          nextAt: times[0].startsAt,
+          lastVisit: '2023-05-01T05:00:00Z',
+        },
+      ]);
     if (url.pathname === '/api/practitioners') return reply(team);
     if (url.pathname === '/api/slots') {
       if (mode === 'hybrid' && url.searchParams.get('optionId') !== 'Park') return reply([]);
@@ -637,7 +656,13 @@ test('review and book the selected practice at the quoted fee on a phone', async
   await page.goto(booking);
   await expect(page.getByRole('radio', { name: 'Video' })).toBeChecked();
   await page.getByRole('radio', { name: 'In person' }).click();
-  await page.getByLabel('Practice location').selectOption('Park');
+  await button(page, 'Find a practice').click();
+  await page.getByLabel('Suburb, postcode or practice').fill('2067');
+  await button(page, 'Chatswood, NSW 2067').click();
+  await page.getByLabel('Distance', { exact: true }).selectOption('5');
+  await expect(page.locator('.practice-result')).toHaveCount(1);
+  await expect(page.getByRole('dialog')).toContainText('0.1 km');
+  await page.locator('.practice-result').click();
   await button(page, 'Select earliest').click();
   await button(page, 'Review booking').click();
   const dialog = page.getByRole('dialog');
@@ -711,3 +736,72 @@ for (const width of [390, 1280]) {
     }
   });
 }
+
+test('device location is optional and sorting, distance and today filters stay local', async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(['geolocation']);
+  await context.setGeolocation({ latitude: -33.860123, longitude: 151.210123 });
+  const requests = [];
+  page.on('request', (req) => requests.push(req.url() + (req.postData() ?? '')));
+  await mock(page, 'hybrid');
+  await page.goto(booking);
+  await page.getByRole('radio', { name: 'In person' }).click();
+  await button(page, 'Find a practice').click();
+  const rows = page.locator('.practice-result');
+  await expect(rows.first()).toContainText('Park');
+  await expect(button(page, 'Use my current location')).toBeEnabled();
+  await button(page, 'Use my current location').click();
+  await expect(rows.first()).toContainText('Harbour');
+  await expect(rows.first()).toContainText('No available times');
+  await page.getByLabel('Sort by').selectOption('earliest');
+  await expect(rows.first()).toContainText('Park');
+  await page.getByLabel('Distance', { exact: true }).selectOption('10');
+  await expect(rows).toHaveCount(2);
+  await button(page, 'Available today').click();
+  await expect(page.getByText('No matching practices')).toBeVisible();
+  await button(page, 'Show all practices').click();
+  await button(page, 'Last visited · Park').click();
+  await expect(page.locator('.practice-choice')).toContainText('Park');
+  expect(requests.join(' ')).not.toMatch(/33.860123|151.210123/);
+});
+
+test('location denial leaves keyboard suburb search and practice name search usable', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'geolocation', {
+      value: { getCurrentPosition: (_, error) => error() },
+    });
+  });
+  await mock(page, 'hybrid');
+  await page.goto(booking);
+  await page.getByRole('radio', { name: 'In person' }).click();
+  await button(page, 'Find a practice').click();
+  const field = page.getByLabel('Suburb, postcode or practice');
+  await expect(page.getByText(/Location unavailable/)).toHaveCount(0);
+  await button(page, 'Use my current location').click();
+  await expect(page.getByText(/Location unavailable/)).toBeVisible();
+  await field.fill('chatswood');
+  await button(page, 'Chatswood, NSW 2067').press('Enter');
+  await button(page, 'Change').click();
+  await field.fill('harbour');
+  await expect(page.locator('.practice-result')).toHaveCount(1);
+  await expect(page.locator('.practice-result')).toContainText('Harbour');
+  await page.keyboard.press('Escape');
+  await expect(button(page, 'Find a practice')).toBeFocused();
+});
+
+test('old API still allows selecting a practice without guessing availability', async ({
+  page,
+}) => {
+  await mock(page, 'hybrid');
+  await page.route('**/api/practices?*', (r) => r.fulfill({ status: 404, json: {} }));
+  await page.goto(booking);
+  await page.getByRole('radio', { name: 'In person' }).click();
+  await button(page, 'Find a practice').click();
+  await expect(page.getByText(/Distances and live times are unavailable/)).toBeVisible();
+  await page.locator('.practice-result').filter({ hasText: 'Park' }).click();
+  await expect(button(page, 'Select earliest')).toBeEnabled();
+});

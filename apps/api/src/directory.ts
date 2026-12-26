@@ -3,6 +3,7 @@ import {
   Controller,
   ForbiddenException,
   Get,
+  Header,
   Injectable,
   Param,
   ParseUUIDPipe,
@@ -25,7 +26,7 @@ import { Actor, RuleViolation } from './appointments/domain';
 import { Member, Slot, Visit } from './db/schema';
 import { sampleClinicians } from './db/sample-schedule';
 import { audit } from './db/audit';
-import { DoctorInput, Page, PatientInput, SlotFilter, SlotInput } from './dto';
+import { DoctorInput, Page, PatientInput, PracticeFilter, SlotFilter, SlotInput } from './dto';
 
 @Injectable()
 export class Directory {
@@ -104,6 +105,39 @@ export class Directory {
     await this.db.getRepository(Slot).insert(slot);
     return slot;
   }
+  practices(actor: Actor, filter: PracticeFilter) {
+    // Read all eligible times, independent of the selected site's paged calendar.
+    return this.db.query<PracticeView[]>(
+      `
+      WITH openings AS (
+        SELECT offered.id, min(s."startsAt") AS next_at
+        FROM slots s CROSS JOIN LATERAL unnest(s.option_ids) offered(id)
+        WHERE s.clinic=$1 AND s.published AND s."startsAt">now()
+          AND ($4::uuid IS NULL OR s."doctorId"=$4)
+          AND NOT EXISTS (SELECT FROM appointments a WHERE a.clinic=$1
+            AND a."slotId"=s.id AND a.status<>'cancelled')
+          AND NOT EXISTS (SELECT FROM appointments a WHERE a.clinic=$1
+            AND a."patientId"=$2 AND a."startsAt"=s."startsAt" AND a.status<>'cancelled')
+        GROUP BY offered.id
+      ), history AS (
+        SELECT terms #>> '{location,id}' AS site, max("startsAt") AS last_at
+        FROM appointments WHERE clinic=$1 AND "patientId"=$2
+          AND status='completed' AND terms->>'mode'='in_person'
+        GROUP BY 1
+      )
+      SELECT o.id AS "optionId", l.latitude, l.longitude, l.locality,
+        openings.next_at AS "nextAt", history.last_at AS "lastVisit"
+      FROM service_options o
+      JOIN healthcare_services h ON h.clinic=o.clinic AND h.id=o.service_id AND h.active
+      JOIN locations l ON l.clinic=o.clinic AND l.id=o.location_id AND l.active
+      LEFT JOIN openings ON openings.id=o.id
+      LEFT JOIN history ON history.site=l.id
+      WHERE o.clinic=$1 AND o.service_id=$3 AND o.mode='in_person'
+      ORDER BY l.name,l.id
+    `,
+      [actor.clinic, actor.id, filter.serviceId, filter.doctorId ?? null],
+    );
+  }
   available(clinic: Clinic, filter: SlotFilter) {
     const query = this.db
       .getRepository(Slot)
@@ -150,6 +184,15 @@ class PractitionerView {
   @ApiProperty() qualification!: string;
 }
 
+class PracticeView {
+  @ApiProperty({ format: 'uuid' }) optionId!: string;
+  @ApiProperty({ type: Number, nullable: true }) latitude!: number | null;
+  @ApiProperty({ type: Number, nullable: true }) longitude!: number | null;
+  @ApiProperty({ type: String, nullable: true }) locality!: string | null;
+  @ApiProperty({ type: String, format: 'date-time', nullable: true }) nextAt!: Date | null;
+  @ApiProperty({ type: String, format: 'date-time', nullable: true }) lastVisit!: Date | null;
+}
+
 class SlotView {
   @ApiProperty({ format: 'uuid' }) id!: string;
   @ApiProperty() clinic!: string;
@@ -184,6 +227,16 @@ export class DirectoryController {
     @Body() body: SlotInput,
   ) {
     return this.directory.publish(actor, body);
+  }
+  @Roles('patient')
+  @Header('Cache-Control', 'private, no-store')
+  @ApiOkResponse({
+    type: [PracticeView],
+    description: 'Practice hints for the current patient. Confirm a current slot separately.',
+  })
+  @Get('practices')
+  practices(@Current() actor: Actor, @Query() filter: PracticeFilter) {
+    return this.directory.practices(actor, filter);
   }
   @ApiOkResponse({ type: [SlotView] })
   @Get('slots')

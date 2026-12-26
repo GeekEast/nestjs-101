@@ -1628,6 +1628,10 @@ test('[EVT-001] catalogue migration preserves existing appointments without inve
       (m) => m.constructor.name === 'HybridBooking1780000000011',
     );
     assert.ok(hybrid);
+    const discovery = db.migrations.find(
+      (m) => m.constructor.name === 'PracticeDiscovery1780000000012',
+    );
+    assert.ok(discovery);
     const owner = await patient();
     const slotId = await slot(await staff('doctor'));
     const booked = await http
@@ -1643,10 +1647,12 @@ test('[EVT-001] catalogue migration preserves existing appointments without inve
           .expect(200)
       ).body;
     const before = await history();
+    await discovery.down(runner);
     await hybrid.down(runner);
     await migration.down(runner);
     await migration.up(runner);
     await hybrid.up(runner);
+    await discovery.up(runner);
     assert.deepEqual(await history(), before);
     assert.deepEqual(await reconcile(db), {
       appointments: 1,
@@ -1812,4 +1818,84 @@ test('[SCH-007 CAT-001 EVT-001] a physical visit cannot silently switch to anoth
   await book(later.id).expect(409);
   assert.deepEqual((await http.get(path).set(person.headers).expect(200)).body.state, booked);
   assert.deepEqual(await reconcile(db), { appointments: 1, events: 1, pending: 1, issues: [] });
+});
+
+test('[CAT-003 CAT-001] practice discovery respects actor, doctor, capacity and completed history', async (t) => {
+  const { http, db, patient, staff } = await clinic(t, 'care');
+  const person = await patient(),
+    other = await patient(),
+    doctor = await staff('doctor'),
+    second = await staff('second');
+  const serviceId = 'general-consultation';
+  const list = (actor: typeof person, doctorId?: string) =>
+    http.get('/practices').set(actor.headers).query({ serviceId, doctorId });
+  await http.get('/practices').query({ serviceId }).expect(401);
+  await list(doctor).expect(403);
+  await list(person).set('x-clinic', 'south').expect(403);
+  await list(person, 'not-a-uuid').expect(400);
+  await list(person).query({ latitude: '-33.8' }).expect(400);
+  const [, , site, park] = (await http.get('/care-catalogue').set(person.headers)).body
+    .services[0].options;
+  const empty = (await list(person).expect(200)).body;
+  assert.deepEqual(
+    empty.map((r: { optionId: string }) => r.optionId),
+    [site.id, park.id],
+  );
+  assert.equal(empty[1].locality, 'Chatswood NSW 2067');
+  assert.equal(empty[0].nextAt, null);
+  const startsAt = '2099-01-01T09:00:00Z',
+    endsAt = '2099-01-01T10:00:00Z';
+  for (const [member, option] of [
+    [doctor, site],
+    [second, park],
+  ] as const)
+    await http
+      .post('/clinician/availability')
+      .set(member.headers)
+      .send({ startsAt, endsAt, optionIds: [option.id] })
+      .expect(201);
+  const [first, later] = (
+    await http.get('/slots').set(person.headers).query({ optionId: site.id })
+  ).body;
+  assert.equal((await list(person, second.id)).body[0].nextAt, null);
+  assert.equal((await list(person, second.id)).body[1].nextAt, first.startsAt);
+  const booked = await http
+    .post('/appointments')
+    .set(person.headers)
+    .send({ patientId: person.id, slotId: first.id, optionId: site.id, quote: site.quote })
+    .expect(201);
+  assert.equal((await list(person)).body[1].nextAt, later.startsAt);
+  assert.equal((await list(other)).body[1].nextAt, first.startsAt);
+  assert.equal((await list(other)).body[0].nextAt, later.startsAt);
+  assert.equal((await list(person)).body[0].lastVisit, null);
+  const path = '/appointments/' + booked.body.id;
+  const arrival = await http
+    .post(path + '/check-in')
+    .set(person.headers)
+    .send({ expectedVersion: 1 })
+    .expect(201);
+  await http
+    .post(path + '/call')
+    .set(doctor.headers)
+    .send(arrival.body)
+    .expect(201);
+  await http
+    .post(path + '/start')
+    .set(doctor.headers)
+    .expect(201);
+  await http
+    .post(path + '/notes')
+    .set(doctor.headers)
+    .send({ notes: 'Synthetic visit' })
+    .expect(201);
+  await http
+    .post(path + '/complete')
+    .set(doctor.headers)
+    .expect(201);
+  assert.equal((await list(person)).body[0].lastVisit, first.startsAt);
+  assert.equal((await list(other)).body[0].lastVisit, null);
+  await db.query("UPDATE locations SET active=false WHERE clinic='north' AND id='harbour'");
+  assert.equal((await list(person)).body.length, 1);
+  await db.query("UPDATE healthcare_services SET active=false WHERE clinic='north'");
+  assert.deepEqual((await list(person)).body, []);
 });

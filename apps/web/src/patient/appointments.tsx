@@ -32,6 +32,7 @@ import {
   type Slot,
   type Visit,
 } from './schedule';
+import { PracticePicker } from './practice-picker';
 import './appointments.css';
 
 const zone = 'Australia/Sydney';
@@ -279,6 +280,12 @@ export function Appointments({
     setFailed(false);
     setLoading(true);
     setFilter(next);
+  }
+
+  function chooseOption(optionId: string) {
+    setNotice(undefined);
+    setUncertain(undefined);
+    load({ optionId, doctorId: filter.doctorId, offset: 0 });
   }
 
   function refresh(doctorId = filter.doctorId, offset = 0) {
@@ -590,11 +597,20 @@ export function Appointments({
                 services={data.services}
                 selected={selected}
                 disabled={saving || loading}
-                select={(optionId) => {
-                  setNotice(undefined);
-                  setUncertain(undefined);
-                  load({ optionId, doctorId: filter.doctorId, offset: 0 });
-                }}
+                select={chooseOption}
+              />
+            )}
+            {!moving && service && selected?.mode === 'in_person' && (
+              <PracticePicker
+                key={patient.id + service.id}
+                clinic={patient.clinic}
+                service={service}
+                selected={selected}
+                doctorId={filter.doctorId}
+                doctorName={data.directory.get(filter.doctorId)?.name}
+                disabled={saving || loading}
+                select={chooseOption}
+                recheck={recheck}
               />
             )}
             {!loading &&
