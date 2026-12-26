@@ -136,7 +136,7 @@ function events({ read }) {
     fact.getText(),
     '```',
     '',
-    'Version orders facts within an appointment. IDs and timestamps remain sensitive metadata. Never include chart text, credentials or financial details.',
+    'Version orders facts within an appointment. Only v2 booked facts include service terms and the agreed AUD fee in SQL. Keep chart text, credentials and payment details out of facts. The queue still carries only an event ID.',
     '',
     'See [failure windows](../architecture.md) and [delivery decisions](../decisions/0009-cloud-monolith.md).',
   ];

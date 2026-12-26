@@ -18,6 +18,7 @@ import {
   UsersRound,
 } from 'lucide-react';
 import { clinics, type Session } from './identity';
+import { BookingOptions, VisitTerms, titles, fee } from '../booking';
 import { PatientPreparation } from '../visits/intake';
 import { RoomLink, roomUrl } from '../room/room';
 import { createApiClient } from '@careflow/api-client';
@@ -48,7 +49,7 @@ const time = new Intl.DateTimeFormat('en-AU', {
   timeZoneName: 'short',
 });
 type Schedule = Awaited<ReturnType<typeof schedule>>;
-type Filter = { doctorId: string; offset: number; moving?: Visit };
+type Filter = { doctorId: string; offset: number; optionId?: string; moving?: Visit };
 type Message = { tone: 'warning' | 'success'; text: string; visit?: Visit };
 
 function reconcile(change: Change, visits: Visit[]): Message {
@@ -60,8 +61,9 @@ function reconcile(change: Change, visits: Visit[]): Message {
         v.slotId === target.id &&
         v.doctorId === target.doctorId &&
         Date.parse(v.startsAt) === Date.parse(target.startsAt) &&
-        ('book' in change ||
-          (v.id === change.move.id && v.version === change.move.version + 1)),
+        ('book' in change
+          ? v.terms?.optionId === change.option?.id
+          : v.id === change.move.id && v.version === change.move.version + 1),
     );
     if (visit)
       return {
@@ -143,6 +145,7 @@ export function Appointments({
   const [filter, setFilter] = useState<Filter>(() => {
     const id = new URLSearchParams(location.search).get('doctorId') ?? '';
     return {
+      optionId: new URLSearchParams(location.search).get('optionId') ?? undefined,
       doctorId: /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id) ? id : '',
       offset: 0,
     };
@@ -176,7 +179,14 @@ export function Appointments({
   useEffect(() => {
     if (checking) return;
     const controller = new AbortController();
-    schedule(patient, filter.doctorId, filter.offset, controller.signal)
+    schedule(
+      patient,
+      filter.doctorId,
+      filter.offset,
+      controller.signal,
+      filter.optionId,
+      moving,
+    )
       .then((result) => {
         if (controller.signal.aborted) return;
         setFailed(false);
@@ -211,20 +221,24 @@ export function Appointments({
         }
         if (
           choice &&
-          (!result.slots.some(
-            (slot) =>
-              slot.id === choice.id &&
-              slot.startsAt === choice.startsAt &&
-              slot.doctorId === choice.doctorId &&
-              Date.parse(slot.startsAt) > Date.now(),
-          ) ||
+          (data?.selected?.quote !== result.selected?.quote ||
+            !result.slots.some(
+              (slot) =>
+                slot.id === choice.id &&
+                slot.startsAt === choice.startsAt &&
+                slot.doctorId === choice.doctorId &&
+                Date.parse(slot.startsAt) > Date.now(),
+            ) ||
             result.visits.some((v) => Date.parse(v.startsAt) === Date.parse(choice.startsAt)))
         ) {
           choose(undefined);
           setReviewing(false);
           setNotice({
             tone: 'warning',
-            text: 'Your selected time is no longer available. Choose another time.',
+            text:
+              data?.selected?.quote !== result.selected?.quote
+                ? 'Your visit details changed. Review the updated options before choosing a time.'
+                : 'Your selected time is no longer available. Choose another time.',
           });
         }
         setSnapshot({ owner: patient, data: result });
@@ -269,13 +283,18 @@ export function Appointments({
 
   function refresh(doctorId = filter.doctorId, offset = 0) {
     setUncertain(undefined);
-    load({ doctorId, offset, moving });
+    load({ doctorId, offset, moving, optionId: filter.optionId });
   }
 
   function changeMode(visit?: Visit) {
     setNotice(undefined);
     setUncertain(undefined);
-    load({ doctorId: visit?.doctorId ?? filter.doctorId, offset: 0, moving: visit });
+    load({
+      optionId: visit?.terms?.optionId ?? filter.optionId,
+      doctorId: visit?.doctorId ?? filter.doctorId,
+      offset: 0,
+      moving: visit,
+    });
     status.current?.focus();
     status.current?.scrollIntoView({ block: 'start' });
   }
@@ -331,14 +350,19 @@ export function Appointments({
     try {
       const outcome = await changeAppointment(patient, change);
       if (!active.current) return;
-      if (outcome === 'conflict')
+      if (outcome === 'quote')
+        setNotice({
+          tone: 'warning',
+          text: 'The visit details or fee changed. Review the updated options before booking.',
+        });
+      else if (outcome === 'conflict')
         setNotice({
           tone: 'warning',
           text:
             'move' in change
               ? 'The appointment or the new time has changed. Check your appointments before trying again.'
               : booking
-                ? 'That time is no longer available. Check your appointments or choose another time.'
+                ? 'That time is no longer available. Check the latest fee and times before trying again.'
                 : 'This appointment has changed. Check your updated schedule.',
         });
       else
@@ -364,7 +388,7 @@ export function Appointments({
       if (active.current) setSaving(false);
     }
     // The server may have committed even when the response was lost. Never replay a write.
-    load({ doctorId: filter.doctorId, offset: 0 });
+    load({ optionId: filter.optionId, doctorId: filter.doctorId, offset: 0 });
     status.current?.focus();
     status.current?.scrollIntoView({ block: 'start' });
   }
@@ -378,6 +402,12 @@ export function Appointments({
   const name = (item: Slot | Visit) => data?.directory.get(item.doctorId)?.name;
   const occupied = new Set(data?.visits.map((v) => Date.parse(v.startsAt)));
   const earliest = data?.slots.find((slot) => !occupied.has(Date.parse(slot.startsAt)));
+  const selected = data?.selected;
+  const service = data?.services?.find((s) => s.options.some((o) => o.id === selected?.id));
+  // Keep the current option and its layout together until its replacement is ready.
+  const switchingOption =
+    loading && !moving && !!selected && !!filter.optionId && filter.optionId !== selected.id;
+  const showOpenings = !loading || switchingOption;
   const hasVisits = !!data?.visits.length && !moving;
   const next = data?.visits.find((visit) => Date.parse(visit.startsAt) > Date.now());
   return (
@@ -421,6 +451,7 @@ export function Appointments({
             <div>
               <strong>Current appointment · {name(moving)}</strong>
               <When item={moving} />
+              <VisitTerms terms={moving.terms} />
               <p>We'll keep this time until you confirm a new one.</p>
             </div>
             <Button variant="secondary" disabled={saving} onClick={() => changeMode()}>
@@ -460,13 +491,16 @@ export function Appointments({
                 const start = Date.parse(visit.startsAt);
                 return (
                   <div className="scheduled-visit" key={visit.id} data-next={visit === next}>
-                    <time dateTime={visit.startsAt}>
-                      <strong>
-                        {day.format(start) === day.format(Date.now()) && 'Today, '}
-                        {time.format(start)}
-                      </strong>
-                      <span>{day.format(start)} · 30 minutes · Sydney time</span>
-                    </time>
+                    <div>
+                      <time dateTime={visit.startsAt}>
+                        <strong>
+                          {day.format(start) === day.format(Date.now()) && 'Today, '}
+                          {time.format(start)}
+                        </strong>
+                        <span>{day.format(start)} · 30 minutes · Sydney time</span>
+                      </time>
+                      <VisitTerms terms={visit.terms} />
+                    </div>
                     <div className="visit-doctor">
                       {doctor && <Clinician doctor={doctor} />}
                     </div>
@@ -548,9 +582,37 @@ export function Appointments({
                 <RefreshCw size={16} aria-hidden /> Refresh
               </Button>
             </div>
-            {!loading && !moving && !data.visits.length && <p>No scheduled appointments.</p>}
-            {!loading && earliest && !filter.offset && (
-              <div className="first-opening">
+            {showOpenings && !moving && !data.visits.length && (
+              <p>No scheduled appointments.</p>
+            )}
+            {!moving && data.services && selected && (
+              <BookingOptions
+                services={data.services}
+                selected={selected}
+                disabled={saving || loading}
+                select={(optionId) => {
+                  setNotice(undefined);
+                  setUncertain(undefined);
+                  load({ optionId, doctorId: filter.doctorId, offset: 0 });
+                }}
+              />
+            )}
+            {!loading &&
+              !moving &&
+              filter.optionId &&
+              selected &&
+              filter.optionId !== selected.id && (
+                <Alert tone="warning">
+                  Your previous visit type is unavailable. Review the current options.
+                </Alert>
+              )}
+            {switchingOption && (
+              <span className="sr-only" role="status">
+                Loading appointments
+              </span>
+            )}
+            {showOpenings && earliest && !filter.offset && (
+              <div className="first-opening" inert={switchingOption}>
                 <div className="visit-doctor">
                   <Portrait doctor={data.directory.get(earliest.doctorId)} />
                   <div>
@@ -602,7 +664,7 @@ export function Appointments({
                   </Choice>
                   {[...data.directory.values()].map((doctor) => {
                     const opening =
-                      !loading &&
+                      showOpenings &&
                       !filter.offset &&
                       data.slots.find(
                         (slot) =>
@@ -627,10 +689,10 @@ export function Appointments({
                 </ChoiceGroup>
               </details>
             )}
-            {loading ? (
+            {!showOpenings ? (
               <Skeleton label="Loading appointments" />
             ) : (
-              <>
+              <div className="opening-results" inert={switchingOption}>
                 {data.slots.length === 0 && (
                   <div className="no-times">
                     <Clock3 aria-hidden size={25} />
@@ -642,7 +704,7 @@ export function Appointments({
                           ? 'Your appointment is still booked. Check back later for more times with this clinician.'
                           : filter.doctorId
                             ? 'Try another clinician or check back later.'
-                            : 'Your clinic has no published openings right now. Check back later.'}
+                            : 'Try another visit type or check back later.'}
                     </p>
                   </div>
                 )}
@@ -738,12 +800,32 @@ export function Appointments({
                       cancel="Change selection"
                       onConfirm={() => {
                         if (choice)
-                          void submit(moving ? { move: moving, to: choice } : { book: choice });
+                          void submit(
+                            moving
+                              ? { move: moving, to: choice }
+                              : { book: choice, option: selected },
+                          );
                       }}
                     >
                       {choice && (
                         <div className="visit-details">
                           <strong>{name(choice)}</strong>
+                          {moving ? (
+                            <VisitTerms terms={moving.terms} />
+                          ) : (
+                            selected &&
+                            service && (
+                              <div className="visit-terms">
+                                <strong>{service.name}</strong> · {titles[selected.mode]}
+                                {selected.mode === 'in_person' && (
+                                  <p>
+                                    {selected.location.name} · {selected.location.address}
+                                  </p>
+                                )}
+                                <p>{fee(service.feeCents)} · Pay after your visit</p>
+                              </div>
+                            )
+                          )}
                           {moving ? (
                             <div className="move-comparison">
                               <div>
@@ -763,7 +845,7 @@ export function Appointments({
                     </Dialog>
                   </div>
                 )}
-              </>
+              </div>
             )}
           </section>
         </div>

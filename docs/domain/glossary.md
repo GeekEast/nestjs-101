@@ -16,6 +16,7 @@ Use these terms in discussions, DTOs and reviews. [The ontology](ontology.md) re
 | Portal | A browser workspace for a designated role. Patient and Clinician are active. Support is reserved for future operational workflows and grants no privileges. | [Portal boundaries](../decisions/0023-portal-sessions.md) |
 | Practitioner | Member who publishes availability and conducts assigned consultations. | `role = practitioner`. Existing wire and column name `doctorId` identifies this member. |
 | Slot | One practitioner start on a UTC half-hour boundary. Withdrawal hides a future opening but preserves its ID and cancelled history. | `Slot`, SQL `slots.published` |
+| Booking terms | Server snapshot of the agreed service, mode, physical site when required, duration and AUD fee. Only hybrid bookings have terms. | `appointments.terms`, v2 booking fact |
 | Appointment | Durable agreement between patient and practitioner at a slot. Its ID survives rescheduling. | `Appointment`, SQL entity `Visit` |
 | Visit | Storage name for the current appointment snapshot. Prefer appointment in new domain language. | `appointments` table |
 | Consultation | The clinical phase between starting and completing the appointment. It shares the appointment ID. | `in_progress` and `completed` |

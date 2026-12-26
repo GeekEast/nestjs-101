@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { MoreThan, type DataSource } from 'typeorm';
 import type { Clinic } from '@careflow/contracts';
+import { readCatalogue } from '../catalogue';
 import { Member, Slot } from './schema';
 
 // Reserved lab handles. Registered practitioners always have a dr_ prefix.
@@ -38,11 +39,16 @@ export const sampleClinicians = new Map([
 ]);
 
 // Two days in Sydney. Use the UTC half-hour grid and keep existing bookings on restart.
-export async function seedSampleSchedule(db: DataSource, clinic: Clinic) {
+export async function seedSampleSchedule(db: DataSource, clinic: Clinic, hybrid = false) {
   const now = new Date();
   const day = 86400000;
   const start = Math.ceil((now.getTime() + day / 2) / day) * day;
   await db.transaction(async (tx) => {
+    const options = hybrid
+      ? (await readCatalogue(tx, clinic)).services.find((s) => s.id === 'general-consultation')
+          ?.options
+      : [];
+
     for (const [handle, profile] of sampleClinicians) {
       const { name, specialty, qualification, times } = profile;
       // The third example is for scheduling only. It has no configured staff login.
@@ -67,6 +73,7 @@ export async function seedSampleSchedule(db: DataSource, clinic: Clinic) {
         handle,
         role: 'practitioner',
       });
+      if (hybrid && !options?.length) continue;
       if (await tx.existsBy(Slot, { clinic, doctorId, startsAt: MoreThan(now) })) continue;
       await tx
         .createQueryBuilder()
@@ -77,6 +84,14 @@ export async function seedSampleSchedule(db: DataSource, clinic: Clinic) {
             id: randomUUID(),
             clinic,
             doctorId,
+            optionIds: options
+              ?.filter(
+                (o) =>
+                  o.mode !== 'in_person' ||
+                  o.location.id ===
+                    (clinic === 'south' ? 'river' : handle === 'second' ? 'park' : 'harbour'),
+              )
+              .map((o) => o.id),
             startsAt: new Date(start + offset * 1800000),
           })),
         )

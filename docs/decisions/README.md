@@ -40,3 +40,4 @@ Keep accepted history. Record a replacement in a new [decision](template.md) and
 | 0032 | [Reserve a patient invoice before Stripe Sandbox Checkout](0032-sandbox-checkout.md) | Superseded |
 | 0033 | [Select one patient payment provider per environment](0033-payment-provider.md) | Accepted |
 | 0034 | [Separate the organization, physical sites and supported consultation modes](0034-hybrid-catalogue.md) | Accepted |
+| 0035 | [Share slot capacity and freeze booking terms](0035-hybrid-booking.md) | Accepted |

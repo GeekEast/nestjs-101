@@ -1552,7 +1552,11 @@ test('[CAT-001 IAM-001] service catalogue is organization scoped and separate fr
   assert.equal(service.id, 'general-consultation');
   assert.equal(service.name, 'General consultation');
   assert.equal(service.durationMinutes, 30);
-  assert.deepEqual(service.options.slice(0, 2), [{ mode: 'video' }, { mode: 'phone' }]);
+  assert.deepEqual(
+    service.options.slice(0, 2).map((o: { mode: string }) => o.mode),
+    ['video', 'phone'],
+  );
+  assert.equal(service.feeCents, 8000);
   assert.equal(service.options.length, 4);
   const [, , harbour, garden] = service.options;
   assert.equal(harbour.mode, 'in_person');
@@ -1574,8 +1578,7 @@ test('[CAT-001 IAM-001] service catalogue is organization scoped and separate fr
   assert.deepEqual(await read(north), catalog);
   await db.query("UPDATE locations SET active=false WHERE clinic='north' AND id='harbour'");
   assert.deepEqual((await read(north)).services[0].options, [
-    { mode: 'video' },
-    { mode: 'phone' },
+    ...service.options.slice(0, 2),
     garden,
   ]);
   await db.query("UPDATE healthcare_services SET active=false WHERE clinic='north'");
@@ -1621,7 +1624,10 @@ test('[EVT-001] catalogue migration preserves existing appointments without inve
   assert.ok(migration);
   const runner = db.createQueryRunner();
   try {
-    await migration.down(runner);
+    const hybrid = db.migrations.find(
+      (m) => m.constructor.name === 'HybridBooking1780000000011',
+    );
+    assert.ok(hybrid);
     const owner = await patient();
     const slotId = await slot(await staff('doctor'));
     const booked = await http
@@ -1637,7 +1643,10 @@ test('[EVT-001] catalogue migration preserves existing appointments without inve
           .expect(200)
       ).body;
     const before = await history();
+    await hybrid.down(runner);
+    await migration.down(runner);
     await migration.up(runner);
+    await hybrid.up(runner);
     assert.deepEqual(await history(), before);
     assert.deepEqual(await reconcile(db), {
       appointments: 1,
@@ -1649,4 +1658,158 @@ test('[EVT-001] catalogue migration preserves existing appointments without inve
   } finally {
     await runner.release();
   }
+});
+
+test('[SCH-001 SCH-007 EVT-001 BIL-001] hybrid slots share capacity and retain agreed terms through completion', async (t) => {
+  const { http, db, patient, staff, config, cleanups } = await clinic(t, 'care');
+  const replica = await api(config);
+  cleanups.push(() => replica.close());
+  const peer = request(replica.getHttpServer());
+  const owner = await patient(),
+    other = await patient(),
+    doctor = await staff('doctor');
+  const options = async (actor: typeof owner) =>
+    (await http.get('/care-catalogue').set(actor.headers).expect(200)).body.services[0].options;
+  const [video, phone, site, park] = await options(owner);
+  const [foreign] = await options(await patient('south'));
+  const publish = (
+    optionIds: string[],
+    startsAt = '2099-01-01T09:00:00Z',
+    endsAt = '2099-01-01T10:00:00Z',
+  ) =>
+    http
+      .post('/clinician/availability')
+      .set(doctor.headers)
+      .send({ startsAt, endsAt, optionIds });
+  await publish([]).expect(400);
+  await publish([video.id, video.id]).expect(400);
+  await publish([video.id, foreign.id]).expect(409);
+  await publish([site.id, park.id]).expect(409);
+  await publish([video.id, site.id]).expect(201);
+  await publish([park.id], '2099-01-01T10:00:00Z', '2099-01-01T10:30:00Z').expect(201);
+  const slots = async (optionId: string) =>
+    (await http.get('/slots').set(owner.headers).query({ optionId }).expect(200)).body;
+  const [first, later] = await slots(video.id);
+  const [wrong] = await slots(park.id);
+  assert.deepEqual(await slots(site.id), [first, later]);
+  assert.deepEqual(await slots(phone.id), []);
+  assert.deepEqual(await slots(foreign.id), []);
+  const book = (
+    client: typeof http,
+    actor: typeof owner,
+    option: { id: string; quote: string },
+  ) =>
+    client.post('/appointments').set(actor.headers).send({
+      patientId: actor.id,
+      slotId: first.id,
+      optionId: option.id,
+      quote: option.quote,
+    });
+  await book(http, owner, phone).expect(409);
+  await http
+    .post('/appointments')
+    .set(owner.headers)
+    .send({ patientId: owner.id, slotId: first.id })
+    .expect(409);
+  await db.query("UPDATE healthcare_services SET fee_cents=7200 WHERE clinic='north'");
+  await book(http, owner, site).expect(409);
+  const [newVideo, , newSite] = await options(owner);
+  const results = await Promise.all([book(peer, other, newVideo), book(http, owner, newSite)]);
+  assert.deepEqual(results.map((r) => r.status).sort(), [201, 409]);
+  const winner = results[0].status === 201 ? other : owner;
+  const booked = results.find((r) => r.status === 201)!.body;
+  assert.equal(booked.terms.cents, 7200);
+  assert.equal(booked.terms.mode, winner === owner ? 'in_person' : 'video');
+  if (winner === owner) assert.equal(booked.terms.location.id, 'harbour');
+  else assert.equal(booked.terms.location, undefined);
+  assert.deepEqual(await slots(site.id), [later]);
+  const path = '/appointments/' + booked.id;
+  const move = (slotId: string) =>
+    http
+      .post(path + '/reschedule')
+      .set(winner.headers)
+      .send({ slotId, expectedVersion: 1 });
+  await move(wrong.id).expect(409);
+  await db.query("UPDATE healthcare_services SET fee_cents=9300 WHERE clinic='north'");
+  const moved = await move(later.id).expect(201);
+  assert.deepEqual(moved.body.terms, booked.terms);
+  await db.query("UPDATE healthcare_services SET active=false WHERE clinic='north'");
+  assert.deepEqual(await slots(site.id), []);
+  const history = (await http.get(path).set(winner.headers).expect(200)).body;
+  assert.equal(history.events[0].schemaVersion, 2);
+  assert.deepEqual(history.state.terms, booked.terms);
+  const arrival = await http
+    .post(path + '/check-in')
+    .set(winner.headers)
+    .send({ expectedVersion: 2 })
+    .expect(201);
+  await http
+    .post(path + '/call')
+    .set(doctor.headers)
+    .send(arrival.body)
+    .expect(201);
+  await http
+    .post(path + '/start')
+    .set(doctor.headers)
+    .expect(201);
+  await http
+    .post(path + '/notes')
+    .set(doctor.headers)
+    .send({ notes: 'Synthetic visit' })
+    .expect(201);
+  await http
+    .post(path + '/complete')
+    .set(doctor.headers)
+    .expect(201);
+  assert.deepEqual(await db.query('SELECT cents FROM invoices'), [{ cents: 7200 }]);
+  assert.deepEqual((await reconcile(db)).issues, []);
+});
+
+test('[SCH-007 CAT-001 EVT-001] a physical visit cannot silently switch to another address or a republished option', async (t) => {
+  const { http, db, patient, staff } = await clinic(t, 'care');
+  const person = await patient(),
+    doctor = await staff('doctor');
+  const [, phone, site, park] = (
+    await http.get('/care-catalogue').set(person.headers).expect(200)
+  ).body.services[0].options;
+  const publish = (start: string, optionIds: string[]) =>
+    http
+      .post('/clinician/availability')
+      .set(doctor.headers)
+      .send({ startsAt: start, endsAt: '2099-01-01T10:00:00Z', optionIds })
+      .expect(201);
+  await publish('2099-01-01T09:00:00Z', [site.id, phone.id]);
+  const [first, later] = (
+    await http.get('/slots').set(person.headers).query({ optionId: site.id }).expect(200)
+  ).body;
+  const book = (slotId: string) =>
+    http
+      .post('/appointments')
+      .set(person.headers)
+      .send({ patientId: person.id, slotId, optionId: site.id, quote: site.quote });
+  const booked = (await book(first.id).expect(201)).body;
+  const path = '/appointments/' + booked.id;
+  assert.deepEqual(booked.terms.location, site.location);
+  const move = () =>
+    http
+      .post(path + '/reschedule')
+      .set(person.headers)
+      .send({ slotId: later.id, expectedVersion: 1 });
+  await db.query(
+    "UPDATE locations SET address='Changed address' WHERE clinic='north' AND id='harbour'",
+  );
+  await move().expect(409);
+  await book(later.id).expect(409);
+  await db.query("UPDATE locations SET address=$1 WHERE clinic='north' AND id='harbour'", [
+    site.location.address,
+  ]);
+  await http
+    .delete('/clinician/availability/' + later.id)
+    .set(doctor.headers)
+    .expect(204);
+  await publish('2099-01-01T09:30:00Z', [park.id]);
+  await move().expect(409);
+  await book(later.id).expect(409);
+  assert.deepEqual((await http.get(path).set(person.headers).expect(200)).body.state, booked);
+  assert.deepEqual(await reconcile(db), { appointments: 1, events: 1, pending: 1, issues: [] });
 });

@@ -22,8 +22,25 @@ test('[EVT-001] replay matches resuming from every snapshot of a generated legal
     fc.property(
       fc.uniqueArray(fc.uuid(), { maxLength: 12 }),
       fc.constantFrom('cancelled', 'started', 'completed', 'scheduled'),
-      (moves, status) => {
-        const history = [booked];
+      fc.option(fc.integer({ min: 1, max: 50000 }), { nil: undefined }),
+      (moves, status, cents) => {
+        const history: Fact[] = [
+          cents === undefined
+            ? booked
+            : {
+                ...booked,
+                schemaVersion: 2,
+                terms: {
+                  mode: 'phone',
+                  serviceId: 'general',
+                  serviceName: 'General consultation',
+                  optionId: 'phone',
+                  durationMinutes: 30,
+                  currency: 'AUD',
+                  cents,
+                },
+              },
+        ];
         function append(kind: Fact['kind'], slotId = history.at(-1)!.slotId) {
           const version = history.length + 1;
           history.push({ ...booked, slotId, kind, version, eventId: String(version) });
@@ -35,6 +52,7 @@ test('[EVT-001] replay matches resuming from every snapshot of a generated legal
         const full = replay(history);
         assert.equal(full.status, status === 'started' ? 'in_progress' : status);
         assert.equal(full.version, history.length);
+        assert.equal(full.terms?.cents, cents);
         assert.equal(full.slotId, moves.at(-1) ?? booked.slotId);
         for (let i = 1; i <= history.length; i++) {
           const snapshot = replay(history.slice(0, i));

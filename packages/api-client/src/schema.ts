@@ -644,6 +644,7 @@ export interface components {
       startsAt: string;
       /** @enum {string} */
       status: 'scheduled' | 'cancelled' | 'in_progress' | 'completed';
+      terms?: components['schemas']['TermsView'];
       version: number;
     };
     Arrival: {
@@ -652,7 +653,10 @@ export interface components {
     };
     BookInput: {
       /** Format: uuid */
+      optionId?: string;
+      /** Format: uuid */
       patientId: string;
+      quote?: string;
       /** Format: uuid */
       slotId: string;
     };
@@ -723,15 +727,19 @@ export interface components {
       kind: 'booked' | 'rescheduled' | 'cancelled' | 'started' | 'completed';
       /** Format: uuid */
       patientId: string;
+      /** @enum {integer} */
+      schemaVersion?: 2;
       /** Format: uuid */
       slotId: string;
       /** Format: date-time */
       startsAt: string;
+      terms?: components['schemas']['TermsView'];
       version: number;
     };
     HealthcareService: {
       /** @enum {integer} */
       durationMinutes: 30;
+      feeCents: number;
       id: string;
       name: string;
       /** @description Supported modes and sites only. Availability belongs to scheduling. */
@@ -744,9 +752,13 @@ export interface components {
       state: components['schemas']['AppointmentView'];
     };
     InPersonOption: {
+      /** Format: uuid */
+      id: string;
       location: components['schemas']['CareLocation'];
       /** @enum {string} */
       mode: 'in_person';
+      /** @description Review token for the current service, mode, location and AUD fee. */
+      quote: string;
     };
     IntakeAnswers: {
       allergies: string;
@@ -844,6 +856,7 @@ export interface components {
        * @example 2035-02-02T01:00:00Z
        */
       endsAt: string;
+      optionIds?: string[];
       /**
        * Format: date-time
        * @example 2035-02-01T22:00:00Z
@@ -861,8 +874,12 @@ export interface components {
       role: 'patient';
     };
     RemoteOption: {
+      /** Format: uuid */
+      id: string;
       /** @enum {string} */
       mode: 'video' | 'phone';
+      /** @description Review token for the current service, mode, location and AUD fee. */
+      quote: string;
     };
     RescheduleInput: {
       /** @description Version of the appointment reviewed by the caller. A stale version returns 409. */
@@ -903,9 +920,11 @@ export interface components {
     ScheduleEntry: {
       /** Format: uuid */
       id: string;
+      optionIds?: string[];
       patientName: string | null;
       /** Format: date-time */
       startsAt: string;
+      terms?: components['schemas']['TermsView'];
     };
     SessionView: {
       /** @enum {string} */
@@ -942,6 +961,20 @@ export interface components {
       revision: number;
       symptoms: string;
     };
+    TermsView: {
+      cents: number;
+      /** @enum {string} */
+      currency: 'AUD';
+      /** @enum {integer} */
+      durationMinutes: 30;
+      location?: components['schemas']['CareLocation'];
+      /** @enum {string} */
+      mode: 'video' | 'phone' | 'in_person';
+      /** Format: uuid */
+      optionId: string;
+      serviceId: string;
+      serviceName: string;
+    };
     VisitRecord: {
       /** Format: date-time */
       completedAt: string;
@@ -954,6 +987,7 @@ export interface components {
       startsAt: string;
       /** @enum {string} */
       status: 'completed';
+      terms?: components['schemas']['TermsView'];
     };
   };
   responses: never;
@@ -2036,6 +2070,8 @@ export interface operations {
         doctorId?: string;
         limit?: number;
         offset?: number;
+        /** @description Only matching openings. Omit for legacy times without terms. */
+        optionId?: string;
       };
       header?: {
         /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */

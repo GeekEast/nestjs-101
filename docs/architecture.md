@@ -14,7 +14,7 @@ Use `workspace:*` for internal dependencies and add the corresponding TypeScript
 
 ## Service catalogue
 
-The [catalogue](decisions/0034-hybrid-catalogue.md) reads organization metadata, services and eligible sites in one SQL statement using the authenticated clinic key. A location has no identity or scheduling authority. An empty list means no active options. A missing organization returns 503. Neither condition changes existing bookings or their replay.
+The [catalogue](decisions/0034-hybrid-catalogue.md) reads organization metadata, services and eligible sites in one SQL statement using the authenticated clinic key. A location has no identity or scheduling authority. An empty list means no active options. A missing organization returns 503. Neither condition changes existing bookings or their replay. [Hybrid scheduling](decisions/0035-hybrid-booking.md) checks the offered option and reviewed terms under the slot lock. A catalogue change invalidates a stale quote. The first fact freezes the service, mode, site and fee for replay and invoicing.
 
 ## Portal session boundary
 

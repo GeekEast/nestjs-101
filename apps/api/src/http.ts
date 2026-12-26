@@ -26,6 +26,7 @@ const errors: Record<Problem, [number, string]> = {
   transition: [409, 'Invalid transition'],
   incomplete: [422, 'Notes required and requests must be resolved'],
   past: [422, 'Select a future time'],
+  quote: [409, 'Booking terms changed. Review the current service and fee.'],
   stale: [409, 'Inconsistent stream version'],
 };
 
@@ -39,6 +40,7 @@ class SqlErrors implements ExceptionFilter {
   catch(error: QueryFailedError, host: ArgumentsHost) {
     const db = error.driverError as Error & { code?: string; constraint?: string };
     if (
+      (db.code === '23514' && ['visit_option', 'invoice_fee'].includes(db.constraint ?? '')) ||
       (db.code === '23505' &&
         ['one_per_slot', 'one_per_patient'].includes(db.constraint ?? '')) ||
       (db.code === '23503' && db.constraint === 'active_visit_requires_publication')

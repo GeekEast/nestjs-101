@@ -32,10 +32,16 @@
 }
 .booking-layout,
 .opening-card,
+.opening-results,
 .booking-failed {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 20px;
+}
+.opening-card > [inert] {
+  cursor: progress;
+  opacity: 0.5;
+  transition: opacity 120ms 150ms;
 }
 .booking-failed {
   padding: 24px;

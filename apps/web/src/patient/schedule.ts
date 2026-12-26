@@ -1,14 +1,16 @@
 import { createApiClient, type components } from '@careflow/api-client';
+import { catalogue, SessionChanged, type Option } from '../booking';
 import type { Session } from './identity';
 
 export type Slot = components['schemas']['SlotView'];
 export type Doctor = components['schemas']['PractitionerView'];
 export type Visit = components['schemas']['AppointmentView'];
-export type Change = { book: Slot } | { cancel: Visit } | { move: Visit; to: Slot };
+export type Change =
+  { book: Slot; option?: Option } | { cancel: Visit } | { move: Visit; to: Slot };
 export const pageSize = 24;
 const api = createApiClient('patient');
 
-export class SessionChanged extends Error {}
+export { SessionChanged };
 
 function checkAccess(response: Response) {
   if (response.status === 401 || response.status === 403) throw new SessionChanged();
@@ -32,9 +34,17 @@ export async function schedule(
   doctorId: string,
   offset: number,
   abort: AbortSignal,
+  optionId?: string,
+  moving?: Visit,
 ) {
   const header = { 'x-clinic': patient.clinic };
   const signal = AbortSignal.any([abort, AbortSignal.timeout(10000)]);
+  const services = await catalogue('patient', patient.clinic, signal);
+  const options = services?.flatMap((s) => s.options);
+  const selected = moving
+    ? undefined
+    : (options?.find((o) => o.id === optionId) ?? options?.[0]);
+  const selectedId = moving ? moving.terms?.optionId : selected?.id;
   const [doctors, visits, openings] = await Promise.all([
     pages<Doctor>((skip) =>
       api.GET('/practitioners', {
@@ -52,7 +62,12 @@ export async function schedule(
       signal,
       params: {
         header,
-        query: { doctorId: doctorId || undefined, offset, limit: pageSize + 1 },
+        query: {
+          optionId: selectedId,
+          doctorId: doctorId || undefined,
+          offset,
+          limit: pageSize + 1,
+        },
       },
     }),
   ]);
@@ -83,18 +98,38 @@ export async function schedule(
       second = Date.parse(b.startsAt);
     return Number(first <= now) - Number(second <= now) || first - second;
   });
-  return { directory, visits, slots: slots.slice(0, pageSize), more: slots.length > pageSize };
+  const active = options?.find((o) => o.id === selectedId);
+  const oldSite = moving?.terms?.location;
+  const compatible =
+    !oldSite ||
+    (active?.mode === 'in_person' &&
+      active.location.id === oldSite.id &&
+      active.location.address === oldSite.address);
+  const visible = (services && !selected && !moving) || !compatible ? [] : slots;
+  return {
+    services,
+    selected,
+    directory,
+    visits,
+    slots: visible.slice(0, pageSize),
+    more: visible.length > pageSize,
+  };
 }
 
 export async function changeAppointment(patient: Session, change: Change) {
   const header = { 'x-clinic': patient.clinic };
   const signal = AbortSignal.timeout(10000);
-  const { response, data } =
+  const { response, data, error } =
     'book' in change
       ? await api.POST('/appointments', {
           signal,
           params: { header },
-          body: { patientId: patient.id, slotId: change.book.id },
+          body: {
+            patientId: patient.id,
+            slotId: change.book.id,
+            optionId: change.option?.id,
+            quote: change.option?.quote,
+          },
         })
       : 'move' in change
         ? await api.POST('/appointments/{id}/reschedule', {
@@ -107,6 +142,8 @@ export async function changeAppointment(patient: Session, change: Change) {
             params: { header, path: { id: change.cancel.id } },
           });
   checkAccess(response);
+  if (response.status === 409 && (error as { code?: string } | undefined)?.code === 'quote')
+    return 'quote';
   if ([404, 409, 422].includes(response.status)) return 'conflict';
   if (
     response.status !== 201 ||
@@ -117,6 +154,7 @@ export async function changeAppointment(patient: Session, change: Change) {
       ? data.id !== change.cancel.id || data.status !== 'cancelled'
       : data.status !== 'scheduled' ||
         data.slotId !== ('book' in change ? change.book.id : change.to.id)) ||
+    ('book' in change && data.terms?.optionId !== change.option?.id) ||
     ('move' in change &&
       (data.id !== change.move.id ||
         data.doctorId !== change.move.doctorId ||

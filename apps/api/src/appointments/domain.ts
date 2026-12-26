@@ -1,4 +1,4 @@
-import type { Clinic, Fact, Kind } from '@careflow/contracts';
+import type { BookingTerms, Clinic, Fact, Kind } from '@careflow/contracts';
 
 export type Role = 'patient' | 'practitioner' | 'receptionist' | 'admin';
 export type Claim = 'schedule' | 'consult' | 'finance' | 'audit';
@@ -8,7 +8,8 @@ export interface Actor {
   role: Role;
   claims: Claim[];
 }
-export type Problem = 'missing' | 'occupied' | 'transition' | 'incomplete' | 'past' | 'stale';
+export type Problem =
+  'missing' | 'occupied' | 'transition' | 'incomplete' | 'past' | 'stale' | 'quote';
 export class RuleViolation extends Error {
   constructor(readonly code: Problem) {
     super(code);
@@ -17,6 +18,7 @@ export class RuleViolation extends Error {
 
 export type Status = 'scheduled' | 'cancelled' | 'in_progress' | 'completed';
 export interface Appointment {
+  terms?: BookingTerms;
   clinic: Clinic;
   id: string;
   patientId: string;
@@ -55,6 +57,24 @@ export function transition(status: Status | undefined, kind: Kind): Status {
 
 export function apply(previous: Appointment | undefined, event: Fact): Appointment {
   if (
+    (event.schemaVersion !== undefined &&
+      (event.schemaVersion !== 2 || event.kind !== 'booked' || !event.terms)) ||
+    (!!event.terms &&
+      (event.schemaVersion !== 2 ||
+        !event.terms.optionId ||
+        !event.terms.serviceId ||
+        !event.terms.serviceName ||
+        event.terms.durationMinutes !== 30 ||
+        (event.terms.location !== undefined &&
+          (!event.terms.location?.id ||
+            !event.terms.location.name ||
+            !event.terms.location.address ||
+            !event.terms.location.timeZone)) ||
+        !Number.isSafeInteger(event.terms.cents) ||
+        event.terms.cents <= 0 ||
+        event.terms.currency !== 'AUD' ||
+        !['video', 'phone', 'in_person'].includes(event.terms.mode) ||
+        (event.terms.mode === 'in_person') !== !!event.terms.location)) ||
     event.version !== (previous?.version ?? 0) + 1 ||
     (previous &&
       (event.clinic !== previous.clinic ||
@@ -65,6 +85,7 @@ export function apply(previous: Appointment | undefined, event: Fact): Appointme
   )
     throw new RuleViolation('stale');
   return {
+    ...((previous?.terms ?? event.terms) && { terms: previous?.terms ?? event.terms }),
     clinic: event.clinic,
     id: event.appointmentId,
     patientId: event.patientId,

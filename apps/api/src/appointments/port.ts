@@ -2,7 +2,14 @@ import type { Fact } from '@careflow/contracts';
 import type { Actor, Appointment } from './domain';
 
 export type Change =
-  | { kind: 'booked'; patientId: string; slotId: string; ticketId?: string }
+  | {
+      kind: 'booked';
+      patientId: string;
+      slotId: string;
+      ticketId?: string;
+      optionId?: string;
+      quote?: string;
+    }
   | { kind: 'rescheduled'; id: string; slotId: string; expectedVersion?: number }
   | { kind: 'cancelled'; id: string }
   | { kind: 'started'; id: string; arrivalId?: string }

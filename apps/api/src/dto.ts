@@ -58,8 +58,18 @@ export class RescheduleInput extends MoveInput {
   @Max(Number.MAX_SAFE_INTEGER)
   expectedVersion?: number;
 }
-export class BookInput extends MoveInput {
+export class BookingRef extends MoveInput {
   @ApiProperty({ format: 'uuid' }) @IsUUID() patientId!: string;
+}
+export class BookInput extends BookingRef {
+  @ApiPropertyOptional({ format: 'uuid' })
+  @ValidateIf((b, v) => v !== undefined || b.quote !== undefined)
+  @IsUUID()
+  optionId?: string;
+  @ApiPropertyOptional()
+  @ValidateIf((b, v) => v !== undefined || b.optionId !== undefined)
+  @Matches(/^[a-f0-9]{64}$/)
+  quote?: string;
 }
 const IntegerText = () =>
   Transform(({ value }) =>
@@ -80,6 +90,13 @@ export class Page {
   offset = 0;
 }
 export class SlotFilter extends Page {
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description: 'Only matching openings. Omit for legacy times without terms.',
+  })
+  @ValidateIf((_, v) => v !== undefined)
+  @IsUUID()
+  optionId?: string;
   @ApiPropertyOptional() @ValidateIf((_, v) => v !== undefined) @IsUUID() doctorId?: string;
 }
 const appointmentStates = ['scheduled', 'cancelled', 'in_progress', 'completed'];

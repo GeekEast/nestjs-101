@@ -100,7 +100,8 @@ export class Identity implements OnApplicationBootstrap {
         : ['north', 'south']
       : ['sandbox'];
     for (const clinic of clinics) {
-      if (this.config.sampleSchedule) await seedSampleSchedule(this.db, clinic);
+      if (this.config.sampleSchedule)
+        await seedSampleSchedule(this.db, clinic, this.config.care);
       for (const handle of ['doctor', 'second', 'desk', 'admin'] as const) {
         if (this.config.sampleSchedule && (handle === 'doctor' || handle === 'second'))
           continue;

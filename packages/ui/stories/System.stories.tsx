@@ -560,3 +560,42 @@ export const ScheduleOverview: Story = {
     </Page>
   ),
 };
+
+export const HybridBooking: Story = {
+  render: function Hybrid() {
+    const [mode, setMode] = useState('video');
+    return (
+      <Page title="General consultation">
+        <p>30 min · $80.00 AUD</p>
+        <ChoiceGroup aria-label="Consultation type" value={mode} onValueChange={setMode}>
+          <Choice value="video">Video</Choice>
+          <Choice value="phone">Phone</Choice>
+          <Choice value="in_person">In person</Choice>
+        </ChoiceGroup>
+        {mode === 'in_person' && (
+          <SelectField label="Practice location" hint="1 Example Quay, Sydney NSW">
+            <option>Harbour practice</option>
+          </SelectField>
+        )}
+        {mode === 'phone' ? (
+          <Alert>No phone appointments available. Try another visit type.</Alert>
+        ) : (
+          <Card>
+            <strong>Dr Mia Chen</strong>
+            <p>7 Jan 2035 · 10:00 am Sydney time</p>
+            <Dialog
+              title="Review your booking"
+              trigger={<Button>Review booking</Button>}
+              description="Pay after your visit."
+              confirm="Confirm booking"
+              cancel="Change selection"
+              onConfirm={() => {}}
+            >
+              <p>{mode === 'video' ? 'Video' : 'In person · Harbour practice'} · $80.00 AUD</p>
+            </Dialog>
+          </Card>
+        )}
+      </Page>
+    );
+  },
+};

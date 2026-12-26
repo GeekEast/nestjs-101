@@ -30,6 +30,7 @@ for (const example of [
   'availability-states',
   'reschedule-states',
   'booking-recovery',
+  'hybrid-booking',
   'schedule-overview',
   'upcoming-visit',
   'waiting-room',

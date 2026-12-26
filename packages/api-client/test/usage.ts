@@ -32,6 +32,16 @@ export async function billing() {
 
 export async function schedule(patientId: string, slotId: string) {
   const client = createApiClient();
+  const catalogue = await client.GET('/care-catalogue');
+  const option = catalogue.data?.services[0]?.options[0];
+  if (option) {
+    const query = { optionId: option.id };
+    await client.GET('/slots', { params: { query } });
+    const booking = await client.POST('/appointments', {
+      body: { patientId, slotId, ...query, quote: option.quote },
+    });
+    booking.data?.terms?.location?.address.toLowerCase();
+  }
   const doctors = await client.GET('/practitioners', {
     params: { header: { 'x-clinic': 'north' } },
   });
