@@ -26,6 +26,7 @@ export function BillingLink() {
 
 function valid(row: Invoice) {
   return (
+    (!row.checkout || ['stripe-sandbox', 'unavailable'].includes(row.checkout)) &&
     row.appointmentId &&
     row.clinician &&
     Number.isFinite(Date.parse(row.startsAt)) &&
@@ -60,7 +61,7 @@ function Invoices({ member, recheck }: Access) {
   const [page, setPage] = useState(0);
   const [reload, setReload] = useState(0);
   const [notice, setNotice] = useState<Notice>();
-  const [saving, setSaving] = useState(false);
+  const [saving, setSaving] = useState<'stripe' | 'demo'>();
   const payment = useRef<AbortController | null>(null);
   const title = useRef<HTMLHeadingElement>(null);
   useEffect(() => () => payment.current?.abort(), []);
@@ -101,40 +102,67 @@ function Invoices({ member, recheck }: Access) {
     const ctrl = new AbortController();
     payment.current = ctrl;
     setNotice(undefined);
-    setSaving(true);
+    setSaving(row.checkout ? 'stripe' : 'demo');
     let message: Notice = {
       tone: 'warning',
       text: 'We could not confirm the payment. Check the latest invoice status before trying again.',
     };
     try {
-      const { response } = await api.POST('/invoices/{id}/simulate-payment', {
+      const options = {
         params: { header: { 'x-clinic': member.clinic }, path: { id: row.appointmentId } },
-        body: { channel: 'card' },
         signal: AbortSignal.any([ctrl.signal, AbortSignal.timeout(10000)]),
-      });
-      if (ctrl.signal.aborted) return;
-      if ([401, 403].includes(response.status)) return recheck();
-      if (response.status === 204)
-        message = {
-          tone: 'success',
-          text:
-            'Paid ' +
-            price.format(row.cents / 100) +
-            ' for your visit with ' +
-            row.clinician +
-            '. No money was charged.',
-        };
-      else if (response.status === 409)
-        message = {
-          tone: 'warning',
-          text: 'This invoice has changed. Check its latest status below.',
-        };
+      };
+      if (row.checkout === 'stripe-sandbox') {
+        const { response, data } = await api.POST('/invoices/{id}/checkout', options);
+        if (ctrl.signal.aborted) return;
+        if ([401, 403].includes(response.status)) return recheck();
+        if (
+          response.ok &&
+          data?.status === 'open' &&
+          data.url?.startsWith('https://checkout.stripe.com/')
+        ) {
+          window.location.assign(data.url);
+          return;
+        }
+        if (response.ok && data?.status === 'paid')
+          message = {
+            tone: 'success',
+            text: 'Stripe confirmed your test payment. No money was charged.',
+          };
+        if (response.ok && data?.status === 'expired')
+          message = {
+            tone: 'warning',
+            text: 'Checkout expired. Review the invoice to start again.',
+          };
+      } else {
+        const { response } = await api.POST('/invoices/{id}/simulate-payment', {
+          ...options,
+          body: { channel: 'card' },
+        });
+        if (ctrl.signal.aborted) return;
+        if ([401, 403].includes(response.status)) return recheck();
+        if (response.status === 204)
+          message = {
+            tone: 'success',
+            text:
+              'Paid ' +
+              price.format(row.cents / 100) +
+              ' for your visit with ' +
+              row.clinician +
+              '. No money was charged.',
+          };
+        else if (response.status === 409)
+          message = {
+            tone: 'warning',
+            text: 'This invoice has changed. Check its latest status below.',
+          };
+      }
     } catch {
       // The transaction may have committed. Only repeat the read.
     }
     if (ctrl.signal.aborted) return;
     payment.current = null;
-    setSaving(false);
+    setSaving(undefined);
     refresh(0, message);
   }
 
@@ -142,6 +170,7 @@ function Invoices({ member, recheck }: Access) {
   const due = visible?.filter((row) => row.status === 'pending');
   const history = visible?.filter((row) => row.status !== 'pending');
   function line(row: Invoice) {
+    const sandbox = row.checkout === 'stripe-sandbox';
     const amount = price.format(row.cents / 100);
     const date = visitDate.format(new Date(row.startsAt));
     return (
@@ -151,19 +180,38 @@ function Invoices({ member, recheck }: Access) {
           <time dateTime={row.startsAt}>{date}</time>
         </div>
         <span className="bill-amount">{amount}</span>
-        {row.status === 'pending' ? (
+        {row.checkout === 'unavailable' ? (
+          <Alert tone="warning">Checkout unavailable. Try again later.</Alert>
+        ) : row.status === 'pending' ? (
           <Dialog
             trigger={
               <Button
-                disabled={saving}
-                aria-label={'Review payment for ' + row.clinician + ', ' + date}
+                disabled={!!saving}
+                aria-label={
+                  (row.inCheckout ? 'Check payment for ' : 'Review payment for ') +
+                  row.clinician +
+                  ', ' +
+                  date
+                }
               >
-                Review payment
+                {row.inCheckout ? 'Check payment' : 'Review payment'}
               </Button>
             }
-            title="Confirm simulated payment"
-            description="This uses a demo card. No money will be charged."
-            confirm={'Simulate payment of ' + amount}
+            title={sandbox ? 'Stripe test payment' : 'Confirm simulated payment'}
+            description={
+              sandbox
+                ? row.inCheckout
+                  ? 'We will check the payment first. If it is still due, you can resume Stripe Checkout with a test card.'
+                  : 'Use a test card on Stripe Checkout. No money will be charged.'
+                : 'This uses a demo card. No money will be charged.'
+            }
+            confirm={
+              sandbox
+                ? row.inCheckout
+                  ? 'Check or resume payment'
+                  : 'Continue to Stripe'
+                : 'Simulate payment of ' + amount
+            }
             cancel="Go back"
             onConfirm={() => void pay(row)}
           >
@@ -181,7 +229,13 @@ function Invoices({ member, recheck }: Access) {
             <Badge tone={row.status === 'paid' ? 'success' : 'neutral'}>
               {row.status === 'paid' ? 'Paid' : 'Refunded'}
             </Badge>
-            <span>{row.channel === 'card' ? 'Demo card' : 'Demo Medicare'}</span>
+            <span>
+              {sandbox
+                ? 'Stripe test card'
+                : row.channel === 'card'
+                  ? 'Demo card'
+                  : 'Demo Medicare'}
+            </span>
           </div>
         )}
       </li>
@@ -194,12 +248,29 @@ function Invoices({ member, recheck }: Access) {
         <h1 ref={title} className="cf-title" tabIndex={-1}>
           Billing
         </h1>
-        <Button variant="ghost" onClick={() => refresh()} disabled={saving || !rows}>
+        <Button variant="ghost" onClick={() => refresh()} disabled={!!saving || !rows}>
           <RefreshCw size={16} aria-hidden /> Refresh
         </Button>
       </div>
-      <p className="bill-note">Simulated payments only. No money changes hands.</p>
-      {saving && <Alert>Confirming simulated payment…</Alert>}
+      <p className="bill-note">
+        {visible?.some((row) => row.checkout)
+          ? 'Test payments only. Use a Stripe test card at checkout.'
+          : 'Simulated payments only. No money changes hands.'}
+      </p>
+      {visible?.some(
+        (row) =>
+          row.status === 'pending' && row.inCheckout && row.checkout === 'stripe-sandbox',
+      ) && (
+        <Alert>
+          Waiting for Stripe confirmation. Check payment to verify the result or resume
+          checkout.
+        </Alert>
+      )}
+      {saving && (
+        <Alert>
+          {saving === 'stripe' ? 'Checking Stripe Checkout…' : 'Confirming simulated payment…'}
+        </Alert>
+      )}
       {notice && <Alert tone={notice.tone}>{notice.text}</Alert>}
       {error ? (
         <div className="bill-retry">
@@ -240,14 +311,14 @@ function Invoices({ member, recheck }: Access) {
             <nav aria-label="Invoice pages">
               <Button
                 variant="secondary"
-                disabled={saving || !page}
+                disabled={!!saving || !page}
                 onClick={() => refresh(page - 1)}
               >
                 Previous
               </Button>
               <Button
                 variant="secondary"
-                disabled={saving || rows.length <= size || (page + 1) * size > 10000}
+                disabled={!!saving || rows.length <= size || (page + 1) * size > 10000}
                 onClick={() => refresh(page + 1)}
               >
                 Next

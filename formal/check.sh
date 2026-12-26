@@ -60,9 +60,15 @@ EOF
 
 target="${1:-all}"
 case "$target" in
-  scheduling|delivery|waiting|breaker|preview|all) ;;
-  *) echo "Expected scheduling, delivery, waiting, breaker, preview or all" >&2; exit 2 ;;
+  billing|scheduling|delivery|waiting|breaker|preview|all) ;;
+  *) echo "Expected billing, scheduling, delivery, waiting, breaker, preview or all" >&2; exit 2 ;;
 esac
+if [ "$target" = all ] || [ "$target" = billing ]; then
+  protocol Checkout normal 'OneReceipt Exclusive Verified' safe
+  protocol Checkout noFence Exclusive Exclusive
+  protocol Checkout trustReturn Verified Verified
+  protocol Checkout noReplayGuard OneReceipt OneReceipt
+fi
 if [ "$target" = all ] || [ "$target" = scheduling ]; then
   scheduling TRUE TRUE TRUE safe
   protocol Reschedule guarded OneMovePerReview safe

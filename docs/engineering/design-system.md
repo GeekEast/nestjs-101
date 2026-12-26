@@ -30,7 +30,7 @@ Both portals use the warm paper surface, plum actions and display headings. Use 
 
 ## Verification
 
-Review [patient billing](http://127.0.0.1:6006/?path=/story/careflow-system--patient-billing) at phone width. Show visit time, clinician and full amount before confirmation. Label every payment as simulated and never show card fields. Distinguish a failed read from an empty list. Test dismissing the dialog with Escape and verify the paid and refunded states have no payment action.
+Review [patient billing](http://127.0.0.1:6006/?path=/story/careflow-system--patient-billing) at phone width. Show visit time, clinician and full amount before confirmation. Label simulation clearly and keep card fields outside CareFlow. In the [Stripe Sandbox story](http://127.0.0.1:6006/?path=/story/careflow-system--stripe-sandbox), distinguish starting checkout from checking an existing attempt. Distinguish a failed read from an empty list. Test dismissing the dialog with Escape and verify the paid and refunded states have no payment action.
 
 For [patient rescheduling](../runbooks/web-delivery.md#reschedule-a-visit), check the [review and recovery states](http://127.0.0.1:6006/?path=/story/careflow-system--reschedule-states). Keep the current and proposed times explicitly labelled. Dismissing the dialog must not release a slot.
 

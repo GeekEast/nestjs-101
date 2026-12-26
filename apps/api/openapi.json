@@ -2022,6 +2022,112 @@
         ]
       }
     },
+    "/invoices/{id}/checkout": {
+      "post": {
+        "operationId": "CheckoutController_start",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-clinic",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "north",
+                "south"
+              ],
+              "default": "north"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-careflow-portal",
+            "required": false,
+            "description": "Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "patient",
+                "clinician"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckoutResult"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Sandbox checkout"
+        ]
+      }
+    },
+    "/webhooks/stripe": {
+      "post": {
+        "operationId": "CheckoutController_webhook",
+        "parameters": [
+          {
+            "name": "stripe-signature",
+            "required": true,
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-clinic",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "north",
+                "south"
+              ],
+              "default": "north"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-careflow-portal",
+            "required": false,
+            "description": "Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "patient",
+                "clinician"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Sandbox checkout"
+        ],
+        "security": []
+      }
+    },
     "/consultation-room": {
       "get": {
         "operationId": "RoomController_list",
@@ -3139,6 +3245,16 @@
       "PatientInvoice": {
         "type": "object",
         "properties": {
+          "checkout": {
+            "type": "string",
+            "enum": [
+              "stripe-sandbox",
+              "unavailable"
+            ]
+          },
+          "inCheckout": {
+            "type": "boolean"
+          },
           "appointmentId": {
             "type": "string",
             "format": "uuid"
@@ -3207,6 +3323,25 @@
         },
         "required": [
           "channel"
+        ]
+      },
+      "CheckoutResult": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "open",
+              "paid",
+              "expired"
+            ]
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
         ]
       },
       "RoomEntry": {

@@ -1,0 +1,244 @@
+import {
+  BadRequestException,
+  Controller,
+  Headers,
+  HttpCode,
+  Inject,
+  Injectable,
+  NotFoundException,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  RawBodyRequest,
+  Req,
+  ServiceUnavailableException,
+} from '@nestjs/common';
+import { ApiNoContentResponse, ApiOkResponse, ApiProperty, ApiTags } from '@nestjs/swagger';
+import type { Request } from 'express';
+import { randomUUID } from 'node:crypto';
+import Stripe from 'stripe';
+import { DataSource } from 'typeorm';
+import { Current, Public, Roles } from '../access/access';
+import { Actor, RuleViolation } from '../appointments/domain';
+import { SETTINGS, Settings } from '../settings';
+
+type Session = Stripe.Checkout.Session;
+type Attempt = { attempt: string; session: string | null; cents: number };
+
+class CheckoutResult {
+  @ApiProperty({ enum: ['open', 'paid', 'expired'] }) status!: 'open' | 'paid' | 'expired';
+  @ApiProperty({ required: false }) url?: string;
+}
+
+@Injectable()
+export class SandboxGateway {
+  private readonly client?: Stripe;
+  constructor(@Inject(SETTINGS) private readonly config: Settings) {
+    if (config.stripe)
+      this.client = new Stripe(config.stripe.key, { timeout: 6000, maxNetworkRetries: 0 });
+  }
+
+  get enabled() {
+    return !!this.client;
+  }
+
+  async checkout({ attempt, session, cents }: Attempt, clinic: string): Promise<Session> {
+    if (!this.client || !this.config.stripe) throw new NotFoundException();
+    const back = this.config.stripe.origin + '/patient?clinic=' + clinic + '&view=billing';
+    try {
+      if (session) return await this.client.checkout.sessions.retrieve(session);
+      return await this.client.checkout.sessions.create(
+        {
+          mode: 'payment',
+          allowed_payment_method_types: ['card'],
+          client_reference_id: attempt,
+          success_url: back + '&checkout=return',
+          cancel_url: back + '&checkout=cancel',
+          line_items: [
+            {
+              quantity: 1,
+              price_data: {
+                currency: 'aud',
+                unit_amount: cents,
+                product_data: { name: 'Demo invoice' },
+              },
+            },
+          ],
+        },
+        { idempotencyKey: attempt },
+      );
+    } catch {
+      // An uncertain response must never trigger a fallback charge.
+      throw new ServiceUnavailableException('Could not confirm Stripe Checkout');
+    }
+  }
+
+  event(body: Buffer | undefined, signature: string | undefined) {
+    if (!this.client || !this.config.stripe) throw new NotFoundException();
+    if (!body || !signature) throw new BadRequestException();
+    try {
+      return this.client.webhooks.constructEvent(
+        body,
+        signature,
+        this.config.stripe.signingSecret,
+      );
+    } catch {
+      throw new BadRequestException('Invalid webhook');
+    }
+  }
+}
+
+@Injectable()
+export class CheckoutService {
+  constructor(
+    private readonly db: DataSource,
+    private readonly gateway: SandboxGateway,
+  ) {}
+
+  async start(actor: Actor, id: string): Promise<CheckoutResult> {
+    if (!this.gateway.enabled) throw new NotFoundException();
+    // Reserve before network I/O. Concurrent callers use the same Stripe idempotency key.
+    const current = await this.db.transaction(async (tx) => {
+      const [row]: (Attempt & { status: string })[] = await tx.query(
+        `SELECT i.cents,i.status,i.stripe_attempt AS attempt,i.stripe_session AS session
+         FROM invoices i JOIN appointments a ON a.id=i.appointment_id AND a.clinic=i.clinic
+         WHERE i.clinic=$1 AND i.appointment_id=$2 AND a."patientId"=$3 FOR UPDATE OF i`,
+        [actor.clinic, id, actor.id],
+      );
+      if (!row) throw new RuleViolation('missing');
+      if (row.status !== 'pending') throw new RuleViolation('transition');
+      if (!row.attempt) {
+        row.attempt = randomUUID();
+        await tx.query(
+          'UPDATE invoices SET stripe_attempt=$1 WHERE clinic=$2 AND appointment_id=$3',
+          [row.attempt, actor.clinic, id],
+        );
+      }
+      return row;
+    });
+    const session = await this.gateway.checkout(current, actor.clinic);
+    if (
+      !this.matches(session) ||
+      session.client_reference_id !== current.attempt ||
+      session.amount_total !== current.cents ||
+      (current.session && session.id !== current.session)
+    )
+      throw new ServiceUnavailableException('Unexpected checkout response');
+    if (!current.session) {
+      const [saved] = await this.db.query(
+        `UPDATE invoices SET stripe_session=$1 WHERE stripe_attempt=$2 AND status='pending'
+          AND (stripe_session IS NULL OR stripe_session=$1) RETURNING appointment_id`,
+        [session.id, current.attempt],
+      );
+      if (!saved.length) throw new RuleViolation('transition');
+    }
+    if (session.status === 'open' && session.url?.startsWith('https://checkout.stripe.com/'))
+      return { status: 'open', url: session.url };
+    // A returning owner can recover a missing webhook using a fresh provider read.
+    return this.apply(session);
+  }
+
+  private matches(session: Session) {
+    return (
+      session.object === 'checkout.session' &&
+      session.livemode === false &&
+      session.mode === 'payment' &&
+      typeof session.id === 'string' &&
+      session.id.startsWith('cs_test_') &&
+      session.currency === 'aud' &&
+      typeof session.client_reference_id === 'string' &&
+      !!session.client_reference_id
+    );
+  }
+
+  async receive(body: Buffer | undefined, signature: string | undefined) {
+    const event = this.gateway.event(body, signature);
+    if (event.livemode !== false) throw new BadRequestException();
+    if (
+      event.type !== 'checkout.session.completed' &&
+      event.type !== 'checkout.session.expired'
+    )
+      return;
+    const session = event.data.object;
+    if (
+      !session ||
+      session.status !== (event.type === 'checkout.session.completed' ? 'complete' : 'expired')
+    )
+      throw new BadRequestException();
+    await this.apply(session);
+  }
+
+  private async apply(session: Session): Promise<CheckoutResult> {
+    if (!this.matches(session)) throw new BadRequestException();
+    return this.db.transaction(async (tx) => {
+      const [row] = await tx.query(
+        `SELECT i.appointment_id,i.clinic,i.cents,i.status,i.stripe_payment,a."patientId"
+         FROM invoices i JOIN appointments a ON a.id=i.appointment_id AND a.clinic=i.clinic
+         WHERE i.stripe_session=$1 AND i.stripe_attempt::text=$2 FOR UPDATE OF i`,
+        [session.id, session.client_reference_id],
+      );
+      if (!row) {
+        // Other sessions (including duplicate expiry after release) have no authority here.
+        if (session.status === 'expired') return { status: 'expired' as const };
+        throw new BadRequestException();
+      }
+      if (row.cents !== session.amount_total) throw new BadRequestException();
+      if (
+        session.status === 'expired' &&
+        session.payment_status === 'unpaid' &&
+        row.status === 'pending'
+      ) {
+        await tx.query(
+          'UPDATE invoices SET stripe_attempt=NULL,stripe_session=NULL WHERE stripe_session=$1',
+          [session.id],
+        );
+        return { status: 'expired' as const };
+      }
+      const payment = session.payment_intent;
+      if (
+        session.status !== 'complete' ||
+        session.payment_status !== 'paid' ||
+        typeof payment !== 'string' ||
+        !payment.startsWith('pi_')
+      )
+        throw new BadRequestException();
+      if (row.status === 'paid' && row.stripe_payment === payment)
+        return { status: 'paid' as const };
+      if (row.status !== 'pending') throw new RuleViolation('transition');
+      await tx.query(
+        "UPDATE invoices SET status='paid',channel='card',stripe_payment=$2 WHERE stripe_session=$1",
+        [session.id, payment],
+      );
+      await tx.query(
+        "INSERT INTO audit(clinic,actor_id,action,target) VALUES ($1,$2,'payment.stripe_sandbox',$3)",
+        [row.clinic, row.patientId, row.appointment_id],
+      );
+      return { status: 'paid' as const };
+    });
+  }
+}
+
+@ApiTags('Sandbox checkout')
+@Controller()
+export class CheckoutController {
+  constructor(private readonly checkout: CheckoutService) {}
+  @Post('invoices/:id/checkout')
+  @Roles('patient')
+  @HttpCode(200)
+  @ApiOkResponse({ type: CheckoutResult })
+  start(@Current() actor: Actor, @Param('id', ParseUUIDPipe) id: string) {
+    return this.checkout.start(actor, id);
+  }
+
+  // Stripe authenticates the exact request bytes instead of using a patient cookie.
+  @Post('webhooks/stripe')
+  @Public()
+  @HttpCode(204)
+  @ApiNoContentResponse()
+  webhook(
+    @Req() req: RawBodyRequest<Request>,
+    @Headers('stripe-signature') signature?: string,
+  ) {
+    return this.checkout.receive(req.rawBody, signature);
+  }
+}

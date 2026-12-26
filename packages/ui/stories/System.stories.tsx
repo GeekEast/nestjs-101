@@ -20,6 +20,33 @@ import './stories.css';
 export default { title: 'CareFlow/System' } satisfies Meta;
 type Story = StoryObj;
 
+export const StripeSandbox: Story = {
+  render: () => (
+    <Page title="Stripe test payment">
+      <Card>
+        <h2 className="cf-heading">Amount due</h2>
+        <p>Dr Mia Chen · $80.00 AUD</p>
+        <Dialog
+          trigger={<Button>Review payment</Button>}
+          title="Stripe test payment"
+          description="Use a test card on Stripe Checkout. No money will be charged."
+          confirm="Continue to Stripe"
+          cancel="Go back"
+          onConfirm={() => {}}
+        >
+          <strong>Dr Mia Chen · 7 Jan 2035</strong>
+        </Dialog>
+      </Card>
+      <Alert>
+        Waiting for Stripe confirmation. Check payment to verify the result or resume checkout.
+      </Alert>
+      <Button>Check payment</Button>
+      <Alert tone="warning">Checkout expired. Review the invoice to start again.</Alert>
+      <Badge tone="success">Paid</Badge> Stripe test card
+    </Page>
+  ),
+};
+
 export const PatientBilling: Story = {
   render: () => (
     <Page title="Patient billing">

@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import request from 'supertest';
 import { clinic } from './clinic';
 import { api, isolatedDatabase } from './support';
-import { reconcile } from '@careflow/api';
+import { createHmac } from 'node:crypto';
+import { SandboxGateway, reconcile } from '@careflow/api';
 
 test('reconciliation detects drift without repairing it or classifying backlog as corruption', async (t) => {
   const { db, register, http, slot } = await clinic(t, 'postgres');
@@ -1244,4 +1245,150 @@ test('[SCH-005 EVT-002] moving to a withdrawn time preserves the original visit 
   for (const table of ['facts', 'outbox']) {
     assert.equal((await db.query('SELECT * FROM ' + table)).length, 1);
   }
+});
+
+test('[BIL-004 BIL-001 IAM-002] sandbox checkout binds one owned invoice to one verified AUD settlement', async (t) => {
+  const { config, db, http, patient, staff, slot, cleanups } = await clinic(t, 'care');
+  const owner = await patient();
+  const other = await patient();
+  const south = await patient('south');
+  const doctor = await staff('doctor');
+  const admin = await staff('admin');
+  const { body } = await http
+    .post('/appointments')
+    .set(owner.headers)
+    .send({ patientId: owner.id, slotId: await slot(doctor) })
+    .expect(201);
+  // Completion and pricing are exercised by BIL-003. Start here at the billing boundary.
+  await db.query(
+    "INSERT INTO invoices (appointment_id,clinic,cents) VALUES ($1,'north',8000)",
+    [body.id],
+  );
+  const invoice = '/invoices/' + body.id;
+  const path = invoice + '/checkout';
+  await http.post(path).set(owner.headers).expect(404);
+  await http.post('/webhooks/stripe').expect(404);
+  const signingSecret = 'whsec_fixture';
+  const app = await api({
+    ...config,
+    stripe: { key: 'sk_test_fixture', origin: 'http://localhost:5173', signingSecret },
+  });
+  cleanups.push(() => app.close());
+  const client = request(app.getHttpServer());
+  const checkout = () => client.post(path).set(owner.headers);
+  const attempts: string[] = [];
+  let paid = false;
+  const session = {
+    id: 'cs_test_fixture',
+    livemode: false,
+    object: 'checkout.session',
+    mode: 'payment',
+    currency: 'aud',
+    amount_total: 8000,
+    status: 'open',
+    payment_status: 'unpaid',
+    client_reference_id: '',
+    url: 'https://checkout.stripe.com/c/pay/fixture',
+  };
+  const complete = () => ({
+    ...session,
+    status: 'complete',
+    payment_status: 'paid',
+    payment_intent: 'pi_fixture',
+    url: null,
+  });
+  t.mock.method(
+    app.get(SandboxGateway),
+    'checkout',
+    async ({ attempt, cents }: { attempt: string; cents: number }) => {
+      assert.equal(cents, 8000);
+      attempts.push(attempt);
+      session.client_reference_id = attempt;
+      return paid ? complete() : { ...session };
+    },
+  );
+  await client.post(path).expect(401);
+  await client.post(path).set(doctor.headers).expect(403);
+  for (const p of [other, south]) await client.post(path).set(p.headers).expect(404);
+  assert.equal(attempts.length, 0);
+  await Promise.all([
+    checkout().expect(200, { status: 'open', url: session.url }),
+    checkout().expect(200),
+  ]);
+  assert.equal(new Set(attempts).size, 1);
+  const card = { channel: 'card' };
+  await http
+    .post(invoice + '/simulate-payment')
+    .set(owner.headers)
+    .send(card)
+    .expect(409);
+  await http
+    .post(invoice + '/pay')
+    .set(admin.headers)
+    .send(card)
+    .expect(409);
+  const notify = (
+    changes: Record<string, unknown> = {},
+    secret = signingSecret,
+    expired = false,
+  ) => {
+    const data = JSON.stringify({
+      id: 'evt_test',
+      object: 'event',
+      livemode: false,
+      type: expired ? 'checkout.session.expired' : 'checkout.session.completed',
+      data: { object: { ...complete(), ...changes } },
+    });
+    const time = Math.floor(Date.now() / 1000);
+    const signature = createHmac('sha256', secret)
+      .update(time + '.' + data)
+      .digest('hex');
+    return client
+      .post('/webhooks/stripe')
+      .set('Content-Type', 'application/json')
+      .set('Stripe-Signature', 't=' + time + ',v1=' + signature)
+      .send(data);
+  };
+  await notify({}, 'wrong').expect(400);
+  for (const changes of [
+    { amount_total: 1 },
+    { currency: 'usd' },
+    { livemode: true },
+    { payment_status: 'unpaid' },
+    { id: 'cs_test_wrong' },
+    { client_reference_id: 'another' },
+  ])
+    await notify(changes).expect(400);
+  const expire = () =>
+    notify(
+      { status: 'expired', payment_status: 'unpaid', payment_intent: null },
+      signingSecret,
+      true,
+    );
+  await expire().expect(204);
+  await expire().expect(204);
+  session.id = 'cs_test_second';
+  await checkout().expect(200);
+  assert.notEqual(attempts[0], attempts.at(-1));
+  await db.query(
+    "ALTER TABLE audit ADD CONSTRAINT reject_stripe CHECK (action <> 'payment.stripe_sandbox')",
+  );
+  await notify().expect(500);
+  assert.equal((await client.get('/invoices').set(owner.headers)).body[0].status, 'pending');
+  await db.query('ALTER TABLE audit DROP CONSTRAINT reject_stripe');
+  paid = true;
+  await checkout().expect(200, { status: 'paid' });
+  await Promise.all([notify().expect(204), notify().expect(204)]);
+  await http
+    .post(invoice + '/refund')
+    .set(admin.headers)
+    .expect(409);
+  await checkout().expect(409);
+  const result = (await client.get(invoice).set(owner.headers).expect(200)).body;
+  assert.equal(result.status, 'paid');
+  assert.equal(result.stripe_session, undefined);
+  assert.deepEqual(
+    await db.query("SELECT actor_id FROM audit WHERE action='payment.stripe_sandbox'"),
+    [{ actor_id: owner.id }],
+  );
 });

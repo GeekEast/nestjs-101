@@ -234,6 +234,33 @@ export class VisitIntake1780000000007 implements MigrationInterface {
   }
 }
 
+export class SandboxCheckout1780000000008 implements MigrationInterface {
+  async up(q: QueryRunner) {
+    await q.query(`
+      ALTER TABLE invoices
+        ADD COLUMN stripe_attempt uuid UNIQUE,
+        ADD COLUMN stripe_session text UNIQUE,
+        ADD COLUMN stripe_payment text UNIQUE,
+        ADD CONSTRAINT checkout_state CHECK (
+          (stripe_attempt IS NULL AND stripe_session IS NULL AND stripe_payment IS NULL)
+          OR (stripe_attempt IS NOT NULL AND
+            ((status='pending' AND stripe_payment IS NULL AND channel IS NULL)
+            OR (status='paid' AND channel IS NOT DISTINCT FROM 'card'
+              AND stripe_session IS NOT NULL AND stripe_payment IS NOT NULL)))
+        );
+    `);
+  }
+  async down(q: QueryRunner) {
+    const attempts = await q.query(
+      'SELECT 1 FROM invoices WHERE stripe_attempt IS NOT NULL LIMIT 1',
+    );
+    if (attempts.length) throw new Error('Keep checkout evidence');
+    await q.query(
+      'ALTER TABLE invoices DROP CONSTRAINT checkout_state, DROP COLUMN stripe_attempt, DROP COLUMN stripe_session, DROP COLUMN stripe_payment',
+    );
+  }
+}
+
 export function databaseOptions(url: string) {
   return {
     type: 'postgres' as const,
@@ -248,6 +275,7 @@ export function databaseOptions(url: string) {
       ConsultationRoom1780000000005,
       CompletedVisits1780000000006,
       VisitIntake1780000000007,
+      SandboxCheckout1780000000008,
     ],
     poolSize: 5,
     connectTimeoutMS: 3000,

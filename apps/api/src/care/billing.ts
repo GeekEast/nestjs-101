@@ -17,8 +17,12 @@ import { visit } from '../db/appointments';
 import { audit } from '../db/audit';
 import { sampleClinicians } from '../db/sample-schedule';
 import { Page } from '../dto';
+import { SandboxGateway } from './checkout';
 
 class PatientInvoice {
+  @ApiProperty({ enum: ['stripe-sandbox', 'unavailable'], required: false })
+  checkout?: 'stripe-sandbox' | 'unavailable';
+  @ApiProperty({ required: false }) inCheckout?: boolean;
   @ApiProperty({ format: 'uuid' }) appointmentId!: string;
   @ApiProperty() clinician!: string;
   @ApiProperty() startsAt!: Date;
@@ -40,24 +44,37 @@ class Payment {
 @ApiTags('Simulated billing')
 @Controller('invoices')
 export class BillingController {
-  constructor(private readonly db: DataSource) {}
+  constructor(
+    private readonly db: DataSource,
+    private readonly gateway: SandboxGateway,
+  ) {}
 
   @Get()
   @Roles('patient')
   @ApiOkResponse({ type: [PatientInvoice] })
   async list(@Current() actor: Actor, @Query() page: Page): Promise<PatientInvoice[]> {
-    const rows: (PatientInvoice & { handle: string })[] = await this.db.query(
-      `SELECT i.appointment_id AS "appointmentId", a."startsAt", i.cents, i.status, i.channel,
-              m.name AS clinician, m.handle
+    const rows: (PatientInvoice & { handle: string; reserved: boolean })[] =
+      await this.db.query(
+        `SELECT i.appointment_id AS "appointmentId", a."startsAt", i.cents, i.status, i.channel,
+              i.stripe_attempt IS NOT NULL AS reserved,m.name AS clinician, m.handle
          FROM invoices i
          JOIN appointments a ON a.clinic=i.clinic AND a.id=i.appointment_id
          JOIN members m ON m.clinic=a.clinic AND m.id=a."doctorId"
         WHERE i.clinic=$1 AND a."patientId"=$2
         ORDER BY (i.status='pending') DESC, a."startsAt" DESC, a.id DESC
         LIMIT $3 OFFSET $4`,
-      [actor.clinic, actor.id, page.limit, page.offset],
-    );
-    return rows.map(({ handle, ...invoice }) => ({
+        [actor.clinic, actor.id, page.limit, page.offset],
+      );
+    return rows.map(({ handle, reserved, ...invoice }) => ({
+      ...(reserved || (this.gateway.enabled && invoice.status === 'pending')
+        ? {
+            checkout:
+              !this.gateway.enabled && invoice.status === 'pending'
+                ? ('unavailable' as const)
+                : ('stripe-sandbox' as const),
+            inCheckout: reserved && invoice.status === 'pending',
+          }
+        : {}),
       ...invoice,
       clinician: sampleClinicians.get(handle)?.name ?? invoice.clinician,
     }));
@@ -76,13 +93,15 @@ export class BillingController {
   ) {
     await this.db.transaction(async (tx) => {
       // Serialize retries and finance actions on the same invoice. Never lock a stranger's bill.
-      const [invoice]: Pick<PatientInvoice, 'status' | 'channel'>[] = await tx.query(
-        `SELECT i.status, i.channel FROM invoices i
+      const [invoice]: (Pick<PatientInvoice, 'status' | 'channel'> & { reserved: boolean })[] =
+        await tx.query(
+          `SELECT i.status, i.channel, i.stripe_attempt IS NOT NULL AS reserved FROM invoices i
          JOIN appointments a ON a.clinic=i.clinic AND a.id=i.appointment_id
          WHERE i.clinic=$1 AND i.appointment_id=$2 AND a."patientId"=$3 FOR UPDATE OF i`,
-        [actor.clinic, id, actor.id],
-      );
+          [actor.clinic, id, actor.id],
+        );
       if (!invoice) throw new RuleViolation('missing');
+      if (invoice.reserved || this.gateway.enabled) throw new RuleViolation('transition');
       if (invoice.status === 'paid' && invoice.channel === body.channel) return;
       if (invoice.status !== 'pending') throw new RuleViolation('transition');
       await tx.query(
@@ -98,7 +117,7 @@ export class BillingController {
   async get(@Current() actor: Actor, @Param('id', ParseUUIDPipe) id: string) {
     await visit(this.db.manager, actor, id);
     const [invoice] = await this.db.query(
-      'SELECT * FROM invoices WHERE clinic=$1 AND appointment_id=$2',
+      'SELECT appointment_id,clinic,cents,status,channel FROM invoices WHERE clinic=$1 AND appointment_id=$2',
       [actor.clinic, id],
     );
     if (!invoice) throw new RuleViolation('missing');
@@ -107,6 +126,7 @@ export class BillingController {
   @Post(':id/pay')
   @Needs('finance')
   pay(@Current() actor: Actor, @Param('id', ParseUUIDPipe) id: string, @Body() body: Payment) {
+    if (this.gateway.enabled) throw new RuleViolation('transition');
     return this.change(actor, id, body.channel);
   }
   @Post(':id/refund')
@@ -118,7 +138,7 @@ export class BillingController {
     return this.db.transaction(async (tx) => {
       const [rows] = await tx.query(
         `UPDATE invoices SET status=$3, channel=COALESCE($4,channel)
-       WHERE clinic=$1 AND appointment_id=$2 AND status=$5 RETURNING *`,
+       WHERE clinic=$1 AND appointment_id=$2 AND status=$5 AND stripe_attempt IS NULL RETURNING appointment_id,clinic,cents,status,channel`,
         [
           actor.clinic,
           id,

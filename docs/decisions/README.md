@@ -37,3 +37,4 @@ Keep accepted history. Record a replacement in a new [decision](template.md) and
 | 0029 | [Check selective preview publishing in shadow mode before it decides](0029-shadow-selective-previews.md) | Superseded |
 | 0030 | [Publish and deploy preview images independently](0030-preview-record-rehearsal.md) | Accepted |
 | 0031 | [Let patients settle their own simulated invoices](0031-patient-payments.md) | Accepted |
+| 0032 | [Reserve a patient invoice before Stripe Sandbox Checkout](0032-sandbox-checkout.md) | Proposed |

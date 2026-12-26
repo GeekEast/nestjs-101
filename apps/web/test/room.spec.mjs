@@ -140,6 +140,56 @@ const bill = {
   channel: null,
 };
 
+test('Stripe Checkout checks the server result and never trusts a return link', async ({
+  page,
+  context,
+}, info) => {
+  await mock(context);
+  let posts = 0;
+  let invoice = { ...bill, checkout: 'stripe-sandbox' };
+  await page.route(/\/api\/invoices[/?]/, (route) => {
+    const request = route.request();
+    if (request.method() === 'GET') return route.fulfill({ json: [invoice] });
+    expect(new URL(request.url()).pathname).toBe('/api/invoices/visit/checkout');
+    expect(request.postData()).toBeNull();
+    posts++;
+    if (posts === 1)
+      return route.fulfill({
+        json: { status: 'open', url: 'https://checkout.stripe.com.example.org/' },
+      });
+    if (posts === 2) {
+      invoice.inCheckout = true;
+      return route.fulfill({
+        json: { status: 'open', url: 'https://checkout.stripe.com/c/pay/demo' },
+      });
+    }
+    invoice = { ...invoice, status: 'paid', channel: 'card' };
+    return route.fulfill({ json: { status: 'paid' } });
+  });
+  await page.route('https://checkout.stripe.com/c/pay/demo', (route) =>
+    route.fulfill({ body: 'Hosted Checkout fixture' }),
+  );
+  await page.goto('/patient?view=billing&checkout=return');
+  await page.setViewportSize({ width: 320, height: 760 });
+  const review = page.getByRole('button', { name: /Review payment/ });
+  await review.click();
+  await expect(page.getByRole('dialog')).toContainText('test card');
+  await inspect(page, info, 'stripe-review');
+  expect(posts).toBe(0);
+  await button(page, 'Continue to Stripe').click();
+  await expect(page.getByText(/could not confirm/)).toBeVisible();
+  await review.click();
+  await button(page, 'Continue to Stripe').click();
+  await page.waitForURL('https://checkout.stripe.com/c/pay/demo');
+  await page.goBack();
+  await expect(page.getByText(/Waiting for Stripe/)).toBeVisible();
+  await page.getByRole('button', { name: /Check payment/ }).click();
+  await button(page, 'Check or resume payment').click();
+  await expect(page.getByText('Stripe test card', { exact: true })).toBeVisible();
+  await expect(page.getByText('Paid', { exact: true })).toBeVisible();
+  expect(posts).toBe(3);
+});
+
 test('patients review a simulated payment and recover a lost response without replay', async ({
   page,
   context,
