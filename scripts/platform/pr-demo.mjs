@@ -1,9 +1,57 @@
 import { pathToFileURL } from 'node:url';
 import { publication, run, sandboxContext, selectedContext } from './developer.mjs';
+import { file, marker, serialize } from './preview-record.mjs';
 
 const repo = 'GeekEast/nestjs-101';
 const revision = /^[0-9a-f]{40}$/;
 const registry = /^\d{12}\.dkr\.ecr\.ap-southeast-2\.amazonaws\.com\/careflow-sandbox$/;
+
+// Pin both paths to one Git tree. A concurrent write for another PR is harmless.
+async function readRelease(gh, number, sha) {
+  const tip = (await gh('git/ref/heads/preview-state')).object.sha;
+  if (!revision.test(tip)) throw Error('Invalid preview state revision');
+  const read = async (path) => {
+    const blob = await gh('contents/' + path + '?ref=' + tip);
+    if (blob.type !== 'file' || blob.path !== path || blob.encoding !== 'base64')
+      throw Error('Invalid release file');
+    return Buffer.from(blob.content, 'base64').toString('utf8');
+  };
+  const raw = await read(file(number));
+  const record = JSON.parse(raw);
+  const { release } = record;
+  if (
+    serialize(record) !== raw ||
+    release.number !== Number(number) ||
+    release.head !== sha ||
+    (await read(marker(release))) !== ''
+  )
+    throw Error('Unexpected preview release');
+  return release;
+}
+
+const headKey = 'careflow.dev/release-head';
+const recorded = (app) =>
+  Object.hasOwn(app.metadata?.annotations ?? {}, headKey) ||
+  app.spec.sources.some((source) => Object.hasOwn(source.helm?.valuesObject ?? {}, 'record'));
+
+function verifyImage(pod, role, image, digest, init = false) {
+  const actual = (init ? pod.status.initContainerStatuses : pod.status.containerStatuses)?.find(
+    (c) => c.name === role,
+  );
+  const ready = init ? actual?.state?.terminated?.exitCode === 0 : actual?.ready;
+  if (!ready || !actual.imageID) throw Error('Waiting for ' + role);
+  if (!digest) {
+    if (actual.image !== image) throw Error('Waiting for head tag on ' + role);
+    return;
+  }
+  const spec = (init ? pod.spec.initContainers : pod.spec.containers)?.find(
+    (c) => c.name === role,
+  );
+  // A configured digest alone cannot prove which image the runtime started.
+  const id = actual.imageID.replace(/^docker-pullable:\/\//, '');
+  if (spec?.image !== image || (id !== image && id !== digest))
+    throw Error('Unverified runtime digest for ' + role);
+}
 
 export async function checkPreview(number, sha, call, context) {
   if (!/^[1-9][0-9]{0,8}$/.test(number) || !revision.test(sha)) throw Error('Invalid target');
@@ -38,8 +86,7 @@ export async function checkPreview(number, sha, call, context) {
     );
   const name = 'careflow-pr-' + number;
   const app = await get('argocd', 'applications.argoproj.io/' + name);
-  if (app.status?.sync?.status !== 'Synced' || app.status?.health?.status !== 'Healthy')
-    throw Error('Waiting for Argo CD');
+  const release = recorded(app) ? await readRelease(gh, number, sha) : undefined;
 
   // Argo tracks the charts on main. Inspect both actual backends of the preview gateway.
   const { items } = await get(
@@ -48,8 +95,49 @@ export async function checkPreview(number, sha, call, context) {
     '-l',
     'app in (' + name + ',' + name + '-web)',
   );
+  verifyRollout(number, sha, app, items, release);
+  if (release && JSON.stringify(await readRelease(gh, number, sha)) !== JSON.stringify(release))
+    throw Error('Release changed during verification');
+  const latest = await gh('pulls/' + number);
+  if (latest.head.sha !== sha || publication(latest, comments.flat()) !== published)
+    throw Error('Preview changed during verification');
+  return latest.body ?? '';
+}
+
+export function verifyRollout(number, sha, app, items, release) {
+  if (
+    app.metadata?.deletionTimestamp ||
+    app.status?.sync?.status !== 'Synced' ||
+    app.status?.health?.status !== 'Healthy'
+  )
+    throw Error('Waiting for Argo CD');
+  const name = 'careflow-pr-' + number;
   const repository = app.spec.sources[0].helm.valuesObject.repository;
   if (!registry.test(repository) || items.length !== 2) throw Error('Unexpected rollout');
+  if (recorded(app) || release) {
+    if (
+      !release ||
+      release.head !== sha ||
+      release.number !== Number(number) ||
+      app.metadata?.annotations?.[headKey] !== sha ||
+      app.spec.sources.length !== 2
+    )
+      throw Error('Unexpected Argo CD release');
+    for (const [component, path] of [
+      ['api', 'infra/preview'],
+      ['web', 'infra/web'],
+    ]) {
+      const values = app.spec.sources.find((s) => s.path === path)?.helm?.valuesObject;
+      if (
+        values?.repository !== repository ||
+        values.revision !== sha ||
+        values.number !== number ||
+        values.record?.number !== number ||
+        values.record.digest !== release[component].digest
+      )
+        throw Error('Unexpected Argo CD source for ' + component);
+    }
+  }
   for (const [suffix, roles] of [
     ['', ['api', 'relay', 'worker']],
     ['-web', ['web']],
@@ -61,17 +149,14 @@ export async function checkPreview(number, sha, call, context) {
       !pod.status?.conditions?.some((c) => c.type === 'Ready' && c.status === 'True')
     )
       throw Error('Waiting for ready pods');
-    const image = repository + ':preview' + suffix + '-' + number + '-' + sha;
-    for (const role of roles) {
-      const current = pod.status.containerStatuses.find((c) => c.name === role);
-      if (!current?.ready || !current.imageID || current.image !== image)
-        throw Error('Waiting for ' + role + ' at the requested head');
-    }
+    const digest = release?.[suffix ? 'web' : 'api'].digest;
+    const image = digest
+      ? repository + '@' + digest
+      : repository + ':preview' + suffix + '-' + number + '-' + sha;
+    for (const role of roles) verifyImage(pod, role, image, digest);
+    if (digest && !suffix)
+      for (const role of ['initialize', 'migrate']) verifyImage(pod, role, image, digest, true);
   }
-  const latest = await gh('pulls/' + number);
-  if (latest.head.sha !== sha || publication(latest, comments.flat()) !== published)
-    throw Error('Preview changed during verification');
-  return latest.body ?? '';
 }
 
 const start = '<!-- careflow-demo:start -->';

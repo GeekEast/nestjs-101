@@ -8,6 +8,7 @@ import { parseAllDocuments } from 'yaml';
 import { until } from './drills.mjs';
 import { initLabRepo, install, serveLabRepo } from './gitops.mjs';
 import { file, gitStore, publish as writeRelease } from './preview-record.mjs';
+import { verifyRollout } from './pr-demo.mjs';
 
 const namespace = 'careflow-previews';
 const app = 'careflow-pr-18';
@@ -215,6 +216,15 @@ async function exercise({ kube, get, read }, git, [apiBefore, webBefore, apiAfte
         );
       },
       240,
+    );
+    verifyRollout(
+      String(number),
+      head,
+      JSON.parse(argo('get', 'application/' + name, '-o', 'json')),
+      JSON.parse(
+        preview('get', 'pods', '-l', 'app in (' + name + ',' + name + '-web)', '-o', 'json'),
+      ).items,
+      { number, head, api, web },
     );
     return ids(name);
   };
