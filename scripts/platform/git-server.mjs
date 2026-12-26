@@ -1,8 +1,19 @@
 // Read-only smart HTTP for a throwaway chart repository on the kind network.
 import { createServer } from 'node:http';
 import { execFileSync } from 'node:child_process';
+import { readFileSync, existsSync } from 'node:fs';
 
 createServer(async (req, res) => {
+  // Only the preview rehearsal supplies this synthetic GitHub Enterprise response.
+  const pulls = '/repo/.git/pulls.json';
+  if (
+    req.method === 'GET' &&
+    req.url.split('?')[0] === '/api/v3/repos/GeekEast/nestjs-101/pulls' &&
+    existsSync(pulls)
+  ) {
+    res.writeHead(200, { 'Content-Type': 'application/json' }).end(readFileSync(pulls));
+    return;
+  }
   const list =
     req.method === 'GET' && req.url === '/chart.git/info/refs?service=git-upload-pack';
   if (!list && !(req.method === 'POST' && req.url === '/chart.git/git-upload-pack')) {

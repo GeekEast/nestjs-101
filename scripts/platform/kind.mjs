@@ -9,7 +9,9 @@ import { provision } from './database.mjs';
 import { parse, parseAllDocuments } from 'yaml';
 
 const mode = process.argv[2] ?? 'helm';
-if (!['helm', 'preview', 'all', 'drills', 'gitops', 'load', 'observe'].includes(mode))
+if (
+  !['helm', 'preview', 'records', 'all', 'drills', 'gitops', 'load', 'observe'].includes(mode)
+)
   throw new Error('Unknown lab');
 const work = mkdtempSync(join(tmpdir(), 'careflow-'));
 const name = 'careflow-' + randomUUID().slice(0, 8);
@@ -141,6 +143,29 @@ try {
     '--image',
     'kindest/node:v1.36.4@sha256:099e049362a1526b2db71494e1947aae99bd16290d7c895f2b7ea312e3cbfaed',
   ]);
+  const lab = { work, name, env, kube, get, probe, application, gitops, run, read };
+  if (mode === 'records') {
+    await (await import('./preview-rollout.mjs')).rehearse(lab, sandbox);
+  } else {
+    await exercise(lab);
+  }
+} catch (error) {
+  if (mode !== 'records') {
+    try {
+      kube(['logs', 'job/careflow-migrate', '--tail=6']);
+    } catch {
+      console.warn('No migration logs');
+    }
+  }
+  kube(['get', 'pods', '-A', '-o', 'wide']);
+  kube(['get', 'events', '-A', '--field-selector', 'type=Warning']);
+  throw error;
+} finally {
+  run('kind', ['delete', 'cluster', '--name', name, '--kubeconfig', env.KUBECONFIG]);
+  rmSync(work, { recursive: true, force: true });
+}
+
+async function exercise(lab) {
   const { postgres, sqs } = parse(read('compose.yaml')).services;
   // Validate the private routes without installing a controller or joining a tailnet.
   kube(['apply', '--dry-run=server', '-f', 'infra/tailscale/ingress/services.yaml']);
@@ -190,7 +215,6 @@ try {
     '-ec',
     'export PGUSER=postgres PGDATABASE=postgres PGSSLROOTCERT=/cert/server.crt PGSSLMODE=verify-full PGPASSWORD="$POSTGRES_PASSWORD"; psql -h db -c "select 1"; if psql -h 127.0.0.1 -c "select 1" 2>/tmp/rejected; then exit 1; fi; grep -E "does not match|not match" /tmp/rejected',
   ]);
-  const lab = { work, name, env, kube, get, probe, application, gitops, run, read };
   const extended = !['helm', 'preview'].includes(mode);
   if (extended) await (await import('./drills.mjs')).proxy(lab);
   const queues = provisionQueues();
@@ -347,16 +371,4 @@ try {
       await preview(lab);
     }
   }
-} catch (error) {
-  try {
-    kube(['logs', 'job/careflow-migrate', '--tail=6']);
-  } catch {
-    console.warn('No migration logs');
-  }
-  kube(['get', 'pods', '-o', 'wide']);
-  kube(['get', 'events', '--field-selector', 'type=Warning']);
-  throw error;
-} finally {
-  run('kind', ['delete', 'cluster', '--name', name, '--kubeconfig', env.KUBECONFIG]);
-  rmSync(work, { recursive: true, force: true });
 }

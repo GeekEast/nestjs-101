@@ -11,17 +11,16 @@ const docker = (...args) => cli('docker', ...args);
 const ip = (name) =>
   docker('inspect', '-f', '{{.NetworkSettings.Networks.kind.IPAddress}}', name);
 
-function install({ kube }) {
+export function install({ kube }) {
   const manifest = cli(process.execPath, 'scripts/platform/argo-core.mjs');
   kube(['create', 'namespace', 'argocd']);
   kube(['apply', '--server-side', '-n', 'argocd', '-f', '-'], manifest);
 }
 
 // Expose only synthetic chart revisions and promotion records to the temporary server.
-function fixture({ work, read }, server) {
+export function initLabRepo(work) {
   const repo = join(work, 'repo');
   mkdirSync(repo);
-  cpSync('infra/chart', join(repo, 'infra/chart'), { recursive: true });
   const git = (...args) =>
     cli(
       'git',
@@ -40,6 +39,12 @@ function fixture({ work, read }, server) {
       ...args,
     );
   git('init', '-q', '-b', 'main');
+  return { repo, git };
+}
+
+function fixture({ work, read }, server) {
+  const { repo, git } = initLabRepo(work);
+  cpSync('infra/chart', join(repo, 'infra/chart'), { recursive: true });
   const commit = (message) => {
     git('add', 'infra/chart');
     git('commit', '-qm', message);
@@ -62,6 +67,18 @@ function fixture({ work, read }, server) {
     read(deployment).replace('/health/live', '/health/missing'),
   );
   const unhealthy = commit('Break the API startup probe');
+  const url = serveLabRepo(repo, server);
+  const promote = (revision, image) => {
+    const path = 'infra/environments/dev/release.json';
+    mkdirSync(join(repo, 'infra/environments/dev'), { recursive: true });
+    writeFileSync(join(repo, path), JSON.stringify({ revision, digest: image.split('@')[1] }));
+    git('add', path);
+    git('commit', '-qm', 'Promote ' + revision);
+  };
+  return { first, broken, next, unhealthy, promote, url };
+}
+
+export function serveLabRepo(repo, server) {
   docker(
     'run',
     '-d',
@@ -80,21 +97,7 @@ function fixture({ work, read }, server) {
     'node',
     '/serve.mjs',
   );
-  const promote = (revision, image) => {
-    const path = 'infra/environments/dev/release.json';
-    mkdirSync(join(repo, 'infra/environments/dev'), { recursive: true });
-    writeFileSync(join(repo, path), JSON.stringify({ revision, digest: image.split('@')[1] }));
-    git('add', path);
-    git('commit', '-qm', 'Promote ' + revision);
-  };
-  return {
-    first,
-    broken,
-    next,
-    unhealthy,
-    promote,
-    url: 'http://' + ip(server) + ':8080/chart.git',
-  };
+  return 'http://' + ip(server) + ':8080/chart.git';
 }
 
 function publish({ name, run, work }, registry, tags) {

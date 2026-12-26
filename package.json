@@ -29,6 +29,7 @@
     "cloud:inventory": "node scripts/platform/preflight.mjs inventory",
     "cloud:rehearse": "docker build -t careflow:preflight . && node scripts/platform/kind.mjs all",
     "cloud:gitops": "docker build -t careflow:preflight . && node scripts/platform/kind.mjs gitops",
+    "cloud:preview-records": "docker build -t careflow:preflight . && pnpm image:web && node scripts/platform/kind.mjs records",
     "cloud:observe": "docker build -t careflow:preflight . && node scripts/platform/kind.mjs observe",
     "cloud:drills": "docker build -t careflow:preflight . && node scripts/platform/kind.mjs drills",
     "cloud:load": "docker build -t careflow:preflight . && node scripts/platform/kind.mjs load",

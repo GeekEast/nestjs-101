@@ -40,6 +40,7 @@ In review, link the rule, failure case and evidence. If the implementation chang
 | Bazel output differs from pnpm, or a Node.js pin drifts | Build both, then compare bytes. A pin test runs in `pnpm check` | [Bazel guide](bazel.md) and `node scripts/bazel/compare.mjs` |
 | All of the above | Start Compose and run the application suite | `pnpm infra` then `pnpm verify` |
 | GitOps, trace continuity, recovery and load | Argo CD, OTLP queries, fault injection, restore and one-slot race | [Combined rehearsal](../rehearsal.md) with `pnpm cloud:rehearse` |
+| Preview release consumption | ApplicationSet, Pod identity and a patient session | [Local record rehearsal](../runbooks/private-previews.md#rehearse-the-candidate-locally) with `pnpm cloud:preview-records` |
 | Misidentified sandbox, incomplete reads, trust drift or cost regression | Synthetic AWS and GitHub responses and deterministic price scenarios | [Preflight tests](../../scripts/platform/preflight.test.mjs) in `pnpm check`. See the [operator checks](../runbooks/sandbox.md#read-only-project-checks) for live evidence. |
 | Image, role grants, migrations, replica rollout and queue wiring | Disposable kind cluster, Helm, PostgreSQL and AWS Emulator | `pnpm cloud:check` and [mock Terraform plans](../cloud.md) |
 | Environment drift | Compare both mock plans against shared controls and expected scale, including negative input cases | [Offline commands](../runbooks/sandbox.md#before-opening-an-account) and [parity limits](../decisions/0010-environment-parity.md) |

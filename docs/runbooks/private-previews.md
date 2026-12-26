@@ -18,6 +18,14 @@ Each publication also posts a second comment, **Preview release record · shadow
 
 The record of a PR is `previews/pr-<number>.json` on the `preview-state` branch. Closing the PR or removing `preview` removes it through **Retire preview release record**, which starts after **Retire private preview link** and removes every record whose PR is closed or no longer opted in. A run that fails names the record it could not decide and leaves it. The same cleanup runs daily at 03:17 UTC and removes what was left. To remove it at once, run the workflow by hand on `main` with `gh workflow run retire-preview-record.yml --ref main`. It takes no input and never removes the record of a PR that is open and opted in. GitHub turns the daily run off after 60 days without activity in the repository. Enable the workflow again in the Actions tab. Never edit the branch by hand and never push to it with force. A wrong record is replaced by the next publication.
 
+## Rehearse the candidate locally
+
+Run `pnpm cloud:preview-records` with Docker Desktop or Docker Engine, kind, kubectl, Helm, Git and curl available. The command builds the local images, creates a disposable kind cluster with a private kubeconfig and installs the pinned Argo CD Core controllers. It serves a synthetic PR list and a temporary Git repository on the kind network. It needs no cloud credentials.
+
+Check for a retained patient session after the documentation and Web changes, then a reset after the API changes. An intentional bad record must put the ApplicationSet in error. Allow several minutes for recovery. After the final rollout the PR disappears from the list and its resources must disappear even though its record remains. The harness removes its cluster and Git server on exit.
+
+The [candidate](../decisions/0030-preview-record-rehearsal.md) uses `preview-set.mjs --records` in the lab only. Keep the operator bootstrap below on the default renderer. This rehearsal changes no live publication or preview verification steps.
+
 ## Browser acceptance
 
 After the smoke test, follow [PR demos](pr-demos.md) for visible outcomes while the exact head is live. Finish before asking for acceptance. Closing the PR retires its recording target.

@@ -1,5 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { stringify } from 'yaml';
+const records = process.argv[2] === '--records';
+if (process.argv.length !== (records ? 3 : 2)) throw Error('Expected no options or --records');
 const { repository, region } = JSON.parse(readFileSync(0, 'utf8'));
 if (
   region !== 'ap-southeast-2' ||
@@ -27,7 +29,24 @@ const project = manifest('AppProject', {
     { group: 'networking.k8s.io', kind: 'NetworkPolicy' },
   ],
 });
-const source = (path, extra = {}) => ({
+const eligible = {
+  pullRequest: {
+    github: { owner: 'GeekEast', repo: 'nestjs-101', labels: ['preview', 'preview-ready'] },
+    filters: [{ targetBranchMatch: '^main$' }],
+    requeueAfterSeconds: 150,
+  },
+  selector: { matchLabels: { author: 'GeekEast' } },
+};
+// Join each eligible PR to its own file. Never use a record as a list of PRs to deploy.
+const release = {
+  git: {
+    repoURL,
+    revision: 'preview-state',
+    files: [{ path: 'previews/pr-{{ .number }}.json' }],
+    requeueAfterSeconds: 150,
+  },
+};
+const source = (path, component) => ({
   repoURL,
   targetRevision: 'main',
   path,
@@ -35,34 +54,34 @@ const source = (path, extra = {}) => ({
     valuesObject: {
       repository,
       number: '{{ .number }}',
-      revision: '{{ .head_sha }}',
-      ...extra,
+      ...(records
+        ? {
+            revision: '{{ .release.' + component + '.revision }}',
+            record: {
+              number: '{{ .release.number }}',
+              digest: '{{ .release.' + component + '.digest }}',
+            },
+          }
+        : { revision: '{{ .head_sha }}' }),
+      ...(component === 'web' && { preview: true }),
     },
   },
 });
 const set = manifest('ApplicationSet', {
   goTemplate: true,
   goTemplateOptions: ['missingkey=error'],
-  generators: [
-    {
-      pullRequest: {
-        github: { owner: 'GeekEast', repo: 'nestjs-101', labels: ['preview', 'preview-ready'] },
-        filters: [{ targetBranchMatch: '^main$' }],
-        requeueAfterSeconds: 150,
-      },
-      selector: { matchLabels: { author: 'GeekEast' } },
-    },
-  ],
+  generators: [records ? { matrix: { generators: [eligible, release] } } : eligible],
   syncPolicy: { preserveResourcesOnDeletion: false },
   template: {
     metadata: {
       name: 'careflow-pr-{{ .number }}',
+      ...(records && { annotations: { 'careflow.dev/release-head': '{{ .release.head }}' } }),
       finalizers: ['resources-finalizer.argocd.argoproj.io'],
     },
     spec: {
       project: name,
       destination,
-      sources: [source('infra/preview'), source('infra/web', { preview: true })],
+      sources: [source('infra/preview', 'api'), source('infra/web', 'web')],
       syncPolicy: { automated: { prune: true, selfHeal: true } },
     },
   },
