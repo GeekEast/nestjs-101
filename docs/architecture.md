@@ -12,6 +12,10 @@ The [contract](../packages/contracts/src/index.ts) describes persisted facts. Th
 
 Use `workspace:*` for internal dependencies and add the corresponding TypeScript project reference. Dependencies shared across projects take versions from the [pnpm catalog](../pnpm-workspace.yaml). The root [solution](../tsconfig.json) builds all projects with `tsc -b`. Package exports resolve to compiled JavaScript and declarations, so Node and the compiler use the same boundaries.
 
+## Service catalogue
+
+The [catalogue](decisions/0034-hybrid-catalogue.md) reads organization metadata, services and eligible sites in one SQL statement using the authenticated clinic key. A location has no identity or scheduling authority. An empty list means no active options. A missing organization returns 503. Neither condition changes existing bookings or their replay.
+
 ## Portal session boundary
 
 [ADR 0023](decisions/0023-portal-sessions.md) keeps one Web deployment and one identity service. A client selects a portal, the guard checks the verified role and the repository still enforces clinic and assignment. Only the matching session is revoked.

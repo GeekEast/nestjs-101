@@ -6,6 +6,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { AccessGuard, Identity } from './access/access';
 import { Availability, AvailabilityController } from './availability';
 import { AuthController } from './access/auth.controller';
+import { Catalogue, CatalogueController } from './catalogue';
 import { ClinicPolicy } from './access/clinic';
 import { AppointmentsController } from './appointments/controller';
 import { ChangeHandler, HistoryHandler } from './appointments/handlers';
@@ -41,6 +42,7 @@ class SchedulingModule {}
 
 @Module({
   controllers: [
+    CatalogueController,
     ConsultationsController,
     BillingController,
     CheckoutController,
@@ -49,6 +51,7 @@ class SchedulingModule {}
     VisitHistoryController,
   ],
   providers: [
+    Catalogue,
     CheckoutService,
     SimulatedPayment,
     SandboxGateway,

@@ -103,3 +103,11 @@ EVT-004:
   rule: Only the current relay claim may mark a cloud outbox row sent after the queue confirms.
   source: apps/api/src/cloud/delivery.ts
   anchor: WHERE event_id=$1 AND lease=$2
+CAT-001:
+  rule: Only authenticated patients and practitioners can read the active service options of their own organization. Inactive sites and services without visible options are omitted.
+  source: apps/api/src/catalogue.ts
+  anchor: FROM organizations org WHERE org.clinic=$1
+CAT-002:
+  rule: Within an organization each service has at most one option per remote mode and one in-person option per location. Only in-person options require a site and it must belong to that organization.
+  source: apps/api/src/db/schema.ts
+  anchor: CONSTRAINT physical_location_only

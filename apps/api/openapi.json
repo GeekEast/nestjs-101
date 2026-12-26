@@ -1313,6 +1313,54 @@
         ]
       }
     },
+    "/care-catalogue": {
+      "get": {
+        "operationId": "CatalogueController_list",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-clinic",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "north",
+                "south"
+              ],
+              "default": "north"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-careflow-portal",
+            "required": false,
+            "description": "Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "patient",
+                "clinician"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CareCatalogue"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Service catalogue"
+        ]
+      }
+    },
     "/appointments/{id}/start": {
       "post": {
         "operationId": "ConsultationsController_start",
@@ -3163,6 +3211,140 @@
         },
         "required": [
           "slotId"
+        ]
+      },
+      "RemoteOption": {
+        "type": "object",
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "video",
+              "phone"
+            ]
+          }
+        },
+        "required": [
+          "mode"
+        ]
+      },
+      "CareLocation": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "address": {
+            "type": "string"
+          },
+          "timeZone": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "address",
+          "timeZone"
+        ]
+      },
+      "InPersonOption": {
+        "type": "object",
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "in_person"
+            ]
+          },
+          "location": {
+            "$ref": "#/components/schemas/CareLocation"
+          }
+        },
+        "required": [
+          "mode",
+          "location"
+        ]
+      },
+      "Organization": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "enum": [
+              "north",
+              "south"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "defaultTimeZone": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "defaultTimeZone"
+        ]
+      },
+      "HealthcareService": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "durationMinutes": {
+            "type": "integer",
+            "enum": [
+              30
+            ]
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/RemoteOption"
+                },
+                {
+                  "$ref": "#/components/schemas/InPersonOption"
+                }
+              ]
+            },
+            "description": "Supported modes and sites only. Availability belongs to scheduling."
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "durationMinutes",
+          "options"
+        ]
+      },
+      "CareCatalogue": {
+        "type": "object",
+        "properties": {
+          "organization": {
+            "$ref": "#/components/schemas/Organization"
+          },
+          "services": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HealthcareService"
+            }
+          }
+        },
+        "required": [
+          "organization",
+          "services"
         ]
       },
       "SubmittedIntake": {

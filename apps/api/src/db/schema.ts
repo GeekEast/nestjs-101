@@ -274,6 +274,64 @@ export class CheckoutPolling1780000000009 implements MigrationInterface {
   }
 }
 
+export class HybridCatalogue1780000000010 implements MigrationInterface {
+  async up(q: QueryRunner) {
+    // Keep the established tenant key. The anonymous sandbox has no catalogue.
+    await q.query(`
+      CREATE TABLE organizations (
+        clinic text PRIMARY KEY CHECK (clinic IN ('north','south')),
+        name text NOT NULL CHECK (btrim(name) <> ''),
+        default_time_zone text NOT NULL CHECK (btrim(default_time_zone) <> '')
+      );
+      CREATE TABLE locations (
+        clinic text NOT NULL REFERENCES organizations,
+        id text NOT NULL,
+        name text NOT NULL CHECK (btrim(name) <> ''),
+        address text NOT NULL CHECK (btrim(address) <> ''),
+        time_zone text NOT NULL CHECK (btrim(time_zone) <> ''),
+        active boolean NOT NULL DEFAULT true,
+        PRIMARY KEY (clinic,id)
+      );
+      CREATE TABLE healthcare_services (
+        clinic text NOT NULL REFERENCES organizations,
+        id text NOT NULL,
+        name text NOT NULL CHECK (btrim(name) <> ''),
+        duration_minutes integer NOT NULL CHECK (duration_minutes = 30),
+        active boolean NOT NULL DEFAULT true,
+        PRIMARY KEY (clinic,id)
+      );
+      CREATE TABLE service_options (
+        clinic text NOT NULL,
+        service_id text NOT NULL,
+        mode text NOT NULL CHECK (mode IN ('video','phone','in_person')),
+        location_id text,
+        FOREIGN KEY (clinic, service_id) REFERENCES healthcare_services(clinic,id),
+        FOREIGN KEY (clinic, location_id) REFERENCES locations(clinic,id),
+        CONSTRAINT physical_location_only CHECK ((mode='in_person') = (location_id IS NOT NULL)),
+        UNIQUE NULLS NOT DISTINCT (clinic, service_id, mode, location_id)
+      );
+
+      INSERT INTO organizations VALUES
+        ('north','North clinic','Australia/Sydney'),
+        ('south','South clinic','Australia/Sydney');
+      INSERT INTO locations (clinic,id,name,address,time_zone) VALUES
+        ('north','harbour','Harbour practice','1 Example Quay, Sydney NSW','Australia/Sydney'),
+        ('north','park','Park practice','2 Example Park, Sydney NSW','Australia/Sydney'),
+        ('south','river','River practice','3 Example Wharf, Sydney NSW','Australia/Sydney');
+      INSERT INTO healthcare_services (clinic,id,name,duration_minutes)
+        SELECT clinic,'general-consultation','General consultation',30 FROM organizations;
+      INSERT INTO service_options (clinic,service_id,mode,location_id)
+        SELECT clinic,'general-consultation','video',NULL FROM organizations
+        UNION ALL SELECT clinic,'general-consultation','phone',NULL FROM organizations
+        UNION ALL SELECT clinic,'general-consultation','in_person',id FROM locations;
+    `);
+  }
+
+  async down(q: QueryRunner) {
+    await q.query('DROP TABLE service_options, healthcare_services, locations, organizations');
+  }
+}
+
 export function databaseOptions(url: string) {
   return {
     type: 'postgres' as const,
@@ -290,6 +348,7 @@ export function databaseOptions(url: string) {
       VisitIntake1780000000007,
       SandboxCheckout1780000000008,
       CheckoutPolling1780000000009,
+      HybridCatalogue1780000000010,
     ],
     poolSize: 5,
     connectTimeoutMS: 3000,
