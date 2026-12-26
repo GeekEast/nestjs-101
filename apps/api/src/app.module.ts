@@ -10,6 +10,7 @@ import { ClinicPolicy } from './access/clinic';
 import { AppointmentsController } from './appointments/controller';
 import { ChangeHandler, HistoryHandler } from './appointments/handlers';
 import { Appointments } from './appointments/port';
+import { SandboxGateway, CheckoutService, CheckoutController } from './care/checkout';
 import { BillingController } from './care/billing';
 import { Charts, ConsultationsController } from './care/consultations';
 import { IntakeController, IntakeService } from './care/intake';
@@ -42,11 +43,20 @@ class SchedulingModule {}
   controllers: [
     ConsultationsController,
     BillingController,
+    CheckoutController,
     RoomController,
     IntakeController,
     VisitHistoryController,
   ],
-  providers: [IntakeService, Charts, ClinicPolicy, ConsultationRoom, VisitHistory],
+  providers: [
+    CheckoutService,
+    SandboxGateway,
+    IntakeService,
+    Charts,
+    ClinicPolicy,
+    ConsultationRoom,
+    VisitHistory,
+  ],
   exports: [Charts],
 })
 class CareModule {}
@@ -64,7 +74,9 @@ export class AppModule {
         DirectoryModule,
         CqrsModule.forRoot(),
         SchedulingModule,
-        ...(care ? [CareModule] : []),
+        ...(care
+          ? [{ module: CareModule, providers: [{ provide: SETTINGS, useValue: config }] }]
+          : []),
         ...(timeline ? [DeliveryModule.register({ batchSize: 25, pollMs: 500 })] : []),
       ],
       controllers: [

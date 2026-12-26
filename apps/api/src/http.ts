@@ -124,7 +124,7 @@ export function configureHttp(app: INestApplication, secure: boolean) {
       .addSecurityRequirements('cookie');
   const doc = SwaggerModule.createDocument(app, builder.build());
   for (const [path, item] of Object.entries(doc.paths))
-    if (path.startsWith('/auth/') || path === '/patients')
+    if (path.startsWith('/auth/') || path === '/patients' || path === '/webhooks/stripe')
       for (const operation of [item?.post, item?.delete])
         if (operation) operation.security = [];
   SwaggerModule.setup('docs', app, doc);

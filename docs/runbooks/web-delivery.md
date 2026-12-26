@@ -35,6 +35,15 @@ Switch to a calendar tab during a booking review or while editing a range, then 
 
 Visible room tabs read PostgreSQL through the API every five seconds. **Refresh** requests an immediate read. If a response is lost, check the current state before retrying. Closing a tab does not withdraw a check-in. There is no automatic timeout, video or background notification.
 
+### Stripe Sandbox
+
+Use a dedicated test sandbox with synthetic accounts. Default local, CI, PR Preview and Dev deployments continue to simulate payments. Keep credentials out of Web, CI, screenshots, logs and shell history.
+
+1. Run `stripe login` and select only the sandbox. Verify test mode with `stripe whoami`. Create a restricted test key with Checkout Sessions write permission in that sandbox. Use the [Stripe CLI](https://docs.stripe.com/cli/listen) with `stripe listen --events checkout.session.completed,checkout.session.expired --forward-to http://127.0.0.1:3100/webhooks/stripe`. Leave the listener running.
+2. Run `pnpm run setup`. In the API process environment or ignored root `.env`, set `BILLING_MODE=stripe-sandbox`, `PATIENT_ORIGIN=http://127.0.0.1:5173`, `STRIPE_SECRET_KEY` (restricted test key) and `STRIPE_WEBHOOK_SECRET` (listener signing secret). Start `pnpm lab:patient` and separately `pnpm dev:web`. Use the exact configured origin.
+3. Complete a synthetic visit. Open **Billing**, review the amount and choose **Continue to Stripe**. Use only [Stripe test cards](https://docs.stripe.com/testing) and a fictional email. Try a decline or cancel. The amount stays due. **Check payment** retrieves the same session and can resume checkout. After a successful test payment, verify **Paid** and one `payment.stripe_sandbox` audit entry. A refresh reads local status. A missing callback requires **Check payment**.
+4. For a timeout retry the same invoice against the same sandbox. If Stripe reports expiry, review again to start a fresh attempt. Never clear reservations manually. Resolve outstanding sessions before stopping the listener, removing the test settings, expiring temporary keys and restarting the API. See [ADR 0032](../decisions/0032-sandbox-checkout.md).
+
 ### Patient billing and payments
 
 Use a synthetic patient and the assigned clinician in the same clinic. This lab records simulated full payments only. Never enter payment details.

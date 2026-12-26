@@ -41,6 +41,7 @@
     "pg": "catalog:",
     "reflect-metadata": "catalog:",
     "rxjs": "catalog:",
+    "stripe": "23.4.0",
     "typeorm": "catalog:"
   },
   "devDependencies": {

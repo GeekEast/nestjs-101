@@ -95,3 +95,29 @@ test('bad mode never falls back to anonymous access', () => {
   assert.throws(() => settings('secure', {}), /JWT_SECRET/);
   assert.throws(() => settings('postgres', { PORT: '65536' }), /PORT/);
 });
+
+test('billing defaults to simulation and refuses live, incomplete or Preview settings', () => {
+  const env = {
+    DATABASE_URL: 'postgres://localhost/fixture',
+    JWT_SECRET: 'fixture'.repeat(5),
+    DOCTOR_PASSWORD: 'unused',
+    SECOND_PASSWORD: 'unused',
+    ADMIN_PASSWORD: 'unused',
+    DESK_PASSWORD: 'unused',
+    STRIPE_SECRET_KEY: 'rk_test_fixture',
+    STRIPE_WEBHOOK_SECRET: 'whsec_fixture',
+    PATIENT_ORIGIN: 'http://127.0.0.1:5173',
+  };
+  assert.equal(settings('care', env).stripe, undefined);
+  const sandbox = { ...env, BILLING_MODE: 'stripe-sandbox' };
+  assert.equal(settings('care', sandbox).stripe?.origin, env.PATIENT_ORIGIN);
+  for (const invalid of [
+    { BILLING_MODE: 'live' },
+    { STRIPE_SECRET_KEY: 'sk_live_disabled' },
+    { STRIPE_WEBHOOK_SECRET: '' },
+    { PATIENT_ORIGIN: 'http://insecure.example' },
+    { PATIENT_ORIGIN: 'https://example.org/path' },
+    { PREVIEW_ROLE: 'api' },
+  ])
+    assert.throws(() => settings('cloud', { ...sandbox, ...invalid }));
+});
