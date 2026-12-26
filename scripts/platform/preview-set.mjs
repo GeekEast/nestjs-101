@@ -37,12 +37,13 @@ const eligible = {
   },
   selector: { matchLabels: { author: 'GeekEast' } },
 };
-// Join each eligible PR to its own file. Never use a record as a list of PRs to deploy.
+// A Git file generator parses every matching file in the shared reconcile.
+// Directory segments are data only. Each Helm render validates its own values.
 const release = {
   git: {
     repoURL,
     revision: 'preview-state',
-    files: [{ path: 'previews/pr-{{ .number }}.json' }],
+    directories: [{ path: 'rollouts/{{ .number }}/*/*/*' }],
     requeueAfterSeconds: 150,
   },
 };
@@ -56,10 +57,13 @@ const source = (path, component) => ({
       number: '{{ .number }}',
       ...(records
         ? {
-            revision: '{{ .release.' + component + '.revision }}',
+            revision: '{{ index .path.segments 2 }}',
             record: {
-              number: '{{ .release.number }}',
-              digest: '{{ .release.' + component + '.digest }}',
+              number: '{{ index .path.segments 1 }}',
+              digest:
+                component === 'api'
+                  ? 'sha256:{{ index .path.segments 3 }}'
+                  : 'sha256:{{ index .path.segments 4 }}',
             },
           }
         : { revision: '{{ .head_sha }}' }),
@@ -75,7 +79,9 @@ const set = manifest('ApplicationSet', {
   template: {
     metadata: {
       name: 'careflow-pr-{{ .number }}',
-      ...(records && { annotations: { 'careflow.dev/release-head': '{{ .release.head }}' } }),
+      ...(records && {
+        annotations: { 'careflow.dev/release-head': '{{ index .path.segments 2 }}' },
+      }),
       finalizers: ['resources-finalizer.argocd.argoproj.io'],
     },
     spec: {

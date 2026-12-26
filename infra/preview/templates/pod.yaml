@@ -29,7 +29,11 @@ spec:
     matchLabels: {app: {{ $name }}}
   template:
     metadata:
+      {{- if hasKey .Values "record" }}
+      labels: {app: {{ $name }}}
+      {{- else }}
       labels: {app: {{ $name }}, revision: {{ .Values.revision | quote }}}
+      {{- end }}
       annotations:
         runtime: {{ (.Files.Glob "*.cjs").AsConfig | sha256sum }}
     spec:

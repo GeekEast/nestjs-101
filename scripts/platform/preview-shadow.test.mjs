@@ -16,7 +16,7 @@ import { delimiter, dirname, join } from 'node:path';
 import { parse } from 'yaml';
 import { publisher, snapshot } from '../ci/components.mjs';
 import { content, manifest, settings } from './image-content.mjs';
-import { file, gitStore, retire, serialize } from './preview-record.mjs';
+import { file, gitStore, marker, retire, serialize } from './preview-record.mjs';
 import { comment, current, judge, shadow, sweep } from './preview-shadow.mjs';
 
 const sha = (n) => n.toString(16).padStart(40, '0');
@@ -1364,7 +1364,15 @@ test(
     // A second pull request gets a record of its own.
     answer(8, pull({ number: 8 }));
     start('record', { ...images, NUMBER: '8' });
-    const tracked = () => git('ls-tree', '-r', '--name-only', 'preview-state').split('\n');
+    const tracked = () => {
+      const all = git('ls-tree', '-r', '--name-only', 'preview-state').split('\n');
+      const records = all.filter((path) => path.startsWith('previews/'));
+      const markers = records.map((path) =>
+        marker(JSON.parse(git('show', 'preview-state:' + path)).release),
+      );
+      assert.deepEqual(all, [...records, ...markers].sort());
+      return records;
+    };
     const wanted = git('show', 'preview-state:' + file(7));
     const summary = () => readFileSync(join(root, 'summary'), 'utf8');
     assert.deepEqual(tracked(), [file(7), file(8)]);

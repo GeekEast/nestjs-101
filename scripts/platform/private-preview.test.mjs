@@ -281,7 +281,7 @@ test('only the reviewed main chart can render a PR application in the limited na
   assert.equal(set.syncPolicy.preserveResourcesOnDeletion, false);
 });
 
-test('record mode joins one file per eligible PR and never feeds the PR head to a pod', () => {
+test('record mode joins one PR directory without parsing any shared JSON', () => {
   const sandbox = {
     region: 'ap-southeast-2',
     repository: '123456789012.dkr.ecr.ap-southeast-2.amazonaws.com/careflow-sandbox',
@@ -295,10 +295,11 @@ test('record mode joins one file per eligible PR and never feeds the PR head to 
   assert.deepEqual(pulls, live.generators[0]);
   assert.equal(records.git.repoURL, project.sourceRepos[0]);
   assert.equal(records.git.revision, 'preview-state');
-  assert.deepEqual(records.git.files, [{ path: 'previews/pr-{{ .number }}.json' }]);
+  assert.equal(records.git.files, undefined);
+  assert.deepEqual(records.git.directories, [{ path: 'rollouts/{{ .number }}/*/*/*' }]);
   assert.equal(
     candidate.template.metadata.annotations['careflow.dev/release-head'],
-    '{{ .release.head }}',
+    '{{ index .path.segments 2 }}',
   );
   assert.deepEqual(candidate.syncPolicy, live.syncPolicy);
   assert.deepEqual(candidate.template.metadata.finalizers, live.template.metadata.finalizers);
@@ -310,10 +311,10 @@ test('record mode joins one file per eligible PR and never feeds the PR head to 
       helm: {
         valuesObject: {
           ...before.helm.valuesObject,
-          revision: '{{ .release.' + component + '.revision }}',
+          revision: '{{ index .path.segments 2 }}',
           record: {
-            number: '{{ .release.number }}',
-            digest: '{{ .release.' + component + '.digest }}',
+            number: '{{ index .path.segments 1 }}',
+            digest: 'sha256:{{ index .path.segments ' + (component === 'api' ? 3 : 4) + ' }}',
           },
         },
       },

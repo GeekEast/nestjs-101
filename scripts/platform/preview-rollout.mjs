@@ -7,7 +7,7 @@ import { URL } from 'node:url';
 import { parseAllDocuments } from 'yaml';
 import { until } from './drills.mjs';
 import { initLabRepo, install, serveLabRepo } from './gitops.mjs';
-import { file, serialize } from './preview-record.mjs';
+import { file, gitStore, publish as writeRelease } from './preview-record.mjs';
 
 const namespace = 'careflow-previews';
 const app = 'careflow-pr-18';
@@ -64,10 +64,19 @@ function fixture(work, server) {
   git('commit', '-qm', 'Reviewed charts');
   git('switch', '--orphan', 'preview-state');
   mkdirSync(join(repo, 'previews'));
-  // A malformed file makes the whole matrix fail if a rejected PR reaches Git.
-  for (const number of [20, 21, 22]) writeFileSync(join(repo, file(number)), '{"release":[');
+  const damage = '{"release":[';
+  writeFileSync(join(repo, file(19)), damage);
   git('add', 'previews');
-  git('commit', '-qm', 'Records for ineligible PRs');
+  git('commit', '-qm', 'Damaged record without a previous deployment');
+  git('switch', 'main');
+  const writer = join(work, 'writer');
+  mkdirSync(writer);
+  const store = gitStore(join(repo, '.git'), writer);
+  const publish = (release) =>
+    assert.equal(
+      writeRelease(store, { release }, () => release.head),
+      'written',
+    );
   const pulls = (...numbers) =>
     writeFileSync(
       join(repo, '.git/pulls.json'),
@@ -90,11 +99,15 @@ function fixture(work, server) {
   return {
     url: serveLabRepo(repo, server),
     pulls,
-    commit(number, body) {
-      writeFileSync(join(repo, file(number)), body);
+    publish,
+    corrupt() {
+      git('switch', 'preview-state');
+      writeFileSync(join(repo, file(19)), damage);
       git('add', 'previews');
-      git('commit', '-qm', 'Update ' + number);
+      git('commit', '-qm', 'Truncate PR 19 after a successful publication');
+      git('switch', 'main');
     },
+    damaged: () => git('show', 'preview-state:' + file(19)) === damage,
   };
 }
 
@@ -150,8 +163,10 @@ async function exercise({ kube, get, read }, git, [apiBefore, webBefore, apiAfte
     fingerprint: digest.slice(7),
     digest,
   });
-  const ids = () => {
-    const pods = JSON.parse(preview('get', 'pods', '-o', 'json')).items;
+  const ids = (name) => {
+    const pods = JSON.parse(
+      preview('get', 'pods', '-l', 'app in (' + name + ',' + name + '-web)', '-o', 'json'),
+    ).items;
     if (
       pods.length !== 2 ||
       !pods.every(
@@ -161,18 +176,19 @@ async function exercise({ kube, get, read }, git, [apiBefore, webBefore, apiAfte
       )
     )
       return;
-    return [app, app + '-web'].map(
+    return [name, name + '-web'].map(
       (label) => pods.find((p) => p.metadata.labels.app === label).metadata.uid,
     );
   };
-  const publish = async (n, api, web) => {
+  const publish = async (n, api, web, number = 18) => {
+    const name = 'careflow-pr-' + number;
     const head = sha(n);
-    git.commit(18, serialize({ release: { number: 18, head, api, web } }));
+    git.publish({ number, head, api, web });
     refresh();
     await until(
-      'Synced record ' + n,
+      'Synced PR ' + number + ' record ' + n,
       () => {
-        const raw = argo('get', 'application/' + app, '--ignore-not-found', '-o', 'json');
+        const raw = argo('get', 'application/' + name, '--ignore-not-found', '-o', 'json');
         if (!raw) return false;
         const { metadata, status } = JSON.parse(raw);
         if (
@@ -181,11 +197,13 @@ async function exercise({ kube, get, read }, git, [apiBefore, webBefore, apiAfte
           status.health?.status !== 'Healthy'
         )
           return false;
-        const deployments = JSON.parse(preview('get', 'deploy', '-o', 'json')).items;
+        const deployments = JSON.parse(preview('get', 'deploy', '-o', 'json')).items.filter(
+          (d) => [name, name + '-web'].includes(d.metadata.name),
+        );
         return (
           deployments.length === 2 &&
           deployments.every((d) => {
-            const digest = d.metadata.name === app ? api.digest : web.digest;
+            const digest = d.metadata.name === name ? api.digest : web.digest;
             return (
               d.spec.template.spec.containers.every((c) => c.image.endsWith('@' + digest)) &&
               d.status.observedGeneration === d.metadata.generation &&
@@ -193,22 +211,24 @@ async function exercise({ kube, get, read }, git, [apiBefore, webBefore, apiAfte
               d.status.readyReplicas === 1
             );
           }) &&
-          ids()
+          ids(name)
         );
       },
       240,
     );
-    return ids();
+    return ids(name);
   };
+  const api = entry(1, apiBefore),
+    web = entry(1, webBefore),
+    next = entry(3, webAfter);
+  for (const number of [20, 21, 22]) git.publish({ number, head: sha(1), api, web });
+  refresh();
   await until(
-    'Ineligible PRs are filtered before reading Git and missing records create no Application',
+    'Ineligible PRs, a missing record and damaged JSON alone create no Application',
     () =>
       conditions().some((c) => c.type === 'ResourcesUpToDate' && c.status === 'True') &&
       !applications(),
   );
-  const api = entry(1, apiBefore),
-    web = entry(1, webBefore),
-    next = entry(3, webAfter);
   const initial = await publish(1, api, web);
   assert.equal(applications(), 'application.argoproj.io/' + app);
   const session = (phase) =>
@@ -230,41 +250,47 @@ async function exercise({ kube, get, read }, git, [apiBefore, webBefore, apiAfte
       read('scripts/platform/preview-session-probe.mjs'),
     );
   session('start');
+  const other = 'careflow-pr-19';
+  const held = await publish(1, api, web, 19);
+  git.corrupt();
+  refresh();
+  const isolated = () => {
+    assert.ok(git.damaged());
+    assert.deepEqual(ids(other), held);
+    assert.ok(conditions().some((c) => c.type === 'ErrorOccurred' && c.status === 'False'));
+  };
   assert.deepEqual(await publish(2, api, web), initial);
   session('retained');
+  isolated();
   const changed = await publish(3, api, next);
   assert.equal(changed[0], initial[0]);
   assert.notEqual(changed[1], initial[1]);
   session('retained');
+  isolated();
   const replaced = await publish(4, entry(4, apiAfter), next);
   assert.notEqual(replaced[0], changed[0]);
   assert.equal(replaced[1], changed[1]);
   session('reset');
-  git.commit(19, '{"release":[');
-  refresh();
-  await until('Invalid JSON puts the set in error', () =>
-    conditions().some(
-      (c) =>
-        c.type === 'ErrorOccurred' && c.status === 'True' && c.message.includes('pr-19.json'),
-    ),
-  );
-  assert.deepEqual(ids(), replaced);
-  git.pulls(18, 20, 21, 22);
-  refresh();
-  await until(
-    'Removing the invalid PR restores reconciliation',
-    () => conditions().some((c) => c.type === 'ErrorOccurred' && c.status === 'False'),
-    360,
-  );
+  isolated();
   const both = await publish(5, api, web);
   assert.notEqual(both[0], replaced[0]);
   assert.notEqual(both[1], replaced[1]);
+  isolated();
+  const gone = (name) =>
+    !applications().includes('/' + name) &&
+    !preview('get', 'deploy,svc,networkpolicy,cm,rs,pod', '-o', 'name').includes(name);
+  git.pulls(19);
+  refresh();
+  await until('PR 18 cleans up while PR 19 stays open with a corrupt record', () => gone(app));
+  isolated();
+  const repaired = await publish(6, api, next, 19);
+  assert.equal(repaired[0], held[0]);
+  assert.notEqual(repaired[1], held[1]);
+  assert.ok(!git.damaged());
   git.pulls();
   refresh();
   await until(
-    'No workload survives a closed PR even with its record still present',
-    () =>
-      !applications() &&
-      !preview('get', 'deploy,svc,networkpolicy,cm,rs,pod', '-o', 'name').includes(app),
+    'The repaired PR also cleans up with its record still present',
+    () => !applications() && gone(other),
   );
 }
