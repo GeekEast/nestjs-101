@@ -22,11 +22,15 @@ The writer also commits an empty marker at `rollouts/<number>/<head>/<api-digest
 
 ## Rehearse the candidate locally
 
+Leave `CAREFLOW_SELECTIVE_PREVIEWS` unset. The live renderer still expects two tags for every head. Read [the cutover prerequisites](../decisions/0030-preview-record-rehearsal.md#revisit) before changing either side.
+
+Run `pnpm cloud:preview-publish` with Docker, Git and Bash (Git for Windows on Windows). The lab runs the workflow build shell against synthetic files and the real allowlists. A temporary Registry listens on the Docker engine's loopback interface. A separate temporary Git remote receives the records. The lab checks actual builds and pushes for a cold start (three including the emulator), Web only (one), documentation (zero), API only (one) and shared inputs (two). It compares both recorded digests to Registry responses and removes its containers, image tags and directories. This exercises neither GitHub credentials nor ECR.
+
 Run `pnpm cloud:preview-records` with Docker Desktop or Docker Engine, kind, kubectl, Helm, Git and curl available. The command builds the local images, creates a disposable kind cluster with a private kubeconfig and installs the pinned Argo CD Core controllers. It serves a synthetic PR list and a temporary Git repository on the kind network. It needs no cloud credentials.
 
 The lab truncates PR 19's JSON while it stays open. Check that its Pods keep their identities and that PR 18 retains its patient session after documentation and Web changes. The API replacement resets that session. PR 18 must roll out and clean up while PR 19 is still broken. A new publication repairs PR 19. Its final closure must remove its resources even with the marker still present. The harness removes its cluster and Git server on exit.
 
-The [candidate](../decisions/0030-preview-record-rehearsal.md) uses `preview-set.mjs --records` in the lab only. Keep the operator bootstrap below on the default renderer. This rehearsal changes no live publication or preview verification steps.
+The [candidate](../decisions/0030-preview-record-rehearsal.md) uses `preview-set.mjs --records` in the lab only. Keep the operator bootstrap below on the default renderer. The two labs check publication and consumption independently.
 
 ## Browser acceptance
 

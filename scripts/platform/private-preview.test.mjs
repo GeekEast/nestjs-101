@@ -125,7 +125,7 @@ test('preview publishing separates head builds, AWS and label permissions', () =
   assert.deepEqual(publish.permissions, { contents: 'read', 'id-token': 'write' });
   assert.doesNotMatch(JSON.stringify(publish), /docker run|kubectl|pull-requests/);
   assert.match(JSON.stringify(activate), /eligible-preview/);
-  assert.deepEqual(activate.needs, ['gate', 'publish']);
+  assert.deepEqual(activate.needs, ['gate', 'publish', 'commit']);
   assert.deepEqual(activate.permissions, { contents: 'read', 'pull-requests': 'write' });
   const step = activate.steps.at(-1);
   assert.equal(step.env.PREVIEW_ZONE, '${{ vars.PREVIEW_ZONE }}');
@@ -213,7 +213,7 @@ test(
           '/calls"\n',
       );
       chmodSync(join(bin, 'docker'), 0o755);
-      const start = (revision, name) => {
+      const start = (revision, name, choice = 'both') => {
         const cwd = join(work, name);
         mkdirSync(cwd);
         return execFileSync(
@@ -227,6 +227,7 @@ test(
               ...build.steps[0].env,
               PATH: bin + delimiter + process.env.PATH,
               REVISION: revision,
+              BUILD_IMAGES: choice,
               RUNNER_TEMP: work,
               GIT_CONFIG_COUNT: '1',
               GIT_CONFIG_KEY_0: 'url.file://' + origin + '.insteadOf',
@@ -244,6 +245,20 @@ test(
       ]);
       // A revision that the repository does not hold builds nothing.
       rmSync(join(work, 'calls'));
+      start(head, 'docs', 'none');
+      assert.ok(!existsSync(join(work, 'calls')));
+      for (const [choice, image] of [
+        ['api', 'app'],
+        ['web', 'web'],
+      ]) {
+        start(head, choice, choice);
+        const calls = readFileSync(join(work, 'calls'), 'utf8').trim().split('\n');
+        assert.equal(calls.length, 2);
+        assert.ok(calls[0].endsWith('review:' + image + ' .' + suffix));
+        assert.equal(calls[1], 'save -o ' + work + '/review.tar review:' + image + suffix);
+        rmSync(join(work, 'calls'));
+      }
+      assert.throws(() => start(head, 'unknown', ''));
       assert.throws(() => start('0'.repeat(40), 'missing'));
       assert.ok(!existsSync(join(work, 'calls')));
     } finally {

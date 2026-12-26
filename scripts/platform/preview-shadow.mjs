@@ -169,7 +169,7 @@ export function current(number, api = gh) {
 
 // The branch on GitHub. The token travels in a header that Git reads from the environment, so
 // it appears in no command line and no file.
-function branch() {
+export function branch() {
   const basic = Buffer.from('x-access-token:' + process.env.GH_TOKEN).toString('base64');
   console.log('::add-mask::' + basic);
   Object.assign(process.env, {

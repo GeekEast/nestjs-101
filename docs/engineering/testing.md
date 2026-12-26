@@ -40,6 +40,7 @@ In review, link the rule, failure case and evidence. If the implementation chang
 | Bazel output differs from pnpm, or a Node.js pin drifts | Build both, then compare bytes. A pin test runs in `pnpm check` | [Bazel guide](bazel.md) and `node scripts/bazel/compare.mjs` |
 | All of the above | Start Compose and run the application suite | `pnpm infra` then `pnpm verify` |
 | GitOps, trace continuity, recovery and load | Argo CD, OTLP queries, fault injection, restore and one-slot race | [Combined rehearsal](../rehearsal.md) with `pnpm cloud:rehearse` |
+| Selective preview publication | Build selection, partial pushes and digest checks | [Local registry rehearsal](../runbooks/private-previews.md#rehearse-the-candidate-locally) with `pnpm cloud:preview-publish` |
 | Preview release consumption | ApplicationSet, Pod identity and a patient session | [Local record rehearsal](../runbooks/private-previews.md#rehearse-the-candidate-locally) with `pnpm cloud:preview-records` |
 | Misidentified sandbox, incomplete reads, trust drift or cost regression | Synthetic AWS and GitHub responses and deterministic price scenarios | [Preflight tests](../../scripts/platform/preflight.test.mjs) in `pnpm check`. See the [operator checks](../runbooks/sandbox.md#read-only-project-checks) for live evidence. |
 | Image, role grants, migrations, replica rollout and queue wiring | Disposable kind cluster, Helm, PostgreSQL and AWS Emulator | `pnpm cloud:check` and [mock Terraform plans](../cloud.md) |

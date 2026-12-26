@@ -22,6 +22,16 @@ rollouts/<number>/<head>/<api-digest-hex>/<web-digest-hex>/ready
 
 Both charts come from main. The renderer restores the digest prefix. Each chart checks the PR number and revision format and pins its own image in the fixed registry. The Application carries the published head as an annotation. A documentation-only change leaves both Pod templates unchanged. A chart change on main can still cause a rollout.
 
+### Selective publication
+
+The [publisher](../../.github/workflows/private-preview.yml) keeps the existing shadow path by default. The candidate runs only when the repository variable `CAREFLOW_SELECTIVE_PREVIEWS` equals `true`. Leave it unset while Argo CD expects head tags. The candidate keeps the previous ready label and published link during an update.
+
+1. A trusted job fingerprints bare Git objects using the build recipe on main. It accepts only a canonical record for this PR with its matching marker. For each matching input fingerprint it checks an immutable registry tag containing the component, PR number, original build revision and fingerprint against the recorded digest. Legacy tags need a cold build. Unknown inputs get a fresh random key for this run.
+2. The credential-free build job receives only the selection. It saves exactly the images built. When both images qualify for reuse, it skips the checkout, Docker commands and artifact transfer. The publisher checks the trusted emulator separately by its Dockerfile hash.
+3. The registry job pushes missing tags and rechecks all three images. The separate Git writer publishes the two component digests together using the existing head checks. Only a successful write for a still-current PR permits activation. The publication head advances even when both build revisions stay unchanged.
+
+An unavailable registry or unexpected digest stops the update. A missing tag at planning time triggers a rebuild of its component. A missing tag during final verification requires a new run. A failed partial push can leave immutable tags for the retry. Selective mode does not measure image content or post shadow predictions. Correct reuse depends on the Docker allowlists, pinned inputs and trusted tag writers.
+
 We tried a Helm file parameter referencing a second source at another revision of the same repository. The pinned Argo CD repo server rejected those conflicting revisions. The Matrix generator worked with a local Git remote and a synthetic GitHub pull request list.
 
 ## Consequences
@@ -34,4 +44,4 @@ The lab keeps PR 19 open with truncated JSON while PR 18 rolls out and closes. I
 
 ## Revisit
 
-Before a live cutover, restrict the state writer and republish any eligible PR with a legacy JSON-only record. Keep the previous preview enabled during a build, verify any reused digest in the registry and commit a complete record before enabling a new preview. Check both the recorded head and running digests before announcing readiness or recording a demo. The existing publisher still withdraws readiness on a push and builds both images. Applying the candidate alone would still lose preview data.
+Before a live cutover, restrict the state writer, update the demo verifier to check the published head and both running digests, and republish any eligible PR with a legacy JSON-only record. Drain in-flight publications before switching the ApplicationSet and enabling the candidate. Rolling back to the tag renderer requires publishing both legacy tags for each current head first. Neither lab changes a cluster outside kind or changes repository settings.
