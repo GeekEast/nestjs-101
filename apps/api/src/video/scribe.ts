@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { AccessToken } from 'livekit-server-sdk';
 import { DataSource } from 'typeorm';
 import { SETTINGS, type Settings } from '../settings';
+import { SpeechLink, type Speech } from './speech-link';
 
 export type Speaker = 'patient' | 'practitioner';
 export type Turn = { speaker: Speaker; text: string };
@@ -11,12 +12,10 @@ export const statuses = ['starting', 'listening', 'unavailable'] as const;
 export const openWindow = `a.status='in_progress' AND a.terms->>'mode'='video'
   AND a.video_ended_at IS NULL AND (a.video_started_at IS NULL
     OR a.video_started_at > clock_timestamp() - interval '60 minutes')`;
-type Active = {
+type Active = Speech & {
+  arrival: string;
   process: ChildProcess;
   timer: NodeJS.Timeout;
-  status: (typeof statuses)[number];
-  turns: Turn[];
-  partial: Partial<Record<Speaker, string>>;
 };
 
 export function subscriberToken(video: NonNullable<Settings['video']>, room: string) {
@@ -32,27 +31,39 @@ export function subscriberToken(video: NonNullable<Settings['video']>, room: str
   return token.toJwt();
 }
 
-// One bounded, non-resumable session for the single API process in a private
-// preview or local lab. Restarting must never restart audio from an old grant.
+// One bounded, non-resumable session per API process. Only the replica
+// committing a new grant may start it. A restart never replays a grant.
 @Injectable()
 export class Scribe implements OnModuleDestroy {
   private readonly sessions = new Map<string, Active>();
+  private readonly link?: SpeechLink;
   constructor(
     private readonly db: DataSource,
     @Inject(SETTINGS) private readonly config: Settings,
-  ) {}
-  onModuleDestroy() {
-    for (const id of this.sessions.keys()) this.stop(id);
+  ) {
+    if (config.speechPeers)
+      this.link = new SpeechLink(config.database, config.jwtSecret, (arrival) => {
+        for (const [id, s] of this.sessions) if (s.arrival === arrival) this.stop(id);
+      });
   }
-  stop(id: string) {
+  async onModuleInit() {
+    await this.link?.open();
+  }
+  async onModuleDestroy() {
+    for (const id of this.sessions.keys()) this.stop(id);
+    await this.link?.close();
+  }
+  stop(id: string, arrival?: string) {
     const session = this.sessions.get(id);
+    if (arrival) void this.link?.send(arrival);
     if (!session) return;
     this.sessions.delete(id);
     clearInterval(session.timer);
     session.process.kill('SIGKILL');
   }
-  read(id: string, clinician: boolean) {
-    const session = this.sessions.get(id);
+  read(id: string, arrival: string, clinician: boolean) {
+    const local = this.sessions.get(id);
+    const session = local?.arrival === arrival ? local : this.link?.read(arrival);
     if (!session) return { scribeStatus: 'unavailable' as const };
     return {
       scribeStatus: session.status,
@@ -84,6 +95,12 @@ export class Scribe implements OnModuleDestroy {
             SystemRoot: process.env.SystemRoot,
             PATH: process.env.PATH,
             OMP_NUM_THREADS: '1',
+            ...(this.config.speechPeers
+              ? {
+                  SSL_CERT_FILE: '/trust/livekit.pem',
+                  NODE_EXTRA_CA_CERTS: '/trust/livekit.pem',
+                }
+              : {}),
           },
           stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
           execArgv: [],
@@ -101,8 +118,11 @@ export class Scribe implements OnModuleDestroy {
               `SELECT 1 FROM appointments a WHERE a.id=$1 AND a.arrival_id=$2 AND a.video_id=$3 AND a.scribe_local_v1='granted' AND ${openWindow}`,
               [id, arrival, row.video_id],
             );
+            if (this.sessions.get(id) !== session) return;
             if (!active) return halt();
             if (child.connected) child.send('renew');
+            const { status, turns, partial } = session;
+            await this.link?.send(arrival, { status, turns, partial });
           } catch {
             halt();
           } finally {
@@ -110,6 +130,7 @@ export class Scribe implements OnModuleDestroy {
           }
         }, 1000).unref();
         const session: Active = {
+          arrival,
           process: child,
           status: 'starting',
           timer,

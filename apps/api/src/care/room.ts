@@ -142,7 +142,11 @@ export class ConsultationRoom {
             : { scribeConsent }
           : {}),
         ...(this.settings.scribe && scribeConsent === 'granted'
-          ? this.scribe.read(row.id, !patient && actor.claims.includes('consult'))
+          ? this.scribe.read(
+              row.id,
+              row.arrivalId,
+              !patient && actor.claims.includes('consult'),
+            )
           : {}),
         ...(video ? { video } : {}),
         ...(prescription ? { prescription } : {}),
@@ -188,7 +192,7 @@ export class ConsultationRoom {
       await audit(tx, actor, 'scribe.' + choice.notice + '.' + to, id);
       return true;
     });
-    if (this.settings.scribe && to === 'withdrawn') this.scribe.stop(id);
+    if (this.settings.scribe && to === 'withdrawn') this.scribe.stop(id, choice.arrivalId);
     if (this.settings.scribe && changed && to === 'granted')
       await this.scribe.start(id, choice.arrivalId);
   }

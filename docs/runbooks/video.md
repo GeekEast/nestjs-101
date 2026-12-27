@@ -4,7 +4,7 @@ Use synthetic participants and test media only. No hosted project or public ingr
 
 ## Rehearse AI notes consent
 
-When the badge says **Demo only** (including Dev), no worker joins the call. No recording, transcription or generated notes are involved.
+When the badge says **Demo only**, no worker joins the call. No recording, transcription or generated notes are involved.
 
 1. Book a **Video** appointment, check in and start the consultation as the assigned clinician. Keep both waiting rooms open. Joining video is optional.
 2. Type an unsaved internal note. Select **Ask for consent**. The patient can ignore the request and continue receiving care.
@@ -24,6 +24,14 @@ PostgreSQL retains the last demo state on the appointment and an audit entry per
 5. Create another draft and withdraw consent as the patient. Check the transcript and unreviewed draft disappear on refresh. Reviewed internal notes remain and media continues. Ending video also closes the choice.
 
 For an opt-in local rehearsal, run `pnpm --filter @careflow/api build`, then `node apps/api/dist/src/video/model.js .local/models`. Set `SCRIBE_MODEL_DIR` to the absolute model directory. For the automated exercise also set `PATIENT_WAV` and `CLINICIAN_WAV` to distinct, synthetic English speech WAV files with pauses. Unset the variables to return to demo mode. See [limits and failure handling](../decisions/0040-local-speech.md).
+
+## Private Dev speech
+
+Drain open calls before replacing the media gateway. Argo tracks the LiveKit chart on main, then the independent API promotion enables the subscriber. Confirm both API replicas are ready on the intended digest, the media application is healthy, and only the API has `CAREFLOW_DEV_SPEECH=enabled`. The existing certificate projection must validate the internal RTC upgrade. No external speech service is involved.
+
+Repeat the [transcription exercise](#test-transcription-in-a-private-preview) on the two private Dev portals. Use synthetic data only. Check both API replicas reflect the choice, clinician-only speech and withdrawal. Confirm patient history contains only the explicitly shared summary. Never include transcript text, credentials or visit identifiers in diagnostics. An unavailable listener does not restart for an old grant. Continue manually.
+
+For rollback, drain calls, revert the API release record to the last rehearsal image and chart or release a chart with `devSpeech: false`. Verify the demo badge, then revert the internal RTC upgrade if necessary. Keep decision and audit history. See [ADR 0041](../decisions/0041-dev-speech.md).
 
 ## Automated rehearsal
 

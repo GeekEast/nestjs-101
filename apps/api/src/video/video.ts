@@ -177,7 +177,7 @@ export class VideoVisits implements OnModuleInit, OnModuleDestroy {
   }
   async end(actor: Actor, id: string, arrival: string) {
     const room = await this.authorize(actor, id, arrival, 'end');
-    this.scribe.stop(id);
+    this.scribe.stop(id, arrival);
     try {
       await this.close(room);
     } catch {

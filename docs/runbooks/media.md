@@ -101,6 +101,8 @@ The tentative ICE address is the private media proxy IPv4 address. The Helm guar
 
 ## Rollback
 
+The internal TLS listener also accepts authenticated subscriber WebSocket upgrades for [private Dev speech](video.md#private-dev-speech). Drain open calls before changing this gateway. The external signalling listener never accepts room management calls.
+
 For a planned rollback drain first, run the credential helper with `disable`, resync the API secret and confirm the video keys are gone before restarting the API. This removes only matching fields. If the source or certificate is unavailable, review the current and prior API versions privately and remove only the activation fields without reverting unrelated edits. Reapply the reviewed `--private-transport` bootstrap without `--activate` to return to zero and retain the proxies. Do not scale a reconciled Deployment directly.
 
 Stop new admissions, drain rooms and outstanding closes before restoring the prior provider. Verify no Pod and wait for NodeClaim removal. If retiring the stack, stop reconciliation of both applications before explicitly removing owned resources. Delete the workload and Services first, then the empty pool, NodeClass and namespace. Confirm no instances or ENIs remain before separately reviewing destruction of the media root. Preserve the cluster and the application delivery roots.

@@ -69,6 +69,31 @@ const apiChart = render(
 const projection = apiChart.filter((item) =>
   item.spec?.template?.spec.volumes?.some((v) => v.projected),
 );
+for (const [enabled, overrides] of [
+  [true, ''],
+  [false, ',devSpeech=false'],
+  [false, ',local=true'],
+  [false, ',syncedSecrets=false'],
+  [false, ',queueURL=https://example.test/other'],
+]) {
+  const chart = render(
+    { metadata: { name: 'careflow' }, spec: { source: { path: 'infra/chart' } } },
+    '--set',
+    'devTelemetry=true,syncedSecrets=true,queueURL=https://example.test/careflow-sandbox-activity,image=careflow@sha256:' +
+      'a'.repeat(64) +
+      overrides,
+  );
+  assert.deepEqual(
+    chart
+      .filter((item) =>
+        item.spec?.template?.spec.containers.some((c) =>
+          c.env?.some((e) => e.name === 'CAREFLOW_DEV_SPEECH' && e.value === 'enabled'),
+        ),
+      )
+      .map((item) => item.metadata.name),
+    enabled ? ['careflow-api'] : [],
+  );
+}
 assert.deepEqual(
   projection.map((item) => item.metadata.name),
   ['careflow-api'],
@@ -226,6 +251,10 @@ assert.deepEqual(
 );
 assert.match(gateway.args[0], /listen 8443 ssl;/);
 assert.match(gateway.args[0], /CreateRoom\|DeleteRoom/);
+const internal = gateway.args[0].split('listen 8443 ssl;')[1];
+assert.ok(internal.includes('location ~ ^/rtc(/v1)?$'));
+assert.ok(internal.includes('if ($http_upgrade != "websocket") { return 404; }'));
+assert.ok(!internal.includes('location /rtc'));
 assert.deepEqual(
   container.ports.map(({ containerPort, hostPort, protocol }) => [
     containerPort,
