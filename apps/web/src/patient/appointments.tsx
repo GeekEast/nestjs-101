@@ -512,9 +512,27 @@ export function Appointments({
                       {doctor && <Clinician doctor={doctor} />}
                     </div>
                     <div className="visit-actions">
-                      <Button disabled={saving || loading} onClick={() => void checkIn(visit)}>
-                        Check in
-                      </Button>
+                      {visit.terms?.location ? (
+                        <Dialog
+                          trigger={
+                            <Button disabled={saving || loading}>Check in at practice</Button>
+                          }
+                          title={'Are you at ' + visit.terms.location.name + '?'}
+                          description="Check in only after you arrive. Your clinician will see you in the waiting room."
+                          confirm="Yes, I’m here"
+                          cancel="Not yet"
+                          onConfirm={() => void checkIn(visit)}
+                        >
+                          <VisitTerms terms={visit.terms} />
+                        </Dialog>
+                      ) : (
+                        <Button
+                          disabled={saving || loading}
+                          onClick={() => void checkIn(visit)}
+                        >
+                          Check in
+                        </Button>
+                      )}
                       {Date.parse(visit.startsAt) > Date.now() && (
                         <Button
                           variant="secondary"

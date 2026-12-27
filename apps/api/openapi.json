@@ -4153,6 +4153,27 @@
           "channel"
         ]
       },
+      "RoomTurn": {
+        "type": "object",
+        "properties": {
+          "speaker": {
+            "type": "string",
+            "enum": [
+              "room"
+            ]
+          },
+          "voice": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "speaker",
+          "text"
+        ]
+      },
       "TemplateOption": {
         "type": "object",
         "properties": {
@@ -4197,6 +4218,46 @@
           "arrivalId": {
             "type": "string",
             "format": "uuid"
+          },
+          "roomTurns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RoomTurn"
+            }
+          },
+          "roomPartial": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RoomTurn"
+            }
+          },
+          "location": {
+            "$ref": "#/components/schemas/CareLocation"
+          },
+          "roomNotice": {
+            "type": "string",
+            "enum": [
+              "room-local-v1",
+              "room-oak-astra-v1"
+            ]
+          },
+          "roomConsent": {
+            "type": "string",
+            "enum": [
+              "unrequested",
+              "requested",
+              "granted",
+              "declined",
+              "withdrawn"
+            ]
+          },
+          "roomMic": {
+            "type": "string",
+            "enum": [
+              "ready",
+              "open",
+              "ended"
+            ]
           },
           "noteTemplates": {
             "type": "array",
@@ -4335,7 +4396,9 @@
             "enum": [
               "demo-v1",
               "local-v1",
-              "oak-astra-v1"
+              "oak-astra-v1",
+              "room-local-v1",
+              "room-oak-astra-v1"
             ]
           }
         },
@@ -4365,6 +4428,12 @@
       "DraftSection": {
         "type": "object",
         "properties": {
+          "roomSources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RoomTurn"
+            }
+          },
           "heading": {
             "type": "string"
           },
@@ -4429,6 +4498,14 @@
       "VideoTicket": {
         "type": "object",
         "properties": {
+          "roomNotice": {
+            "type": "string",
+            "enum": [
+              "room-local-v1",
+              "room-oak-astra-v1"
+            ],
+            "description": "Required only for the clinician shared microphone during an in-person visit."
+          },
           "arrivalId": {
             "type": "string",
             "format": "uuid"

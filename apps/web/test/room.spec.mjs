@@ -110,7 +110,9 @@ async function mock(context) {
           {
             heading: 'Subjective',
             text: 'No fever reported.',
-            sources: [state.local.turns[0]],
+            ...(state.local.roomTurns
+              ? { roomSources: [state.local.roomTurns[0]], sources: [] }
+              : { sources: [state.local.turns[0]] }),
           },
           { heading: 'Objective', text: 'Not documented', sources: [] },
         ],
@@ -443,6 +445,46 @@ test('an expired session clears the active chart and unsaved draft', async ({
   await expect(page.getByText(patient.name)).toHaveCount(0);
   await expect(page.getByLabel('Internal notes')).toHaveCount(0);
   expect(state.writes).toEqual([]);
+});
+
+test('in-person voice clusters stay anonymous in the transcript and SOAP evidence', async ({
+  page,
+  context,
+}) => {
+  const state = await mock(context);
+  state.phase = 'in_progress';
+  state.local = {
+    location: { name: 'Harbour Practice', address: '12 Example Street' },
+    roomMic: 'ready',
+    roomConsent: 'requested',
+    roomNotice: 'room-oak-astra-v1',
+  };
+  await page.goto('/patient?view=waiting');
+  await expect(page.getByText('12 Example Street')).toBeVisible();
+  await expect(page.getByText(/One microphone on the clinician/)).toBeVisible();
+  await expect(page.getByText(/outside Australia/)).toBeVisible();
+  await expect(button(page, 'Start microphone')).toHaveCount(0);
+  await expect(button(page, 'Check devices')).toHaveCount(0);
+  await page.close();
+  Object.assign(state.local, {
+    roomMic: 'open',
+    roomConsent: 'granted',
+    noteTemplates: [{ id: 'soap-v1', title: 'SOAP' }],
+    scribeStatus: 'listening',
+    roomTurns: [
+      { speaker: 'room', voice: '1-S2', text: 'I have no fever.' },
+      { speaker: 'room', voice: '1-S1', text: 'Since when?' },
+    ],
+  });
+  const staff = await context.newPage();
+  await staff.goto('/clinician?view=waiting');
+  await expect(staff.getByText('Room mic · 1-S2')).toBeVisible();
+  await expect(staff.getByText('Room mic · 1-S1')).toBeVisible();
+  await button(staff, 'Create SOAP draft').click();
+  await staff.getByText('Check SOAP sources').click();
+  await expect(staff.getByText(/Room mic · 1-S2 — I have no fever/)).toBeVisible();
+  await expect(staff.getByText(/Patient mic|Clinician mic/)).toHaveCount(0);
+  await expect(staff.getByLabel('Internal notes', { exact: true })).toHaveValue('');
 });
 
 test('provider notes show the notice, voice labels and original evidence without saving a draft', async ({

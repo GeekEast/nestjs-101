@@ -52,6 +52,8 @@ Start with [architecture principles](architecture-principles.md), [API design](a
 
 ## Video consultations
 
+For [in-person notes](../decisions/0044-in-person-notes.md), show the booked practice from the appointment snapshot. Ask the patient separately before opening any shared microphone. Use one clinician-controlled microphone with no camera, subscriptions or patient media grant. Never infer speaker roles from voice clusters. Keep manual care available throughout.
+
 - In private Dev only the replica committing a new grant may start a subscriber. Recheck the visit on every read, bound peer snapshots and renew against the database independently of notifications. Keep speech out of logs, durable events and database tables. See [ADR 0041](../decisions/0041-dev-speech.md).
 
 - Use [isolated preview media](../decisions/0039-preview-media.md) for trusted owner PRs. Keep the wildcard private key at the edge and room signing keys disposable. Preserve zero outbound connections from the preview namespace.

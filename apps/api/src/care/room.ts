@@ -28,7 +28,16 @@ import {
 import { IsIn, IsInt, IsUUID, Min } from 'class-validator';
 import { NoteWriter } from './note-writer';
 import { systemTemplates } from './note-templates';
-import { Scribe, openWindow, statuses, type Speaker } from '../video/scribe';
+import { CareLocation } from '../catalogue';
+import {
+  Scribe,
+  roomNotice,
+  roomNotices,
+  type RoomNotice,
+  openWindow,
+  statuses,
+  type Speaker,
+} from '../video/scribe';
 import { randomUUID } from 'node:crypto';
 import { SETTINGS, Settings } from '../settings';
 import { DataSource } from 'typeorm';
@@ -47,13 +56,14 @@ class Arrival {
 const consentActions = ['request', 'grant', 'decline', 'withdraw'] as const;
 const consentStates = ['unrequested', 'requested', 'granted', 'declined', 'withdrawn'] as const;
 type ConsentState = (typeof consentStates)[number];
+const notices = ['demo-v1', 'local-v1', 'oak-astra-v1', ...roomNotices] as const;
 class ConsentChoice extends Arrival {
   @ApiProperty({ enum: [...consentActions] })
   @IsIn(consentActions)
   action!: (typeof consentActions)[number];
-  @ApiProperty({ enum: ['demo-v1', 'local-v1', 'oak-astra-v1'] })
-  @IsIn(['demo-v1', 'local-v1', 'oak-astra-v1'])
-  notice!: 'demo-v1' | 'local-v1' | 'oak-astra-v1';
+  @ApiProperty({ enum: [...notices] })
+  @IsIn(notices)
+  notice!: (typeof notices)[number];
 }
 const transitions = {
   request: ['unrequested', 'requested'],
@@ -72,10 +82,17 @@ class TranscriptTurn {
     description: 'Temporary voice label within one microphone publication. Not an identity.',
   })
   voice?: string;
-  @ApiProperty({ enum: ['patient', 'practitioner'] }) speaker!: Speaker;
+  @ApiProperty({ enum: ['patient', 'practitioner'] }) speaker!: Exclude<Speaker, 'room'>;
+  @ApiProperty() text!: string;
+}
+// Keep the previous role-labelled response contract intact for older video clients.
+class RoomTurn {
+  @ApiProperty({ enum: ['room'] }) speaker!: 'room';
+  @ApiPropertyOptional() voice?: string;
   @ApiProperty() text!: string;
 }
 class DraftSection {
+  @ApiPropertyOptional({ type: [RoomTurn] }) roomSources?: RoomTurn[];
   @ApiProperty() heading!: string;
   @ApiProperty() text!: string;
   @ApiProperty({ type: [TranscriptTurn] }) sources!: TranscriptTurn[];
@@ -89,6 +106,13 @@ class TemplateOption {
   @ApiProperty() title!: string;
 }
 class RoomEntry extends Arrival {
+  @ApiPropertyOptional({ type: [RoomTurn] }) roomTurns?: RoomTurn[];
+  @ApiPropertyOptional({ type: [RoomTurn] }) roomPartial?: RoomTurn[];
+  @ApiPropertyOptional({ type: CareLocation }) location?: CareLocation;
+  @ApiPropertyOptional({ enum: [...roomNotices] }) roomNotice?: RoomNotice;
+  @ApiPropertyOptional({ enum: [...consentStates] }) roomConsent?: ConsentState;
+  @ApiPropertyOptional({ enum: ['ready', 'open', 'ended'] }) roomMic?:
+    'ready' | 'open' | 'ended';
   @ApiPropertyOptional({ type: [TemplateOption] }) noteTemplates?: TemplateOption[];
   @ApiPropertyOptional({
     enum: [...consentStates],
@@ -139,15 +163,36 @@ export class ConsultationRoom {
     return this.settings.scribe ? 'scribe_local_v1' : 'scribe_demo_v1';
   }
   private get eligible() {
-    return this.settings.scribe
-      ? openWindow + ' AND a.video_started_at IS NOT NULL'
-      : openWindow;
+    // A shared microphone must not even open before the patient decides.
+    return (
+      openWindow +
+      (roomNotice(this.settings)
+        ? " AND (a.terms->>'mode'='in_person' OR a.video_started_at IS NOT NULL)"
+        : " AND a.terms->>'mode'='video'")
+    );
+  }
+  private transcript(id: string, arrival: string, clinician: boolean, shared: boolean) {
+    const speech = this.scribe.read(id, arrival, clinician);
+    if (!shared) return speech;
+    return {
+      scribeStatus: speech.scribeStatus,
+      roomTurns: speech.turns,
+      roomPartial: speech.partial,
+    };
   }
   async list(actor: Actor, portalSession: boolean) {
     const patient = actor.role === 'patient';
-    const rows: (RoomEntry & { handle: string })[] = await this.db.query(
+    const rows: (RoomEntry & {
+      handle: string;
+      site: CareLocation | null;
+      started: boolean;
+      ended: boolean;
+    })[] = await this.db.query(
       `
      SELECT a.id,a.arrival_id AS "arrivalId",a."startsAt",a.arrived_at AS "arrivedAt",m.name,m.handle,
+       CASE WHEN a.terms->>'mode'='in_person' THEN a.terms->'location' END AS site,
+       a.video_started_at IS NOT NULL AS started,
+       (a.video_ended_at IS NOT NULL OR a.video_started_at<=now()-interval '60 minutes') AS ended,
        CASE WHEN $3::boolean AND ${this.eligible} THEN coalesce(a.${this.column},'unrequested') END AS "scribeConsent",
        ${
          this.settings.video
@@ -168,24 +213,52 @@ export class ConsultationRoom {
       [actor.clinic, actor.id, portalSession],
     );
     return rows.map(
-      ({ handle, reason, intakeRevision, prescription, video, scribeConsent, ...row }) => ({
-        ...(scribeConsent
-          ? this.settings.providers
-            ? {
-                providerConsent: scribeConsent,
-                ...(!patient && actor.claims.includes('consult')
-                  ? { noteTemplates: systemTemplates.map(({ id, title }) => ({ id, title })) }
-                  : {}),
-              }
-            : this.settings.scribe
-              ? { localConsent: scribeConsent }
-              : { scribeConsent }
+      ({
+        handle,
+        reason,
+        intakeRevision,
+        prescription,
+        video,
+        scribeConsent,
+        site,
+        started,
+        ended,
+        ...row
+      }) => ({
+        ...(site
+          ? {
+              location: site,
+              ...(roomNotice(this.settings) && row.phase === 'in_progress' && portalSession
+                ? {
+                    roomMic: ended
+                      ? ('ended' as const)
+                      : started
+                        ? ('open' as const)
+                        : ('ready' as const),
+                    roomNotice: roomNotice(this.settings),
+                    roomConsent: scribeConsent ?? undefined,
+                  }
+                : {}),
+            }
+          : scribeConsent
+            ? this.settings.providers
+              ? { providerConsent: scribeConsent }
+              : this.settings.scribe
+                ? { localConsent: scribeConsent }
+                : { scribeConsent }
+            : {}),
+        ...(scribeConsent &&
+        this.settings.providers &&
+        !patient &&
+        actor.claims.includes('consult')
+          ? { noteTemplates: systemTemplates.map(({ id, title }) => ({ id, title })) }
           : {}),
-        ...(this.settings.scribe && scribeConsent === 'granted'
-          ? this.scribe.read(
+        ...(started && this.settings.scribe && scribeConsent === 'granted'
+          ? this.transcript(
               row.id,
               row.arrivalId,
               !patient && actor.claims.includes('consult'),
+              !!site,
             )
           : {}),
         ...(video ? { video } : {}),
@@ -205,20 +278,25 @@ export class ConsultationRoom {
     )
       throw new ForbiddenException();
     const [from, to] = transitions[choice.action];
-    if (
-      choice.notice !==
-      (this.settings.providers ? 'oak-astra-v1' : this.settings.scribe ? 'local-v1' : 'demo-v1')
-    )
-      throw new ConflictException('Refresh the notice');
+
     const changed = await this.db.transaction(async (tx) => {
       // Serialize decisions with video end and visit completion. Only a retry of
       // the current result is safe. Never revive a declined or withdrawn choice.
       const [row] = await tx.query(
-        `SELECT a.arrival_id,coalesce(a.${this.column},'unrequested') AS state
+        `SELECT a.arrival_id,a.terms->>'mode' AS mode,coalesce(a.${this.column},'unrequested') AS state
         FROM appointments a WHERE a.clinic=$1 AND a.id=$2 AND a."${request ? 'doctorId' : 'patientId'}"=$3 FOR UPDATE`,
         [actor.clinic, id, actor.id],
       );
       if (!row) throw new NotFoundException();
+      const notice =
+        row.mode === 'in_person'
+          ? roomNotice(this.settings)
+          : this.settings.providers
+            ? 'oak-astra-v1'
+            : this.settings.scribe
+              ? 'local-v1'
+              : 'demo-v1';
+      if (choice.notice !== notice) throw new ConflictException('Refresh the notice');
       if (row.arrival_id !== choice.arrivalId || (row.state !== from && row.state !== to))
         throw new ConflictException('Check the current visit and choice');
       const [active] = await tx.query(
@@ -232,11 +310,21 @@ export class ConsultationRoom {
         id,
         to,
       ]);
+      if (row.mode === 'in_person' && to === 'withdrawn')
+        await tx.query(
+          'UPDATE appointments SET video_ended_at=now() WHERE clinic=$1 AND id=$2 AND video_id IS NOT NULL',
+          [actor.clinic, id],
+        );
       await audit(tx, actor, 'scribe.' + choice.notice + '.' + to, id);
       return true;
     });
     if (this.settings.scribe && to === 'withdrawn') this.scribe.stop(id, choice.arrivalId);
-    if (this.settings.scribe && changed && to === 'granted')
+    if (
+      this.settings.scribe &&
+      changed &&
+      to === 'granted' &&
+      !choice.notice.startsWith('room-')
+    )
       await this.scribe.start(id, choice.arrivalId);
   }
   async draft(actor: Actor, id: string, body: DraftRequest) {
@@ -282,7 +370,17 @@ export class ConsultationRoom {
         this.scribe.read(id, body.arrivalId, false).scribeStatus !== 'listening'
       )
         throw new ConflictException('Speech session closed');
-      return { title: template.title, sections };
+      return {
+        title: template.title,
+        sections:
+          speech.turns[0].speaker === 'room'
+            ? sections.map((section) => ({
+                ...section,
+                sources: [],
+                roomSources: section.sources,
+              }))
+            : sections,
+      };
     } finally {
       clearInterval(timer);
     }

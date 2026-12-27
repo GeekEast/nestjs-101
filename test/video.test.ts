@@ -133,6 +133,84 @@ async function fixture(
   };
 }
 
+test('[VID-005 VID-003 VID-004] shared room speech requires separate consent, one clinician mic and private review', async (t) => {
+  const { app, http, d, p, other, arrival, act, consent, base, db } = await fixture(
+    t,
+    'in_person',
+    true,
+    true,
+    false,
+    true,
+  );
+  const notice = { notice: 'room-oak-astra-v1' };
+  const ticket = { ...arrival, roomNotice: notice.notice };
+  const list = async (who: typeof p) =>
+    (await http.get('/consultation-room').set(who.headers).expect(200)).body[0];
+  const initial = await list(p);
+  assert.equal(initial.location.id, 'harbour');
+  assert.equal(initial.roomConsent, 'unrequested');
+  assert.equal(initial.video, undefined);
+  assert.equal(initial.providerConsent, undefined);
+  const scribe = app.get(Scribe);
+  let starts = 0;
+  scribe.start = async () => {
+    starts++;
+  };
+  await act(d, 'join').expect(409);
+  await act(d, 'join', ticket).expect(409);
+  await consent(d, 'request', { notice: 'oak-astra-v1' }).expect(409);
+  await consent(d, 'request', notice).expect(204);
+  await consent(p, 'grant', { notice: 'room-local-v1' }).expect(409);
+  await consent(p, 'grant', { ...notice, arrivalId: randomUUID() }).expect(409);
+  await consent(p, 'grant', notice).expect(204);
+  assert.equal(starts, 0);
+  await act(p, 'join', ticket).expect(403);
+  await act(other, 'join', ticket).expect(404);
+  await act(d, 'join', { ...ticket, arrivalId: randomUUID() }).expect(409);
+  const result = await act(d, 'join', ticket).expect(201);
+  const grant = JSON.parse(
+    Buffer.from(result.body.token.split('.')[1], 'base64url').toString(),
+  );
+  assert.equal(grant.sub, 'room');
+  assert.equal(grant.video.canSubscribe, false);
+  assert.deepEqual(grant.video.canPublishSources, ['microphone']);
+  await act(d, 'join', ticket).expect(201);
+  assert.equal(starts, 1);
+  const turns = [{ speaker: 'room' as const, voice: '1-S2', text: 'Synthetic statement' }];
+  scribe.read = (_id, _arrival, clinician) => ({
+    scribeStatus: 'listening',
+    ...(clinician ? { turns, partial: [] } : {}),
+  });
+  assert.equal((await list(p)).roomTurns, undefined);
+  assert.equal((await list(d)).turns, undefined);
+  assert.deepEqual((await list(d)).roomTurns, turns);
+  const draft = () =>
+    http
+      .post(base + '/note-drafts')
+      .set(d.headers)
+      .send({ ...arrival, templateId: 'soap-v1' });
+  app.get(NoteWriter).draft = async (_template, source) => {
+    assert.deepEqual(source, turns);
+    return [{ heading: 'Subjective', text: 'Synthetic draft', sources: turns }];
+  };
+  assert.equal((await draft().expect(200)).body.sections[0].roomSources[0].voice, '1-S2');
+  await consent(p, 'withdraw', notice).expect(204);
+  await act(d, 'renew', ticket).expect(409);
+  await act(d, 'join', ticket).expect(409);
+  await draft().expect(409);
+  assert.equal((await list(d)).roomTurns, undefined);
+  assert.equal((await db.query('SELECT status FROM appointments'))[0].status, 'in_progress');
+});
+
+test('[VID-005] local room decline never opens a microphone', async (t) => {
+  const { d, p, act, consent } = await fixture(t, 'in_person', true, true);
+  const notice = { notice: 'room-local-v1' };
+  await consent(d, 'request', notice).expect(204);
+  await consent(p, 'decline', notice).expect(204);
+  await consent(p, 'grant', notice).expect(409);
+  await act(d, 'join').expect(409);
+});
+
 test('[VID-004] external drafting checks fresh consent, actor, evidence and withdrawal across replicas', async (t) => {
   const { app, config, db, cleanups, arrival, d, p, other, base, http, act, consent } =
     await fixture(t, 'video', true, true, true, true);

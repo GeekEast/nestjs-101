@@ -6,6 +6,7 @@ import { currentPortal, type Session } from '../patient/identity';
 import { BillingLink } from '../patient/billing';
 import { RoomIntake } from '../visits/intake';
 import { HistoryLink, PrescriptionOutcome, SharedText } from '../visits/history';
+import { RoomMicrophone } from '../video/room-microphone';
 import { VideoVisit } from '../video/video-visit';
 import { VisitNotes } from './visit-notes';
 import './room.css';
@@ -60,6 +61,12 @@ function Details({ entry }: { entry: Entry }) {
       <strong>
         {entry.name}
         {entry.video && ' - Video'}
+        {entry.location && (
+          <span className="room-site">
+            <Badge>In person</Badge> {entry.location.name}
+            <small>{entry.location.address}</small>
+          </span>
+        )}
       </strong>
       <time dateTime={entry.startsAt}>{slot.format(new Date(entry.startsAt))}</time>
       <span>Checked in at {clock.format(new Date(entry.arrivedAt))}</span>
@@ -80,17 +87,25 @@ function ScribeConsent({
   failed: boolean;
   submit: (action: keyof typeof scribeActions) => void;
 }) {
-  const state = entry.providerConsent ?? entry.localConsent ?? entry.scribeConsent;
-  const processing = !!(entry.localConsent || entry.providerConsent);
-  if (!state) return null;
+  const shared = !!entry.roomNotice;
+  const state =
+    entry.roomConsent ?? entry.providerConsent ?? entry.localConsent ?? entry.scribeConsent;
+  const processing = shared || !!(entry.localConsent || entry.providerConsent);
+  if (!state)
+    return entry.roomMic === 'ended' ? (
+      <p>Room microphone session ended. The visit can continue.</p>
+    ) : null;
   const messages = {
-    unrequested:
-      'Ask the patient once during this video visit. You can continue without a response.',
+    unrequested: shared
+      ? 'Ask the patient to review the shared microphone request in their waiting room. Manual notes are always available.'
+      : 'Ask the patient once during this video visit. You can continue without a response.',
     requested: patient
       ? 'Your clinician is asking to use AI to transcribe this visit and draft notes for their review. Your care is the same either way. You can withdraw during the visit.'
       : 'Waiting for the patient’s choice. You can continue the consultation.',
     granted: patient
-      ? 'You allowed AI notes for this visit only. You can withdraw until the video visit ends.'
+      ? shared
+        ? 'You can withdraw at any time while the room microphone session is open.'
+        : 'You allowed AI notes for this visit only. You can withdraw until the video visit ends.'
       : 'The patient allowed AI notes for this visit only.',
     declined: patient
       ? 'You declined. Your visit continues as usual.'
@@ -108,11 +123,15 @@ function ScribeConsent({
             <Badge>
               {processing
                 ? state === 'granted' && !failed
-                  ? entry.scribeStatus === 'listening'
-                    ? 'Transcribing'
-                    : entry.scribeStatus === 'starting'
-                      ? 'Starting'
-                      : 'Unavailable'
+                  ? entry.roomMic === 'ready'
+                    ? 'Consent given'
+                    : entry.scribeStatus === 'listening'
+                      ? shared
+                        ? 'Session open'
+                        : 'Transcribing'
+                      : entry.scribeStatus === 'starting'
+                        ? 'Starting'
+                        : 'Unavailable'
                   : 'Optional'
                 : 'Demo only'}
             </Badge>
@@ -124,13 +143,23 @@ function ScribeConsent({
           </p>
           {processing ? (
             <>
-              {entry.providerConsent &&
+              {shared &&
+                (state === 'requested' || state === 'unrequested' || state === 'granted') && (
+                  <p>
+                    One microphone on the clinician’s device can pick up everyone nearby.{' '}
+                    {patient
+                      ? 'Your device will not use a microphone or camera.'
+                      : 'Check that everyone present agrees before starting.'}{' '}
+                    Use fictional details only.
+                  </p>
+                )}
+              {(entry.providerConsent || entry.roomNotice === 'room-oak-astra-v1') &&
               (state === 'unrequested' || state === 'requested' || state === 'granted') ? (
                 <>
                   <p>
-                    With your permission, Speechmatics in Australia receives audio from both
-                    microphones to transcribe speech and distinguish voices. Use fictional
-                    details only.
+                    With your permission, Speechmatics in Australia receives audio from{' '}
+                    {shared ? 'the room microphone' : 'both microphones'} to transcribe speech
+                    and distinguish voices. Use fictional details only.
                   </p>
                   <p>
                     When the clinician requests a draft, OpenAI receives the transcript.
@@ -143,15 +172,17 @@ function ScribeConsent({
                 </>
               ) : state === 'requested' || state === 'unrequested' ? (
                 <p>
-                  With permission, an automated listener joins this video call and transcribes
-                  both microphones in English on the private server. Use fictional details only.
+                  {shared
+                    ? 'The private server transcribes English locally. It cannot separate voices. A clinician can review excerpts in a SOAP worksheet.'
+                    : 'With permission, an automated listener joins this video call and transcribes both microphones in English on the private server. Use fictional details only.'}
                 </p>
               ) : null}
               {(state === 'requested' || state === 'granted') && (
                 <p>
                   Only the clinician can view the transcript in CareFlow. CareFlow does not save
-                  audio. Withdrawal or video end clears the transcript and draft. Reviewed text
-                  already added to the chart can remain. The choice is logged.
+                  audio. Withdrawal or {shared ? 'ending AI notes' : 'video end'} clears the
+                  transcript and draft. Reviewed text already added to the chart can remain. The
+                  choice is logged.
                 </p>
               )}
               {state === 'granted' && entry.scribeStatus === 'unavailable' && (
@@ -393,7 +424,9 @@ export function WaitingRoom({
           setReading(false);
           timer = window.setTimeout(
             () => void poll(),
-            (last.current?.providerConsent ?? last.current?.localConsent) === 'granted'
+            (last.current?.roomConsent ??
+              last.current?.providerConsent ??
+              last.current?.localConsent) === 'granted'
               ? 1200
               : 5000,
           );
@@ -439,11 +472,13 @@ export function WaitingRoom({
               body: {
                 ...body,
                 action: scribeActions[action],
-                notice: entry.providerConsent
-                  ? 'oak-astra-v1'
-                  : entry.localConsent
-                    ? 'local-v1'
-                    : 'demo-v1',
+                notice:
+                  entry.roomNotice ??
+                  (entry.providerConsent
+                    ? 'oak-astra-v1'
+                    : entry.localConsent
+                      ? 'local-v1'
+                      : 'demo-v1'),
               },
             });
           case 'approved':
@@ -527,7 +562,7 @@ export function WaitingRoom({
       draft.saved.summary !== draft.summary ||
       draft.saved.followUp !== draft.followUp);
   const saved = !!draft?.notes.trim() && !dirty;
-  if (checking && !active?.video)
+  if (checking && !active?.video && !active?.roomMic)
     return (
       <main className="consultation-room">
         <Skeleton label="Checking your session" />
@@ -583,7 +618,9 @@ export function WaitingRoom({
                 ? current.phase === 'waiting'
                   ? 'You’re checked in'
                   : current.phase === 'called'
-                    ? 'Your clinician has called you'
+                    ? current.location
+                      ? 'Your clinician is ready'
+                      : 'Your clinician has called you'
                     : 'Consultation in progress'
                 : finished
                   ? 'Consultation complete'
@@ -596,19 +633,25 @@ export function WaitingRoom({
               ? finished
                 ? 'Your summary is available in Visit history.'
                 : 'Check in from a scheduled appointment.'
-              : current.video && current.phase !== 'in_progress'
+              : current.location
                 ? current.phase === 'waiting'
-                  ? 'Stay here until your clinician calls you for video.'
-                  : 'Your clinician will start the consultation shortly.'
-                : current.video && current.phase === 'in_progress'
-                  ? current.video === 'ended'
-                    ? 'Video ended. Your visit remains open until your clinician finishes the notes.'
-                    : 'Only you and your clinician can join this video visit.'
-                  : current.phase === 'waiting'
-                    ? 'Stay on this page. We’ll let you know when your clinician calls you. Checking in early does not change your appointment time.'
-                    : current.phase === 'called'
-                      ? 'Stay here while your clinician starts the consultation. There is no video call in this exercise.'
-                      : 'Your clinician is writing your visit notes. This page will update when the consultation ends.'}
+                  ? 'Please take a seat at the practice. We’ll let you know here when your clinician is ready.'
+                  : current.phase === 'called'
+                    ? 'Please meet your clinician at reception.'
+                    : 'You’re seeing your clinician in person. You can review any requests below.'
+                : current.video && current.phase !== 'in_progress'
+                  ? current.phase === 'waiting'
+                    ? 'Stay here until your clinician calls you for video.'
+                    : 'Your clinician will start the consultation shortly.'
+                  : current.video && current.phase === 'in_progress'
+                    ? current.video === 'ended'
+                      ? 'Video ended. Your visit remains open until your clinician finishes the notes.'
+                      : 'Only you and your clinician can join this video visit.'
+                    : current.phase === 'waiting'
+                      ? 'Stay on this page. We’ll let you know when your clinician calls you. Checking in early does not change your appointment time.'
+                      : current.phase === 'called'
+                        ? 'Stay here while your clinician starts the consultation. There is no video call in this exercise.'
+                        : 'Your clinician is writing your visit notes. This page will update when the consultation ends.'}
           </p>
           {current?.phase === 'in_progress' && current.video && current.video !== 'ended' && (
             <VideoVisit
@@ -651,7 +694,11 @@ export function WaitingRoom({
           {active && (
             <section className="room-active" key={active.arrivalId}>
               <h2 className="cf-heading" aria-live="polite">
-                {active.phase === 'called' ? 'Patient called' : 'Consultation in progress'}
+                {active.phase === 'called'
+                  ? active.location
+                    ? 'Meet the patient at reception'
+                    : 'Patient called'
+                  : 'Consultation in progress'}
               </h2>
               <Details entry={active} />
               {active.phase === 'in_progress' &&
@@ -677,11 +724,24 @@ export function WaitingRoom({
                 />
               )}
               {!failed &&
+                active.roomConsent === 'granted' &&
+                active.roomNotice &&
+                active.roomMic !== 'ended' &&
+                active.scribeStatus !== 'unavailable' && (
+                  <RoomMicrophone
+                    key={active.arrivalId + active.roomNotice}
+                    entry={active}
+                    member={member}
+                    refresh={refresh}
+                  />
+                )}
+              {!failed &&
                 !checking &&
                 draft &&
                 draft.arrivalId === active.arrivalId &&
                 active.scribeStatus === 'listening' &&
-                (active.providerConsent ?? active.localConsent) === 'granted' && (
+                (active.roomConsent ?? active.providerConsent ?? active.localConsent) ===
+                  'granted' && (
                   <VisitNotes
                     key={active.arrivalId + (active.providerConsent ? 'provider' : 'local')}
                     entry={active}
@@ -710,11 +770,13 @@ export function WaitingRoom({
                             (row) =>
                               row.id === active.id &&
                               row.arrivalId === active.arrivalId &&
-                              (active.providerConsent
-                                ? row.providerConsent
-                                : row.localConsent) === 'granted' &&
+                              (active.roomNotice
+                                ? row.roomNotice === active.roomNotice && row.roomConsent
+                                : active.providerConsent
+                                  ? row.providerConsent
+                                  : row.localConsent) === 'granted' &&
                               row.scribeStatus === 'listening' &&
-                              row.turns,
+                              (row.roomTurns ?? row.turns),
                           )
                         )
                           return false;
@@ -874,7 +936,7 @@ export function WaitingRoom({
                     disabled={disabled || !!active}
                     onClick={() => void act('call', entry)}
                   >
-                    Call patient
+                    {entry.location ? 'Call from reception' : 'Call patient'}
                   </Button>
                 </li>
               ))}

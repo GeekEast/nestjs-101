@@ -37,10 +37,10 @@ setInterval(() => {
 process.on('message', (msg) => {
   if (msg === 'renew') lease = Date.now() + 4000;
 });
-type Job = { dir: string; token: string; url: string; speechKey?: string };
+type Job = { dir: string; token: string; url: string; shared: boolean; speechKey?: string };
 process.once('message', (job: Job) => void listen(job).catch(fail));
 
-async function listen({ dir, token, url, speechKey }: Job) {
+async function listen({ dir, token, url, shared, speechKey }: Job) {
   const file = (n: string) => join(dir, n + '-epoch-99-avg-1.int8.onnx');
   const model = speechKey
     ? undefined
@@ -68,6 +68,7 @@ async function listen({ dir, token, url, speechKey }: Job) {
     pub: RemoteTrackPublication,
   ): Speaker | undefined => {
     if (pub.source !== TrackSource.SOURCE_MICROPHONE) return;
+    if (shared) return person.identity === 'room' ? 'room' : undefined;
     if (person.identity === 'patient' || person.identity === 'practitioner')
       return person.identity;
   };

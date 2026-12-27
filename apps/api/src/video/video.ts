@@ -17,8 +17,14 @@ import {
   ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
-import { ApiCookieAuth, ApiCreatedResponse, ApiProperty, ApiTags } from '@nestjs/swagger';
-import { IsUUID } from 'class-validator';
+import {
+  ApiCookieAuth,
+  ApiCreatedResponse,
+  ApiProperty,
+  ApiPropertyOptional,
+  ApiTags,
+} from '@nestjs/swagger';
+import { IsUUID, IsIn, ValidateIf } from 'class-validator';
 import { randomUUID } from 'node:crypto';
 import type { Response } from 'express';
 import { DataSource } from 'typeorm';
@@ -27,9 +33,17 @@ import { Actor } from '../appointments/domain';
 import { VideoSessions } from '../access/video-sessions';
 import { audit } from '../db/audit';
 import { VideoConferencePort } from './conference';
-import { Scribe } from './scribe';
+import { SETTINGS, Settings } from '../settings';
+import { Scribe, roomNotice, roomNotices, type RoomNotice } from './scribe';
 
 class VideoTicket {
+  @ApiPropertyOptional({
+    enum: [...roomNotices],
+    description: 'Required only for the clinician shared microphone during an in-person visit.',
+  })
+  @ValidateIf((_object, value) => value !== undefined)
+  @IsIn(roomNotices)
+  roomNotice?: RoomNotice;
   @ApiProperty({ format: 'uuid' }) @IsUUID() arrivalId!: string;
 }
 class VideoCredentials {
@@ -47,6 +61,7 @@ export class VideoVisits implements OnModuleInit, OnModuleDestroy {
   constructor(
     private readonly db: DataSource,
     private readonly scribe: Scribe,
+    @Inject(SETTINGS) private readonly settings: Settings,
     @Inject(VideoConferencePort) private readonly media: VideoConferencePort | null,
   ) {}
 
@@ -87,12 +102,16 @@ export class VideoVisits implements OnModuleInit, OnModuleDestroy {
     id: string,
     arrival: string,
     action: 'join' | 'end' | 'renew' | 'confirm',
+    notice?: RoomNotice,
   ) {
     if (!this.media) throw new ServiceUnavailableException('Video disabled');
-    return this.db.transaction(async (tx) => {
+    if (notice && (actor.role !== 'practitioner' || !actor.claims.includes('consult')))
+      throw new ForbiddenException();
+    let startListener = false;
+    const authorized = await this.db.transaction(async (tx) => {
       const [visit] = await tx.query(
         `
-        SELECT status,arrival_id,terms->>'mode' AS mode,video_id,video_started_at,video_ended_at,
+        SELECT status,scribe_local_v1,scribe_provider_v1,arrival_id,terms->>'mode' AS mode,video_id,video_started_at,video_ended_at,
           video_started_at<=now()-interval '60 minutes' AS expired
         FROM appointments WHERE clinic=$1 AND id=$2 AND "${actor.role === 'patient' ? 'patientId' : 'doctorId'}"=$3 FOR UPDATE`,
         [actor.clinic, id, actor.id],
@@ -100,10 +119,18 @@ export class VideoVisits implements OnModuleInit, OnModuleDestroy {
       if (!visit) throw new NotFoundException();
       if (
         visit.status !== 'in_progress' ||
-        visit.mode !== 'video' ||
+        visit.mode !== (notice ? 'in_person' : 'video') ||
         visit.arrival_id !== arrival
       )
         throw new ConflictException('Not an active video consultation');
+      if (
+        notice &&
+        (notice !== roomNotice(this.settings) ||
+          (this.settings.providers ? visit.scribe_provider_v1 : visit.scribe_local_v1) !==
+            'granted')
+      )
+        throw new ConflictException('Shared microphone requires current consent');
+      const auditPrefix = notice ? 'room-mic.' : 'video.';
       let room: string = visit.video_id;
       if (action === 'end') {
         if (actor.role !== 'practitioner') throw new ForbiddenException();
@@ -112,7 +139,7 @@ export class VideoVisits implements OnModuleInit, OnModuleDestroy {
           await tx.query('UPDATE appointments SET video_ended_at=now() WHERE video_id=$1', [
             room,
           ]);
-          await audit(tx, actor, 'video.end', id);
+          await audit(tx, actor, auditPrefix + 'end', id);
         }
       } else {
         if (visit.video_ended_at || visit.expired) throw new ConflictException('Video ended');
@@ -133,13 +160,16 @@ export class VideoVisits implements OnModuleInit, OnModuleDestroy {
             await tx.query('UPDATE appointments SET video_started_at=now() WHERE video_id=$1', [
               room,
             ]);
-            await audit(tx, actor, 'video.open', id);
+            await audit(tx, actor, auditPrefix + 'open', id);
+            startListener = !!notice;
           }
         }
-        if (action === 'confirm') await audit(tx, actor, 'video.credentials', id);
+        if (action === 'confirm') await audit(tx, actor, auditPrefix + 'credentials', id);
       }
       return room;
     });
+    if (startListener) await this.scribe.start(id, arrival);
+    return authorized;
   }
   private async reconcileCreation(room: string) {
     // Even a timeout can mean the server recreated an already closed room.
@@ -152,31 +182,31 @@ export class VideoVisits implements OnModuleInit, OnModuleDestroy {
     if (rows.length) await this.close(room).catch(() => console.warn('Video closure pending'));
   }
 
-  private async provision(room: string, role: 'practitioner' | 'patient') {
+  private async provision(room: string, role: 'practitioner' | 'patient' | 'room') {
     try {
       // Idempotent by name. Only the clinician can restore an empty room.
-      if (role === 'practitioner') await this.media!.createRoom(room);
+      if (role !== 'patient') await this.media!.createRoom(room);
       return await this.media!.issueJoinCredentials(room, role);
     } catch {
       throw new ServiceUnavailableException('Video unavailable');
     }
   }
 
-  async join(actor: Actor, id: string, arrival: string) {
+  async join(actor: Actor, id: string, arrival: string, notice?: RoomNotice) {
     if (actor.role !== 'patient' && actor.role !== 'practitioner')
       throw new ForbiddenException();
-    const room = await this.authorize(actor, id, arrival, 'join');
+    const room = await this.authorize(actor, id, arrival, 'join', notice);
     try {
-      const credentials = await this.provision(room, actor.role);
-      await this.authorize(actor, id, arrival, 'confirm');
+      const credentials = await this.provision(room, notice ? 'room' : actor.role);
+      await this.authorize(actor, id, arrival, 'confirm', notice);
       return credentials;
     } catch (error) {
       if (actor.role === 'practitioner') await this.reconcileCreation(room);
       throw error;
     }
   }
-  async end(actor: Actor, id: string, arrival: string) {
-    const room = await this.authorize(actor, id, arrival, 'end');
+  async end(actor: Actor, id: string, arrival: string, notice?: RoomNotice) {
+    const room = await this.authorize(actor, id, arrival, 'end', notice);
     this.scribe.stop(id, arrival);
     try {
       await this.close(room);
@@ -207,7 +237,7 @@ export class VideoController {
     @Body() ticket: VideoTicket,
   ) {
     this.browser(req);
-    return this.visits.join(actor, id, ticket.arrivalId);
+    return this.visits.join(actor, id, ticket.arrivalId, ticket.roomNotice);
   }
   @Post('end')
   @HttpCode(204)
@@ -219,7 +249,7 @@ export class VideoController {
     @Body() ticket: VideoTicket,
   ) {
     this.browser(req);
-    return this.visits.end(actor, id, ticket.arrivalId);
+    return this.visits.end(actor, id, ticket.arrivalId, ticket.roomNotice);
   }
   @Post('renew')
   @HttpCode(204)
@@ -232,7 +262,13 @@ export class VideoController {
     @Body() ticket: VideoTicket,
   ) {
     this.browser(req);
-    const room = await this.visits.authorize(actor, id, ticket.arrivalId, 'renew');
+    const room = await this.visits.authorize(
+      actor,
+      id,
+      ticket.arrivalId,
+      'renew',
+      ticket.roomNotice,
+    );
     await this.sessions.renew(req, res, room);
   }
 }
