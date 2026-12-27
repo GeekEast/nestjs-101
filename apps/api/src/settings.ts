@@ -128,6 +128,10 @@ export function settings(
     database,
     video: media,
     speechPeers,
+    providers:
+      speechPeers && env.CAREFLOW_CLOUD_NOTES === 'oak-astra-v1'
+        ? { speech: value('SPEECHMATICS_API_KEY'), notes: value('OPENAI_API_KEY') }
+        : undefined,
     scribe: speechPeers
       ? { dir: '/app/models', url: media!.apiUrl.replace('https:', 'wss:') }
       : media && env.PREVIEW_ROLE === 'api' && env.PREVIEW_HOST

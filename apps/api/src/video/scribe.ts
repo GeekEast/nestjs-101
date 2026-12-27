@@ -7,7 +7,7 @@ import { SETTINGS, type Settings } from '../settings';
 import { SpeechLink, type Speech } from './speech-link';
 
 export type Speaker = 'patient' | 'practitioner';
-export type Turn = { speaker: Speaker; text: string };
+export type Turn = { speaker: Speaker; text: string; voice?: string };
 export const statuses = ['starting', 'listening', 'unavailable'] as const;
 export const openWindow = `a.status='in_progress' AND a.terms->>'mode'='video'
   AND a.video_ended_at IS NULL AND (a.video_started_at IS NULL
@@ -42,9 +42,14 @@ export class Scribe implements OnModuleDestroy {
     @Inject(SETTINGS) private readonly config: Settings,
   ) {
     if (config.speechPeers)
-      this.link = new SpeechLink(config.database, config.jwtSecret, (arrival) => {
-        for (const [id, s] of this.sessions) if (s.arrival === arrival) this.stop(id);
-      });
+      this.link = new SpeechLink(
+        config.database,
+        config.jwtSecret,
+        (arrival) => {
+          for (const [id, s] of this.sessions) if (s.arrival === arrival) this.stop(id);
+        },
+        config.providers ? 'oak-astra-v1' : 'local-v1',
+      );
   }
   async onModuleInit() {
     await this.link?.open();
@@ -81,10 +86,11 @@ export class Scribe implements OnModuleDestroy {
   async start(id: string, arrival: string) {
     const { video, scribe } = this.config;
     if (!video || !scribe || this.sessions.size) return;
+    const consent = this.config.providers ? 'scribe_provider_v1' : 'scribe_local_v1';
     try {
       await this.db.transaction(async (tx) => {
         const [row] = await tx.query(
-          `SELECT a.video_id FROM appointments a WHERE a.id=$1 AND a.arrival_id=$2 AND a.scribe_local_v1='granted' AND a.video_started_at IS NOT NULL AND ${openWindow} FOR UPDATE`,
+          `SELECT a.video_id FROM appointments a WHERE a.id=$1 AND a.arrival_id=$2 AND a.${consent}='granted' AND a.video_started_at IS NOT NULL AND ${openWindow} FOR UPDATE`,
           [id, arrival],
         );
         if (!row?.video_id) return;
@@ -115,7 +121,7 @@ export class Scribe implements OnModuleDestroy {
           checking = true;
           try {
             const [active] = await this.db.query(
-              `SELECT 1 FROM appointments a WHERE a.id=$1 AND a.arrival_id=$2 AND a.video_id=$3 AND a.scribe_local_v1='granted' AND ${openWindow}`,
+              `SELECT 1 FROM appointments a WHERE a.id=$1 AND a.arrival_id=$2 AND a.video_id=$3 AND a.${consent}='granted' AND ${openWindow}`,
               [id, arrival, row.video_id],
             );
             if (this.sessions.get(id) !== session) return;
@@ -145,7 +151,7 @@ export class Scribe implements OnModuleDestroy {
             session.status = 'listening';
             return;
           }
-          const { speaker, text, final } = msg;
+          const { speaker, text, final, voice } = msg;
           if (
             !['patient', 'practitioner'].includes(speaker) ||
             typeof text !== 'string' ||
@@ -154,11 +160,11 @@ export class Scribe implements OnModuleDestroy {
             return halt();
           if (final) {
             delete session.partial[speaker];
-            if (text) session.turns.push({ speaker, text });
+            if (text) session.turns.push({ speaker, text, ...(voice ? { voice } : {}) });
             if (session.turns.length > 240) session.turns.shift();
           } else session.partial[speaker] = text;
         });
-        child.send({ ...scribe, token });
+        child.send({ ...scribe, token, speechKey: this.config.providers?.speech });
       });
     } catch {
       this.stop(id);

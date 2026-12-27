@@ -20,6 +20,35 @@ import './stories.css';
 export default { title: 'CareFlow/System' } satisfies Meta;
 type Story = StoryObj;
 
+export const VisitNoteReview: Story = {
+  render: () => (
+    <Page title="Visit notes">
+      <Card>
+        <h2 className="cf-heading">Live transcript</h2>
+        <Badge>Speechmatics AU</Badge>
+        <p>
+          <strong>Patient mic · 1-S1</strong> I have no fever.
+        </p>
+        <Button variant="secondary">Create SOAP draft</Button>
+      </Card>
+      <Alert>Preparing draft…</Alert>
+      <Alert tone="warning">
+        Draft unavailable. Check consent and retry in 15 seconds, or write notes manually.
+      </Alert>
+      <Card>
+        <h2 className="cf-heading">Review draft</h2>
+        <details>
+          <summary>Check SOAP sources</summary>
+          <p>Patient mic · 1-S1 — I have no fever.</p>
+        </details>
+        <p>Subjective</p>
+        <p>No fever reported.</p>
+        <Button>Add to internal notes</Button>
+      </Card>
+    </Page>
+  ),
+};
+
 export const StripeSandbox: Story = {
   render: () => (
     <Page title="Stripe test payment">

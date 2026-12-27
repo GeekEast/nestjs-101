@@ -176,6 +176,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/appointments/{id}/note-drafts': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['RoomController_draft'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/appointments/{id}/notes': {
     parameters: {
       query?: never;
@@ -775,7 +791,7 @@ export interface components {
       /** Format: uuid */
       arrivalId: string;
       /** @enum {string} */
-      notice: 'demo-v1' | 'local-v1';
+      notice: 'demo-v1' | 'local-v1' | 'oak-astra-v1';
     };
     Credentials: {
       /** @example doctor */
@@ -800,6 +816,17 @@ export interface components {
     DocumentInput: {
       /** @enum {string} */
       type: 'certificate' | 'referral' | 'pathology';
+    };
+    DraftRequest: {
+      /** Format: uuid */
+      arrivalId: string;
+      /** @example soap-v1 */
+      templateId: string;
+    };
+    DraftSection: {
+      heading: string;
+      sources: components['schemas']['TranscriptTurn'][];
+      text: string;
     };
     EventView: {
       /** Format: uuid */
@@ -867,6 +894,10 @@ export interface components {
     MoveInput: {
       /** Format: uuid */
       slotId: string;
+    };
+    NoteDraft: {
+      sections: components['schemas']['DraftSection'][];
+      title: string;
     };
     Notes: {
       /** @description Required after the first versioned save. */
@@ -1000,6 +1031,7 @@ export interface components {
        */
       localConsent?: 'unrequested' | 'requested' | 'granted' | 'declined' | 'withdrawn';
       name: string;
+      noteTemplates?: components['schemas']['TemplateOption'][];
       partial?: components['schemas']['TranscriptTurn'][];
       /** @enum {string} */
       phase: 'waiting' | 'called' | 'in_progress';
@@ -1008,6 +1040,11 @@ export interface components {
        * @enum {string}
        */
       prescription?: 'none' | 'pending' | 'approved' | 'declined';
+      /**
+       * @description This visit only. Speechmatics AU audio processing and OpenAI drafting.
+       * @enum {string}
+       */
+      providerConsent?: 'unrequested' | 'requested' | 'granted' | 'declined' | 'withdrawn';
       reason?: string;
       /**
        * @description Demo consent only. Never authorizes media processing.
@@ -1076,6 +1113,10 @@ export interface components {
       revision: number;
       symptoms: string;
     };
+    TemplateOption: {
+      id: string;
+      title: string;
+    };
     TermsView: {
       cents: number;
       /** @enum {string} */
@@ -1094,6 +1135,8 @@ export interface components {
       /** @enum {string} */
       speaker: 'patient' | 'practitioner';
       text: string;
+      /** @description Temporary voice label within one microphone publication. Not an identity. */
+      voice?: string;
     };
     VideoCredentials: {
       serverUrl: string;
@@ -1476,6 +1519,42 @@ export interface operations {
         content: {
           'application/json': components['schemas']['Arrival'];
         };
+      };
+    };
+  };
+  RoomController_draft: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
+        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-clinic'?: 'north' | 'south';
+      };
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['DraftRequest'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['NoteDraft'];
+        };
+      };
+      /** @description Speech unavailable or draft requested too recently. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
     };
   };

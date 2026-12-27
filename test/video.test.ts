@@ -2,7 +2,13 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test, type TestContext } from 'node:test';
 import request from 'supertest';
-import { VideoConferencePort, VideoVisits, SpeechLink } from '@careflow/api';
+import {
+  Scribe,
+  NoteWriter,
+  VideoConferencePort,
+  VideoVisits,
+  SpeechLink,
+} from '@careflow/api';
 import { setTimeout as delay } from 'node:timers/promises';
 import { api, isolatedDatabase } from './support';
 
@@ -12,12 +18,14 @@ async function fixture(
   media = true,
   local = false,
   shared = false,
+  external = false,
 ) {
   const { config, db, cleanups } = await isolatedDatabase(t, 'care');
   const app = await api({
     ...config,
     sampleSchedule: true,
     speechPeers: shared,
+    providers: external ? { speech: 'synthetic', notes: 'synthetic' } : undefined,
     scribe: local ? { dir: 'missing-model', url: 'ws://127.0.0.1:1' } : undefined,
     video: !media
       ? undefined
@@ -125,6 +133,73 @@ async function fixture(
   };
 }
 
+test('[VID-004] external drafting checks fresh consent, actor, evidence and withdrawal across replicas', async (t) => {
+  const { app, config, db, cleanups, arrival, d, p, other, base, http, act, consent } =
+    await fixture(t, 'video', true, true, true, true);
+  // This API is the reader. The peer below represents the listener owner.
+  let starts = 0;
+  app.get(Scribe).start = async () => {
+    starts++;
+  };
+  const notice = { notice: 'oak-astra-v1' };
+  const draft = (who: typeof d, extra = {}) =>
+    http
+      .post(base + '/note-drafts')
+      .set(who.headers)
+      .send({ ...arrival, templateId: 'soap-v1', ...extra });
+  const room = async (who: typeof d) =>
+    (await http.get('/consultation-room').set(who.headers).expect(200)).body[0];
+  await act(d, 'join').expect(201);
+  await db.query("UPDATE appointments SET scribe_local_v1='granted'");
+  assert.equal((await room(p)).providerConsent, 'unrequested');
+  await consent(d, 'request', notice).expect(204);
+  await consent(p, 'grant', { notice: 'local-v1' }).expect(409);
+  await draft(d).expect(409);
+  await consent(p, 'grant', notice).expect(204);
+  const peer = new SpeechLink(config.database, config.jwtSecret, () => {}, 'oak-astra-v1');
+  cleanups.push(() => peer.close());
+  await peer.open();
+  await consent(p, 'grant', notice).expect(204);
+  assert.equal(starts, 1);
+  const turns = [{ speaker: 'patient' as const, voice: '1-S1', text: 'Fictional symptom' }];
+  await peer.send(arrival.arrivalId, {
+    status: 'listening',
+    turns,
+    partial: { patient: 'unfinished' },
+  });
+  for (let i = 0; i < 30 && !(await room(d)).turns?.length; i++) await delay(50);
+  assert.deepEqual((await room(d)).turns, turns);
+  assert.equal((await room(p)).turns, undefined);
+  let calls = 0;
+  const writer = app.get(NoteWriter);
+  writer.draft = async (template, items) => {
+    calls++;
+    assert.deepEqual(items, turns);
+    return [{ heading: template.sections[0].heading, text: 'Reviewed', sources: items }];
+  };
+  await draft(p).expect(403);
+  await draft(other).expect(409);
+  await draft(d, { arrivalId: randomUUID() }).expect(409);
+  await draft(d, { templateId: 'foreign' }).expect(400);
+  await draft(d, { turns }).expect(400);
+  assert.equal(calls, 0);
+  const res = await draft(d)
+    .expect('Cache-Control', /no-store/)
+    .expect(200);
+  assert.equal(res.body.title, 'SOAP');
+  assert.deepEqual(res.body.sections[0].sources, turns);
+  await draft(d).expect(409);
+  assert.equal(calls, 1);
+  await db.query('UPDATE appointments SET note_requested_at=NULL');
+  writer.draft = async () => {
+    await consent(p, 'withdraw', notice).expect(204);
+    return [];
+  };
+  await draft(d).expect(409);
+  assert.equal((await room(d)).turns, undefined);
+  await draft(d).expect(409);
+});
+
 test('[VID-003] a peer snapshot requires current consent and caller scope and expires after owner loss', async (t) => {
   const { d, p, act, http, consent, config, cleanups, arrival } = await fixture(
     t,
@@ -176,7 +251,7 @@ test('[VID-003] a peer snapshot requires current consent and caller scope and ex
   assert.equal((await room(d)).turns, undefined);
 });
 
-test('[VID-003] local speech requires an open video and a fresh, scoped decision even after demo approval', async (t) => {
+test('[VID-003] demo and external decisions never authorize local speech', async (t) => {
   const { consent, db, d, p, other, http, act } = await fixture(t, 'video', true, true);
   const local = { notice: 'local-v1' };
   await db.query("UPDATE appointments SET scribe_demo_v1='granted'");
@@ -194,6 +269,7 @@ test('[VID-003] local speech requires an open video and a fresh, scoped decision
   await consent(other, 'request', local).expect(404);
   await consent(d, 'request', local).expect(204);
   await consent(p, 'grant').expect(409);
+  await consent(p, 'grant', { notice: 'oak-astra-v1' }).expect(409);
   await consent(d, 'grant', local).expect(403);
   await consent(p, 'grant', local).expect(204);
   const response = await room(p);

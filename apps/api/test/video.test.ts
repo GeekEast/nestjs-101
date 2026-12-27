@@ -70,6 +70,15 @@ test('Only explicitly enabled private Dev uses replicated transcription and inte
   const enabled = { ...dev, CAREFLOW_DEV_SPEECH: 'enabled' };
   const config = settings('cloud', enabled);
   assert.equal(config.speechPeers, true);
+  assert.equal(config.providers, undefined);
+  const external = { ...enabled, CAREFLOW_CLOUD_NOTES: 'oak-astra-v1' };
+  assert.throws(() => settings('cloud', external), /SPEECHMATICS_API_KEY/);
+  const keys = { ...external, OPENAI_API_KEY: 'fixture', SPEECHMATICS_API_KEY: 'fixture' };
+  assert.ok(settings('cloud', keys).providers);
+  assert.equal(
+    settings('cloud', { ...keys, CAREFLOW_DEV_SPEECH: 'disabled' }).providers,
+    undefined,
+  );
   assert.equal(config.scribe?.url, 'wss://careflow-livekit.careflow-media.svc:8443');
   for (const changes of [
     { LIVEKIT_API_URL: 'https://example.test' },

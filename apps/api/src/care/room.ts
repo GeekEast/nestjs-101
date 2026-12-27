@@ -1,5 +1,6 @@
 import {
   Body,
+  ServiceUnavailableException,
   Controller,
   ConflictException,
   ForbiddenException,
@@ -25,6 +26,8 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { IsIn, IsInt, IsUUID, Min } from 'class-validator';
+import { NoteWriter } from './note-writer';
+import { systemTemplates } from './note-templates';
 import { Scribe, openWindow, statuses, type Speaker } from '../video/scribe';
 import { randomUUID } from 'node:crypto';
 import { SETTINGS, Settings } from '../settings';
@@ -48,9 +51,9 @@ class ConsentChoice extends Arrival {
   @ApiProperty({ enum: [...consentActions] })
   @IsIn(consentActions)
   action!: (typeof consentActions)[number];
-  @ApiProperty({ enum: ['demo-v1', 'local-v1'] })
-  @IsIn(['demo-v1', 'local-v1'])
-  notice!: 'demo-v1' | 'local-v1';
+  @ApiProperty({ enum: ['demo-v1', 'local-v1', 'oak-astra-v1'] })
+  @IsIn(['demo-v1', 'local-v1', 'oak-astra-v1'])
+  notice!: 'demo-v1' | 'local-v1' | 'oak-astra-v1';
 }
 const transitions = {
   request: ['unrequested', 'requested'],
@@ -59,11 +62,39 @@ const transitions = {
   withdraw: ['granted', 'withdrawn'],
 } as const;
 
+class DraftRequest extends Arrival {
+  @ApiProperty({ example: 'soap-v1' })
+  @IsIn(systemTemplates.map((t) => t.id))
+  templateId!: string;
+}
 class TranscriptTurn {
+  @ApiPropertyOptional({
+    description: 'Temporary voice label within one microphone publication. Not an identity.',
+  })
+  voice?: string;
   @ApiProperty({ enum: ['patient', 'practitioner'] }) speaker!: Speaker;
   @ApiProperty() text!: string;
 }
+class DraftSection {
+  @ApiProperty() heading!: string;
+  @ApiProperty() text!: string;
+  @ApiProperty({ type: [TranscriptTurn] }) sources!: TranscriptTurn[];
+}
+class NoteDraft {
+  @ApiProperty() title!: string;
+  @ApiProperty({ type: [DraftSection] }) sections!: DraftSection[];
+}
+class TemplateOption {
+  @ApiProperty() id!: string;
+  @ApiProperty() title!: string;
+}
 class RoomEntry extends Arrival {
+  @ApiPropertyOptional({ type: [TemplateOption] }) noteTemplates?: TemplateOption[];
+  @ApiPropertyOptional({
+    enum: [...consentStates],
+    description: 'This visit only. Speechmatics AU audio processing and OpenAI drafting.',
+  })
+  providerConsent?: ConsentState;
   @ApiPropertyOptional({
     enum: [...consentStates],
     description: 'Explicit permission for local English transcription during this video only.',
@@ -101,8 +132,10 @@ export class ConsultationRoom {
     private readonly db: DataSource,
     @Inject(SETTINGS) private readonly settings: Settings,
     private readonly scribe: Scribe,
+    private readonly writer: NoteWriter,
   ) {}
   private get column() {
+    if (this.settings.providers) return 'scribe_provider_v1';
     return this.settings.scribe ? 'scribe_local_v1' : 'scribe_demo_v1';
   }
   private get eligible() {
@@ -137,9 +170,16 @@ export class ConsultationRoom {
     return rows.map(
       ({ handle, reason, intakeRevision, prescription, video, scribeConsent, ...row }) => ({
         ...(scribeConsent
-          ? this.settings.scribe
-            ? { localConsent: scribeConsent }
-            : { scribeConsent }
+          ? this.settings.providers
+            ? {
+                providerConsent: scribeConsent,
+                ...(!patient && actor.claims.includes('consult')
+                  ? { noteTemplates: systemTemplates.map(({ id, title }) => ({ id, title })) }
+                  : {}),
+              }
+            : this.settings.scribe
+              ? { localConsent: scribeConsent }
+              : { scribeConsent }
           : {}),
         ...(this.settings.scribe && scribeConsent === 'granted'
           ? this.scribe.read(
@@ -165,7 +205,10 @@ export class ConsultationRoom {
     )
       throw new ForbiddenException();
     const [from, to] = transitions[choice.action];
-    if (choice.notice !== (this.settings.scribe ? 'local-v1' : 'demo-v1'))
+    if (
+      choice.notice !==
+      (this.settings.providers ? 'oak-astra-v1' : this.settings.scribe ? 'local-v1' : 'demo-v1')
+    )
       throw new ConflictException('Refresh the notice');
     const changed = await this.db.transaction(async (tx) => {
       // Serialize decisions with video end and visit completion. Only a retry of
@@ -195,6 +238,54 @@ export class ConsultationRoom {
     if (this.settings.scribe && to === 'withdrawn') this.scribe.stop(id, choice.arrivalId);
     if (this.settings.scribe && changed && to === 'granted')
       await this.scribe.start(id, choice.arrivalId);
+  }
+  async draft(actor: Actor, id: string, body: DraftRequest) {
+    if (
+      !this.settings.providers ||
+      actor.role !== 'practitioner' ||
+      !actor.claims.includes('consult')
+    )
+      throw new ForbiddenException();
+    const template = systemTemplates.find((t) => t.id === body.templateId);
+    if (!template) throw new ConflictException('Unknown template');
+    const params = [actor.clinic, id, actor.id, body.arrivalId];
+    const scope = `a.clinic=$1 AND a.id=$2 AND a."doctorId"=$3 AND a.arrival_id=$4
+      AND a.scribe_provider_v1='granted' AND a.video_started_at IS NOT NULL AND ${openWindow}`;
+    const allowed = async () => {
+      const [active] = await this.db.query(
+        'SELECT 1 FROM appointments a WHERE ' + scope,
+        params,
+      );
+      if (!active) throw new ConflictException('Review the current consent');
+    };
+    await allowed();
+    const speech = this.scribe.read(id, body.arrivalId, true);
+    if (speech.scribeStatus !== 'listening' || !speech.turns?.length)
+      throw new ConflictException('Wait for a finished turn');
+    // The UPDATE serializes attempts across replicas, without holding a lock during inference.
+    const [rows] = await this.db.query(
+      `UPDATE appointments a SET note_requested_at=clock_timestamp()
+      WHERE ${scope} AND (note_requested_at IS NULL OR note_requested_at < clock_timestamp()-interval '15 seconds') RETURNING id`,
+      params,
+    );
+    if (!rows.length) throw new ConflictException('Wait before drafting again');
+    const abort = new AbortController();
+    const timer = setInterval(() => void allowed().catch(() => abort.abort()), 1000);
+    try {
+      const signal = AbortSignal.any([abort.signal, AbortSignal.timeout(25000)]);
+      const sections = await this.writer.draft(template, speech.turns, signal).catch(() => {
+        throw new ServiceUnavailableException('Draft unavailable. Continue with manual notes.');
+      });
+      await allowed();
+      if (
+        signal.aborted ||
+        this.scribe.read(id, body.arrivalId, false).scribeStatus !== 'listening'
+      )
+        throw new ConflictException('Speech session closed');
+      return { title: template.title, sections };
+    } finally {
+      clearInterval(timer);
+    }
   }
   async change(actor: Actor, id: string, action: Action) {
     return this.db.transaction(async (tx) => {
@@ -263,6 +354,24 @@ export class RoomController {
     if (!req.currentSession || portalRole(req) !== actor.role)
       throw new UnauthorizedException();
     return this.room.consent(actor, id, body);
+  }
+
+  @Post('appointments/:id/note-drafts')
+  @HttpCode(200)
+  @ApiCookieAuth()
+  @Roles('practitioner')
+  @Needs('consult')
+  @ApiOkResponse({ type: NoteDraft })
+  @ApiConflictResponse({ description: 'Speech unavailable or draft requested too recently.' })
+  draft(
+    @Current() actor: Actor,
+    @Req() req: SessionRequest,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: DraftRequest,
+  ) {
+    if (!req.currentSession || portalRole(req) !== 'practitioner')
+      throw new UnauthorizedException();
+    return this.room.draft(actor, id, body);
   }
 
   @Post('appointments/:id/check-in')

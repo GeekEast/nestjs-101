@@ -27,11 +27,22 @@ For an opt-in local rehearsal, run `pnpm --filter @careflow/api build`, then `no
 
 ## Private Dev speech
 
-Drain open calls before replacing the media gateway. Argo tracks the LiveKit chart on main, then the independent API promotion enables the subscriber. Confirm both API replicas are ready on the intended digest, the media application is healthy, and only the API has `CAREFLOW_DEV_SPEECH=enabled`. The existing certificate projection must validate the internal RTC upgrade. No external speech service is involved.
+Drain open calls before replacing the media gateway. Argo tracks the LiveKit chart on main, then the independent API promotion enables the subscriber. Confirm both API replicas are ready on the intended digest, the media application is healthy, and only the API has `CAREFLOW_DEV_SPEECH=enabled`. The existing certificate projection must validate the internal RTC upgrade. Without provider mode this uses local speech.
 
 Repeat the [transcription exercise](#test-transcription-in-a-private-preview) on the two private Dev portals. Use synthetic data only. Check both API replicas reflect the choice, clinician-only speech and withdrawal. Confirm patient history contains only the explicitly shared summary. Never include transcript text, credentials or visit identifiers in diagnostics. An unavailable listener does not restart for an old grant. Continue manually.
 
 For rollback, drain calls, revert the API release record to the last rehearsal image and chart or release a chart with `devSpeech: false`. Verify the demo badge, then revert the internal RTC upgrade if necessary. Keep decision and audit history. See [ADR 0041](../decisions/0041-dev-speech.md).
+
+### Private Dev provider exercise
+
+After migration and with no active calls, merge `CAREFLOW_CLOUD_NOTES=oak-astra-v1`, `SPEECHMATICS_API_KEY` and `OPENAI_API_KEY` into the existing Dev API secret. Preserve unrelated fields. Verify External Secrets sync and roll the API replicas. Keep credentials out of shell arguments, logs, Git and Preview.
+
+1. Start a new synthetic video. Request assistance and verify the patient sees the AU audio and possible overseas text processing notice. A previous local grant must never start this listener.
+2. Grant consent. Alternate voices on one microphone, then speak through the other. Compare voice labels within the same publication only. Wait for final speech. Check transcript visibility from both replicas and absence on the patient side.
+3. Choose **Create SOAP draft**. Compare each section with its sources. Verify that missing facts stay undocumented and edit before appending. Save private notes explicitly. Check the patient only sees the separately shared summary.
+4. Wait at least 15 seconds before trying another generation. Withdraw before accepting it. Verify the listener stops and the unaccepted draft disappears. Continue manually.
+
+To restore local speech, drain calls, remove only the three provider fields, sync and roll the API. Verify a new visit requires local consent. See [limits and privacy](../decisions/0043-template-notes.md).
 
 ## Automated rehearsal
 

@@ -1,4 +1,5 @@
-// A disposable subscriber. Only the short-lived room grant crosses IPC.
+// A disposable subscriber receives a room grant and, only in Dev, the speech credential.
+import { oakStream } from './oak';
 // Separate decoding state per track preserves overlapping speech and re-joins.
 import {
   Room,
@@ -36,30 +37,30 @@ setInterval(() => {
 process.on('message', (msg) => {
   if (msg === 'renew') lease = Date.now() + 4000;
 });
-process.once(
-  'message',
-  (job: { dir: string; token: string; url: string }) => void listen(job).catch(fail),
-);
+type Job = { dir: string; token: string; url: string; speechKey?: string };
+process.once('message', (job: Job) => void listen(job).catch(fail));
 
-async function listen({ dir, token, url }: { dir: string; token: string; url: string }) {
+async function listen({ dir, token, url, speechKey }: Job) {
   const file = (n: string) => join(dir, n + '-epoch-99-avg-1.int8.onnx');
-  const model = new OnlineRecognizer({
-    featConfig: { sampleRate: 16000, featureDim: 80 },
-    modelConfig: {
-      transducer: {
-        encoder: file('encoder'),
-        decoder: file('decoder'),
-        joiner: file('joiner'),
-      },
-      tokens: join(dir, 'tokens.txt'),
-      numThreads: 1,
-      provider: 'cpu',
-      debug: 0,
-    },
-    enableEndpoint: 1,
-    rule2MinTrailingSilence: 0.7,
-    rule3MinUtteranceLength: 12,
-  });
+  const model = speechKey
+    ? undefined
+    : new OnlineRecognizer({
+        featConfig: { sampleRate: 16000, featureDim: 80 },
+        modelConfig: {
+          transducer: {
+            encoder: file('encoder'),
+            decoder: file('decoder'),
+            joiner: file('joiner'),
+          },
+          tokens: join(dir, 'tokens.txt'),
+          numThreads: 1,
+          provider: 'cpu',
+          debug: 0,
+        },
+        enableEndpoint: 1,
+        rule2MinTrailingSilence: 0.7,
+        rule3MinUtteranceLength: 12,
+      });
   const room = new Room();
   const tracks = new Map<Speaker, RemoteTrack>();
   const allowed = (
@@ -73,10 +74,56 @@ async function listen({ dir, token, url }: { dir: string; token: string; url: st
   const subscribe = (pub: RemoteTrackPublication, person: RemoteParticipant) => {
     if (allowed(person, pub)) pub.setSubscribed(true);
   };
+  let publication = 0;
+  const sockets = new Map<Speaker, ReturnType<typeof oakStream>>();
   async function read(track: RemoteTrack, speaker: Speaker) {
     tracks.set(speaker, track);
-    const stream = model.createStream();
     const reader = new AudioStream(track, 16000, 1).getReader();
+    if (speechKey) {
+      sockets.get(speaker)?.close();
+      const mic = ++publication;
+      const socket = oakStream(
+        speechKey,
+        (parts, final) => {
+          if (Date.now() > lease) return fail();
+          if (tracks.get(speaker) !== track) return;
+          if (final) {
+            process.send?.({ speaker, text: '', final: true });
+            for (const { voice, text } of parts)
+              process.send?.({ speaker, text, voice: mic + '-' + voice, final: true });
+          } else
+            process.send?.({
+              speaker,
+              text: parts
+                .map((part) => part.text)
+                .join(' ')
+                .slice(0, 1024),
+              final: false,
+            });
+        },
+        fail,
+      );
+      sockets.set(speaker, socket);
+      try {
+        while (tracks.get(speaker) === track) {
+          const { value, done } = await reader.read();
+          if (done || tracks.get(speaker) !== track) break;
+          if (Date.now() > lease) fail();
+          socket.write(value.data);
+        }
+      } finally {
+        socket.close();
+        if (tracks.get(speaker) === track) {
+          sockets.delete(speaker);
+          tracks.delete(speaker);
+          process.send?.({ speaker, text: '', final: true });
+        }
+        await reader.cancel();
+      }
+      return;
+    }
+    if (!model) return fail();
+    const stream = model.createStream();
     let last = '';
     try {
       while (tracks.get(speaker) === track) {
