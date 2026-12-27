@@ -37,5 +37,14 @@ export default defineConfig(({ mode }) => ({
       '^/clinician/availability(?:/|[?]|$)': target,
     },
   },
-  build: { sourcemap: false },
+  build: {
+    sourcemap: false,
+    rolldownOptions: {
+      output: {
+        // Keep lazy module names such as livekit-client.esm within the CDN allowlist.
+        chunkFileNames: ({ name }) =>
+          'assets/' + name.replace(/[^A-Za-z0-9_-]/g, '-') + '-[hash].js',
+      },
+    },
+  },
 }));
