@@ -30,6 +30,8 @@ Use these terms in discussions, DTOs and reviews. [The ontology](ontology.md) re
 | Payment or refund | A conditional change to one invoice's status. Refunds apply only to simulated payments. No payment ledger or insurer claim is submitted. | `pending → paid → refunded` |
 | Video session | A two-person media room attached to an active video appointment. Leaving is reversible. Ending the room does not complete the visit. | `appointments.video_id` |
 | AI notes demo consent | A patient choice about a simulated transcription and drafting request for one active video visit. It grants no media access. | `appointments.scribe_demo_v1` |
+| Local speech consent | A separate, single-video decision to let an automated listener transcribe the two microphones on the private server. | `appointments.scribe_local_v1` |
+| Reviewed extract | Utterances the clinician checks and explicitly adds to unsaved internal notes. No automatic chart or patient summary write. | Clinician browser |
 | Arrival | One check-in for an already scheduled visit. A new arrival gets a fresh ID even if the appointment stays the same. | `appointments.arrival_id`, `arrived_at`, `called_at` |
 | Ticket | Server-issued waiting-room identity reused as appointment ID on successful matching. | `waiting_tickets.id` |
 | Fact | One accepted appointment lifecycle event in a versioned stream. | `Fact`, SQL `facts` |

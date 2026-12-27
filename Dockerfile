@@ -1,6 +1,10 @@
 FROM node:24.24.0-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202 AS base
 WORKDIR /app
 
+FROM base AS speech
+COPY apps/api/src/video/model.ts ./model.mts
+RUN node model.mts /models
+
 FROM base AS build
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/api/package.json apps/api/
@@ -19,6 +23,7 @@ ENV NODE_ENV=production
 RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 COPY --from=build /runtime/node_modules ./node_modules
 COPY --from=build /runtime/dist/src ./dist/src
+COPY --from=speech /models ./models
 USER node
 EXPOSE 3100
 ENTRYPOINT ["node"]

@@ -2412,7 +2412,7 @@
         },
         "responses": {
           "204": {
-            "description": "Demo choice recorded or already current."
+            "description": "Visit choice recorded or already current."
           },
           "409": {
             "description": "Stale arrival, closed visit or invalid transition."
@@ -4079,12 +4079,62 @@
           "channel"
         ]
       },
+      "TranscriptTurn": {
+        "type": "object",
+        "properties": {
+          "speaker": {
+            "type": "string",
+            "enum": [
+              "patient",
+              "practitioner"
+            ]
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "speaker",
+          "text"
+        ]
+      },
       "RoomEntry": {
         "type": "object",
         "properties": {
           "arrivalId": {
             "type": "string",
             "format": "uuid"
+          },
+          "localConsent": {
+            "type": "string",
+            "enum": [
+              "unrequested",
+              "requested",
+              "granted",
+              "declined",
+              "withdrawn"
+            ],
+            "description": "Explicit permission for local English transcription during this video only."
+          },
+          "scribeStatus": {
+            "type": "string",
+            "enum": [
+              "starting",
+              "listening",
+              "unavailable"
+            ]
+          },
+          "turns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TranscriptTurn"
+            }
+          },
+          "partial": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TranscriptTurn"
+            }
           },
           "scribeConsent": {
             "type": "string",
@@ -4173,7 +4223,8 @@
           "notice": {
             "type": "string",
             "enum": [
-              "demo-v1"
+              "demo-v1",
+              "local-v1"
             ]
           }
         },

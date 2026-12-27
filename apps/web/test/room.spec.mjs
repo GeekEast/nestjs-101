@@ -91,6 +91,7 @@ async function mock(context) {
                 phase: state.phase,
                 video: state.video,
                 scribeConsent: state.scribeConsent,
+                ...state.local,
                 prescription: state.phase === 'in_progress' ? state.prescription : undefined,
               },
             ]
@@ -425,6 +426,47 @@ test('an expired session clears the active chart and unsaved draft', async ({
   await expect(button(page, 'Sign in')).toBeVisible();
   await expect(page.getByText(patient.name)).toHaveCount(0);
   await expect(page.getByLabel('Internal notes')).toHaveCount(0);
+  expect(state.writes).toEqual([]);
+});
+
+test('review only finalized speech and recheck consent before appending to private notes', async ({
+  page,
+  context,
+}) => {
+  const state = await mock(context);
+  state.phase = 'in_progress';
+  state.local = {
+    localConsent: 'granted',
+    scribeStatus: 'listening',
+    turns: [
+      { speaker: 'patient', text: 'not today' },
+      { speaker: 'practitioner', text: 'tomorrow then' },
+    ],
+    partial: [{ speaker: 'patient', text: 'unfinished' }],
+  };
+  await page.goto('/clinician?view=waiting');
+  const notes = page.getByLabel('Internal notes', { exact: true });
+  await notes.fill('Existing');
+  await expect(page.getByText(/unfinished/)).toBeVisible();
+  await button(page, 'Create draft').click();
+  const review = page.getByLabel('Review draft');
+  await expect(review).toHaveValue(/Patient.*not today.*Clinician.*tomorrow then/s);
+  await expect(review).not.toHaveValue(/unfinished/);
+  await review.fill('a'.repeat(2000));
+  await expect(button(page, 'Add to internal notes')).toBeDisabled();
+  await review.fill('Corrected');
+  await button(page, 'Add to internal notes').click();
+  await expect(notes).toHaveValue('Existing\n\nCorrected');
+  await button(page, 'Create draft').click();
+  state.local = { localConsent: 'withdrawn' };
+  await button(page, 'Add to internal notes')
+    .click({ timeout: 1100 })
+    .catch(async () => {
+      await expect(review).toHaveCount(0);
+    });
+  await expect(review).toHaveCount(0);
+  await expect(page.getByText(/unfinished/)).toHaveCount(0);
+  await expect(notes).toHaveValue('Existing\n\nCorrected');
   expect(state.writes).toEqual([]);
 });
 

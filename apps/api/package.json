@@ -21,6 +21,7 @@
   "dependencies": {
     "@aws-sdk/client-sqs": "catalog:",
     "@careflow/contracts": "workspace:*",
+    "@livekit/rtc-node": "1.2.4",
     "@nestjs/common": "catalog:",
     "@nestjs/core": "catalog:",
     "@nestjs/cqrs": "catalog:",
@@ -42,6 +43,7 @@
     "pg": "catalog:",
     "reflect-metadata": "catalog:",
     "rxjs": "catalog:",
+    "sherpa-onnx-node": "2.0.4",
     "stripe": "23.4.0",
     "typeorm": "catalog:"
   },

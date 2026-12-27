@@ -57,6 +57,24 @@ export function settings(
     return { key, signingSecret, origin, polling };
   }
   function video() {
+    if (lab === 'cloud' && env.PREVIEW_ROLE === 'api' && env.PREVIEW_HOST) {
+      if (
+        !/^pr-[1-9][0-9]{0,8}\.preview\.tronai\.com\.au$/.test(env.PREVIEW_HOST) ||
+        !/^[0-9a-f]{64}$/.test(env.PREVIEW_MEDIA_KEY ?? '') ||
+        env.VIDEO_PROVIDER ||
+        env.LIVEKIT_API_KEY ||
+        env.LIVEKIT_API_SECRET ||
+        env.LIVEKIT_API_URL ||
+        env.LIVEKIT_WS_URL
+      )
+        throw Error('Invalid preview video config');
+      return {
+        apiUrl: 'http://127.0.0.1:7880',
+        wsUrl: 'wss://' + env.PREVIEW_HOST,
+        key: 'preview',
+        secret: value('PREVIEW_MEDIA_KEY'),
+      };
+    }
     if (!care || !env.VIDEO_PROVIDER || env.VIDEO_PROVIDER === 'disabled') return;
     if (env.VIDEO_PROVIDER !== 'livekit' || env.PREVIEW_ROLE)
       throw new Error('Invalid video provider');
@@ -88,6 +106,13 @@ export function settings(
   const samplesRequested =
     (['clinics', 'care'].includes(lab) && args.includes('--sample-schedule')) ||
     (lab === 'cloud' && env.PREVIEW_ROLE === 'api');
+  const media = video();
+  const localModel =
+    lab === 'care' &&
+    media &&
+    ['127.0.0.1', 'localhost'].includes(new URL(media.wsUrl).hostname)
+      ? env.SCRIBE_MODEL_DIR
+      : undefined;
   return {
     lab,
     port,
@@ -95,7 +120,13 @@ export function settings(
     care,
     timeline,
     database,
-    video: video(),
+    video: media,
+    scribe:
+      media && env.PREVIEW_ROLE === 'api' && env.PREVIEW_HOST
+        ? { dir: '/app/models', url: 'ws://127.0.0.1:7880' }
+        : media && localModel
+          ? { dir: localModel, url: media.wsUrl }
+          : undefined,
     stripe: stripe ? sandbox() : undefined,
     sampleSchedule:
       samplesRequested && ['127.0.0.1', 'localhost'].includes(new URL(database).hostname),

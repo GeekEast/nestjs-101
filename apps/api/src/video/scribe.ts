@@ -1,0 +1,146 @@
+import { Injectable, Inject, OnModuleDestroy } from '@nestjs/common';
+import { fork, type ChildProcess } from 'node:child_process';
+import { join } from 'node:path';
+import { AccessToken } from 'livekit-server-sdk';
+import { DataSource } from 'typeorm';
+import { SETTINGS, type Settings } from '../settings';
+
+export type Speaker = 'patient' | 'practitioner';
+export type Turn = { speaker: Speaker; text: string };
+export const statuses = ['starting', 'listening', 'unavailable'] as const;
+export const openWindow = `a.status='in_progress' AND a.terms->>'mode'='video'
+  AND a.video_ended_at IS NULL AND (a.video_started_at IS NULL
+    OR a.video_started_at > clock_timestamp() - interval '60 minutes')`;
+type Active = {
+  process: ChildProcess;
+  timer: NodeJS.Timeout;
+  status: (typeof statuses)[number];
+  turns: Turn[];
+  partial: Partial<Record<Speaker, string>>;
+};
+
+export function subscriberToken(video: NonNullable<Settings['video']>, room: string) {
+  const token = new AccessToken(video.key, video.secret, { identity: 'scribe', ttl: 30 });
+  token.addGrant({
+    room,
+    roomJoin: true,
+    canSubscribe: true,
+    canPublish: false,
+    canPublishData: false,
+    canUpdateOwnMetadata: false,
+  });
+  return token.toJwt();
+}
+
+// One bounded, non-resumable session for the single API process in a private
+// preview or local lab. Restarting must never restart audio from an old grant.
+@Injectable()
+export class Scribe implements OnModuleDestroy {
+  private readonly sessions = new Map<string, Active>();
+  constructor(
+    private readonly db: DataSource,
+    @Inject(SETTINGS) private readonly config: Settings,
+  ) {}
+  onModuleDestroy() {
+    for (const id of this.sessions.keys()) this.stop(id);
+  }
+  stop(id: string) {
+    const session = this.sessions.get(id);
+    if (!session) return;
+    this.sessions.delete(id);
+    clearInterval(session.timer);
+    session.process.kill('SIGKILL');
+  }
+  read(id: string, clinician: boolean) {
+    const session = this.sessions.get(id);
+    if (!session) return { scribeStatus: 'unavailable' as const };
+    return {
+      scribeStatus: session.status,
+      ...(clinician
+        ? {
+            turns: session.turns.slice(),
+            partial: Object.entries(session.partial).map(([speaker, text]) => ({
+              speaker: speaker as Speaker,
+              text,
+            })),
+          }
+        : {}),
+    };
+  }
+  async start(id: string, arrival: string) {
+    const { video, scribe } = this.config;
+    if (!video || !scribe || this.sessions.size) return;
+    try {
+      await this.db.transaction(async (tx) => {
+        const [row] = await tx.query(
+          `SELECT a.video_id FROM appointments a WHERE a.id=$1 AND a.arrival_id=$2 AND a.scribe_local_v1='granted' AND a.video_started_at IS NOT NULL AND ${openWindow} FOR UPDATE`,
+          [id, arrival],
+        );
+        if (!row?.video_id) return;
+        const token = await subscriberToken(video, row.video_id);
+        if (this.sessions.size) return;
+        const child = fork(join(__dirname, 'transcribe.js'), [], {
+          env: {
+            SystemRoot: process.env.SystemRoot,
+            PATH: process.env.PATH,
+            OMP_NUM_THREADS: '1',
+          },
+          stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
+          execArgv: [],
+          windowsHide: true,
+        });
+        const halt = () => {
+          if (this.sessions.get(id)?.process === child) this.stop(id);
+        };
+        let checking = false;
+        const timer = setInterval(async () => {
+          if (checking) return;
+          checking = true;
+          try {
+            const [active] = await this.db.query(
+              `SELECT 1 FROM appointments a WHERE a.id=$1 AND a.arrival_id=$2 AND a.video_id=$3 AND a.scribe_local_v1='granted' AND ${openWindow}`,
+              [id, arrival, row.video_id],
+            );
+            if (!active) return halt();
+            if (child.connected) child.send('renew');
+          } catch {
+            halt();
+          } finally {
+            checking = false;
+          }
+        }, 1000).unref();
+        const session: Active = {
+          process: child,
+          status: 'starting',
+          timer,
+          turns: [],
+          partial: {},
+        };
+        this.sessions.set(id, session);
+        child.once('error', halt).once('exit', halt);
+        child.on('message', (msg: Turn & { final: boolean; ready?: boolean }) => {
+          if (this.sessions.get(id) !== session) return;
+          if (msg.ready) {
+            session.status = 'listening';
+            return;
+          }
+          const { speaker, text, final } = msg;
+          if (
+            !['patient', 'practitioner'].includes(speaker) ||
+            typeof text !== 'string' ||
+            text.length > 1024
+          )
+            return halt();
+          if (final) {
+            delete session.partial[speaker];
+            if (text) session.turns.push({ speaker, text });
+            if (session.turns.length > 240) session.turns.shift();
+          } else session.partial[speaker] = text;
+        });
+        child.send({ ...scribe, token });
+      });
+    } catch {
+      this.stop(id);
+    }
+  }
+}

@@ -4,7 +4,7 @@ Use synthetic participants and test media only. No hosted project or public ingr
 
 ## Rehearse AI notes consent
 
-P0-15 uses synthetic visits only. It works in private Preview with media disabled. No worker joins the call. No recording, transcription or generated notes are involved.
+When the badge says **Demo only** (including Dev), no worker joins the call. No recording, transcription or generated notes are involved.
 
 1. Book a **Video** appointment, check in and start the consultation as the assigned clinician. Keep both waiting rooms open. Joining video is optional.
 2. Type an unsaved internal note. Select **Ask for consent**. The patient can ignore the request and continue receiving care.
@@ -14,6 +14,16 @@ P0-15 uses synthetic visits only. It works in private Preview with media disable
 The room polls every five seconds. A failed read hides the previous choice and disables writes until the next successful refresh. The API checks the portal session, clinic, participant, current arrival and video window. Ending video, reaching its time limit or completing the visit closes decisions. Leaving and rejoining alone keeps the same choice.
 
 PostgreSQL retains the last demo state on the appointment and an audit entry per transition with notice version, actor, visit and time. No free text is accepted. Retrying the current result creates no second entry. The room omits closed choices. Neither chart nor history exposes the decision. A future transcription service must obtain fresh permission under a new notice.
+
+## Test transcription in a private preview
+
+1. Connect to Tailscale. Use the same PR host for both portals and synthetic details only. Check in for a video visit. Start the consultation and join video as the assigned clinician, then join as the patient. Use virtual microphones or headphones.
+2. Ask for consent. The patient reads the local notice. Declining has no effect on care. With **Allow AI notes**, both portals should show **Transcribing**. If unavailable, continue manually.
+3. Speak a different fictional English phrase at each microphone and pause between turns. Verify only the clinician sees the live text. A microphone label cannot identify multiple people sharing one device.
+4. Before ending video, select **Create draft**. Correct the selected statements, then **Add to internal notes**. Confirm existing notes remain, the patient summary is unchanged and saving still requires **Save draft**.
+5. Create another draft and withdraw consent as the patient. Check the transcript and unreviewed draft disappear on refresh. Reviewed internal notes remain and media continues. Ending video also closes the choice.
+
+For an opt-in local rehearsal, run `pnpm --filter @careflow/api build`, then `node apps/api/dist/src/video/model.js .local/models`. Set `SCRIBE_MODEL_DIR` to the absolute model directory. For the automated exercise also set `PATIENT_WAV` and `CLINICIAN_WAV` to distinct, synthetic English speech WAV files with pauses. Unset the variables to return to demo mode. See [limits and failure handling](../decisions/0040-local-speech.md).
 
 ## Automated rehearsal
 
@@ -61,4 +71,4 @@ Without the launcher video is disabled by default. For a separately managed depl
 | LIVEKIT_API_KEY | Server credential identifier |
 | LIVEKIT_API_SECRET | Server signing secret |
 
-Only non-cloud loopback endpoints may use HTTP and WS. Never put signing credentials in Vite settings, logs or source control. Preview rejects enabled video. Do not use Dev credentials for tests. Cloud switching requires the [cutover checks](../decisions/0037-video-consultations.md#revisit).
+Only local labs and internal preview loopback connections may use HTTP and WS. Never put signing credentials in Vite settings, logs or source control. Preview rejects shared provider credentials and uses its own [sidecar](../decisions/0039-preview-media.md). Do not use Dev credentials for tests. Cloud switching requires the [cutover checks](../decisions/0037-video-consultations.md#revisit).

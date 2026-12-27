@@ -7,6 +7,7 @@ import { BillingLink } from '../patient/billing';
 import { RoomIntake } from '../visits/intake';
 import { HistoryLink, PrescriptionOutcome, SharedText } from '../visits/history';
 import { VideoVisit } from '../video/video-visit';
+import { VisitNotes } from './visit-notes';
 import './room.css';
 
 type Entry = components['schemas']['RoomEntry'];
@@ -79,7 +80,8 @@ function ScribeConsent({
   failed: boolean;
   submit: (action: keyof typeof scribeActions) => void;
 }) {
-  const state = entry.scribeConsent;
+  const state = entry.localConsent ?? entry.scribeConsent;
+  const local = !!entry.localConsent;
   if (!state) return null;
   const messages = {
     unrequested:
@@ -102,14 +104,46 @@ function ScribeConsent({
       {!(patient && state === 'unrequested') && (
         <div className="room-review room-consent">
           <h3>
-            AI visit notes <Badge>Demo only</Badge>
+            AI visit notes{' '}
+            <Badge>
+              {local
+                ? state === 'granted' && !failed
+                  ? entry.scribeStatus === 'listening'
+                    ? 'Transcribing'
+                    : entry.scribeStatus === 'starting'
+                      ? 'Starting'
+                      : 'Unavailable'
+                  : 'Optional'
+                : 'Demo only'}
+            </Badge>
           </h3>
           <p>
             {failed
               ? 'Consent status unavailable. Refresh to check the latest choice.'
               : messages[state]}
           </p>
-          <p>This demo saves the choice only. No audio is recorded or transcribed.</p>
+          {local ? (
+            <>
+              {state === 'requested' || state === 'unrequested' ? (
+                <p>
+                  With permission, an automated listener joins this video call and transcribes
+                  both microphones in English on the private server. Use fictional details only.
+                </p>
+              ) : null}
+              {(state === 'requested' || state === 'granted') && (
+                <p>
+                  Only the clinician sees the transcript. Audio is never saved. Withdrawal or
+                  video end clears the transcript and draft. Reviewed text already added to the
+                  chart can remain. The choice is logged.
+                </p>
+              )}
+              {state === 'granted' && entry.scribeStatus === 'unavailable' && (
+                <p>Transcription is off. Continue with manual notes.</p>
+              )}
+            </>
+          ) : (
+            <p>This demo saves the choice only. No audio is recorded or transcribed.</p>
+          )}
           {!failed && !patient && state === 'unrequested' && (
             <Button variant="secondary" disabled={disabled} onClick={() => submit('askScribe')}>
               Ask for consent
@@ -340,7 +374,10 @@ export function WaitingRoom({
       } finally {
         if (!signal.aborted) {
           setReading(false);
-          timer = window.setTimeout(() => void poll(), 5000);
+          timer = window.setTimeout(
+            () => void poll(),
+            last.current?.localConsent === 'granted' ? 1200 : 5000,
+          );
         }
       }
     }
@@ -380,7 +417,11 @@ export function WaitingRoom({
             return api.POST('/appointments/{id}/scribe-consent', {
               params,
               signal,
-              body: { ...body, action: scribeActions[action], notice: 'demo-v1' },
+              body: {
+                ...body,
+                action: scribeActions[action],
+                notice: entry.localConsent ? 'local-v1' : 'demo-v1',
+              },
             });
           case 'approved':
           case 'declined':
@@ -612,6 +653,58 @@ export function WaitingRoom({
                   submit={(action) => void act(action, active)}
                 />
               )}
+              {!failed &&
+                !checking &&
+                draft &&
+                draft.arrivalId === active.arrivalId &&
+                active.scribeStatus === 'listening' &&
+                active.localConsent === 'granted' && (
+                  <VisitNotes
+                    key={active.arrivalId}
+                    entry={active}
+                    disabled={disabled}
+                    remaining={2000 - draft.notes.length - (draft.notes ? 2 : 0)}
+                    append={async (text) => {
+                      if (submitting.current || disabled) return false;
+                      submitting.current = true;
+                      setBusy(true);
+                      try {
+                        const { data } = await api.GET('/consultation-room', {
+                          params: { header },
+                          signal: AbortSignal.timeout(10000),
+                        });
+                        if (
+                          !data?.some(
+                            (row) =>
+                              row.id === active.id &&
+                              row.arrivalId === active.arrivalId &&
+                              row.localConsent === 'granted' &&
+                              row.scribeStatus === 'listening' &&
+                              row.turns,
+                          )
+                        )
+                          return false;
+                        setDraft((current) =>
+                          current?.arrivalId === active.arrivalId &&
+                          current.notes === draft.notes
+                            ? {
+                                ...current,
+                                notes: [current.notes, text].filter(Boolean).join('\n\n'),
+                              }
+                            : current,
+                        );
+                        return true;
+                      } catch {
+                        setFailed(true);
+                        return false;
+                      } finally {
+                        submitting.current = false;
+                        setBusy(false);
+                        refresh();
+                      }
+                    }}
+                  />
+                )}
               <RoomIntake
                 key={active.intakeRevision}
                 entry={active}

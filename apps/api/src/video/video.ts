@@ -27,6 +27,7 @@ import { Actor } from '../appointments/domain';
 import { VideoSessions } from '../access/video-sessions';
 import { audit } from '../db/audit';
 import { VideoConferencePort } from './conference';
+import { Scribe } from './scribe';
 
 class VideoTicket {
   @ApiProperty({ format: 'uuid' }) @IsUUID() arrivalId!: string;
@@ -45,6 +46,7 @@ export class VideoVisits implements OnModuleInit, OnModuleDestroy {
   private running = false;
   constructor(
     private readonly db: DataSource,
+    private readonly scribe: Scribe,
     @Inject(VideoConferencePort) private readonly media: VideoConferencePort | null,
   ) {}
 
@@ -175,6 +177,7 @@ export class VideoVisits implements OnModuleInit, OnModuleDestroy {
   }
   async end(actor: Actor, id: string, arrival: string) {
     const room = await this.authorize(actor, id, arrival, 'end');
+    this.scribe.stop(id);
     try {
       await this.close(room);
     } catch {

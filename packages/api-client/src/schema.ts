@@ -775,7 +775,7 @@ export interface components {
       /** Format: uuid */
       arrivalId: string;
       /** @enum {string} */
-      notice: 'demo-v1';
+      notice: 'demo-v1' | 'local-v1';
     };
     Credentials: {
       /** @example doctor */
@@ -994,7 +994,13 @@ export interface components {
       /** Format: uuid */
       id: string;
       intakeRevision?: number;
+      /**
+       * @description Explicit permission for local English transcription during this video only.
+       * @enum {string}
+       */
+      localConsent?: 'unrequested' | 'requested' | 'granted' | 'declined' | 'withdrawn';
       name: string;
+      partial?: components['schemas']['TranscriptTurn'][];
       /** @enum {string} */
       phase: 'waiting' | 'called' | 'in_progress';
       /**
@@ -1008,8 +1014,11 @@ export interface components {
        * @enum {string}
        */
       scribeConsent?: 'unrequested' | 'requested' | 'granted' | 'declined' | 'withdrawn';
+      /** @enum {string} */
+      scribeStatus?: 'starting' | 'listening' | 'unavailable';
       /** Format: date-time */
       startsAt: string;
+      turns?: components['schemas']['TranscriptTurn'][];
       /** @enum {string} */
       video?: 'ready' | 'open' | 'ended';
     };
@@ -1080,6 +1089,11 @@ export interface components {
       optionId: string;
       serviceId: string;
       serviceName: string;
+    };
+    TranscriptTurn: {
+      /** @enum {string} */
+      speaker: 'patient' | 'practitioner';
+      text: string;
     };
     VideoCredentials: {
       serverUrl: string;
@@ -1603,7 +1617,7 @@ export interface operations {
       };
     };
     responses: {
-      /** @description Demo choice recorded or already current. */
+      /** @description Visit choice recorded or already current. */
       204: {
         headers: {
           [name: string]: unknown;
