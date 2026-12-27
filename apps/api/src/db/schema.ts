@@ -418,6 +418,26 @@ export class PracticeDiscovery1780000000012 implements MigrationInterface {
   }
 }
 
+export class VideoVisit1780000000013 implements MigrationInterface {
+  async up(q: QueryRunner) {
+    await q.query(`
+      ALTER TABLE sessions ADD COLUMN issued_at timestamptz NOT NULL DEFAULT now();
+      ALTER TABLE appointments ADD COLUMN video_id uuid, ADD COLUMN video_started_at timestamptz,
+        ADD COLUMN video_ended_at timestamptz, ADD COLUMN video_closed_at timestamptz;
+      CREATE UNIQUE INDEX video_room ON appointments(video_id) WHERE video_id IS NOT NULL;
+      CREATE INDEX video_cleanup ON appointments(video_started_at)
+        WHERE video_id IS NOT NULL AND video_closed_at IS NULL;
+    `);
+  }
+  async down(q: QueryRunner) {
+    await q.query(`
+      ALTER TABLE appointments DROP COLUMN video_id, DROP COLUMN video_started_at,
+        DROP COLUMN video_ended_at, DROP COLUMN video_closed_at;
+      ALTER TABLE sessions DROP COLUMN issued_at;
+    `);
+  }
+}
+
 export function databaseOptions(url: string) {
   return {
     type: 'postgres' as const,
@@ -437,6 +457,7 @@ export function databaseOptions(url: string) {
       HybridCatalogue1780000000010,
       HybridBooking1780000000011,
       PracticeDiscovery1780000000012,
+      VideoVisit1780000000013,
     ],
     poolSize: 5,
     connectTimeoutMS: 3000,

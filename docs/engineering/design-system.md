@@ -46,6 +46,8 @@ Review [visit preparation](http://127.0.0.1:6006/?path=/story/careflow-system--v
 
 Review [visit history](http://127.0.0.1:6006/?path=/story/careflow-system--visit-history) alongside the [two-portal exercise](../runbooks/web-delivery.md#visit-history-and-consultation-summary). Keep the patient preview and published text on the same renderer. Separate internal notes from shared text. Test long paragraphs, older records, empty pages, keyboard expansion and a stale draft.
 
+Review [video states](http://127.0.0.1:6006/?path=/story/careflow-system--video-consultation) with a keyboard. Keep the device check separate from joining. Distinguish leaving from ending for everyone. Recheck actual media at both widths in the [video lab](../runbooks/video.md).
+
 Use the [waiting room states](http://127.0.0.1:6006/?path=/story/careflow-system--waiting-room) to review check-in, call and closure. Announce phase changes without moving focus. Keep the participant, appointment time and check-in time together. Disable writes during a failed refresh and keep unsaved notes only for the same verified actor and arrival.
 
 Check [booking recovery](http://127.0.0.1:6006/?path=/story/careflow-system--booking-recovery) and [session rechecks](../runbooks/web-delivery.md#returning-to-a-portal). Keep the selected time and review action in view together. Test Tab, Escape, the last slot and a narrow viewport. Use visible button text as the accessible name and append date context for assistive technology. Include WCAG 2.1 A rules in both scheduling suites.

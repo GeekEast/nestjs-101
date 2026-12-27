@@ -1,5 +1,25 @@
 name: careflow
 services:
+  livekit:
+    profiles: [video]
+    image: livekit/livekit-server:v1.14.1@sha256:d5156d09b1053fd51a11d4cb568031185813044ea6a93a19363705fa270b1b3c
+    environment:
+      LIVEKIT_KEYS: ${CAREFLOW_LOCAL_KEYS:-}
+      LIVEKIT_CONFIG: |
+        port: 7880
+        bind_addresses: ["0.0.0.0"]
+        rtc:
+          node_ip: 127.0.0.1
+          use_external_ip: false
+          udp_port: 7882
+          tcp_port: 7881
+        room:
+          auto_create: false
+          max_participants: 2
+    ports:
+      - "127.0.0.1:7880:7880"
+      - "127.0.0.1:7881:7881"
+      - "127.0.0.1:7882:7882/udp"
   postgres:
     image: postgres:16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93
     environment:

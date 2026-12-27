@@ -5,6 +5,8 @@ import { AppModule } from './app.module';
 import { configureHttp } from './http';
 import type { Settings } from './settings';
 
+export { VideoConferencePort, LiveKitAdapter } from './video/conference';
+export { VideoVisits } from './video/video';
 export { SandboxGateway, CheckoutService } from './care/checkout';
 export { settings, type Lab, type Settings } from './settings';
 export { databaseOptions } from './db/schema';

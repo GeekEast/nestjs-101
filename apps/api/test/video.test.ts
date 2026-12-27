@@ -1,0 +1,53 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { LiveKitAdapter, settings } from '../src';
+
+const env = {
+  DATABASE_URL: 'postgres://localhost/lab',
+  JWT_SECRET: randomUUID(),
+  DOCTOR_PASSWORD: 'test',
+  DESK_PASSWORD: 'test',
+  SECOND_PASSWORD: 'test',
+  ADMIN_PASSWORD: 'test',
+  VIDEO_PROVIDER: 'livekit',
+  LIVEKIT_API_KEY: 'test',
+  LIVEKIT_API_SECRET: randomUUID(),
+};
+test('Video is opt-in. Reject partial credentials, preview use and insecure remote origins', () => {
+  assert.equal(settings('care', { ...env, VIDEO_PROVIDER: 'disabled' }).video, undefined);
+  assert.throws(() => settings('care', env));
+  const endpoints = {
+    ...env,
+    LIVEKIT_API_URL: 'https://example.test',
+    LIVEKIT_WS_URL: 'wss://example.test',
+  };
+  assert.throws(() => settings('care', { ...endpoints, PREVIEW_ROLE: 'api' }));
+  assert.throws(() =>
+    settings('cloud', { ...endpoints, LIVEKIT_WS_URL: 'ws://localhost:7880' }),
+  );
+  assert.throws(() =>
+    settings('care', { ...endpoints, LIVEKIT_API_URL: 'https://example.test/path' }),
+  );
+});
+test('Local and hosted configurations use the same scoped one-minute grants', async () => {
+  for (const [http, ws] of [
+    ['http://127.0.0.1:7880', 'ws://127.0.0.1:7880'],
+    ['https://project.example.test', 'wss://project.example.test'],
+  ]) {
+    const config = settings('care', { ...env, LIVEKIT_API_URL: http, LIVEKIT_WS_URL: ws });
+    const adapter = new LiveKitAdapter(config.video!);
+    const room = randomUUID();
+    const result = await adapter.issueJoinCredentials(room, 'patient');
+    assert.equal(result.serverUrl, ws);
+    const payload = JSON.parse(Buffer.from(result.token.split('.')[1], 'base64url').toString());
+    assert.equal(payload.sub, 'patient');
+    assert.equal(payload.video.room, room);
+    assert.equal(payload.video.roomJoin, true);
+    assert(
+      !payload.video.roomCreate && !payload.video.roomAdmin && !payload.video.canPublishData,
+    );
+    assert.deepEqual(payload.video.canPublishSources, ['camera', 'microphone']);
+    assert(payload.exp - Math.floor(Date.now() / 1000) <= 60);
+  }
+});

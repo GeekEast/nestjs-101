@@ -1,4 +1,13 @@
-import { Body, Controller, Get, Injectable, Param, ParseUUIDPipe, Post } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Inject,
+  Get,
+  Injectable,
+  Param,
+  ParseUUIDPipe,
+  Post,
+} from '@nestjs/common';
 import {
   ApiCreatedResponse,
   ApiOkResponse,
@@ -8,6 +17,7 @@ import {
 } from '@nestjs/swagger';
 import { IsInt, IsUUID, Min } from 'class-validator';
 import { randomUUID } from 'node:crypto';
+import { SETTINGS, Settings } from '../settings';
 import { DataSource } from 'typeorm';
 import { Current, Needs, Roles } from '../access/access';
 import { Actor, Chart, RuleViolation, prescriptionStates } from '../appointments/domain';
@@ -22,6 +32,7 @@ class Arrival {
   @ApiProperty({ format: 'uuid' }) @IsUUID() arrivalId!: string;
 }
 class RoomEntry extends Arrival {
+  @ApiPropertyOptional({ enum: ['ready', 'open', 'ended'] }) video?: 'ready' | 'open' | 'ended';
   @ApiPropertyOptional({
     enum: [...prescriptionStates],
     description: 'Simulation status during the active consultation only.',
@@ -41,12 +52,22 @@ type Action =
 
 @Injectable()
 export class ConsultationRoom {
-  constructor(private readonly db: DataSource) {}
+  constructor(
+    private readonly db: DataSource,
+    @Inject(SETTINGS) private readonly settings: Settings,
+  ) {}
   async list(actor: Actor) {
     const patient = actor.role === 'patient';
     const rows: (RoomEntry & { handle: string })[] = await this.db.query(
       `
      SELECT a.id,a.arrival_id AS "arrivalId",a."startsAt",a.arrived_at AS "arrivedAt",m.name,m.handle,
+       ${
+         this.settings.video
+           ? `CASE WHEN a.terms->>'mode'='video' THEN
+          CASE WHEN a.video_ended_at IS NOT NULL OR a.video_started_at <= now() - interval '60 minutes' THEN 'ended'
+            WHEN a.video_started_at IS NOT NULL THEN 'open' ELSE 'ready' END END AS video,`
+           : ''
+       }
        CASE WHEN a.status='in_progress' THEN c.chart->>'prescription' END AS prescription,
        ${patient ? '' : `c.intake->'submitted'->>'reason' AS reason, (c.intake->'submitted'->>'revision')::integer AS "intakeRevision",`}
        CASE WHEN a.status='in_progress' THEN 'in_progress'
@@ -58,7 +79,8 @@ export class ConsultationRoom {
      ORDER BY a.called_at NULLS LAST,a."startsAt",a.arrived_at,a.id`,
       [actor.clinic, actor.id],
     );
-    return rows.map(({ handle, reason, intakeRevision, prescription, ...row }) => ({
+    return rows.map(({ handle, reason, intakeRevision, prescription, video, ...row }) => ({
+      ...(video ? { video } : {}),
       ...(prescription ? { prescription } : {}),
       ...(reason ? { reason, intakeRevision } : {}),
       ...row,
