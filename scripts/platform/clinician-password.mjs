@@ -11,7 +11,7 @@ export async function copyClinician([target, handle, ...extra], call, context, c
   const key = handle === 'doctor' ? 'DOCTOR_PASSWORD' : 'SECOND_PASSWORD';
   const args = ['--context', ctx, '--request-timeout=8s', '-n'];
   if (preview) {
-    // Read only the disposable clinician password in the review pod. No Dev secret access.
+    // Read only the effective credential in this preview. Never read the Dev Secret here.
     const value = await call('kubectl', [
       ...args,
       'careflow-previews',
@@ -26,7 +26,8 @@ export async function copyClinician([target, handle, ...extra], call, context, c
       '-e',
       'process.stdout.write(process.env.' + key + ')',
     ]);
-    if (!/^[a-f0-9]{64}$/.test(value)) throw Error('Invalid preview response');
+    if (!(handle === 'doctor' ? /^[!-~]{12,128}$/ : /^[a-f0-9]{64}$/).test(value))
+      throw Error('Invalid preview response');
     copy(value);
   } else {
     const encoded = await call('kubectl', [

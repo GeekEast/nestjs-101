@@ -108,7 +108,7 @@ spec:
       containers:
         {{- range $role := list "api" "relay" "worker" }}
         - name: {{ $role }}
-          {{- include "preview.node" (dict "role" $role "image" $image) | nindent 10 }}
+          {{- include "preview.node" (dict "role" $role "image" $image "local" $.Values.local) | nindent 10 }}
           {{- if eq $role "api" }}
           args: ["-r", /preview/runtime.cjs, dist/src/main.js, cloud]
           ports: [{name: http, containerPort: 3100}]

@@ -22,6 +22,10 @@ One additional Tailscale proxy and certificate in Dev. No public ingress, schema
 
 Check the gateway with the new APIs and Web together. Preview publishes both images for the same revision. Dev promotions are independent. During rollout an old Web client can still use the direct API contract, and an old API cannot enforce the selector. Wait for both pins and the private ingress before acceptance. For rollback restore compatible image pins and gateway revision, then explicitly retire the extra ingress if unused. Automated ingress pruning is disabled.
 
+## Private lab credential exception
+
+A reviewer may opt into a [stable synthetic doctor password](../runbooks/private-previews.md#preview-doctor) across trusted previews to avoid retrieving a new credential after each API rollout. The preview namespace holds its own copy. PR workloads receive no access to the Dev Secret. Reusing a test value across labs couples their exposure and requires rotating each copy. Never extend this exception to patients, other staff, signing keys or infrastructure credentials. Authentication still produces separate sessions by host and portal.
+
 ## Revisit
 
 Review stronger origin isolation before putting sensitive data or untrusted code in preview. Define separate least-privilege workflows and access tests before implementing Support.
