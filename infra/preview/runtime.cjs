@@ -7,6 +7,11 @@ env.DATABASE_URL = 'postgres://postgres:' + secret + '@127.0.0.1:5432/postgres';
 if (env.PREVIEW_ROLE === 'api') {
   for (const key of ['JWT_SECRET', 'DOCTOR_PASSWORD', 'SECOND_PASSWORD', 'DESK_PASSWORD', 'ADMIN_PASSWORD'])
     env[key] = createHmac('sha256', secret).update(key).digest('hex');
+  if (env.PREVIEW_DOCTOR_PASSWORD !== undefined) {
+    if (!/^[!-~]{12,128}$/.test(env.PREVIEW_DOCTOR_PASSWORD))
+      throw Error('Invalid preview doctor password');
+    env.DOCTOR_PASSWORD = env.PREVIEW_DOCTOR_PASSWORD;
+  }
 } else {
   const dir = '/emulator/.aws/emulator/9297/';
   const credentials = readFileSync(dir + 'emulator_credentials', 'utf8');
