@@ -4,7 +4,7 @@
 
 1. Open an owner-authored PR from a trusted branch of this repository targeting main. Add `preview` only after reviewing the code and who can push. Leave `preview-ready` to automation. Forks and other authors use [kind](operations.md).
 2. Wait for Cloud preflight and **Publish private preview** on the current head. The label requests the full checks. The publisher requires a successful kind rehearsal in that same preflight attempt. A skipped rehearsal publishes nothing.
-3. Connect to Tailscale and use **Patient**, **Clinician** or **Open Swagger UI** in the Actions comment. The four-pod quota fits two previews. Allow several minutes for Argo polling and startup. Retry a transient 502. Verify the [deployed revision](pr-demos.md#establish-the-recording-target) before acceptance. Use only synthetic records and disposable credentials.
+3. Connect to Tailscale and use **Patient**, **Clinician** or **Open Swagger UI** in the Actions comment. The four-pod quota fits two previews. Allow several minutes for Argo polling and startup. Retry a transient 502. Verify the [deployed revision](pr-demos.md#establish-the-recording-target) before acceptance. Use only synthetic records and test credentials.
 4. Push an update. The last published link and `preview-ready` label can remain while checks run or fail. Neither proves the latest head is live. Check the full release SHA again before testing.
 5. Close the PR or remove `preview` to retire it. Verify the disabled link, removal of the state paths below and cascading deletion of the Application, Deployments, Services, ConfigMap and policies. The wildcard still resolves after retirement.
 
@@ -46,7 +46,7 @@ Keep the `dev-promotion` environment limited to the `main` branch, with the Care
 
 After the smoke test, follow [PR demos](pr-demos.md) for visible outcomes while the exact head is live. Finish before asking for acceptance. Closing the PR retires its recording target.
 
-Keep a single `pr-<number>` host. Open `/patient` and `/clinician` side by side in one browser profile. Use the [disposable doctor](developer.md#reusable-test-accounts). Refresh both tabs, sign out in one and confirm the other remains signed in. The gateway accepts one matching portal cookie on each scoped API request. The two tabs share the same origin and database. Avoid untrusted scripts.
+Keep a single `pr-<number>` host. Open `/patient` and `/clinician` side by side in one browser profile. Use the [test doctor](developer.md#reusable-test-accounts). Refresh both tabs, sign out in one and confirm the other remains signed in. The gateway accepts one matching portal cookie on each scoped API request. The two tabs share the same origin and database. Avoid untrusted scripts.
 
 For a patient identity change, open `/patient` on the current PR host. Create a new synthetic account, refresh, sign out and sign back in. Confirm a wrong clinic cannot use that account. The [host-only session](../decisions/0023-portal-sessions.md) is disposable. Local and Dev logins do not carry over. Record the tested commit and outcome without credentials. Ask for user acceptance before merge. Repeat the journey independently in Dev after promotion.
 
@@ -55,6 +55,14 @@ For [patient booking](web-delivery.md#patient-booking), compare all three clinic
 The shared gateway must recognize [both short portal paths](web-delivery.md#browser-routes-and-saved-links) before testing the Web image. It forwards the exact `/patient` and `/clinician` pages, `/portraits/` and older `/app` links to Web. Verify that redirects keep the private host and HTTPS port, that direct `/clinician/availability` remains an API route and that only `/api/` receives the selected session cookie.
 
 Before changing the shared gateway, run `node scripts/platform/preview-sessions.mjs` with Docker, Helm and OpenSSL. Review the rendered diff with existing values and bump the chart version to restart Nginx. Upgrade with `helm upgrade preview-edge infra/preview-edge -n careflow-edge --reuse-values --atomic --wait` in the verified context. Check the rollout and repeat the browser test. On failure inspect release history and roll back to the last verified revision with `helm rollback preview-edge <revision> -n careflow-edge --wait`.
+
+## Preview doctor
+
+For trusted reviews, an operator can create an Opaque Secret named `careflow-preview-doctor` in `careflow-previews` with just `DOCTOR_PASSWORD` (12 to 128 printable ASCII characters excluding spaces). Use a private input stream in the verified sandbox context. Never pass the value through Git, Helm values, shell arguments or logs. Keep the Secret outside the ApplicationSet so retiring a PR leaves it intact.
+
+Only the private preview API receives this field. A missing Secret or key keeps per-Pod generation. A present but invalid value stops startup. The local kind chart never references this Secret. Use [clinician:copy](developer.md#reusable-test-accounts) to obtain the active value. Verify login and logout with North clinic.
+
+Treat every labeled PR and subsequent push as able to read the password. If another synthetic lab uses the same value, compromise affects both. Rotate all copies independently after suspected exposure. Update or remove the Secret between reviews. Running Pods retain their environment until replacement, which also discards their database. The other staff credentials, session keys and databases remain isolated.
 
 ## Operator bootstrap
 

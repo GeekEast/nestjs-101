@@ -19,9 +19,9 @@ Start at the [environment directory](../generated/environments.md). It works wit
 
 ## Reusable test accounts
 
-In Dev choose North clinic. Use `doctor` or `second` on the clinician host. On the patient host register a fictional member once with a unique handle such as `p_river` and keep the test password in your own password manager. Both accounts survive application releases in the same database. Sessions expire separately. Do not reuse credentials in a preview.
+In Dev choose North clinic. Use `doctor` or `second` on the clinician host. On the patient host register a fictional member once with a unique handle such as `p_river` and keep the test password in your own password manager. Both accounts survive application releases in the same database. Sessions expire separately. Use fresh patient credentials for each preview. Only the synthetic `doctor` may intentionally share a test password across these private labs.
 
-On Windows an authorized operator can explicitly run `pnpm clinician:copy dev doctor` or `pnpm clinician:copy pr-59 doctor` (replace 59 with the current PR). Use `second` for the alternate practitioner. Check the target before pasting. Clear the clipboard afterwards. Dev reads one field from the synced API Secret. Preview needs pod exec access and reads only its disposable clinician credential inside the API container. Replacing the API Pod resets those credentials. A Web-only rollout preserves them. The command refuses CI and other contexts. Never grant cluster access for a login or publish any credential in a PR.
+On Windows an authorized operator can explicitly run `pnpm clinician:copy dev doctor` or `pnpm clinician:copy pr-59 doctor` (replace 59 with the current PR). Use `second` for the alternate practitioner. Check the target before pasting. Clear the clipboard afterwards. Dev reads one field from the synced API Secret. Preview needs pod exec access and reads the effective credential inside the API container. Replacing the API Pod resets generated credentials but preserves the [optional doctor override](private-previews.md#preview-doctor). A Web-only rollout preserves both. The command refuses CI and other contexts. Never grant cluster access for a login or publish any credential in a PR.
 
 ## How to read the results
 

@@ -13,6 +13,42 @@ const id = '00000000-0000-4000-8000-000000000001';
 const name = '__Host-careflow-patient';
 const staff = '__Host-careflow-clinician';
 const run = (cmd, ...args) => execFileSync(cmd, args, { encoding: 'utf8' }).trim();
+// Only a trusted preview API may receive the optional doctor credential.
+for (const local of [true, false]) {
+  const manifests = run(
+    'helm',
+    'template',
+    'review',
+    'infra/preview',
+    '--set-string',
+    'number=43,revision=' +
+      'a'.repeat(40) +
+      ',repository=123456789012.dkr.ecr.ap-southeast-2.amazonaws.com/careflow-sandbox',
+    '--set',
+    'local=' + local,
+  );
+  const pod = parseAllDocuments(manifests)
+    .find((doc) => doc.get('kind') === 'Deployment')
+    .toJS().spec.template.spec;
+  const refs = [...pod.initContainers, ...pod.containers].flatMap((c) => {
+    assert.equal(c.envFrom, undefined);
+    return (c.env ?? [])
+      .filter((e) => e.valueFrom?.secretKeyRef)
+      .map((e) => [c.name, e.name, e.valueFrom.secretKeyRef]);
+  });
+  assert.deepEqual(
+    refs,
+    local
+      ? []
+      : [
+          [
+            'api',
+            'PREVIEW_DOCTOR_PASSWORD',
+            { name: 'careflow-preview-doctor', key: 'DOCTOR_PASSWORD', optional: true },
+          ],
+        ],
+  );
+}
 const objects = parseAllDocuments(
   run(
     'helm',
