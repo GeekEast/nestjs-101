@@ -36,6 +36,9 @@ class VideoCredentials {
   @ApiProperty() token!: string;
 }
 
+const terminalVideo = `(status<>'in_progress' OR video_ended_at IS NOT NULL
+  OR video_started_at<=now()-interval '60 minutes')`;
+
 @Injectable()
 export class VideoVisits implements OnModuleInit, OnModuleDestroy {
   private timer?: NodeJS.Timeout;
@@ -66,7 +69,7 @@ export class VideoVisits implements OnModuleInit, OnModuleDestroy {
     try {
       const pending: { room: string }[] = await this.db.query(`
         SELECT video_id AS room FROM appointments WHERE video_id IS NOT NULL AND video_closed_at IS NULL
-        AND (status<>'in_progress' OR video_ended_at IS NOT NULL OR video_started_at<=now()-interval '60 minutes')
+        AND ${terminalVideo}
         ORDER BY video_started_at LIMIT 25`);
       for (const { room } of pending)
         await this.close(room).catch(() => console.warn('Video closure pending'));
@@ -136,31 +139,39 @@ export class VideoVisits implements OnModuleInit, OnModuleDestroy {
       return room;
     });
   }
+  private async reconcileCreation(room: string) {
+    // Even a timeout can mean the server recreated an already closed room.
+    // Mark it pending before calling LiveKit so a failed close survives restart.
+    const [rows] = await this.db.query(
+      `UPDATE appointments SET video_closed_at=NULL
+       WHERE video_id=$1 AND ${terminalVideo} RETURNING video_id`,
+      [room],
+    );
+    if (rows.length) await this.close(room).catch(() => console.warn('Video closure pending'));
+  }
+
+  private async provision(room: string, role: 'practitioner' | 'patient') {
+    try {
+      // Idempotent by name. Only the clinician can restore an empty room.
+      if (role === 'practitioner') await this.media!.createRoom(room);
+      return await this.media!.issueJoinCredentials(room, role);
+    } catch {
+      throw new ServiceUnavailableException('Video unavailable');
+    }
+  }
+
   async join(actor: Actor, id: string, arrival: string) {
     if (actor.role !== 'patient' && actor.role !== 'practitioner')
       throw new ForbiddenException();
     const room = await this.authorize(actor, id, arrival, 'join');
-    let credentials: VideoCredentials;
     try {
-      // Idempotent by name. Only the clinician can restore an empty room.
-      if (actor.role === 'practitioner') await this.media!.createRoom(room);
-      credentials = await this.media!.issueJoinCredentials(room, actor.role);
-    } catch {
-      throw new ServiceUnavailableException('Video unavailable');
-    }
-    try {
+      const credentials = await this.provision(room, actor.role);
       await this.authorize(actor, id, arrival, 'confirm');
+      return credentials;
     } catch (error) {
-      // An end may have crossed the external create request.
-      if (error instanceof ConflictException)
-        await this.media!.closeRoom(room).catch(() =>
-          this.db.query('UPDATE appointments SET video_closed_at=NULL WHERE video_id=$1', [
-            room,
-          ]),
-        );
+      if (actor.role === 'practitioner') await this.reconcileCreation(room);
       throw error;
     }
-    return credentials;
   }
   async end(actor: Actor, id: string, arrival: string) {
     const room = await this.authorize(actor, id, arrival, 'end');

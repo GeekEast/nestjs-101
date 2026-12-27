@@ -184,6 +184,39 @@ test('[VID-001] ending video during a slow create compensates the late room and 
   assert.equal(closed[0], closed[1]);
 });
 
+test('[VID-001] a lost create response after end leaves a failed compensating close retryable', async (t) => {
+  const { app, act, db, rooms, d, p } = await fixture(t);
+  await act(d, 'join').expect(201);
+  const closes: string[] = [];
+  rooms.closeRoom = async (room) => {
+    closes.push(room);
+    if (closes.length === 2) throw Error('Provider offline during cleanup');
+  };
+  let endDuringCreate = false;
+  rooms.createRoom = async () => {
+    if (endDuringCreate) {
+      await act(d, 'end').expect(204);
+      // The provider recreates the room after the original close, then loses the reply.
+    }
+    throw Error('Lost response');
+  };
+  await act(d, 'join').expect(503);
+  assert.equal(closes.length, 0, 'a failed reconnect must not close an active call');
+  await act(p, 'join').expect(201);
+  endDuringCreate = true;
+  await act(d, 'join').expect(503);
+  assert.equal(closes.length, 2);
+  await act(p, 'join').expect(409);
+  assert.equal(
+    (await db.query('SELECT video_closed_at FROM appointments'))[0].video_closed_at,
+    null,
+  );
+  await app.get(VideoVisits).sweep();
+  assert.equal(closes.length, 3);
+  assert.equal(new Set(closes).size, 1);
+  assert.ok((await db.query('SELECT video_closed_at FROM appointments'))[0].video_closed_at);
+});
+
 test('[VID-001] completion and the media time limit both retire rooms without a browser callback', async (t) => {
   for (const completion of [false, true]) {
     const { app, db, act, p, d, rooms, http, base } = await fixture(t);
