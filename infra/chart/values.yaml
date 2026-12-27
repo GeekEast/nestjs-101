@@ -5,6 +5,7 @@ queueURL: ""
 local: false
 syncedSecrets: false
 devTelemetry: false
+devSpeech: true
 apiReplicas: 2
 relayReplicas: 1
 workerReplicas: 1

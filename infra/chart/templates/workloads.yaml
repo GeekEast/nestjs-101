@@ -40,6 +40,9 @@ spec:
           {{- if or $observe (ne $role "api") }}
           env:
           {{- if $.Values.devTelemetry }}
+            {{- if and (eq $role "api") $.Values.syncedSecrets (not $.Values.local) $.Values.devSpeech (hasSuffix "/careflow-sandbox-activity" $.Values.queueURL) }}
+            - {name: CAREFLOW_DEV_SPEECH, value: "enabled"}
+            {{- end }}
             - {name: CAREFLOW_TRACES_URL, value: "http://tempo:4318/v1/traces"}
             - {name: CAREFLOW_METRICS_URL, value: "http://prometheus:9090/api/v1/otlp/v1/metrics"}
           {{- else if $observe }}

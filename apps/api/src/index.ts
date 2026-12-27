@@ -7,6 +7,7 @@ import type { Settings } from './settings';
 
 export { VideoConferencePort, LiveKitAdapter } from './video/conference';
 export { VideoVisits } from './video/video';
+export { SpeechLink } from './video/speech-link';
 export { SandboxGateway, CheckoutService } from './care/checkout';
 export { settings, type Lab, type Settings } from './settings';
 export { databaseOptions } from './db/schema';

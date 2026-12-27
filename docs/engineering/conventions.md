@@ -52,6 +52,8 @@ Start with [architecture principles](architecture-principles.md), [API design](a
 
 ## Video consultations
 
+- In private Dev only the replica committing a new grant may start a subscriber. Recheck the visit on every read, bound peer snapshots and renew against the database independently of notifications. Keep speech out of logs, durable events and database tables. See [ADR 0041](../decisions/0041-dev-speech.md).
+
 - Use [isolated preview media](../decisions/0039-preview-media.md) for trusted owner PRs. Keep the wildcard private key at the edge and room signing keys disposable. Preserve zero outbound connections from the preview namespace.
 
 Keep AI notes optional and independent of device permissions and treatment. Scope [demo consent](../runbooks/video.md#rehearse-ai-notes-consent) to the current arrival. Never use `demo-v1` to start a worker, capture audio or send data to a provider. Real processing requires a separate notice and fresh consent.

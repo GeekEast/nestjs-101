@@ -2,14 +2,22 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test, type TestContext } from 'node:test';
 import request from 'supertest';
-import { VideoConferencePort, VideoVisits } from '@careflow/api';
+import { VideoConferencePort, VideoVisits, SpeechLink } from '@careflow/api';
+import { setTimeout as delay } from 'node:timers/promises';
 import { api, isolatedDatabase } from './support';
 
-async function fixture(t: TestContext, mode = 'video', media = true, local = false) {
+async function fixture(
+  t: TestContext,
+  mode = 'video',
+  media = true,
+  local = false,
+  shared = false,
+) {
   const { config, db, cleanups } = await isolatedDatabase(t, 'care');
   const app = await api({
     ...config,
     sampleSchedule: true,
+    speechPeers: shared,
     scribe: local ? { dir: 'missing-model', url: 'ws://127.0.0.1:1' } : undefined,
     video: !media
       ? undefined
@@ -99,8 +107,74 @@ async function fixture(t: TestContext, mode = 'video', media = true, local = fal
       .send({ ...arrival, action, notice: 'demo-v1', ...changes });
   const state = async (who: typeof d) =>
     (await http.get('/consultation-room').set(who.headers).expect(200)).body[0]?.scribeConsent;
-  return { app, db, d, p, other, act, rooms, http, base, consent, state };
+  return {
+    app,
+    db,
+    d,
+    p,
+    other,
+    act,
+    rooms,
+    http,
+    base,
+    consent,
+    state,
+    config,
+    cleanups,
+    arrival,
+  };
 }
+
+test('[VID-003] a peer snapshot requires current consent and caller scope and expires after owner loss', async (t) => {
+  const { d, p, act, http, consent, config, cleanups, arrival } = await fixture(
+    t,
+    'video',
+    true,
+    true,
+    true,
+  );
+  const room = async (who: typeof p) =>
+    (await http.get('/consultation-room').set(who.headers).expect(200)).body[0];
+  const revoked: string[] = [];
+  const peer = new SpeechLink(config.database, config.jwtSecret, (id) => revoked.push(id));
+  const outsider = new SpeechLink(config.database, randomUUID(), () =>
+    assert.fail('Unauthenticated revoke'),
+  );
+  cleanups.push(
+    () => peer.close(),
+    () => outsider.close(),
+  );
+  await Promise.all([peer.open(), outsider.open()]);
+  const state = {
+    status: 'listening' as const,
+    partial: { patient: 'synthetic partial' },
+    turns: Array.from({ length: 60 }, (_, i) => ({
+      speaker: 'practitioner' as const,
+      text: i + ' ' + 'sample '.repeat(60),
+    })),
+  };
+  const local = { notice: 'local-v1' };
+  await act(d, 'join').expect(201);
+  await consent(d, 'request', local).expect(204);
+  const id = arrival.arrivalId;
+  await peer.send(id, state);
+  assert.equal((await room(d)).turns, undefined);
+  await consent(p, 'grant', local).expect(204);
+  await delay(750);
+  await peer.send(id, state);
+  for (let i = 0; i < 30 && !(await room(d)).turns?.length; i++) await delay(50);
+  assert.deepEqual((await room(d)).turns, state.turns);
+  assert.equal((await room(p)).turns, undefined);
+  assert.equal(outsider.read(id), undefined);
+  await delay(4100);
+  assert.equal((await room(d)).scribeStatus, 'unavailable');
+  await peer.send(id, state);
+  await consent(p, 'withdraw', local).expect(204);
+  for (let i = 0; i < 30 && !revoked.length; i++) await delay(50);
+  assert.deepEqual(revoked, [id]);
+  await peer.send(id, state);
+  assert.equal((await room(d)).turns, undefined);
+});
 
 test('[VID-003] local speech requires an open video and a fresh, scoped decision even after demo approval', async (t) => {
   const { consent, db, d, p, other, http, act } = await fixture(t, 'video', true, true);

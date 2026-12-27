@@ -60,6 +60,24 @@ test('A preview signs a short-lived subscribe-only ticket for a single room', as
   assert.equal(grant.canPublishData, false);
   assert.ok(exp - Math.floor(Date.now() / 1000) <= 30);
 });
+test('Only explicitly enabled private Dev uses replicated transcription and internal TLS', () => {
+  const dev = {
+    ...env,
+    LIVEKIT_API_URL: 'https://careflow-livekit.careflow-media.svc:8443',
+    LIVEKIT_WS_URL: 'wss://careflow-dev-rtc.example.ts.net',
+  };
+  assert.equal(settings('cloud', dev).scribe, undefined);
+  const enabled = { ...dev, CAREFLOW_DEV_SPEECH: 'enabled' };
+  const config = settings('cloud', enabled);
+  assert.equal(config.speechPeers, true);
+  assert.equal(config.scribe?.url, 'wss://careflow-livekit.careflow-media.svc:8443');
+  for (const changes of [
+    { LIVEKIT_API_URL: 'https://example.test' },
+    { LIVEKIT_WS_URL: 'wss://example.test' },
+    { VIDEO_PROVIDER: 'disabled' },
+  ])
+    assert.equal(settings('cloud', { ...enabled, ...changes }).scribe, undefined);
+});
 test('Local and hosted configurations use the same scoped one-minute grants', async () => {
   for (const [http, ws] of [
     ['http://127.0.0.1:7880', 'ws://127.0.0.1:7880'],

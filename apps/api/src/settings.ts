@@ -107,6 +107,12 @@ export function settings(
     (['clinics', 'care'].includes(lab) && args.includes('--sample-schedule')) ||
     (lab === 'cloud' && env.PREVIEW_ROLE === 'api');
   const media = video();
+  const speechPeers =
+    lab === 'cloud' &&
+    !env.PREVIEW_ROLE &&
+    env.CAREFLOW_DEV_SPEECH === 'enabled' &&
+    media?.apiUrl === 'https://careflow-livekit.careflow-media.svc:8443' &&
+    /^wss:\/\/careflow-dev-rtc\.[a-z0-9-]+\.ts\.net$/.test(media.wsUrl);
   const localModel =
     lab === 'care' &&
     media &&
@@ -121,8 +127,10 @@ export function settings(
     timeline,
     database,
     video: media,
-    scribe:
-      media && env.PREVIEW_ROLE === 'api' && env.PREVIEW_HOST
+    speechPeers,
+    scribe: speechPeers
+      ? { dir: '/app/models', url: media!.apiUrl.replace('https:', 'wss:') }
+      : media && env.PREVIEW_ROLE === 'api' && env.PREVIEW_HOST
         ? { dir: '/app/models', url: 'ws://127.0.0.1:7880' }
         : media && localModel
           ? { dir: localModel, url: media.wsUrl }
