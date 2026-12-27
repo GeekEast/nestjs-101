@@ -141,16 +141,17 @@ export function VideoVisit({
       });
       if (!data || !response.ok) throw Error();
       if (c.abort.signal.aborted) return;
+      const other = currentPortal === 'patient' ? 'practitioner' : 'patient';
       const update = () => {
         if (active.current !== c) return;
-        const peer = Array.from(room.remoteParticipants.values())[0];
+        const peer = room.remoteParticipants.get(other);
         setPresent(!!peer);
         setVisible(!!peer?.isCameraEnabled);
         setSilent(!!peer && !peer.isMicrophoneEnabled);
       };
       room
-        .on(RoomEvent.TrackSubscribed, (track) => {
-          if (active.current !== c) return;
+        .on(RoomEvent.TrackSubscribed, (track, _pub, participant) => {
+          if (active.current !== c || participant.identity !== other) return;
           const element = track.kind === 'video' ? remote.current : audio.current;
           if (element) track.attach(element);
           update();
@@ -181,7 +182,14 @@ export function VideoVisit({
             refresh();
           }
         });
-      await room.connect(data.serverUrl, data.token);
+      const relay =
+        data.serverUrl === 'wss://' + location.host &&
+        /^pr-[1-9][0-9]*\.preview\.tronai\.com\.au$/.test(location.hostname);
+      await room.connect(
+        data.serverUrl,
+        data.token,
+        relay ? { rtcConfig: { iceTransportPolicy: 'relay' } } : undefined,
+      );
       if (c.abort.signal.aborted) {
         await room.disconnect();
         return;

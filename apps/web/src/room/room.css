@@ -127,6 +127,30 @@
 .room-active label {
   font-weight: 600;
 }
+.scribe-workspace {
+  margin-bottom: 24px;
+}
+.scribe-workspace ol {
+  padding: 0;
+  list-style: none;
+  line-height: 1.55;
+}
+.scribe-workspace li {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--color-border);
+}
+.scribe-workspace strong {
+  color: var(--color-primary);
+  margin-right: 8px;
+}
+.scribe-workspace h3 {
+  margin: 0;
+}
+.scribe-workspace > button,
+.scribe-workspace label {
+  display: block;
+  margin-top: 16px;
+}
 .room-active textarea {
   padding: 14px;
   width: 100%;

@@ -13,6 +13,9 @@ export async function exercise(env) {
   try {
     const app = await api({
       ...config,
+      scribe: env.SCRIBE_MODEL_DIR
+        ? { dir: env.SCRIBE_MODEL_DIR, url: env.LIVEKIT_WS_URL }
+        : undefined,
       sampleSchedule: true,
       video: {
         apiUrl: env.LIVEKIT_API_URL,
@@ -35,12 +38,17 @@ export async function exercise(env) {
     });
     cleanups.push(() => gateway.close());
     const origin = 'http://127.0.0.1:' + gateway.httpServer.address().port;
-    const browser = await chromium.launch({
-      chromiumSandbox: true,
-      args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'],
-    });
-    cleanups.push(() => browser.close());
     const portal = async (role) => {
+      const audio = role === 'patient' ? env.PATIENT_WAV : env.CLINICIAN_WAV;
+      const browser = await chromium.launch({
+        chromiumSandbox: true,
+        args: [
+          '--use-fake-device-for-media-stream',
+          '--use-fake-ui-for-media-stream',
+          ...(audio ? ['--use-file-for-fake-audio-capture=' + audio] : []),
+        ],
+      });
+      cleanups.push(() => browser.close());
       const ctx = await browser.newContext({
         viewport:
           role === 'patient' ? { width: 390, height: 844 } : { width: 1200, height: 880 },
@@ -146,6 +154,26 @@ export async function exercise(env) {
     await d.click('Ask for consent');
     await p.click('Allow AI notes');
     await d.page.getByText(/The patient allowed AI notes/).waitFor();
+    if (env.SCRIBE_MODEL_DIR) {
+      await d.page.getByText('Transcribing', { exact: true }).waitFor();
+      const transcript = d.page.getByRole('list', { name: 'Latest speech' });
+      for (const role of ['Clinician', 'Patient'])
+        await transcript.getByText(role, { exact: true }).first().waitFor();
+      assert.equal(await p.page.getByText('Live transcript', { exact: true }).count(), 0);
+      await d.page.getByLabel('Internal notes').fill('Manual entry');
+      await d.click('Create draft');
+      const review = d.page.getByLabel('Review draft', { exact: true });
+      assert.match(await review.inputValue(), /selected speech/);
+      assert.equal(await d.page.getByLabel('Internal notes').inputValue(), 'Manual entry');
+      await review.fill('Reviewed test excerpt');
+      await d.click('Add to internal notes');
+      await d.page.getByText(/Added to internal notes/).waitFor();
+      assert.equal(
+        await d.page.getByLabel('Internal notes').inputValue(),
+        'Manual entry\n\nReviewed test excerpt',
+      );
+      console.log('Two labelled microphones and clinician-only draft review verified.');
+    }
     await p.click('Mute');
     await d.page.locator('.media-name').filter({ hasText: 'Muted' }).waitFor();
     await p.click('Unmute');
@@ -164,8 +192,9 @@ export async function exercise(env) {
     await verifyMedia();
     await p.click('Withdraw consent');
     await d.page.getByText(/The patient withdrew consent/).waitFor();
+    assert.equal(await d.page.getByText('Live transcript', { exact: true }).count(), 0);
     await verifyMedia();
-    console.log('Demo consent survived rejoining. Withdrawal left both media streams active.');
+    console.log('Consent survived rejoining. Withdrawal left both media streams active.');
     await d.click('End video');
     await d.click('End for everyone');
     await p.page.getByText(/Video ended/).waitFor();

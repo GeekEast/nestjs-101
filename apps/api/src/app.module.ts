@@ -28,6 +28,7 @@ import { SETTINGS, Settings } from './settings';
 import { VideoSessions } from './access/video-sessions';
 import { LiveKitAdapter, VideoConferencePort } from './video/conference';
 import { VideoController, VideoVisits } from './video/video';
+import { Scribe } from './video/scribe';
 import { CloudWaiting, DrainState, Health } from './cloud/http';
 
 @Module({ controllers: [DirectoryController], providers: [Directory], exports: [Directory] })
@@ -65,6 +66,7 @@ class SchedulingModule {}
     ClinicPolicy,
     ConsultationRoom,
     VideoVisits,
+    Scribe,
     VideoSessions,
     VisitHistory,
   ],
@@ -93,7 +95,8 @@ export class AppModule {
                   { provide: SETTINGS, useValue: config },
                   {
                     provide: VideoConferencePort,
-                    useFactory: () => (config.video ? new LiveKitAdapter(config.video) : null),
+                    useFactory: () =>
+                      config.video ? new LiveKitAdapter(config.video, !!config.scribe) : null,
                   },
                   {
                     provide: PaymentProvider,

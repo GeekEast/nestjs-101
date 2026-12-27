@@ -45,7 +45,10 @@ try {
   }
   if (process.argv[2] === 'test') {
     const { exercise } = await import('../apps/web/test/video-lab.mjs');
-    await exercise(env);
+    const { SCRIBE_MODEL_DIR, PATIENT_WAV, CLINICIAN_WAV } = process.env;
+    if (SCRIBE_MODEL_DIR && (!PATIENT_WAV || !CLINICIAN_WAV))
+      throw Error('Provide two synthetic WAVs');
+    await exercise({ ...env, SCRIBE_MODEL_DIR, PATIENT_WAV, CLINICIAN_WAV });
   } else {
     const child = spawn(
       process.execPath,

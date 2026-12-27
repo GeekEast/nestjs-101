@@ -5,11 +5,12 @@ import request from 'supertest';
 import { VideoConferencePort, VideoVisits } from '@careflow/api';
 import { api, isolatedDatabase } from './support';
 
-async function fixture(t: TestContext, mode = 'video', media = true) {
+async function fixture(t: TestContext, mode = 'video', media = true, local = false) {
   const { config, db, cleanups } = await isolatedDatabase(t, 'care');
   const app = await api({
     ...config,
     sampleSchedule: true,
+    scribe: local ? { dir: 'missing-model', url: 'ws://127.0.0.1:1' } : undefined,
     video: !media
       ? undefined
       : {
@@ -100,6 +101,39 @@ async function fixture(t: TestContext, mode = 'video', media = true) {
     (await http.get('/consultation-room').set(who.headers).expect(200)).body[0]?.scribeConsent;
   return { app, db, d, p, other, act, rooms, http, base, consent, state };
 }
+
+test('[VID-003] local speech requires an open video and a fresh, scoped decision even after demo approval', async (t) => {
+  const { consent, db, d, p, other, http, act } = await fixture(t, 'video', true, true);
+  const local = { notice: 'local-v1' };
+  await db.query("UPDATE appointments SET scribe_demo_v1='granted'");
+  const room = async (who: typeof p) =>
+    (
+      await http
+        .get('/consultation-room')
+        .set(who.headers)
+        .expect('Cache-Control', /no-store/)
+        .expect(200)
+    ).body[0];
+  await consent(d, 'request', local).expect(409);
+  await act(d, 'join').expect(201);
+  assert.equal((await room(d)).localConsent, 'unrequested');
+  await consent(other, 'request', local).expect(404);
+  await consent(d, 'request', local).expect(204);
+  await consent(p, 'grant').expect(409);
+  await consent(d, 'grant', local).expect(403);
+  await consent(p, 'grant', local).expect(204);
+  const response = await room(p);
+  assert.equal(response.localConsent, 'granted');
+  assert.ok(
+    !('turns' in response) && !('partial' in response) && !('scribeConsent' in response),
+  );
+  await consent(p, 'withdraw', local).expect(204);
+  await consent(p, 'grant', local).expect(409);
+  assert.equal((await room(d)).scribeStatus, undefined);
+  await act(p, 'join').expect(201);
+  await act(d, 'end').expect(204);
+  assert.equal((await room(d)).localConsent, undefined);
+});
 
 test('[VID-002] only the assigned clinician asks and only the patient decides for this arrival', async (t) => {
   const { consent, state, db, d, p, other, http, base, act } = await fixture(t);

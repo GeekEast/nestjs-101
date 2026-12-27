@@ -12,7 +12,10 @@ export abstract class VideoConferencePort {
 
 export class LiveKitAdapter implements VideoConferencePort {
   private readonly client: RoomServiceClient;
-  constructor(private readonly options: NonNullable<Settings['video']>) {
+  constructor(
+    private readonly options: NonNullable<Settings['video']>,
+    private readonly scribe = false,
+  ) {
     this.client = new RoomServiceClient(options.apiUrl, options.key, options.secret, {
       requestTimeout: 5,
     });
@@ -21,7 +24,7 @@ export class LiveKitAdapter implements VideoConferencePort {
   async createRoom(room: string) {
     await this.client.createRoom({
       name: room,
-      maxParticipants: 2,
+      maxParticipants: this.scribe ? 3 : 2,
       emptyTimeout: 300,
       departureTimeout: 120,
     });

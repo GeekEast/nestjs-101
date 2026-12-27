@@ -631,6 +631,32 @@ export const HybridBooking: Story = {
   },
 };
 
+export const VisitTranscription: Story = {
+  render: () => (
+    <section>
+      <h3>
+        AI visit notes <Badge>Transcribing</Badge>
+      </h3>
+      <p>Only the clinician sees the transcript. Audio is never saved.</p>
+      <Button variant="secondary">Withdraw consent</Button>
+      <h3>
+        Live transcript <Badge>English</Badge>
+      </h3>
+      <p>
+        <strong>Patient</strong> I would like to rest
+      </p>
+      <p>
+        <strong>Clinician</strong> Let us meet again next week
+      </p>
+      <Button variant="secondary">Create draft</Button>
+      <h3>
+        AI visit notes <Badge>Unavailable</Badge>
+      </h3>
+      <p>Transcription is off. Continue with manual notes.</p>
+    </section>
+  ),
+};
+
 export const VisitConsent: Story = {
   render: () => (
     <Card>
