@@ -6,10 +6,16 @@ import { DataSource } from 'typeorm';
 import { SETTINGS, type Settings } from '../settings';
 import { SpeechLink, type Speech } from './speech-link';
 
-export type Speaker = 'patient' | 'practitioner';
+export type Speaker = 'patient' | 'practitioner' | 'room';
 export type Turn = { speaker: Speaker; text: string; voice?: string };
 export const statuses = ['starting', 'listening', 'unavailable'] as const;
-export const openWindow = `a.status='in_progress' AND a.terms->>'mode'='video'
+export const roomNotices = ['room-local-v1', 'room-oak-astra-v1'] as const;
+export type RoomNotice = (typeof roomNotices)[number];
+export function roomNotice(settings: Settings) {
+  if (!settings.scribe || !settings.video) return;
+  return settings.providers ? roomNotices[1] : roomNotices[0];
+}
+export const openWindow = `a.status='in_progress' AND a.terms->>'mode' IN ('video','in_person')
   AND a.video_ended_at IS NULL AND (a.video_started_at IS NULL
     OR a.video_started_at > clock_timestamp() - interval '60 minutes')`;
 type Active = Speech & {
@@ -90,7 +96,7 @@ export class Scribe implements OnModuleDestroy {
     try {
       await this.db.transaction(async (tx) => {
         const [row] = await tx.query(
-          `SELECT a.video_id FROM appointments a WHERE a.id=$1 AND a.arrival_id=$2 AND a.${consent}='granted' AND a.video_started_at IS NOT NULL AND ${openWindow} FOR UPDATE`,
+          `SELECT a.video_id, a.terms->>'mode' AS mode FROM appointments a WHERE a.id=$1 AND a.arrival_id=$2 AND a.${consent}='granted' AND a.video_started_at IS NOT NULL AND ${openWindow} FOR UPDATE`,
           [id, arrival],
         );
         if (!row?.video_id) return;
@@ -153,7 +159,9 @@ export class Scribe implements OnModuleDestroy {
           }
           const { speaker, text, final, voice } = msg;
           if (
-            !['patient', 'practitioner'].includes(speaker) ||
+            (row.mode === 'in_person'
+              ? speaker !== 'room'
+              : !['patient', 'practitioner'].includes(speaker)) ||
             typeof text !== 'string' ||
             text.length > 1024
           )
@@ -164,7 +172,12 @@ export class Scribe implements OnModuleDestroy {
             if (session.turns.length > 240) session.turns.shift();
           } else session.partial[speaker] = text;
         });
-        child.send({ ...scribe, token, speechKey: this.config.providers?.speech });
+        child.send({
+          ...scribe,
+          token,
+          shared: row.mode === 'in_person',
+          speechKey: this.config.providers?.speech,
+        });
       });
     } catch {
       this.stop(id);

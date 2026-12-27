@@ -48,7 +48,9 @@ try {
     const { SCRIBE_MODEL_DIR, PATIENT_WAV, CLINICIAN_WAV } = process.env;
     if (SCRIBE_MODEL_DIR && (!PATIENT_WAV || !CLINICIAN_WAV))
       throw Error('Provide two synthetic WAVs');
-    await exercise({ ...env, SCRIBE_MODEL_DIR, PATIENT_WAV, CLINICIAN_WAV });
+    const inputs = { ...env, SCRIBE_MODEL_DIR, PATIENT_WAV, CLINICIAN_WAV };
+    await exercise(inputs);
+    if (SCRIBE_MODEL_DIR) await exercise(inputs, true);
   } else {
     const child = spawn(
       process.execPath,

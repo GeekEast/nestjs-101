@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { api, isolatedDatabase } from '../../../test/dist/support.js';
 
-export async function exercise(env) {
+export async function exercise(env, onsite = false) {
   let cleanup;
   const { config, cleanups, db } = await isolatedDatabase(
     { after: (fn) => (cleanup = fn) },
@@ -107,7 +107,9 @@ export async function exercise(env) {
       password: config.passwords.doctor,
     });
     const catalogue = await p.call('/care-catalogue', undefined, 200);
-    const video = catalogue.services[0].options.find((option) => option.mode === 'video');
+    const video = catalogue.services[0].options.find(
+      (option) => option.mode === (onsite ? 'in_person' : 'video'),
+    );
     const [slot] = await p.call(
       '/slots?doctorId=' + doctor.id + '&optionId=' + video.id,
       undefined,
@@ -119,6 +121,51 @@ export async function exercise(env) {
       optionId: video.id,
       quote: video.quote,
     });
+    if (onsite) {
+      await p.page.goto(origin + '/patient');
+      await p.click('Check in at practice');
+      await p.page.getByRole('dialog').getByText(video.location.address).waitFor();
+      await p.click('Yes, I’m here');
+      await p.page.getByText(/Please take a seat/).waitFor();
+      await d.page.goto(origin + '/clinician?view=waiting');
+      await d.click('Call from reception');
+      await p.page.getByText(/Please meet your clinician/).waitFor();
+      await d.click('Start consultation');
+      await d.click('Ask for consent');
+      await p.page.getByText(/One microphone on the clinician/).waitFor();
+      assert.equal(await d.button('Start microphone').count(), 0);
+      await p.click('Allow AI notes');
+      await d.click('Start microphone');
+      await d.page
+        .getByRole('list', { name: 'Latest speech' })
+        .getByText('Room', { exact: true })
+        .first()
+        .waitFor();
+      await d.click('Prepare SOAP worksheet');
+      assert.match(
+        await d.page.getByLabel('Review draft').inputValue(),
+        /Room .*Subjective.*Objective.*Assessment.*Plan/s,
+      );
+      assert.equal(await p.page.getByText('Live transcript').count(), 0);
+      await p.click('Withdraw consent');
+      await d.page.waitForFunction(() => window.disconnected());
+      assert.equal(await d.page.getByLabel('Review draft').count(), 0);
+      await d.page
+        .getByLabel('Internal notes', { exact: true })
+        .fill('Synthetic manual review');
+      await d.page
+        .getByLabel('Consultation summary', { exact: true })
+        .fill('Synthetic summary');
+      await d.click('Save draft');
+      await d.click('Complete consultation');
+      await d.click('Yes, complete consultation');
+      await p.page.getByText('Consultation complete', { exact: true }).waitFor();
+      assert.equal((await db.query('SELECT * FROM invoices')).length, 1);
+      console.log(
+        'In-person check-in, single room mic, withdrawal, manual completion and one invoice verified.',
+      );
+      return;
+    }
     const path = '/appointments/' + visit.id + '/video/';
     const arrival = await p.call('/appointments/' + visit.id + '/check-in', {
       expectedVersion: 1,

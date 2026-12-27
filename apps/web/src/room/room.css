@@ -70,6 +70,17 @@
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
+.room-site {
+  display: block;
+  margin-top: 6px;
+  font-size: 1rem;
+}
+.room-site small {
+  display: block;
+  margin-top: 4px;
+  color: var(--color-muted);
+  font-weight: 400;
+}
 .arrival strong {
   grid-row: span 2;
   font-size: 1.18rem;

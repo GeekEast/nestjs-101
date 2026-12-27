@@ -2,6 +2,15 @@
 
 Use synthetic participants and test media only. No hosted project or public ingress is required. The [decision](../decisions/0037-video-consultations.md) explains session and room lifetimes.
 
+## In-person consultations
+
+1. Book **In person** and check the practice address. Select **Check in at practice** and confirm arrival. The clinician selects **Call from reception** at the matching site, meets the patient and starts the visit.
+2. Use separate devices or browser windows. The clinician can ask for consent once. The patient chooses on their own portal. Declining, ignoring or withdrawing still allows manual care. No patient media device is needed.
+3. With a grant, choose **Start microphone** on the clinician device. Keep that tab visible. Use synthetic English speech. Stop the microphone before others enter. Restart explicitly to resume. The private Preview transcribes locally and can prepare a SOAP worksheet from excerpts. It cannot separate voices. Provider-enabled Dev uses temporary voice clusters and evidence-linked SOAP drafts. Check speaker attribution manually.
+4. Stop the microphone before reviewing. Edit and append only reviewed text to internal notes. Withdraw on the patient device or select **End AI notes** to clear unsaved suggestions. Check that no further speech appears. The clinician saves notes, writes the patient summary and completes the visit. Verify history and billing from the patient portal.
+
+Run the synthetic speech exercise below to cover both video and the room microphone. Never put private Dev credentials into Preview.
+
 ## Rehearse AI notes consent
 
 When the badge says **Demo only**, no worker joins the call. No recording, transcription or generated notes are involved.

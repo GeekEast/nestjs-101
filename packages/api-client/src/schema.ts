@@ -791,7 +791,7 @@ export interface components {
       /** Format: uuid */
       arrivalId: string;
       /** @enum {string} */
-      notice: 'demo-v1' | 'local-v1' | 'oak-astra-v1';
+      notice: 'demo-v1' | 'local-v1' | 'oak-astra-v1' | 'room-local-v1' | 'room-oak-astra-v1';
     };
     Credentials: {
       /** @example doctor */
@@ -825,6 +825,7 @@ export interface components {
     };
     DraftSection: {
       heading: string;
+      roomSources?: components['schemas']['RoomTurn'][];
       sources: components['schemas']['TranscriptTurn'][];
       text: string;
     };
@@ -1030,6 +1031,7 @@ export interface components {
        * @enum {string}
        */
       localConsent?: 'unrequested' | 'requested' | 'granted' | 'declined' | 'withdrawn';
+      location?: components['schemas']['CareLocation'];
       name: string;
       noteTemplates?: components['schemas']['TemplateOption'][];
       partial?: components['schemas']['TranscriptTurn'][];
@@ -1046,6 +1048,14 @@ export interface components {
        */
       providerConsent?: 'unrequested' | 'requested' | 'granted' | 'declined' | 'withdrawn';
       reason?: string;
+      /** @enum {string} */
+      roomConsent?: 'unrequested' | 'requested' | 'granted' | 'declined' | 'withdrawn';
+      /** @enum {string} */
+      roomMic?: 'ready' | 'open' | 'ended';
+      /** @enum {string} */
+      roomNotice?: 'room-local-v1' | 'room-oak-astra-v1';
+      roomPartial?: components['schemas']['RoomTurn'][];
+      roomTurns?: components['schemas']['RoomTurn'][];
       /**
        * @description Demo consent only. Never authorizes media processing.
        * @enum {string}
@@ -1058,6 +1068,12 @@ export interface components {
       turns?: components['schemas']['TranscriptTurn'][];
       /** @enum {string} */
       video?: 'ready' | 'open' | 'ended';
+    };
+    RoomTurn: {
+      /** @enum {string} */
+      speaker: 'room';
+      text: string;
+      voice?: string;
     };
     SaveIntake: {
       /** @enum {string} */
@@ -1145,6 +1161,11 @@ export interface components {
     VideoTicket: {
       /** Format: uuid */
       arrivalId: string;
+      /**
+       * @description Required only for the clinician shared microphone during an in-person visit.
+       * @enum {string}
+       */
+      roomNotice?: 'room-local-v1' | 'room-oak-astra-v1';
     };
     VisitRecord: {
       /** Format: date-time */

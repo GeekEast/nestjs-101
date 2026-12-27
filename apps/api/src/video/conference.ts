@@ -5,7 +5,7 @@ export abstract class VideoConferencePort {
   abstract createRoom(room: string): Promise<void>;
   abstract issueJoinCredentials(
     room: string,
-    role: 'patient' | 'practitioner',
+    role: 'patient' | 'practitioner' | 'room',
   ): Promise<{ serverUrl: string; token: string }>;
   abstract closeRoom(room: string): Promise<void>;
 }
@@ -30,7 +30,7 @@ export class LiveKitAdapter implements VideoConferencePort {
     });
   }
 
-  async issueJoinCredentials(room: string, role: 'patient' | 'practitioner') {
+  async issueJoinCredentials(room: string, role: 'patient' | 'practitioner' | 'room') {
     const grant = new AccessToken(this.options.key, this.options.secret, {
       identity: role,
       ttl: 60,
@@ -38,9 +38,12 @@ export class LiveKitAdapter implements VideoConferencePort {
     grant.addGrant({
       room,
       roomJoin: true,
-      canSubscribe: true,
+      canSubscribe: role !== 'room',
       canPublish: true,
-      canPublishSources: [TrackSource.CAMERA, TrackSource.MICROPHONE],
+      canPublishSources:
+        role === 'room'
+          ? [TrackSource.MICROPHONE]
+          : [TrackSource.CAMERA, TrackSource.MICROPHONE],
       canPublishData: false,
     });
     return { serverUrl: this.options.wsUrl, token: await grant.toJwt() };

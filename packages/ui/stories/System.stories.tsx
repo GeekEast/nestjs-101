@@ -20,6 +20,36 @@ import './stories.css';
 export default { title: 'CareFlow/System' } satisfies Meta;
 type Story = StoryObj;
 
+export const InPersonVisit: Story = {
+  render: () => (
+    <Page title="Waiting room">
+      <Card>
+        <Badge>In person</Badge>
+        <h2 className="cf-heading">Your clinician is ready</h2>
+        <p>Harbour Practice · 10 Example Street, Sydney</p>
+        <p>Please meet your clinician at reception.</p>
+      </Card>
+      <Card>
+        <h2 className="cf-heading">Room microphone</h2>
+        <Badge>Consent given</Badge>
+        <p>Microphone off. Only start when everyone in the room agrees.</p>
+        <Button>Start microphone</Button>
+      </Card>
+      <Card>
+        <h2 className="cf-heading">Live transcript</h2>
+        <p>
+          <strong>Room mic · 1-S1</strong> How long has it been?
+        </p>
+        <p>
+          <strong>Room mic · 1-S2</strong> Since yesterday.
+        </p>
+        <Button variant="secondary">Create SOAP draft</Button>
+      </Card>
+      <Alert tone="warning">Transcription is off. Continue with manual notes.</Alert>
+    </Page>
+  ),
+};
+
 export const VisitNoteReview: Story = {
   render: () => (
     <Page title="Visit notes">

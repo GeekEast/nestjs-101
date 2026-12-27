@@ -29,6 +29,7 @@ Use these terms in discussions, DTOs and reviews. [The ontology](ontology.md) re
 | Checkout attempt | A server-issued reservation shared by Stripe Sandbox retries until verified expiry or settlement. It excludes simulated payment while active. | `invoices.stripe_attempt` |
 | Payment or refund | A conditional change to one invoice's status. Refunds apply only to simulated payments. No payment ledger or insurer claim is submitted. | `pending → paid → refunded` |
 | Video session | A two-person media room attached to an active video appointment. Leaving is reversible. Ending the room does not complete the visit. | `appointments.video_id` |
+| Room microphone | A single clinician-controlled audio publisher for in-person note taking. The room has a listener but no patient media participant. | `room-local-v1`, `room-oak-astra-v1` |
 | AI notes demo consent | A patient choice about a simulated transcription and drafting request for one active video visit. It grants no media access. | `appointments.scribe_demo_v1` |
 | Local speech consent | A separate, single-video decision to let an automated listener transcribe the two microphones on the private server. | `appointments.scribe_local_v1` |
 | Provider consent | A separate choice for this video to send microphone audio to Speechmatics AU and allow clinician-requested drafting from final speech with OpenAI. | `appointments.scribe_provider_v1` |

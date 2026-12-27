@@ -3,7 +3,7 @@ import type { components } from '@careflow/api-client';
 import { Badge, Button } from '@careflow/ui';
 
 type Entry = components['schemas']['RoomEntry'];
-type Turn = components['schemas']['TranscriptTurn'];
+type Turn = components['schemas']['TranscriptTurn'] | components['schemas']['RoomTurn'];
 type Draft = components['schemas']['NoteDraft'];
 
 function label(turn: Turn, provider: boolean) {
@@ -11,7 +11,7 @@ function label(turn: Turn, provider: boolean) {
   if (!provider) return name;
   return name + ' mic' + (turn.voice ? ' · ' + turn.voice : '');
 }
-const speakerName = { patient: 'Patient', practitioner: 'Clinician' };
+const speakerName = { room: 'Room', patient: 'Patient', practitioner: 'Clinician' };
 
 // Extract complete utterances with TextRank. Keep the original words and order,
 // including negations. A recognizer error still needs clinician correction.
@@ -64,16 +64,17 @@ export function VisitNotes({
   const [failed, setFailed] = useState(false);
   const currentRequest = useRef<AbortController | undefined>(undefined);
   useEffect(() => () => currentRequest.current?.abort(), []);
-  const cloud = !!entry.providerConsent;
+  const cloud = !!entry.providerConsent || entry.roomNotice === 'room-oak-astra-v1';
+  const shared = !!entry.roomNotice;
   const template = entry.noteTemplates?.[0];
-  const turns = entry.turns ?? [];
+  const turns = entry.roomTurns ?? entry.turns;
   if (
-    (entry.providerConsent ?? entry.localConsent) !== 'granted' ||
+    (entry.roomConsent ?? entry.providerConsent ?? entry.localConsent) !== 'granted' ||
     entry.scribeStatus !== 'listening' ||
-    !entry.turns
+    !turns
   )
     return null;
-  const current = [...turns.slice(-6), ...(entry.partial ?? [])];
+  const current = [...turns.slice(-6), ...(entry.roomPartial ?? entry.partial ?? [])];
   const prepare = async () => {
     setAdded(false);
     if (cloud) {
@@ -98,6 +99,14 @@ export function VisitNotes({
       }
       return;
     }
+    if (shared) {
+      setReview(
+        [highlights(turns, 'room'), 'Subjective', 'Objective', 'Assessment', 'Plan'].join(
+          '\n\n',
+        ),
+      );
+      return;
+    }
     setReview(
       [highlights(turns, 'patient'), highlights(turns, 'practitioner')]
         .filter(Boolean)
@@ -114,7 +123,9 @@ export function VisitNotes({
       <p>
         {cloud
           ? 'Voice numbers are local to each microphone connection. They do not identify people.'
-          : 'Labels follow the microphone.'}{' '}
+          : shared
+            ? 'One room microphone. Local transcription cannot distinguish speakers.'
+            : 'Labels follow the microphone.'}{' '}
         Check who spoke, names, numbers and medical terms.
       </p>
       {!current.length ? (
@@ -131,8 +142,10 @@ export function VisitNotes({
       )}
       <p>
         {cloud
-          ? `The ${template?.title ?? 'note'} template sends up to 240 recent, finished speech segments to OpenAI. Review before ending video.`
-          : 'Drafts select up to three finished statements per microphone from the last 240. Review before ending video.'}
+          ? `The ${template?.title ?? 'note'} template sends up to 240 recent, finished speech segments to OpenAI. Review before ending ${shared ? 'AI notes' : 'video'}.`
+          : shared
+            ? 'Use selected speech to fill out a SOAP worksheet. Check who said each statement and remove the excerpts before saving.'
+            : 'Drafts select up to three finished statements per microphone from the last 240. Review before ending video.'}
       </p>
       {failed && (
         <p role="alert">
@@ -149,7 +162,9 @@ export function VisitNotes({
             ? 'Preparing draft…'
             : cloud
               ? `Create ${template?.title ?? 'note'} draft`
-              : 'Create draft'}
+              : shared
+                ? 'Prepare SOAP worksheet'
+                : 'Create draft'}
         </Button>
       ) : (
         <>
@@ -163,11 +178,11 @@ export function VisitNotes({
               {evidence.sections.map((section) => (
                 <div key={section.heading}>
                   <strong>{section.heading}</strong>
-                  {!section.sources.length ? (
+                  {!(section.roomSources ?? section.sources).length ? (
                     <p>No supporting speech.</p>
                   ) : (
                     <ul>
-                      {section.sources.map((s, i) => (
+                      {(section.roomSources ?? section.sources).map((s, i) => (
                         <li key={i}>
                           {label(s, true)} — {s.text}
                         </li>

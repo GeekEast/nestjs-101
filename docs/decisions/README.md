@@ -49,3 +49,4 @@ Keep accepted history. Record a replacement in a new [decision](template.md) and
 | 0041 | [Share ephemeral speech across private Dev replicas](0041-dev-speech.md) | Accepted |
 | 0042 | [Advertise two private ICE paths for Dev speech](0042-dev-ice.md) | Accepted |
 | 0043 | [Separate provider consent from local speech and resolve note templates on the server](0043-template-notes.md) | Accepted |
+| 0044 | [Use a consent-bound shared microphone for in-person visits](0044-in-person-notes.md) | Accepted |
