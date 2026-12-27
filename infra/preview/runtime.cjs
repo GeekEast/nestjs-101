@@ -5,6 +5,9 @@ const secret = readFileSync('/keys/password', 'utf8').trim();
 const env = process.env;
 env.DATABASE_URL = 'postgres://postgres:' + secret + '@127.0.0.1:5432/postgres';
 if (env.PREVIEW_ROLE === 'api') {
+  if (env.PREVIEW_HOST) {
+    env.PREVIEW_MEDIA_KEY = createHmac('sha256', secret).update('preview-media').digest('hex');
+  }
   for (const key of ['JWT_SECRET', 'DOCTOR_PASSWORD', 'SECOND_PASSWORD', 'DESK_PASSWORD', 'ADMIN_PASSWORD'])
     env[key] = createHmac('sha256', secret).update(key).digest('hex');
   if (env.PREVIEW_DOCTOR_PASSWORD !== undefined) {
