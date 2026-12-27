@@ -29,6 +29,16 @@ nodeSelector:
   kubernetes.io/arch: amd64
 volumes:
   - name: trust
+    {{- if .mediaTrust }}
+    projected:
+      sources:
+        - configMap: {name: careflow-rds-ca}
+        - secret:
+            name: careflow-api-synced
+            optional: true
+            items: [{key: LIVEKIT_CERT, path: livekit.pem}]
+    {{- else }}
     configMap:
       name: careflow-rds-ca
+    {{- end }}
 {{- end }}

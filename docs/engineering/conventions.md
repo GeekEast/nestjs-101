@@ -52,6 +52,8 @@ Start with [architecture principles](architecture-principles.md), [API design](a
 
 ## Video consultations
 
+- For the private Dev experiment, separate the external signalling path from authenticated internal HTTPS room management. Project the public leaf only to the API and keep media credentials out of Git, Terraform, Preview and Web. Follow the [activation and rollback procedure](../runbooks/media.md#livekit-activation). Verify decoded frames and audio energy in both directions before reporting a call as working.
+
 - Keep the [Dev media pool](../decisions/0038-media-pool.md) isolated from business workloads. Require an explicit activation review, one private endpoint per media server and a verified drain before upgrades. Run the [media checks](../runbooks/media.md) when changing either chart, operator wiring or transport policy.
 - Follow [ADR 0037](../decisions/0037-video-consultations.md). Self-host locally and keep the hosted option configuration-driven. Supply management and browser origins separately through Nest. Use one LiveKit adapter for both. Isolate SDK imports to the media adapter and Web video feature.
 - Authorize the verified portal, participant, active video booking and current arrival on the server. Grant microphone and camera publishing only for that room. Keep signing secrets on the server and join credentials in memory. Never log tokens, media or patient names.

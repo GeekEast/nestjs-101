@@ -1,6 +1,6 @@
 # Dev media platform
 
-[ADR 0038](../decisions/0038-media-pool.md) separates infrastructure from activation. This stage leaves the [local video lab](video.md) intact. It does not route any Dev calls. Never use real patient data.
+[ADR 0038](../decisions/0038-media-pool.md) separates infrastructure from activation. The default bootstrap routes no Dev calls. Use synthetic data only. Install OpenSSL alongside Helm for the ephemeral certificate checks.
 
 ## Before provisioning
 
@@ -68,10 +68,39 @@ To withdraw access, revoke the dedicated ICE grant, remove the Ingress from desi
 
 ## LiveKit activation
 
+Perform this private experiment only after approval of the plan, node costs and credential changes. Check the selected Region and verify both Dev promotions, including the API trust projection and Web signalling policy. Keep the operator context, temporary manifests and verified ICE IP outside Git. Use an authenticated Dev profile with endpoint overrides disabled. Do not enable shell tracing.
+
+1. Require zero replicas, no pending room closures and a verified operator-owned RTC Ingress. Match both proxy names and tags to the online peers and set `ICE` to the current IPv4 of the dedicated ICE proxy. Recheck it after proxy replacement.
+2. Run the following from the workspace root. The first command seeds the empty media container once. It creates or verifies an exact media Secret without changing the API. Never overwrite an unexpected Secret.
+
+```sh
+export AWS_IGNORE_CONFIGURED_ENDPOINT_URLS=true
+pnpm exec node scripts/platform/media-credentials.mjs prepare "$CTX"
+terraform -chdir=infra/media output -json platform | pnpm exec node scripts/platform/media.mjs --private-transport --activate "$ICE" > "$PRIVATE/active.yaml"
+kubectl --context "$CTX" diff --server-side --field-manager=careflow-media-bootstrap -f "$PRIVATE/active.yaml"
+```
+
+3. Review the diff for exactly one server and the expected address. Apply the reviewed bootstrap with the same field manager. Wait for Argo sync, two ready containers and one endpoint per Service. Verify that the private WSS host does not forward the room management path.
+4. Run the following to add just the video fields using a conditional secret version promotion. Wait for External Secrets to reconcile before verification. Restart the API only after verification succeeds. Check all replicas and deployment events.
+
+```sh
+pnpm exec node scripts/platform/media-credentials.mjs enable "$CTX"
+kubectl --context "$CTX" -n careflow annotate externalsecret careflow-api force-sync="$(date +%s)" --overwrite
+pnpm exec node scripts/platform/media-credentials.mjs verify "$CTX"
+kubectl --context "$CTX" -n careflow rollout restart deployment/careflow-api
+kubectl --context "$CTX" -n careflow rollout status deployment/careflow-api
+```
+
+5. Follow the [portal exercise](video.md) using the separate Dev URLs. Use virtual capture devices for the automated test. Record only aggregate WebRTC statistics. Verify the remote tracks in both directions and end the video separately from the consultation. Repeat on a second network before wider use.
+
+Keep the server key, TLS private key and all join credentials out of diagnostics. Before the 180-day certificate expires, drain and disable, scale to zero, stage a replacement signing pair and leaf in the private media secret, replace the matched Kubernetes Secret and repeat preparation and verification. Retain the previous version until both sides pass. The operator owns rotation. No controller has permission to import the media secret into Preview.
+
 Before increasing replicas, review private security group rules, Tailscale grants and a dedicated signing secret. The server requires Secret `careflow-livekit` key `keys` in the media namespace. Keep it out of Terraform and PR workloads. Scope access to the specific media server. Provide trusted HTTPS for management and WSS for browser signalling. Keep TCP 7880 separate from TCP 7881 and UDP 7882. Neither internal Service exposes a public listener.
 
 The tentative ICE address is the private media proxy IPv4 address. The Helm guard checks range only. Verify current ownership and direct versus relayed connectivity. A single active server requires a stable mapping to that same server. Check both browsers' selected ICE pairs, audio energy and decoded video on two networks, UDP loss and TCP recovery, rejected unauthorized access, proxy restarts, node turnover and reconnection. A failed test blocks rollout. Do not open public ports as a fallback.
 
 ## Rollback
 
-Stop new admissions, drain rooms and outstanding closes before restoring the prior provider. Revert replicas to zero in Git, verify no Pod and wait for NodeClaim removal. If retiring the stack, stop reconciliation of both applications before explicitly removing owned resources. Delete the workload and Services first, then the empty pool, NodeClass and namespace. Confirm no instances or ENIs remain before separately reviewing destruction of the media root. Preserve the cluster and the application delivery roots.
+For a planned rollback drain first, run the credential helper with `disable`, resync the API secret and confirm the video keys are gone before restarting the API. This removes only matching fields. If the source or certificate is unavailable, review the current and prior API versions privately and remove only the activation fields without reverting unrelated edits. Reapply the reviewed `--private-transport` bootstrap without `--activate` to return to zero and retain the proxies. Do not scale a reconciled Deployment directly.
+
+Stop new admissions, drain rooms and outstanding closes before restoring the prior provider. Verify no Pod and wait for NodeClaim removal. If retiring the stack, stop reconciliation of both applications before explicitly removing owned resources. Delete the workload and Services first, then the empty pool, NodeClass and namespace. Confirm no instances or ENIs remain before separately reviewing destruction of the media root. Preserve the cluster and the application delivery roots.

@@ -28,7 +28,7 @@ spec:
       labels:
         app: careflow-{{ $role }}
     spec:
-      {{- include "careflow.pod" $ | nindent 6 }}
+      {{- include "careflow.pod" (dict "mediaTrust" (and (eq $role "api") $.Values.syncedSecrets)) | nindent 6 }}
       serviceAccountName: careflow-{{ $role }}
       containers:
         - name: {{ $role }}

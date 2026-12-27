@@ -115,9 +115,10 @@ resource "aws_vpc_security_group_egress_rule" "https" {
 # The tailnet grant controls external clients, not access within this group.
 resource "aws_vpc_security_group_ingress_rule" "transport" {
   for_each = {
-    signal  = { protocol = "tcp", port = 7880 }
-    ice_tcp = { protocol = "tcp", port = 7881 }
-    ice_udp = { protocol = "udp", port = 7882 }
+    management = { protocol = "tcp", port = 8443 }
+    signal     = { protocol = "tcp", port = 7880 }
+    ice_tcp    = { protocol = "tcp", port = 7881 }
+    ice_udp    = { protocol = "udp", port = 7882 }
   }
   description                  = "Cluster to private media ${each.key}"
   security_group_id            = aws_security_group.media.id
@@ -125,6 +126,13 @@ resource "aws_vpc_security_group_ingress_rule" "transport" {
   ip_protocol                  = each.value.protocol
   from_port                    = each.value.port
   to_port                      = each.value.port
+}
+
+# Operator-owned. No version in state and no read permission for the node or ESO.
+resource "aws_secretsmanager_secret" "livekit" {
+  name                    = "/careflow/dev/livekit"
+  recovery_window_in_days = 7
+  tags                    = { Environment = "dev", Application = "careflow" }
 }
 
 output "platform" {
