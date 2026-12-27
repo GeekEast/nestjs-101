@@ -438,6 +438,17 @@ export class VideoVisit1780000000013 implements MigrationInterface {
   }
 }
 
+export class ScribeDemo1780000000014 implements MigrationInterface {
+  async up(q: QueryRunner) {
+    // Keep the rehearsal separate from any future permission to process audio.
+    await q.query(`ALTER TABLE appointments ADD COLUMN scribe_demo_v1 text
+      CHECK (scribe_demo_v1 IN ('requested','granted','declined','withdrawn'))`);
+  }
+  async down(q: QueryRunner) {
+    await q.query('ALTER TABLE appointments DROP COLUMN scribe_demo_v1');
+  }
+}
+
 export function databaseOptions(url: string) {
   return {
     type: 'postgres' as const,
@@ -458,6 +469,7 @@ export function databaseOptions(url: string) {
       HybridBooking1780000000011,
       PracticeDiscovery1780000000012,
       VideoVisit1780000000013,
+      ScribeDemo1780000000014,
     ],
     poolSize: 5,
     connectTimeoutMS: 3000,

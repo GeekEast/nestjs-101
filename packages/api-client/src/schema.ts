@@ -240,6 +240,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/appointments/{id}/scribe-consent': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['RoomController_consent'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/appointments/{id}/start': {
     parameters: {
       query?: never;
@@ -753,6 +769,14 @@ export interface components {
       status: 'open' | 'paid' | 'expired';
       url?: string;
     };
+    ConsentChoice: {
+      /** @enum {string} */
+      action: 'request' | 'grant' | 'decline' | 'withdraw';
+      /** Format: uuid */
+      arrivalId: string;
+      /** @enum {string} */
+      notice: 'demo-v1';
+    };
     Credentials: {
       /** @example doctor */
       handle: string;
@@ -979,6 +1003,11 @@ export interface components {
        */
       prescription?: 'none' | 'pending' | 'approved' | 'declined';
       reason?: string;
+      /**
+       * @description Demo consent only. Never authorizes media processing.
+       * @enum {string}
+       */
+      scribeConsent?: 'unrequested' | 'requested' | 'granted' | 'declined' | 'withdrawn';
       /** Format: date-time */
       startsAt: string;
       /** @enum {string} */
@@ -1547,6 +1576,41 @@ export interface operations {
         };
       };
       /** @description Appointment changed or the new time is unavailable */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  RoomController_consent: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
+        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-clinic'?: 'north' | 'south';
+      };
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ConsentChoice'];
+      };
+    };
+    responses: {
+      /** @description Demo choice recorded or already current. */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Stale arrival, closed visit or invalid transition. */
       409: {
         headers: {
           [name: string]: unknown;

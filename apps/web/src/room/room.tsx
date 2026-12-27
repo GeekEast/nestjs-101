@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { createApiClient, type components } from '@careflow/api-client';
-import { Alert, Button, Dialog, Skeleton } from '@careflow/ui';
+import { Alert, Badge, Button, Dialog, Skeleton } from '@careflow/ui';
 import { ArrowLeft, ArrowRight, RefreshCw } from 'lucide-react';
 import { currentPortal, type Session } from '../patient/identity';
 import { BillingLink } from '../patient/billing';
@@ -11,7 +11,14 @@ import './room.css';
 
 type Entry = components['schemas']['RoomEntry'];
 type ReviewAction = 'request' | 'approved' | 'declined';
-type Action = ReviewAction | 'call' | 'leave' | 'start' | 'notes' | 'complete';
+const scribeActions = {
+  askScribe: 'request',
+  allowScribe: 'grant',
+  declineScribe: 'decline',
+  withdrawScribe: 'withdraw',
+} as const;
+type Action =
+  ReviewAction | keyof typeof scribeActions | 'call' | 'leave' | 'start' | 'notes' | 'complete';
 type Notice = { tone: 'warning' | 'success'; text: string };
 const api = createApiClient(currentPortal);
 const zone = 'Australia/Sydney';
@@ -55,6 +62,88 @@ function Details({ entry }: { entry: Entry }) {
       </strong>
       <time dateTime={entry.startsAt}>{slot.format(new Date(entry.startsAt))}</time>
       <span>Checked in at {clock.format(new Date(entry.arrivedAt))}</span>
+    </div>
+  );
+}
+
+function ScribeConsent({
+  entry,
+  patient,
+  disabled,
+  failed,
+  submit,
+}: {
+  entry: Entry;
+  patient: boolean;
+  disabled: boolean;
+  failed: boolean;
+  submit: (action: keyof typeof scribeActions) => void;
+}) {
+  const state = entry.scribeConsent;
+  if (!state) return null;
+  const messages = {
+    unrequested:
+      'Ask the patient once during this video visit. You can continue without a response.',
+    requested: patient
+      ? 'Your clinician is asking to use AI to transcribe this visit and draft notes for their review. Your care is the same either way. You can withdraw during the visit.'
+      : 'Waiting for the patient’s choice. You can continue the consultation.',
+    granted: patient
+      ? 'You allowed AI notes for this visit only. You can withdraw until the video visit ends.'
+      : 'The patient allowed AI notes for this visit only.',
+    declined: patient
+      ? 'You declined. Your visit continues as usual.'
+      : 'The patient declined. Continue with manual notes.',
+    withdrawn: patient
+      ? 'You withdrew consent. Your visit continues as usual.'
+      : 'The patient withdrew consent. Continue with manual notes.',
+  };
+  return (
+    <div aria-live="polite" aria-atomic="true">
+      {!(patient && state === 'unrequested') && (
+        <div className="room-review room-consent">
+          <h3>
+            AI visit notes <Badge>Demo only</Badge>
+          </h3>
+          <p>
+            {failed
+              ? 'Consent status unavailable. Refresh to check the latest choice.'
+              : messages[state]}
+          </p>
+          <p>This demo saves the choice only. No audio is recorded or transcribed.</p>
+          {!failed && !patient && state === 'unrequested' && (
+            <Button variant="secondary" disabled={disabled} onClick={() => submit('askScribe')}>
+              Ask for consent
+            </Button>
+          )}
+          {!failed && patient && state === 'requested' && (
+            <div className="room-actions">
+              <Button
+                variant="secondary"
+                disabled={disabled}
+                onClick={() => submit('allowScribe')}
+              >
+                Allow AI notes
+              </Button>
+              <Button
+                variant="secondary"
+                disabled={disabled}
+                onClick={() => submit('declineScribe')}
+              >
+                Decline
+              </Button>
+            </div>
+          )}
+          {!failed && patient && state === 'granted' && (
+            <Button
+              variant="secondary"
+              disabled={disabled}
+              onClick={() => submit('withdrawScribe')}
+            >
+              Withdraw consent
+            </Button>
+          )}
+        </div>
+      )}
     </div>
   );
 }
@@ -284,6 +373,15 @@ export function WaitingRoom({
             });
           case 'request':
             return api.POST('/appointments/{id}/prescription', { params, signal });
+          case 'askScribe':
+          case 'allowScribe':
+          case 'declineScribe':
+          case 'withdrawScribe':
+            return api.POST('/appointments/{id}/scribe-consent', {
+              params,
+              signal,
+              body: { ...body, action: scribeActions[action], notice: 'demo-v1' },
+            });
           case 'approved':
           case 'declined':
             return api.POST('/appointments/{id}/prescription/decision', {
@@ -459,6 +557,15 @@ export function WaitingRoom({
           )}
           {current && current.phase !== 'in_progress' && leave(current)}
           {current?.phase === 'in_progress' && (
+            <ScribeConsent
+              entry={current}
+              patient
+              disabled={disabled}
+              failed={failed}
+              submit={(action) => void act(action, current)}
+            />
+          )}
+          {current?.phase === 'in_progress' && (
             <PrescriptionReview
               key={current.arrivalId}
               entry={current}
@@ -496,6 +603,15 @@ export function WaitingRoom({
                     refresh={refresh}
                   />
                 ))}
+              {active.phase === 'in_progress' && (
+                <ScribeConsent
+                  entry={active}
+                  patient={false}
+                  disabled={disabled}
+                  failed={failed}
+                  submit={(action) => void act(action, active)}
+                />
+              )}
               <RoomIntake
                 key={active.intakeRevision}
                 entry={active}

@@ -1,6 +1,12 @@
 import {
   Body,
   Controller,
+  ConflictException,
+  ForbiddenException,
+  NotFoundException,
+  UnauthorizedException,
+  Req,
+  HttpCode,
   Inject,
   Get,
   Injectable,
@@ -10,16 +16,19 @@ import {
 } from '@nestjs/common';
 import {
   ApiCreatedResponse,
+  ApiCookieAuth,
+  ApiNoContentResponse,
+  ApiConflictResponse,
   ApiOkResponse,
   ApiProperty,
   ApiPropertyOptional,
   ApiTags,
 } from '@nestjs/swagger';
-import { IsInt, IsUUID, Min } from 'class-validator';
+import { Equals, IsIn, IsInt, IsUUID, Min } from 'class-validator';
 import { randomUUID } from 'node:crypto';
 import { SETTINGS, Settings } from '../settings';
 import { DataSource } from 'typeorm';
-import { Current, Needs, Roles } from '../access/access';
+import { Current, Needs, Roles, portalRole, SessionRequest } from '../access/access';
 import { Actor, Chart, RuleViolation, prescriptionStates } from '../appointments/domain';
 import { visit } from '../db/appointments';
 import { audit } from '../db/audit';
@@ -31,7 +40,34 @@ class CheckIn {
 class Arrival {
   @ApiProperty({ format: 'uuid' }) @IsUUID() arrivalId!: string;
 }
+const consentActions = ['request', 'grant', 'decline', 'withdraw'] as const;
+const consentStates = ['unrequested', 'requested', 'granted', 'declined', 'withdrawn'] as const;
+type ConsentState = (typeof consentStates)[number];
+class ConsentChoice extends Arrival {
+  @ApiProperty({ enum: [...consentActions] })
+  @IsIn(consentActions)
+  action!: (typeof consentActions)[number];
+  @ApiProperty({ enum: ['demo-v1'] })
+  @Equals('demo-v1')
+  notice!: 'demo-v1';
+}
+const transitions = {
+  request: ['unrequested', 'requested'],
+  grant: ['requested', 'granted'],
+  decline: ['requested', 'declined'],
+  withdraw: ['granted', 'withdrawn'],
+} as const;
+
+// Shared by the room read and the locked write. Preview has no media provider.
+const eligible = `a.status='in_progress' AND a.terms->>'mode'='video'
+  AND a.video_ended_at IS NULL AND (a.video_started_at IS NULL
+    OR a.video_started_at > clock_timestamp() - interval '60 minutes')`;
 class RoomEntry extends Arrival {
+  @ApiPropertyOptional({
+    enum: [...consentStates],
+    description: 'Demo consent only. Never authorizes media processing.',
+  })
+  scribeConsent?: ConsentState;
   @ApiPropertyOptional({ enum: ['ready', 'open', 'ended'] }) video?: 'ready' | 'open' | 'ended';
   @ApiPropertyOptional({
     enum: [...prescriptionStates],
@@ -56,11 +92,12 @@ export class ConsultationRoom {
     private readonly db: DataSource,
     @Inject(SETTINGS) private readonly settings: Settings,
   ) {}
-  async list(actor: Actor) {
+  async list(actor: Actor, portalSession: boolean) {
     const patient = actor.role === 'patient';
     const rows: (RoomEntry & { handle: string })[] = await this.db.query(
       `
      SELECT a.id,a.arrival_id AS "arrivalId",a."startsAt",a.arrived_at AS "arrivedAt",m.name,m.handle,
+       CASE WHEN $3::boolean AND ${eligible} THEN coalesce(a.scribe_demo_v1,'unrequested') END AS "scribeConsent",
        ${
          this.settings.video
            ? `CASE WHEN a.terms->>'mode'='video' THEN
@@ -77,15 +114,52 @@ export class ConsultationRoom {
      WHERE a.clinic=$1 AND a."${patient ? 'patientId' : 'doctorId'}"=$2 AND a.arrival_id IS NOT NULL
        AND a.status IN ('scheduled','in_progress')
      ORDER BY a.called_at NULLS LAST,a."startsAt",a.arrived_at,a.id`,
-      [actor.clinic, actor.id],
+      [actor.clinic, actor.id, portalSession],
     );
-    return rows.map(({ handle, reason, intakeRevision, prescription, video, ...row }) => ({
-      ...(video ? { video } : {}),
-      ...(prescription ? { prescription } : {}),
-      ...(reason ? { reason, intakeRevision } : {}),
-      ...row,
-      name: patient ? (sampleClinicians.get(handle)?.name ?? row.name) : row.name,
-    }));
+    return rows.map(
+      ({ handle, reason, intakeRevision, prescription, video, scribeConsent, ...row }) => ({
+        ...(scribeConsent ? { scribeConsent } : {}),
+        ...(video ? { video } : {}),
+        ...(prescription ? { prescription } : {}),
+        ...(reason ? { reason, intakeRevision } : {}),
+        ...row,
+        name: patient ? (sampleClinicians.get(handle)?.name ?? row.name) : row.name,
+      }),
+    );
+  }
+  async consent(actor: Actor, id: string, choice: ConsentChoice) {
+    const request = choice.action === 'request';
+    if (
+      request
+        ? actor.role !== 'practitioner' || !actor.claims.includes('consult')
+        : actor.role !== 'patient'
+    )
+      throw new ForbiddenException();
+    const [from, to] = transitions[choice.action];
+    await this.db.transaction(async (tx) => {
+      // Serialize decisions with video end and visit completion. Only a retry of
+      // the current result is safe. Never revive a declined or withdrawn choice.
+      const [row] = await tx.query(
+        `SELECT a.arrival_id,coalesce(a.scribe_demo_v1,'unrequested') AS state
+        FROM appointments a WHERE a.clinic=$1 AND a.id=$2 AND a."${request ? 'doctorId' : 'patientId'}"=$3 FOR UPDATE`,
+        [actor.clinic, id, actor.id],
+      );
+      if (!row) throw new NotFoundException();
+      if (row.arrival_id !== choice.arrivalId || (row.state !== from && row.state !== to))
+        throw new ConflictException('Check the current visit and choice');
+      const [active] = await tx.query(
+        `SELECT 1 FROM appointments a WHERE a.clinic=$1 AND a.id=$2 AND ${eligible}`,
+        [actor.clinic, id],
+      );
+      if (!active) throw new ConflictException('Consent is closed');
+      if (row.state === to) return;
+      await tx.query('UPDATE appointments SET scribe_demo_v1=$3 WHERE clinic=$1 AND id=$2', [
+        actor.clinic,
+        id,
+        to,
+      ]);
+      await audit(tx, actor, 'scribe.demo-v1.' + to, id);
+    });
   }
   async change(actor: Actor, id: string, action: Action) {
     return this.db.transaction(async (tx) => {
@@ -135,8 +209,25 @@ export class RoomController {
   @Get('consultation-room')
   @Roles('patient', 'practitioner')
   @ApiOkResponse({ type: [RoomEntry] })
-  list(@Current() actor: Actor) {
-    return this.room.list(actor);
+  list(@Current() actor: Actor, @Req() req: SessionRequest) {
+    return this.room.list(actor, !!req.currentSession && portalRole(req) === actor.role);
+  }
+
+  @Post('appointments/:id/scribe-consent')
+  @HttpCode(204)
+  @ApiCookieAuth()
+  @Roles('patient', 'practitioner')
+  @ApiNoContentResponse({ description: 'Demo choice recorded or already current.' })
+  @ApiConflictResponse({ description: 'Stale arrival, closed visit or invalid transition.' })
+  consent(
+    @Current() actor: Actor,
+    @Req() req: SessionRequest,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: ConsentChoice,
+  ) {
+    if (!req.currentSession || portalRole(req) !== actor.role)
+      throw new UnauthorizedException();
+    return this.room.consent(actor, id, body);
   }
 
   @Post('appointments/:id/check-in')

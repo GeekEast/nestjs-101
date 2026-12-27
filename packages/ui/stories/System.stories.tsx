@@ -631,6 +631,31 @@ export const HybridBooking: Story = {
   },
 };
 
+export const VisitConsent: Story = {
+  render: () => (
+    <Card>
+      <h2 className="cf-heading">
+        AI visit notes <Badge>Demo only</Badge>
+      </h2>
+      <p>This demo saves the choice only. No audio is recorded or transcribed.</p>
+      <h3>Clinician</h3>
+      <Button variant="secondary">Ask for consent</Button>
+      <p>Waiting for the patient’s choice. You can continue the consultation.</p>
+      <h3>Patient</h3>
+      <p>
+        Your clinician is asking to use AI to transcribe this visit and draft notes for their
+        review. Your care is the same either way. You can withdraw during the visit.
+      </p>
+      <Button variant="secondary">Allow AI notes</Button>{' '}
+      <Button variant="secondary">Decline</Button>
+      <p>You allowed AI notes for this visit only.</p>
+      <Button variant="secondary">Withdraw consent</Button>
+      <p>You declined. Your visit continues as usual.</p>
+      <p>You withdrew consent. Your visit continues as usual.</p>
+    </Card>
+  ),
+};
+
 export const VideoConsultation: Story = {
   render: () => <VideoStates />,
 };

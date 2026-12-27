@@ -90,6 +90,7 @@ async function mock(context) {
                 arrivedAt: '2099-01-04T00:55:00Z',
                 phase: state.phase,
                 video: state.video,
+                scribeConsent: state.scribeConsent,
                 prescription: state.phase === 'in_progress' ? state.prescription : undefined,
               },
             ]
@@ -108,6 +109,18 @@ async function mock(context) {
     } else if (path === 'start') {
       expect(url.searchParams.get('arrivalId')).toBe('latest');
       state.phase = 'in_progress';
+    } else if (path === 'scribe-consent') {
+      const { action } = req.postDataJSON();
+      expect(req.postDataJSON()).toEqual({ arrivalId: 'latest', action, notice: 'demo-v1' });
+      expect(who).toBe(action === 'request' ? 'clinician' : 'patient');
+      state.scribeConsent = {
+        request: 'requested',
+        grant: 'granted',
+        decline: 'declined',
+        withdraw: 'withdrawn',
+      }[action];
+      if (state.lost) return r.abort();
+      return r.fulfill({ status: 204 });
     } else if (path === 'prescription') {
       expect(who).toBe('patient');
       expect(state.prescription).toBe('none');
@@ -413,6 +426,59 @@ test('an expired session clears the active chart and unsaved draft', async ({
   await expect(page.getByText(patient.name)).toHaveCount(0);
   await expect(page.getByLabel('Internal notes')).toHaveCount(0);
   expect(state.writes).toEqual([]);
+});
+
+test('video consent works without a media server and preserves the clinician draft', async ({
+  page,
+  context,
+}, info) => {
+  const state = await mock(context);
+  state.phase = 'in_progress';
+  state.scribeConsent = 'unrequested';
+  const staff = await context.newPage();
+  await page.goto('/patient?view=waiting');
+  await expect(button(page, 'Request review')).toBeVisible();
+  await expect(button(page, 'Allow AI notes')).toHaveCount(0);
+  await staff.goto('/clinician?view=waiting');
+  await staff.getByLabel('Internal notes').fill('Unsaved draft');
+  await button(staff, 'Ask for consent').click();
+  await expect(staff.getByText(/Waiting for the patient/)).toBeVisible();
+  await button(page, 'Refresh').click();
+  await expect(button(page, 'Decline')).toBeVisible();
+  await expect(page.getByText(/No audio is recorded/)).toBeVisible();
+  await page.setViewportSize({ width: 360, height: 800 });
+  await inspect(page, info, 'consent-mobile');
+  await button(page, 'Allow AI notes').click();
+  await expect(button(page, 'Withdraw consent')).toBeVisible();
+  await button(staff, 'Refresh').click();
+  await expect(staff.getByText(/patient allowed/)).toBeVisible();
+  state.offline = true;
+  await button(page, 'Refresh').click();
+  await expect(page.getByText(/Consent status unavailable/)).toBeVisible();
+  await expect(page.getByText(/You allowed/)).toHaveCount(0);
+  state.offline = false;
+  await button(page, 'Refresh').click();
+  await button(page, 'Withdraw consent').click();
+  await expect(page.getByText(/You withdrew/)).toBeVisible();
+  await button(staff, 'Refresh').click();
+  await expect(staff.getByText(/patient withdrew/)).toBeVisible();
+  await expect(button(staff, 'Ask for consent')).toHaveCount(0);
+  await expect(staff.getByLabel('Internal notes')).toHaveValue('Unsaved draft');
+  expect(state.writes).toEqual(Array(3).fill('scribe-consent'));
+});
+
+test('a lost decline response refreshes the choice without replay', async ({
+  page,
+  context,
+}) => {
+  const state = await mock(context);
+  Object.assign(state, { phase: 'in_progress', scribeConsent: 'requested', lost: true });
+  await page.goto('/patient?view=waiting');
+  await button(page, 'Decline').click();
+  await expect(page.getByText(/You declined/)).toBeVisible();
+  await expect(button(page, 'Allow AI notes')).toHaveCount(0);
+  await expect(button(page, 'Request review')).toBeEnabled();
+  expect(state.writes).toEqual(['scribe-consent']);
 });
 
 async function inspect(page, info, name) {

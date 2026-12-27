@@ -5,22 +5,26 @@ import request from 'supertest';
 import { VideoConferencePort, VideoVisits } from '@careflow/api';
 import { api, isolatedDatabase } from './support';
 
-async function fixture(t: TestContext, mode = 'video') {
+async function fixture(t: TestContext, mode = 'video', media = true) {
   const { config, db, cleanups } = await isolatedDatabase(t, 'care');
   const app = await api({
     ...config,
     sampleSchedule: true,
-    video: {
-      apiUrl: 'http://127.0.0.1:7880',
-      wsUrl: 'ws://127.0.0.1:7880',
-      key: 'test',
-      secret: randomUUID(),
-    },
+    video: !media
+      ? undefined
+      : {
+          apiUrl: 'http://127.0.0.1:7880',
+          wsUrl: 'ws://127.0.0.1:7880',
+          key: 'test',
+          secret: randomUUID(),
+        },
   });
   cleanups.push(() => app.close());
   const rooms = app.get(VideoConferencePort);
-  rooms.createRoom = async () => {};
-  rooms.closeRoom = async () => {};
+  if (media) {
+    rooms.createRoom = async () => {};
+    rooms.closeRoom = async () => {};
+  }
   const http = request(app.getHttpServer());
   const login = async (portal: string, handle: string, password: string) => {
     const result = await http
@@ -81,14 +85,114 @@ async function fixture(t: TestContext, mode = 'video') {
     .set(d.headers)
     .send(arrival)
     .expect(201);
-  await act(d, 'join').expect(409);
+  if (media) await act(d, 'join').expect(409);
   await http
     .post(base + '/start')
     .set(d.headers)
     .query(arrival)
     .expect(201);
-  return { app, db, d, p, other, act, rooms, http, base };
+  const consent = (who: typeof d, action: string, changes = {}) =>
+    http
+      .post(base + '/scribe-consent')
+      .set(who.headers)
+      .send({ ...arrival, action, notice: 'demo-v1', ...changes });
+  const state = async (who: typeof d) =>
+    (await http.get('/consultation-room').set(who.headers).expect(200)).body[0]?.scribeConsent;
+  return { app, db, d, p, other, act, rooms, http, base, consent, state };
 }
+
+test('[VID-002] only the assigned clinician asks and only the patient decides for this arrival', async (t) => {
+  const { consent, state, db, d, p, other, http, base, act } = await fixture(t);
+  assert.equal(await state(d), 'unrequested');
+  await consent(p, 'grant').expect(409);
+  await consent(p, 'request').expect(403);
+  await consent(other, 'request').expect(404);
+  await consent(d, 'request', { arrivalId: randomUUID() }).expect(409);
+  await consent(d, 'request', { notice: 'other' }).expect(400);
+  await consent(d, 'request', { audio: 'not allowed' }).expect(400);
+  await http
+    .post(base + '/scribe-consent')
+    .set(d.headers)
+    .set('x-clinic', 'south')
+    .expect(403);
+  await http
+    .post(base + '/scribe-consent')
+    .set(d.headers)
+    .set('x-careflow-portal', 'patient')
+    .expect(401);
+  await consent(d, 'request').expect(204);
+  assert.equal(await state(p), 'requested');
+  await consent(d, 'grant').expect(403);
+  await consent(p, 'withdraw').expect(409);
+  await consent(p, 'grant', { arrivalId: randomUUID() }).expect(409);
+  await Promise.all([consent(p, 'grant').expect(204), consent(p, 'grant').expect(204)]);
+  assert.equal(await state(d), 'granted');
+  await consent(d, 'withdraw').expect(403);
+  await consent(p, 'withdraw').expect(204);
+  await consent(p, 'grant').expect(409);
+  await consent(d, 'request').expect(409);
+  assert.equal(await state(d), 'withdrawn');
+  assert.deepEqual(
+    await db.query(
+      "SELECT action, actor_id FROM audit WHERE action LIKE 'scribe.%' ORDER BY seq",
+    ),
+    [
+      { action: 'scribe.demo-v1.requested', actor_id: d.id },
+      { action: 'scribe.demo-v1.granted', actor_id: p.id },
+      { action: 'scribe.demo-v1.withdrawn', actor_id: p.id },
+    ],
+  );
+  assert.deepEqual(await db.query('SELECT video_id,status FROM appointments'), [
+    { video_id: null, status: 'in_progress' },
+  ]);
+  assert.equal((await db.query('SELECT * FROM invoices')).length, 0);
+  await act(d, 'join').expect(201);
+  await act(p, 'join').expect(201);
+  await act(d, 'end').expect(204);
+  assert.equal(await state(p), undefined);
+  await consent(p, 'withdraw').expect(409);
+});
+
+test('[VID-002] decline is final and audit failure rolls back the decision', async (t) => {
+  const { consent, state, d, p, db } = await fixture(t);
+  await consent(d, 'request').expect(204);
+  await db.query(
+    "ALTER TABLE audit ADD CONSTRAINT reject_choice CHECK (action <> 'scribe.demo-v1.granted')",
+  );
+  await consent(p, 'grant').expect(500);
+  assert.equal(await state(p), 'requested');
+  await consent(p, 'decline').expect(204);
+  assert.equal(await state(d), 'declined');
+  await consent(d, 'request').expect(409);
+  await consent(p, 'grant').expect(409);
+});
+
+test('[VID-002] concurrent opposing choices cannot both win', async (t) => {
+  const { consent, state, d, p, db } = await fixture(t);
+  await consent(d, 'request').expect(204);
+  const responses = await Promise.all([consent(p, 'grant'), consent(p, 'decline')]);
+  assert.deepEqual(responses.map((r) => r.status).sort(), [204, 409]);
+  assert.equal(await state(d), responses[0].status === 204 ? 'granted' : 'declined');
+  assert.equal((await db.query("SELECT 1 FROM audit WHERE action LIKE 'scribe.%'")).length, 2);
+});
+
+test('[VID-002] Preview can rehearse consent without enabling media', async (t) => {
+  const { consent, state, d, p, http } = await fixture(t, 'video', false);
+  await consent(d, 'request').expect(204);
+  await consent(p, 'grant').expect(204);
+  assert.equal(await state(d), 'granted');
+  assert.equal(
+    (await http.get('/consultation-room').set(p.headers).expect(200)).body[0].video,
+    undefined,
+  );
+  await consent(p, 'withdraw').expect(204);
+});
+
+test('[VID-002] phone consultations are outside the video consent rehearsal', async (t) => {
+  const { consent, state, d, p } = await fixture(t, 'phone');
+  assert.equal(await state(p), undefined);
+  await consent(d, 'request').expect(409);
+});
 
 test('[VID-001] admission follows the active visit, current arrival and portal. End fences all new grants', async (t) => {
   const { act, db, p, d, other, rooms, app, http, base } = await fixture(t);
@@ -219,7 +323,8 @@ test('[VID-001] a lost create response after end leaves a failed compensating cl
 
 test('[VID-001] completion and the media time limit both retire rooms without a browser callback', async (t) => {
   for (const completion of [false, true]) {
-    const { app, db, act, p, d, rooms, http, base } = await fixture(t);
+    const { app, db, act, p, d, rooms, http, base, consent, state } = await fixture(t);
+    await consent(d, 'request').expect(204);
     let closed = false;
     rooms.closeRoom = async () => {
       closed = true;
@@ -240,6 +345,8 @@ test('[VID-001] completion and the media time limit both retire rooms without a 
     }
     await act(p, 'join').expect(409);
     await act(d, 'renew').expect(409);
+    await consent(p, 'grant').expect(409);
+    assert.equal(await state(d), undefined);
     await app.get(VideoVisits).sweep();
     assert(closed);
     assert.equal((await db.query('SELECT * FROM invoices')).length, completion ? 1 : 0);

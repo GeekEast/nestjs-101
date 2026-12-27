@@ -52,6 +52,8 @@ Start with [architecture principles](architecture-principles.md), [API design](a
 
 ## Video consultations
 
+Keep AI notes optional and independent of device permissions and treatment. Scope [demo consent](../runbooks/video.md#rehearse-ai-notes-consent) to the current arrival. Never use `demo-v1` to start a worker, capture audio or send data to a provider. Real processing requires a separate notice and fresh consent.
+
 - For the private Dev experiment, separate the external signalling path from authenticated internal HTTPS room management. Project the public leaf only to the API and keep media credentials out of Git, Terraform, Preview and Web. Follow the [activation and rollback procedure](../runbooks/media.md#livekit-activation). Verify decoded frames and audio energy in both directions before reporting a call as working.
 
 - Keep the [Dev media pool](../decisions/0038-media-pool.md) isolated from business workloads. Require an explicit activation review, one private endpoint per media server and a verified drain before upgrades. Run the [media checks](../runbooks/media.md) when changing either chart, operator wiring or transport policy.
