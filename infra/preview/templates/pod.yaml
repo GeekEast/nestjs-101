@@ -60,8 +60,16 @@ spec:
           {{- include "preview.container" . | nindent 10 }}
           image: {{ $image }}
           imagePullPolicy: IfNotPresent
-          args: ["-e", "if(!require('fs').existsSync('/keys/password')) require('fs').writeFileSync('/keys/password',require('crypto').randomBytes(32).toString('hex'),{mode:0o640})"]
-          volumeMounts: [{name: keys, mountPath: /keys}]
+          args: ["/preview/init.cjs"]
+          {{- if not .Values.local }}
+          env:
+            - name: POD_IP
+              valueFrom: {fieldRef: {fieldPath: status.podIP}}
+            - {name: PREVIEW_HOST, value: "pr-{{ .Values.number }}.preview.tronai.com.au"}
+          {{- end }}
+          volumeMounts:
+            - {name: keys, mountPath: /keys}
+            - {name: runtime, mountPath: /preview, readOnly: true}
           resources: {requests: {cpu: 25m, memory: 48Mi}, limits: {cpu: 250m, memory: 128Mi}}
         - name: db
           restartPolicy: Always
@@ -105,10 +113,27 @@ spec:
           {{- include "preview.node" (dict "role" "migrate" "image" $image) | nindent 10 }}
           command: [sh, -ec]
           args: ["node -r /preview/runtime.cjs dist/src/db/migrate.js && node -r /preview/runtime.cjs /preview/setup.cjs"]
+        {{- if not .Values.local }}
+        - name: livekit
+          restartPolicy: Always
+          {{- include "preview.container" . | nindent 10 }}
+          image: livekit/livekit-server:v1.14.1@sha256:d5156d09b1053fd51a11d4cb568031185813044ea6a93a19363705fa270b1b3c
+          args: ["--config", "/keys/livekit.yaml"]
+          volumeMounts:
+            - {name: keys, mountPath: /keys/livekit.yaml, subPath: livekit.yaml, readOnly: true}
+          resources: {requests: {cpu: 100m, memory: 96Mi}, limits: {cpu: "1", memory: 320Mi}}
+          startupProbe:
+            httpGet: {path: /, port: 7880}
+            periodSeconds: 2
+            failureThreshold: 30
+          readinessProbe:
+            httpGet: {path: /, port: 7880}
+            periodSeconds: 5
+        {{- end }}
       containers:
         {{- range $role := list "api" "relay" "worker" }}
         - name: {{ $role }}
-          {{- include "preview.node" (dict "role" $role "image" $image "local" $.Values.local) | nindent 10 }}
+          {{- include "preview.node" (dict "role" $role "image" $image "local" $.Values.local "number" $.Values.number) | nindent 10 }}
           {{- if eq $role "api" }}
           args: ["-r", /preview/runtime.cjs, dist/src/main.js, cloud]
           ports: [{name: http, containerPort: 3100}]

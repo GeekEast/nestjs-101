@@ -36,6 +36,15 @@ for (const local of [true, false]) {
       .filter((e) => e.valueFrom?.secretKeyRef)
       .map((e) => [c.name, e.name, e.valueFrom.secretKeyRef]);
   });
+  const media = pod.initContainers.find((c) => c.name === 'livekit');
+  assert.equal(!!media, !local);
+  if (media) {
+    assert.equal(media.restartPolicy, 'Always');
+    assert.equal(media.volumeMounts.length, 1);
+    assert.equal(media.volumeMounts[0].subPath, 'livekit.yaml');
+    assert.match(media.image, /@sha256:[0-9a-f]{64}$/);
+    assert(!pod.hostNetwork);
+  }
   assert.deepEqual(
     refs,
     local
@@ -63,12 +72,25 @@ const image = objects.find((o) => o.kind === 'Deployment').spec.template.spec.co
   .image;
 const config = objects
   .find((o) => o.kind === 'ConfigMap')
-  .data['nginx.conf'].replace('RESOLVER', '127.0.0.1')
+  .data['nginx.conf'].replaceAll('RESOLVER', '127.0.0.1')
+  .replace(
+    'careflow-pr-$number.careflow-previews.svc.cluster.local:5349',
+    '127.0.0.1:31$number',
+  )
+  .replace('$service.careflow-previews.svc.cluster.local:7880', '127.0.0.1:3100')
   .replaceAll('$service.careflow-previews.svc.cluster.local:3100', '127.0.0.1:3100')
   .replace('$service-web.careflow-previews.svc.cluster.local:8080', '127.0.0.1:8080')
   .replace(
     'http {',
     `http {
+    server {
+      listen 3143;
+      return 200 "turn-43";
+    }
+    server {
+      listen 3144;
+      return 200 "turn-44";
+    }
     server {
       listen 8080;
       absolute_redirect off;
@@ -112,7 +134,7 @@ try {
     '-subj',
     '/CN=' + host,
     '-addext',
-    'subjectAltName=DNS:' + host,
+    'subjectAltName=DNS:*.preview.example.test',
   );
   writeFileSync(join(directory, 'nginx.conf'), config);
   const ca = readFileSync(join(directory, 'tls.crt'));
@@ -136,13 +158,13 @@ try {
     'daemon off;',
   );
   const port = Number(run('docker', 'port', container, '8443/tcp').split(':').at(-1));
-  function send(path, method = 'GET', headers = {}) {
+  function send(path, method = 'GET', headers = {}, servername = host) {
     return new Promise((resolve, reject) => {
       const req = request(
         {
           hostname: '127.0.0.1',
           port,
-          servername: host,
+          servername,
           ca,
           agent: false,
           path,
@@ -178,6 +200,20 @@ try {
     }
   }
   const session = '/api/auth/session';
+  for (const n of [43, 44]) {
+    const turn = 'turn-pr-' + n + '.preview.example.test';
+    assert.deepEqual(await send('/', 'GET', {}, turn), [200, 'turn-' + n, []]);
+  }
+  assert.deepEqual(await send('/rtc/validate', 'GET', { cookie: 'sid=private' }), [
+    200,
+    'api:',
+    [],
+  ]);
+  assert.equal(
+    (await send('/rtc', 'GET', { origin: 'https://pr-44.preview.example.test' }))[0],
+    403,
+  );
+  assert.equal((await send('/twirp/livekit.RoomService/CreateRoom', 'POST'))[0], 404);
   const attrs = '; Secure; HttpOnly; SameSite=Strict';
   const cookie = 'sid=' + id + '; other=ignore; ' + name + '=' + id + '; tracking=test';
   assert.deepEqual(await send(session, 'POST', { origin: 'https://' + host }), [

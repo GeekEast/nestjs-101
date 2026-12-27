@@ -56,6 +56,8 @@ The shared gateway must recognize [both short portal paths](web-delivery.md#brow
 
 Before changing the shared gateway, run `node scripts/platform/preview-sessions.mjs` with Docker, Helm and OpenSSL. Review the rendered diff with existing values and bump the chart version to restart Nginx. Upgrade with `helm upgrade preview-edge infra/preview-edge -n careflow-edge --reuse-values --atomic --wait` in the verified context. Check the rollout and repeat the browser test. On failure inspect release history and roll back to the last verified revision with `helm rollback preview-edge <revision> -n careflow-edge --wait`.
 
+For [video-capable previews](../decisions/0039-preview-media.md), check that both the PR hostname and its `turn-pr-N` sibling resolve to the private edge. Test a video visit with two synthetic browser contexts. Verify inbound frames, increasing audio energy and selected relay candidates on both sides. An HTTP 200 alone cannot prove TURN routing. Check that the signalling endpoint rejects an unauthenticated connection and that room management is inaccessible. A local kind preview keeps media off.
+
 ## Preview doctor
 
 For trusted reviews, an operator can create an Opaque Secret named `careflow-preview-doctor` in `careflow-previews` with just `DOCTOR_PASSWORD` (12 to 128 printable ASCII characters excluding spaces). Use a private input stream in the verified sandbox context. Never pass the value through Git, Helm values, shell arguments or logs. Keep the Secret outside the ApplicationSet so retiring a PR leaves it intact.

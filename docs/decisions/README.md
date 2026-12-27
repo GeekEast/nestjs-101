@@ -44,3 +44,4 @@ Keep accepted history. Record a replacement in a new [decision](template.md) and
 | 0036 | [Keep the patient search origin on the device](0036-practice-discovery.md) | Accepted |
 | 0037 | [Keep video transport independent of the clinical visit](0037-video-consultations.md) | Accepted |
 | 0038 | [Isolate self-hosted LiveKit on EKS Auto Mode](0038-media-pool.md) | Accepted |
+| 0039 | [Isolate private preview media per pull request](0039-preview-media.md) | Accepted |

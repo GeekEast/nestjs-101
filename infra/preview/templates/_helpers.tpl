@@ -24,6 +24,7 @@ env:
   - {name: AWS_EC2_METADATA_DISABLED, value: "true"}
   - {name: PREVIEW_ROLE, value: {{ .role | quote }}}
   {{- if and (eq .role "api") (not .local) }}
+  - {name: PREVIEW_HOST, value: "pr-{{ .number }}.preview.tronai.com.au"}
   - name: PREVIEW_DOCTOR_PASSWORD
     valueFrom:
       secretKeyRef: {name: careflow-preview-doctor, key: DOCTOR_PASSWORD, optional: true}
