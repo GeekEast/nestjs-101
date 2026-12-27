@@ -1,0 +1,16 @@
+{
+  "release": {
+    "number": 138,
+    "head": "1a6cb6b9f747fe7d1db121799b5cfc6747010e9d",
+    "api": {
+      "revision": "1a6cb6b9f747fe7d1db121799b5cfc6747010e9d",
+      "fingerprint": "ddd20414733a9df7ec59f06f16ef0bbf41d7330387abc4a1a0e1adfd367f778e",
+      "digest": "sha256:efddbffb8a71bf7ec8e5b199cac0a425ac6238e05dbc6412ca17f50787d0f3d3"
+    },
+    "web": {
+      "revision": "1a6cb6b9f747fe7d1db121799b5cfc6747010e9d",
+      "fingerprint": "b80f28adec8e30d957f4bf3ae189e46f4bb23b64e105a2e1ba695e3409579f82",
+      "digest": "sha256:42a65eed7338b2d3ea8178a0a7d604a91487d57edb3769eefd3dacf5c16daaf1"
+    }
+  }
+}
