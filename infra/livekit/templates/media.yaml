@@ -77,9 +77,37 @@ apiVersion: v1
 kind: Service
 metadata:
   name: careflow-livekit-ice
+  {{- if .Values.privateTransport }}
+  annotations:
+    tailscale.com/expose: "true"
+    tailscale.com/hostname: careflow-dev-ice
+    tailscale.com/tags: "tag:careflow-dev-ice"
+  {{- end }}
 spec:
   type: ClusterIP
   selector: {app: careflow-livekit}
   ports:
     - {name: ice-tcp, port: 7881, targetPort: ice-tcp, protocol: TCP}
     - {name: ice-udp, port: 7882, targetPort: ice-udp, protocol: UDP}
+{{- if .Values.privateTransport }}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: careflow-dev-rtc
+  annotations:
+    tailscale.com/tags: "tag:careflow-dev"
+spec:
+  ingressClassName: tailscale
+  tls:
+    - hosts: [careflow-dev-rtc]
+  rules:
+    - http:
+        paths:
+          - path: /rtc
+            pathType: Prefix
+            backend:
+              service:
+                name: careflow-livekit
+                port: {number: 7880}
+{{- end }}

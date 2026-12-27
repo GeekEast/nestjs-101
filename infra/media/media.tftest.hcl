@@ -20,6 +20,18 @@ variables { account_id = "123456789012" }
 run "isolated_media" {
   command = apply
   assert {
+    condition = (
+      toset([for rule in aws_vpc_security_group_ingress_rule.transport : "${rule.ip_protocol}/${rule.from_port}"]) == toset(["tcp/7880", "tcp/7881", "udp/7882"]) &&
+      length(aws_vpc_security_group_ingress_rule.transport) == 3 &&
+      alltrue([for rule in aws_vpc_security_group_ingress_rule.transport :
+        rule.security_group_id == output.platform.securityGroup &&
+        rule.referenced_security_group_id == "sg-00000000000000001" &&
+        rule.from_port == rule.to_port && rule.cidr_ipv4 == null && rule.cidr_ipv6 == null
+      ])
+    )
+    error_message = "Only cluster-sourced signalling, ICE TCP and multiplexed UDP may reach the media group."
+  }
+  assert {
     condition     = aws_eks_access_entry.media.type == "EC2" && aws_eks_access_policy_association.node.policy_arn == "arn:aws:eks::aws:cluster-access-policy/AmazonEKSAutoNodePolicy" && toset(keys(aws_iam_role_policy_attachment.node)) == toset(["AmazonEKSWorkerNodeMinimalPolicy", "AmazonEC2ContainerRegistryPullOnly"])
     error_message = "Host network nodes may only assume the minimal Auto Mode node identity."
   }

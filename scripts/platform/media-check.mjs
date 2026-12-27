@@ -69,6 +69,61 @@ assert.deepEqual(
 const defaults = render(livekit);
 const idle = defaults.find((resource) => resource.kind === 'Deployment');
 assert.equal(idle.spec.replicas, 0);
+assert.equal(defaults.length, 3);
+assert(defaults.every((r) => r.kind !== 'Ingress' && !r.metadata.annotations));
+// Neither a Terraform output nor a Helm string should opt Dev in to networking.
+assert.deepEqual(bootstrap({ ...platform, privateTransport: true }), bootstrap(platform));
+assert.throws(() => render(livekit, '--set-string', 'privateTransport=false'), /schema/i);
+const [, , , transportProject, transportApp] = bootstrap(platform, { privateTransport: true });
+assert.deepEqual(transportProject.spec.namespaceResourceWhitelist, [
+  ...workload.spec.namespaceResourceWhitelist,
+  { group: 'networking.k8s.io', kind: 'Ingress' },
+]);
+assert.deepEqual(transportProject.spec.clusterResourceWhitelist, []);
+const transport = render(transportApp);
+const resource = (name) =>
+  transport.find((r) => r.metadata.name === name && r.kind === 'Service');
+const ice = resource('careflow-livekit-ice');
+const ingress = transport.find((r) => r.kind === 'Ingress');
+assert.equal(transport.length, 4);
+assert.deepEqual(
+  transport.find((r) => r.kind === 'Deployment'),
+  idle,
+);
+for (const svc of defaults.filter((r) => r.kind === 'Service')) {
+  assert.deepEqual(resource(svc.metadata.name).spec, svc.spec);
+}
+assert.equal(resource('careflow-livekit').metadata.annotations, undefined);
+assert.deepEqual(ice.metadata.annotations, {
+  'tailscale.com/expose': 'true',
+  'tailscale.com/hostname': 'careflow-dev-ice',
+  'tailscale.com/tags': 'tag:careflow-dev-ice',
+});
+assert.deepEqual(
+  ice.spec.ports.map((p) => [p.protocol, p.port]),
+  [
+    ['TCP', 7881],
+    ['UDP', 7882],
+  ],
+);
+assert.deepEqual(ingress.metadata.annotations, { 'tailscale.com/tags': 'tag:careflow-dev' });
+assert.deepEqual(ingress.spec, {
+  ingressClassName: 'tailscale',
+  tls: [{ hosts: ['careflow-dev-rtc'] }],
+  rules: [
+    {
+      http: {
+        paths: [
+          {
+            path: '/rtc',
+            pathType: 'Prefix',
+            backend: { service: { name: 'careflow-livekit', port: { number: 7880 } } },
+          },
+        ],
+      },
+    },
+  ],
+});
 for (const args of [
   'replicas=1',
   'replicas=1,tailnetIP=203.0.113.1',
@@ -142,7 +197,7 @@ for (const svc of active.filter((r) => r.kind === 'Service')) {
 console.log('Private media bootstrap, scheduling, activation guards and transport checked.');
 
 // An opt-in admission check. No provisioning, sync, credentials or media traffic.
-if (process.argv[2] === '--eks') {
+if (['--eks', '--eks-transport'].includes(process.argv[2])) {
   assert(!process.env.CI, 'Only run the server check from the Dev operator workstation');
   const context = await sandboxContext(run, selectedContext());
   const dir = mkdtempSync(join(tmpdir(), 'careflow-admission-'));
@@ -150,14 +205,25 @@ if (process.argv[2] === '--eks') {
     const file = join(dir, 'media.json');
     // A dry-run Namespace is never created. Validate namespaced resources in
     // default, with explicit namespaces on the Argo objects.
-    const items = [
-      ...bootstrap(platform),
-      ...resources,
-      ...defaults.map((item) => ({
-        ...item,
-        metadata: { ...item.metadata, namespace: 'default' },
-      })),
-    ];
+    // Transport admission requires the already bootstrapped media namespace.
+    const items =
+      process.argv[2] === '--eks-transport'
+        ? [
+            transportProject,
+            transportApp,
+            ...[ice, ingress].map((item) => ({
+              ...item,
+              metadata: { ...item.metadata, namespace: namespace.metadata.name },
+            })),
+          ]
+        : [
+            ...bootstrap(platform),
+            ...resources,
+            ...defaults.map((item) => ({
+              ...item,
+              metadata: { ...item.metadata, namespace: 'default' },
+            })),
+          ];
     writeFileSync(file, JSON.stringify({ apiVersion: 'v1', kind: 'List', items }));
     const accepted = await run('kubectl', [
       '--context',
@@ -165,6 +231,7 @@ if (process.argv[2] === '--eks') {
       'apply',
       '--dry-run=server',
       '--server-side',
+      '--field-manager=careflow-media-bootstrap',
       '--validate=strict',
       '-f',
       file,

@@ -1,6 +1,6 @@
 # Private Dev access
 
-Keep [port-forward](operations.md#investigate-delivery) available while enrolling. The only intended routes are `careflow-dev-web` and `careflow-dev-clinician` to `careflow-web:8080`, `careflow-dev-api` to `careflow-api:3100` and `careflow-dev-grafana` to `grafana:3000`. No Funnel, subnet routes, exit node, database or Kubernetes API proxy. No Terraform change is required.
+Keep [port-forward](operations.md#investigate-delivery) available while enrolling. The standard routes are `careflow-dev-web` and `careflow-dev-clinician` to `careflow-web:8080`, `careflow-dev-api` to `careflow-api:3100` and `careflow-dev-grafana` to `grafana:3000`. No Funnel, subnet routes, exit node, database or Kubernetes API proxy. Only the [separate media opt-in](media.md#private-transport) needs additional security group rules and a dedicated ICE grant.
 
 ## Tailnet prerequisites
 

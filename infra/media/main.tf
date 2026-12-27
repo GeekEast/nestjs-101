@@ -111,7 +111,22 @@ resource "aws_vpc_security_group_egress_rule" "https" {
   cidr_ipv4         = "0.0.0.0/0"
 }
 
-# No media ingress until the private transport experiment is reviewed.
+# The operator's proxy pods share the cluster security group with other workloads.
+# The tailnet grant controls external clients, not access within this group.
+resource "aws_vpc_security_group_ingress_rule" "transport" {
+  for_each = {
+    signal  = { protocol = "tcp", port = 7880 }
+    ice_tcp = { protocol = "tcp", port = 7881 }
+    ice_udp = { protocol = "udp", port = 7882 }
+  }
+  description                  = "Cluster to private media ${each.key}"
+  security_group_id            = aws_security_group.media.id
+  referenced_security_group_id = local.cluster_sg
+  ip_protocol                  = each.value.protocol
+  from_port                    = each.value.port
+  to_port                      = each.value.port
+}
+
 output "platform" {
   value = {
     role          = aws_iam_role.media.name
