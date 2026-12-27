@@ -5,7 +5,8 @@ import { pathToFileURL } from 'node:url';
 
 // Operator bootstrap only. Keep subnet and security group IDs outside Git.
 // Do not forward arbitrary Terraform values (especially workload overrides).
-export function bootstrap({ role, subnets, securityGroup }) {
+export function bootstrap({ role, subnets, securityGroup }, { privateTransport = false } = {}) {
+  assert.equal(typeof privateTransport, 'boolean');
   assert.equal(role, 'careflow-sandbox-media');
   assert.match(securityGroup, /^sg-[0-9a-f]{17}$/);
   assert(Array.isArray(subnets) && new Set(subnets).size === 2 && subnets.length === 2);
@@ -65,17 +66,30 @@ export function bootstrap({ role, subnets, securityGroup }) {
       },
       { valuesObject: { role, subnets, securityGroup } },
     ),
-    ...application('careflow-livekit', 'infra/livekit', {
-      clusterResourceWhitelist: [],
-      namespaceResourceWhitelist: [
-        { group: 'apps', kind: 'Deployment' },
-        { group: '', kind: 'Service' },
-      ],
-    }),
+    ...application(
+      'careflow-livekit',
+      'infra/livekit',
+      {
+        clusterResourceWhitelist: [],
+        namespaceResourceWhitelist: [
+          { group: 'apps', kind: 'Deployment' },
+          { group: '', kind: 'Service' },
+          ...(privateTransport ? [{ group: 'networking.k8s.io', kind: 'Ingress' }] : []),
+        ],
+      },
+      privateTransport ? { valuesObject: { privateTransport: true } } : undefined,
+    ),
   ];
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const rendered = bootstrap(JSON.parse(readFileSync(0, 'utf8')));
+  const args = process.argv.slice(2);
+  assert(
+    args.length === 0 || (args.length === 1 && args[0] === '--private-transport'),
+    'Only --private-transport is supported',
+  );
+  const rendered = bootstrap(JSON.parse(readFileSync(0, 'utf8')), {
+    privateTransport: args.length === 1,
+  });
   process.stdout.write(rendered.map((item) => stringify(item)).join('---\n'));
 }
