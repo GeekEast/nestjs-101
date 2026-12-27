@@ -60,6 +60,7 @@ function visit(host, path, headers = {}, body) {
         res.resume();
         resolve({
           status: res.statusCode,
+          csp: res.headers['content-security-policy'],
           location: res.headers.location,
           issued: res.headers['set-cookie']?.[0]?.startsWith('__Host-careflow-clinician='),
         });
@@ -69,6 +70,13 @@ function visit(host, path, headers = {}, body) {
     req.setTimeout(5000, () => req.destroy(new Error('Portal timeout')));
     req.end(body);
   });
+}
+for (const host of [patient, clinician, 'careflow-dev-web.example.ts.net.invalid', 'preview']) {
+  const { csp } = await visit(host, host === clinician ? '/clinician' : '/patient');
+  const origins = [patient, clinician].includes(host)
+    ? ' https://careflow-dev-rtc.example.ts.net wss://careflow-dev-rtc.example.ts.net'
+    : '';
+  assert.equal(csp.match(/connect-src [^;]+/)[0], "connect-src 'self'" + origins);
 }
 for (const [from, path, to] of [
   [patient, '/clinician?clinic=north', 'https://' + clinician + '/clinician?clinic=north'],

@@ -1,3 +1,4 @@
+{{- $active := eq (int .Values.replicas) 1 }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -27,6 +28,17 @@ spec:
         runAsUser: 10001
         runAsGroup: 10001
         seccompProfile: {type: RuntimeDefault}
+      {{- if $active }}
+      volumes:
+        - name: management-tls
+          secret:
+            secretName: careflow-livekit
+            items:
+              - {key: tls.crt, path: tls.crt}
+              - {key: tls.key, path: tls.key}
+        - name: proxy-temp
+          emptyDir: {medium: Memory, sizeLimit: 8Mi}
+      {{- end }}
       containers:
         # ADR 0038: reserve only TCP 7880/7881 and UDP 7882.
         # trivy:ignore:KSV-0024
@@ -40,20 +52,26 @@ spec:
             requests: {cpu: "1", memory: 512Mi}
             limits: {cpu: "2", memory: 1Gi}
           ports:
+            {{- if not $active }}
             - {name: signal, containerPort: 7880, hostPort: 7880, protocol: TCP}
+            {{- end }}
             - {name: ice-tcp, containerPort: 7881, hostPort: 7881, protocol: TCP}
             - {name: ice-udp, containerPort: 7882, hostPort: 7882, protocol: UDP}
+          {{- if not $active }}
           readinessProbe:
             httpGet: {path: /, port: signal}
             periodSeconds: 5
+          {{- end }}
           env:
             - name: LIVEKIT_KEYS
               valueFrom:
                 secretKeyRef: {name: careflow-livekit, key: keys}
             - name: LIVEKIT_CONFIG
               value: |
-                port: 7880
-                bind_addresses: ["0.0.0.0"]
+                port: {{ ternary 7790 7880 $active }}
+                bind_addresses: [{{ ternary "127.0.0.1" "0.0.0.0" $active | quote }}]
+                logging:
+                  level: warn
                 rtc:
                   node_ip: {{ default "127.0.0.1" .Values.tailnetIP | quote }}
                   use_external_ip: false
@@ -62,6 +80,35 @@ spec:
                 room:
                   auto_create: false
                   max_participants: 2
+        {{- if $active }}
+        # ADR 0038: terminate management TLS on the same node, never on the RTC proxy.
+        # trivy:ignore:KSV-0024
+        - name: gateway
+          image: nginx:stable-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          resources:
+            requests: {cpu: 25m, memory: 32Mi}
+            limits: {cpu: 250m, memory: 96Mi}
+          volumeMounts:
+            - {name: management-tls, mountPath: /tls, readOnly: true}
+            - {name: proxy-temp, mountPath: /tmp}
+          ports:
+            - {name: signal, containerPort: 7880, hostPort: 7880, protocol: TCP}
+            - {name: management, containerPort: 8443, hostPort: 8443, protocol: TCP}
+          readinessProbe:
+            httpGet: {path: /healthz, port: signal}
+            periodSeconds: 5
+          command: ["/bin/sh", "-ec"]
+          args:
+            - |
+              cat > /tmp/nginx.conf <<'CONF'
+              {{- .Files.Get "gateway.conf" | nindent 14 }}
+              CONF
+              exec nginx -p /tmp/ -c /tmp/nginx.conf -g 'daemon off;'
+        {{- end }}
 ---
 apiVersion: v1
 kind: Service
@@ -72,6 +119,9 @@ spec:
   selector: {app: careflow-livekit}
   ports:
     - {name: signal, port: 7880, targetPort: signal, protocol: TCP}
+    {{- if $active }}
+    - {name: management, port: 8443, targetPort: management, protocol: TCP}
+    {{- end }}
 ---
 apiVersion: v1
 kind: Service

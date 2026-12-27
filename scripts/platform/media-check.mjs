@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import assert from 'node:assert/strict';
 import { parse, parseAllDocuments } from 'yaml';
 import { bootstrap } from './media.mjs';
+import { generate, projectMedia, updateFields } from './media-credentials.mjs';
 import { run, sandboxContext, selectedContext } from './developer.mjs';
 
 const platform = {
@@ -12,6 +13,23 @@ const platform = {
   securityGroup: 'sg-00000000000000002',
   subnets: ['subnet-00000000000000001', 'subnet-00000000000000002'],
 };
+const ephemeral = generate();
+const { server, api } = projectMedia(ephemeral, 'careflow-dev-rtc.example.ts.net');
+assert.deepEqual(Object.keys(server).sort(), ['keys', 'tls.crt', 'tls.key']);
+assert(!JSON.stringify(api).includes('PRIVATE KEY'));
+assert.equal(api.LIVEKIT_CERT, server['tls.crt']);
+assert.equal(api.LIVEKIT_API_URL, 'https://careflow-livekit.careflow-media.svc:8443');
+assert.throws(() => projectMedia(ephemeral, 'other.example.ts.net'));
+assert.throws(() =>
+  projectMedia({ ...ephemeral, pem: generate().pem }, 'careflow-dev-rtc.example.ts.net'),
+);
+const original = { JWT_SECRET: 'fixture', DATABASE_URL: 'fixture', BILLING_MODE: 'simulated' };
+const enabled = updateFields(original, api, false);
+assert.deepEqual(updateFields(enabled, api, false), enabled);
+assert.deepEqual(updateFields(enabled, api, true), original);
+for (const disable of [true, false]) {
+  assert.throws(() => updateFields({ ...enabled, LIVEKIT_API_KEY: 'other' }, api, disable));
+}
 const [namespace, infra, nodes, workload, livekit] = bootstrap(platform);
 assert.equal(namespace.metadata.name, 'careflow-media');
 assert.throws(() => bootstrap({ ...platform, role: 'careflow-sandbox-node' }));
@@ -43,6 +61,28 @@ function render(app, ...options) {
   );
   return parseAllDocuments(yaml).map((doc) => doc.toJS());
 }
+const apiChart = render(
+  { metadata: { name: 'careflow' }, spec: { source: { path: 'infra/chart' } } },
+  '--set',
+  'syncedSecrets=true,queueURL=https://example.test,image=careflow@sha256:' + 'a'.repeat(64),
+);
+const projection = apiChart.filter((item) =>
+  item.spec?.template?.spec.volumes?.some((v) => v.projected),
+);
+assert.deepEqual(
+  projection.map((item) => item.metadata.name),
+  ['careflow-api'],
+);
+assert.deepEqual(projection[0].spec.template.spec.volumes[0].projected.sources, [
+  { configMap: { name: 'careflow-rds-ca' } },
+  {
+    secret: {
+      name: 'careflow-api-synced',
+      optional: true,
+      items: [{ key: 'LIVEKIT_CERT', path: 'livekit.pem' }],
+    },
+  },
+]);
 const resources = render(nodes);
 assert.equal(resources.length, 2);
 const node = resources.find((r) => r.kind === 'NodeClass');
@@ -126,15 +166,26 @@ assert.deepEqual(ingress.spec, {
 });
 for (const args of [
   'replicas=1',
-  'replicas=1,tailnetIP=203.0.113.1',
+  'replicas=1,tailnetIP=100.64.0.1',
+  'replicas=1,privateTransport=true,tailnetIP=203.0.113.1',
   'replicas=2,tailnetIP=100.64.0.1',
   'image=livekit/livekit-server:latest',
 ]) {
   assert.throws(() => render(livekit, '--set', args), /schema/i);
 }
-const active = render(livekit, '--set', 'replicas=1,tailnetIP=100.64.0.1');
-assert.deepEqual(active.map((r) => r.kind).sort(), ['Deployment', 'Service', 'Service']);
+const iceIP = '100.64.0.1';
+assert.throws(() => bootstrap(platform, { ice: iceIP }));
+for (const ice of ['', '100.63.0.1', '100.128.1.2', '100.64.0.256', '127.0.0.1']) {
+  assert.throws(() => bootstrap(platform, { privateTransport: true, ice }));
+}
+const active = render(bootstrap(platform, { privateTransport: true, ice: iceIP })[4]);
+assert.equal(active.length, 4);
+assert.deepEqual(
+  active.find((r) => r.kind === 'Ingress'),
+  ingress,
+);
 const deployment = active.find((r) => r.kind === 'Deployment');
+assert.equal(deployment.spec.replicas, 1);
 assert.equal(deployment.spec.strategy.type, 'Recreate');
 const pod = deployment.spec.template.spec;
 assert.equal(pod.nodeSelector['karpenter.sh/nodepool'], pool.metadata.name);
@@ -142,13 +193,39 @@ assert.deepEqual(pod.tolerations, [{ ...template.taints[0], operator: 'Equal' }]
 assert.equal(pod.hostNetwork, true);
 assert.equal(pod.hostPID ?? false, false);
 assert.equal(pod.hostIPC ?? false, false);
-assert.equal(pod.volumes, undefined);
+assert.deepEqual(pod.volumes, [
+  {
+    name: 'management-tls',
+    secret: {
+      secretName: 'careflow-livekit',
+      items: [
+        { key: 'tls.crt', path: 'tls.crt' },
+        { key: 'tls.key', path: 'tls.key' },
+      ],
+    },
+  },
+  { name: 'proxy-temp', emptyDir: { medium: 'Memory', sizeLimit: '8Mi' } },
+]);
 assert.equal(pod.initContainers, undefined);
-assert.equal(pod.containers.length, 1);
+assert.equal(pod.containers.length, 2);
 assert.equal(pod.automountServiceAccountToken, false);
 assert(pod.terminationGracePeriodSeconds > 3600);
 assert.equal(pod.securityContext.runAsNonRoot, true);
-const [container] = pod.containers;
+const [container, gateway] = pod.containers;
+assert.equal(container.volumeMounts, undefined);
+assert.equal(gateway.env, undefined);
+assert.deepEqual(gateway.securityContext, container.securityContext);
+assert.match(gateway.image, /^nginx:[^@]+@sha256:[0-9a-f]{64}$/);
+assert.equal(gateway.volumeMounts.find((m) => m.name === 'management-tls').readOnly, true);
+assert.deepEqual(
+  gateway.ports.map((p) => [p.containerPort, p.hostPort, p.protocol]),
+  [
+    [7880, 7880, 'TCP'],
+    [8443, 8443, 'TCP'],
+  ],
+);
+assert.match(gateway.args[0], /listen 8443 ssl;/);
+assert.match(gateway.args[0], /CreateRoom\|DeleteRoom/);
 assert.deepEqual(
   container.ports.map(({ containerPort, hostPort, protocol }) => [
     containerPort,
@@ -156,7 +233,6 @@ assert.deepEqual(
     protocol,
   ]),
   [
-    [7880, 7880, 'TCP'],
     [7881, 7881, 'TCP'],
     [7882, 7882, 'UDP'],
   ],
@@ -174,22 +250,24 @@ assert.deepEqual(container.env.find((e) => e.name === 'LIVEKIT_KEYS').valueFrom.
   key: 'keys',
 });
 const config = parse(container.env.find((e) => e.name === 'LIVEKIT_CONFIG').value);
+assert.equal(config.port, 7790);
+assert.deepEqual(config.bind_addresses, ['127.0.0.1']);
 assert.deepEqual(config.room, { auto_create: false, max_participants: 2 });
 assert.equal(config.rtc.node_ip, '100.64.0.1');
 assert.equal(config.rtc.use_external_ip, false);
 for (const svc of active.filter((r) => r.kind === 'Service')) {
   assert.equal(svc.spec.type, 'ClusterIP');
-  assert.equal(svc.metadata.annotations, undefined);
+  assert.deepEqual(svc.metadata.annotations, resource(svc.metadata.name).metadata.annotations);
   assert.deepEqual(svc.spec.selector, deployment.spec.selector.matchLabels);
   const expected = svc.metadata.name.endsWith('-ice')
     ? [config.rtc.tcp_port, config.rtc.udp_port]
-    : [config.port];
+    : [7880, 8443];
   assert.deepEqual(
     svc.spec.ports.map((p) => p.port),
     expected,
   );
   for (const port of svc.spec.ports) {
-    const host = container.ports.find((p) => p.name === port.targetPort);
+    const host = pod.containers.flatMap((c) => c.ports).find((p) => p.name === port.targetPort);
     assert.equal(port.port, host.hostPort);
     assert.equal(port.protocol, host.protocol);
   }

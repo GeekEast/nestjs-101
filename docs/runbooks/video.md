@@ -34,6 +34,8 @@ pnpm dev:web
 
 ## Configuration and recovery
 
+For private Dev use the [media activation runbook](media.md#livekit-activation). Dev portals derive their allowed RTC origins from the matching private host. The API uses the internal TLS listener. Preview cannot exercise this path.
+
 The launcher generates a fresh key pair and injects it into one container and API process. The API and browser use loopback TCP 7880 for signalling. Media uses UDP 7882 with TCP 7881 fallback. Keep these ports free. Open the SPA on loopback so the browser accepts device requests. Check device permissions on denial. A camera preview alone sends no media to the server. If both users leave and the empty room expires, have the clinician rejoin first.
 
 Without the launcher video is disabled by default. For a separately managed deployment, configure only the API.
