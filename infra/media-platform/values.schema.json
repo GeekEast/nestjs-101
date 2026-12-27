@@ -1,0 +1,16 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["role", "subnets", "securityGroup"],
+  "properties": {
+    "role": { "enum": ["careflow-sandbox-media"] },
+    "subnets": {
+      "type": "array",
+      "minItems": 2,
+      "uniqueItems": true,
+      "items": { "type": "string", "pattern": "^subnet-[0-9a-f]{17}$" }
+    },
+    "securityGroup": { "type": "string", "pattern": "^sg-[0-9a-f]{17}$" }
+  }
+}

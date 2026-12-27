@@ -1,0 +1,4 @@
+# Inject only the private Terraform output in the operator bootstrap.
+role: ""
+subnets: []
+securityGroup: ""

@@ -43,3 +43,4 @@ Keep accepted history. Record a replacement in a new [decision](template.md) and
 | 0035 | [Share slot capacity and freeze booking terms](0035-hybrid-booking.md) | Accepted |
 | 0036 | [Keep the patient search origin on the device](0036-practice-discovery.md) | Accepted |
 | 0037 | [Keep video transport independent of the clinical visit](0037-video-consultations.md) | Accepted |
+| 0038 | [Isolate self-hosted LiveKit on EKS Auto Mode](0038-media-pool.md) | Accepted |

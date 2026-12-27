@@ -1,0 +1,44 @@
+apiVersion: eks.amazonaws.com/v1
+kind: NodeClass
+metadata:
+  name: careflow-media
+  annotations: {argocd.argoproj.io/sync-wave: "-1"}
+spec:
+  role: {{ .Values.role }}
+  subnetSelectorTerms:
+    {{- range .Values.subnets }}
+    - id: {{ . }}
+    {{- end }}
+  securityGroupSelectorTerms:
+    - id: {{ .Values.securityGroup }}
+  advancedNetworking:
+    associatePublicIPAddress: false
+---
+apiVersion: karpenter.sh/v1
+kind: NodePool
+metadata:
+  name: careflow-media
+spec:
+  limits: {cpu: "4"}
+  disruption:
+    consolidationPolicy: WhenEmpty
+    consolidateAfter: 5m
+  template:
+    metadata:
+      labels: {careflow.dev/pool: media}
+    spec:
+      nodeClassRef:
+        group: eks.amazonaws.com
+        kind: NodeClass
+        name: careflow-media
+      expireAfter: 336h
+      terminationGracePeriod: 90m
+      taints:
+        - {key: careflow.dev/media, value: "true", effect: NoSchedule}
+      requirements:
+        - {key: kubernetes.io/os, operator: In, values: [linux]}
+        - {key: kubernetes.io/arch, operator: In, values: [amd64]}
+        - {key: karpenter.sh/capacity-type, operator: In, values: [on-demand]}
+        - {key: eks.amazonaws.com/instance-category, operator: In, values: [c, m]}
+        - {key: eks.amazonaws.com/instance-generation, operator: Gt, values: ["5"]}
+        - {key: eks.amazonaws.com/instance-cpu, operator: In, values: ["2", "4"]}

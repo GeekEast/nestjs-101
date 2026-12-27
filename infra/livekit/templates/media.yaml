@@ -1,0 +1,81 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: careflow-livekit
+spec:
+  replicas: {{ .Values.replicas }}
+  strategy: {type: Recreate}
+  progressDeadlineSeconds: 4800
+  selector:
+    matchLabels: {app: careflow-livekit}
+  template:
+    metadata:
+      labels: {app: careflow-livekit}
+    spec:
+      hostNetwork: true
+      dnsPolicy: ClusterFirstWithHostNet
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 4200
+      nodeSelector:
+        karpenter.sh/nodepool: careflow-media
+      tolerations:
+        - {key: careflow.dev/media, operator: Equal, value: "true", effect: NoSchedule}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: livekit
+          image: {{ .Values.image | quote }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          resources:
+            requests: {cpu: "1", memory: 512Mi}
+            limits: {cpu: "2", memory: 1Gi}
+          ports:
+            - {name: signal, containerPort: 7880, hostPort: 7880, protocol: TCP}
+            - {name: ice-tcp, containerPort: 7881, hostPort: 7881, protocol: TCP}
+            - {name: ice-udp, containerPort: 7882, hostPort: 7882, protocol: UDP}
+          readinessProbe:
+            httpGet: {path: /, port: signal}
+            periodSeconds: 5
+          env:
+            - name: LIVEKIT_KEYS
+              valueFrom:
+                secretKeyRef: {name: careflow-livekit, key: keys}
+            - name: LIVEKIT_CONFIG
+              value: |
+                port: 7880
+                bind_addresses: ["0.0.0.0"]
+                rtc:
+                  node_ip: {{ default "127.0.0.1" .Values.tailnetIP | quote }}
+                  use_external_ip: false
+                  udp_port: 7882
+                  tcp_port: 7881
+                room:
+                  auto_create: false
+                  max_participants: 2
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: careflow-livekit
+spec:
+  type: ClusterIP
+  selector: {app: careflow-livekit}
+  ports:
+    - {name: signal, port: 7880, targetPort: signal, protocol: TCP}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: careflow-livekit-ice
+spec:
+  type: ClusterIP
+  selector: {app: careflow-livekit}
+  ports:
+    - {name: ice-tcp, port: 7881, targetPort: ice-tcp, protocol: TCP}
+    - {name: ice-udp, port: 7882, targetPort: ice-udp, protocol: UDP}

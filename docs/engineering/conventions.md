@@ -52,6 +52,7 @@ Start with [architecture principles](architecture-principles.md), [API design](a
 
 ## Video consultations
 
+- Keep the [Dev media pool](../decisions/0038-media-pool.md) isolated from business workloads. Require an explicit activation review, one private endpoint per media server and a verified drain before upgrades. Run the [media checks](../runbooks/media.md) when changing either chart, operator wiring or transport policy.
 - Follow [ADR 0037](../decisions/0037-video-consultations.md). Self-host locally and keep the hosted option configuration-driven. Supply management and browser origins separately through Nest. Use one LiveKit adapter for both. Isolate SDK imports to the media adapter and Web video feature.
 - Authorize the verified portal, participant, active video booking and current arrival on the server. Grant microphone and camera publishing only for that room. Keep signing secrets on the server and join credentials in memory. Never log tokens, media or patient names.
 - Ask for devices only on explicit action. Keep device preview local. A disconnect, a leave and a video end must never complete a consultation or create an invoice. Keep external room management outside SQL transactions. Recheck access after provisioning and retry failed closure.

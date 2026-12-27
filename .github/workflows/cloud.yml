@@ -53,7 +53,7 @@ jobs:
           root=.
           tf fmt -check -recursive
           bash -n scripts/platform/terraform-ci.sh
-          for root in bootstrap ci operations preview-dns web-cdn environments/dev environments/prod; do
+          for root in bootstrap ci operations media preview-dns web-cdn environments/dev environments/prod; do
             tf init -backend=false -lockfile=readonly
             tf validate
             if [[ "$root" != environments/* ]]; then
@@ -73,6 +73,9 @@ jobs:
           tar xzf helm.tar.gz linux-amd64/helm
           install -D -t "$RUNNER_TEMP/bin" kind linux-amd64/helm
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: Check media platform and disabled LiveKit release
+        if: steps.plan.outputs.cluster != 'false'
+        run: node scripts/platform/media-check.mjs
       - name: Check private preview session isolation
         if: steps.plan.outputs.cluster != 'false'
         run: node scripts/platform/preview-sessions.mjs
