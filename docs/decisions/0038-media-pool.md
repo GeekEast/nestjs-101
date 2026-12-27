@@ -20,6 +20,18 @@ Use on-demand capacity, dedicated taint and required node selection. Default to 
 - Host networking exposes node loopback and potentially instance credentials. Restrict the host-network exception to the dedicated namespace, minimal node role, immutable reviewed image, non-root process and narrowly scoped service ports. Do not allow tenant or Preview workloads to deploy there. Taints control scheduling, not authorization.
 - No endpoint, provider switch, signing keys or shared Preview access in this stage. The standalone Dev root is experimental. Extract shared environment wiring before extending to Prod under [environment parity](0010-environment-parity.md).
 
+## Accepted Trivy exceptions
+
+Keep each suppression next to the specific resource. Leave repository scanning and all other workloads unchanged.
+
+| Finding | Approved scope and reason | Compensating check |
+| --- | --- | --- |
+| KSV-0009 | Only the LiveKit Deployment shares the host network for direct ICE traffic. This exposes node-local services. | The [media check](../../scripts/platform/media-check.mjs) requires dedicated scheduling, a single non-root container, no host PID or IPC, no volumes, no privilege escalation and no mounted service account token. |
+| KSV-0024 | Only that Deployment reserves TCP 7880 for signalling, TCP 7881 for ICE fallback and UDP 7882 for multiplexed media. Explicit reservations prevent conflicting host binds. | Match the exact host and container port tuples and both ClusterIP Services. No public listener or media security group ingress is approved here. |
+| AWS-0104 | Only the media security group's HTTPS egress rule permits TCP 443 to any IPv4 destination. The private nodes use existing NAT for registry pulls and external AWS APIs. This also permits arbitrary outbound HTTPS. | [Mock tests](../../infra/media/media.tftest.hcl) pin the group, protocol and both port bounds. DNS stays cluster-scoped. Review the live plan before apply. |
+
+Reassess before adding any workload, host port or deployment environment. Remove the egress exception when a verified private registry and API path can replace it. Remove host exceptions when retiring the self-hosted server.
+
 ## Revisit
 
 Follow the [operator checks](../runbooks/media.md). Require two real networks, verified ICE candidates, denial outside the tailnet, performance and node replacement evidence before enabling Dev visits. If private ICE cannot be made reliable, compare a dedicated VM with native tailnet networking and the hosted provider. Preserve the same room ownership and close semantics.

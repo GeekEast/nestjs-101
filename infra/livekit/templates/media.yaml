@@ -2,6 +2,8 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: careflow-livekit
+# ADR 0038: the isolated SFU requires host networking.
+# trivy:ignore:KSV-0009
 spec:
   replicas: {{ .Values.replicas }}
   strategy: {type: Recreate}
@@ -26,6 +28,8 @@ spec:
         runAsGroup: 10001
         seccompProfile: {type: RuntimeDefault}
       containers:
+        # ADR 0038: reserve only TCP 7880/7881 and UDP 7882.
+        # trivy:ignore:KSV-0024
         - name: livekit
           image: {{ .Values.image | quote }}
           securityContext:

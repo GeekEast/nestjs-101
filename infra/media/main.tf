@@ -100,6 +100,8 @@ resource "aws_vpc_security_group_egress_rule" "dns" {
   to_port                      = 53
 }
 
+# ADR 0038: private media nodes need outbound TLS for AWS APIs and image pulls.
+#trivy:ignore:AVD-AWS-0104
 resource "aws_vpc_security_group_egress_rule" "https" {
   description       = "Kubernetes API, AWS APIs and image registries through private routing or NAT"
   security_group_id = aws_security_group.media.id
