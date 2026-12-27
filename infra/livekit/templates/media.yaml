@@ -75,6 +75,8 @@ spec:
                 rtc:
                   node_ip: {{ default "127.0.0.1" .Values.tailnetIP | quote }}
                   use_external_ip: false
+                  # The in-cluster listener cannot route through the tailnet proxy.
+                  advertise_internal_ip: {{ $active }}
                   udp_port: 7882
                   tcp_port: 7881
                 room:

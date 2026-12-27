@@ -134,6 +134,10 @@ assert.deepEqual(
 const defaults = render(livekit);
 const idle = defaults.find((resource) => resource.kind === 'Deployment');
 assert.equal(idle.spec.replicas, 0);
+const idleConfig = idle.spec.template.spec.containers[0].env.find(
+  (e) => e.name === 'LIVEKIT_CONFIG',
+);
+assert.equal(parse(idleConfig.value).rtc.advertise_internal_ip, false);
 assert.equal(defaults.length, 3);
 assert(defaults.every((r) => r.kind !== 'Ingress' && !r.metadata.annotations));
 // Neither a Terraform output nor a Helm string should opt Dev in to networking.
@@ -282,8 +286,13 @@ const config = parse(container.env.find((e) => e.name === 'LIVEKIT_CONFIG').valu
 assert.equal(config.port, 7790);
 assert.deepEqual(config.bind_addresses, ['127.0.0.1']);
 assert.deepEqual(config.room, { auto_create: false, max_participants: 2 });
-assert.equal(config.rtc.node_ip, '100.64.0.1');
-assert.equal(config.rtc.use_external_ip, false);
+assert.deepEqual(config.rtc, {
+  node_ip: '100.64.0.1',
+  use_external_ip: false,
+  advertise_internal_ip: true,
+  udp_port: 7882,
+  tcp_port: 7881,
+});
 for (const svc of active.filter((r) => r.kind === 'Service')) {
   assert.equal(svc.spec.type, 'ClusterIP');
   assert.deepEqual(svc.metadata.annotations, resource(svc.metadata.name).metadata.annotations);
