@@ -202,6 +202,116 @@ test('[VID-005 VID-003 VID-004] shared room speech requires separate consent, on
   assert.equal((await db.query('SELECT status FROM appointments'))[0].status, 'in_progress');
 });
 
+test('[CLN-006] template revisions belong to one clinician and cannot replace SOAP or authorize speech', async (t) => {
+  const { http, d, p, other, base, arrival, db, app, act, consent } = await fixture(
+    t,
+    'in_person',
+    true,
+    true,
+    false,
+    true,
+  );
+  const path = '/note-templates';
+  const data = {
+    title: 'Follow-up',
+    sections: [
+      { kind: 'plan', heading: 'Next steps' },
+      { kind: 'subjective', heading: 'Progress' },
+    ],
+  };
+  const create = (body: unknown) =>
+    http
+      .post(path)
+      .set(d.headers)
+      .send(body as object);
+  await http.get(path).set(p.headers).expect(403);
+  await http.post(path).set(p.headers).send(data).expect(403);
+  for (const bad of [
+    { title: ' SOAP ' },
+    { title: ' ' },
+    { sections: [] },
+    { sections: [...data.sections, data.sections[0]] },
+    { sections: [{ kind: 'plan', heading: 'a', instruction: 'text' }] },
+    { sections: [{ kind: 'arbitrary', heading: 'x' }] },
+    { sections: [{ kind: 'plan', heading: 'a\nb' }] },
+  ]) {
+    await create({ ...data, ...bad }).expect(400);
+  }
+  const first = (await create(data).expect(201)).body;
+  await create({ ...data, title: 'FOLLOW-UP' }).expect(409);
+  const url = path + '/' + first.id;
+  await http.put(url).set(other.headers).send(data).expect(404);
+  await http.delete(url).set(other.headers).expect(404);
+  assert.deepEqual((await http.get(path).set(other.headers)).body, []);
+  assert.deepEqual((await http.get(path).set(d.headers)).body, [first]);
+  const list = async (who: typeof d) =>
+    (await http.get('/consultation-room').set(who.headers)).body[0];
+  assert.equal((await list(p)).noteTemplates, undefined);
+  assert.deepEqual(
+    (await list(d)).noteTemplates.map((v: { id: string }) => v.id),
+    ['soap-v1', first.id],
+  );
+  const draft = (templateId: string) =>
+    http
+      .post(base + '/note-drafts')
+      .set(d.headers)
+      .send({ ...arrival, templateId });
+  await draft(first.id).expect(409);
+  const writes = await Promise.all(
+    ['A', 'B'].map((title) =>
+      http
+        .put(url)
+        .set(d.headers)
+        .send({ ...data, title }),
+    ),
+  );
+  assert.deepEqual(writes.map((x) => x.status).sort(), [200, 404]);
+  const current = writes.find((x) => x.status === 200)!.body;
+  assert.equal(current.revision, 2);
+  assert.notEqual(first.id, current.id);
+  await http.delete(url).set(d.headers).expect(404);
+  const notice = { notice: 'room-oak-astra-v1' };
+  const scribe = app.get(Scribe);
+  scribe.start = async () => {};
+  await consent(d, 'request', notice).expect(204);
+  await consent(p, 'grant', notice).expect(204);
+  await act(d, 'join', { ...arrival, roomNotice: notice.notice }).expect(201);
+  const turns = [{ speaker: 'room' as const, voice: '1-S1', text: 'Test speech.' }];
+  scribe.read = () => ({ scribeStatus: 'listening', turns, partial: [] });
+  const writer = app.get(NoteWriter);
+  let calls = 0;
+  writer.draft = async (template) => {
+    calls++;
+    assert.deepEqual(
+      template.sections.map((s) => s.key),
+      ['plan', 'subjective'],
+    );
+    return [{ heading: template.sections[0].heading, text: 'Test', sources: turns }];
+  };
+  await draft(first.id).expect(409);
+  const generated = await draft(current.id).expect(200);
+  assert.equal(generated.body.sections[0].heading, 'Next steps');
+  assert.equal(generated.body.sections[0].roomSources[0].voice, '1-S1');
+  assert.equal(calls, 1);
+  // Delete the definition while the writer is in flight. Its result must be withheld.
+  await db.query('UPDATE appointments SET note_requested_at=NULL');
+  let removed = false;
+  writer.draft = async () => {
+    await http
+      .delete(path + '/' + current.id)
+      .set(d.headers)
+      .expect(204);
+    removed = true;
+    return [{ heading: 'Next steps', text: 'Stale', sources: turns }];
+  };
+  await draft(current.id).expect(409);
+  assert.equal(removed, true);
+  await db.query('UPDATE appointments SET note_requested_at=NULL');
+  await draft(current.id).expect(409);
+  assert.deepEqual((await http.get(path).set(d.headers)).body, []);
+  assert.equal((await list(d)).noteTemplates[0].id, 'soap-v1');
+});
+
 test('[VID-005] local room decline never opens a microphone', async (t) => {
   const { d, p, act, consent } = await fixture(t, 'in_person', true, true);
   const notice = { notice: 'room-local-v1' };

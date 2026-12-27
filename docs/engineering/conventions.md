@@ -52,6 +52,8 @@ Start with [architecture principles](architecture-principles.md), [API design](a
 
 ## Video consultations
 
+Keep [personal note templates](../decisions/0045-personal-note-templates.md) clinician-private and clinic-scoped. Keep SOAP available by default. Resolve the current revision in the API and map content types to server-owned instructions. Test stale edits, cross-owner requests and the absence of personal labels in model requests.
+
 For [in-person notes](../decisions/0044-in-person-notes.md), show the booked practice from the appointment snapshot. Ask the patient separately before opening any shared microphone. Use one clinician-controlled microphone with no camera, subscriptions or patient media grant. Never infer speaker roles from voice clusters. Keep manual care available throughout.
 
 - In private Dev only the replica committing a new grant may start a subscriber. Recheck the visit on every read, bound peer snapshots and renew against the database independently of notifications. Keep speech out of logs, durable events and database tables. See [ADR 0041](../decisions/0041-dev-speech.md).

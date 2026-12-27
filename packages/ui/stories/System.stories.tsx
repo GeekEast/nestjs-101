@@ -20,6 +20,29 @@ import './stories.css';
 export default { title: 'CareFlow/System' } satisfies Meta;
 type Story = StoryObj;
 
+export const NoteTemplates: Story = {
+  render: () => (
+    <Page title="Note templates">
+      <Card>
+        <h2 className="cf-heading">SOAP</h2>
+        <Badge>System default</Badge>
+        <p>Subjective · Objective · Assessment · Plan</p>
+        <Button variant="secondary">Copy SOAP</Button>
+      </Card>
+      <Card>
+        <TextField label="Template name" defaultValue="Follow-up visit" />
+        <SelectField label="Content 1" defaultValue="subjective">
+          <option value="subjective">Subjective</option>
+          <option value="plan">Plan</option>
+        </SelectField>
+        <TextField label="Heading 1" defaultValue="Progress" />
+        <Button>Save template</Button>
+      </Card>
+      <Alert tone="warning">This template changed. Choose a current version.</Alert>
+    </Page>
+  ),
+};
+
 export const InPersonVisit: Story = {
   render: () => (
     <Page title="Waiting room">

@@ -49,6 +49,18 @@ async function mock(context) {
     if (path === 'session' && state.expired) return send({}, 401);
     if (path === 'session')
       return send({ ...member, expiresAt: new Date(Date.now() + 900000).toISOString() });
+    if (url.pathname.startsWith('/api/note-templates')) {
+      expect(who).toBe('clinician');
+      if (req.method() === 'GET') return send(state.templates ?? []);
+      if (req.method() === 'DELETE') {
+        state.templates = [];
+        return r.fulfill({ status: 204 });
+      }
+      if (state.stale) return send({}, 404);
+      const value = { ...req.postDataJSON(), id: 'version', revision: 1 };
+      state.templates = [value];
+      return send(value, 201);
+    }
     if (path === 'care-catalogue') return send({}, 404);
     if (path === 'appointments') return send([visit]);
     if (path === 'practitioners') return send([doctor]);
@@ -102,10 +114,13 @@ async function mock(context) {
     state.writes.push(path);
     if (path === 'note-drafts') {
       expect(who).toBe('clinician');
-      expect(req.postDataJSON()).toEqual({ arrivalId: 'latest', templateId: 'soap-v1' });
+      expect(req.postDataJSON()).toEqual({
+        arrivalId: 'latest',
+        templateId: state.requestedTemplate ?? 'soap-v1',
+      });
       if (state.draftOffline) return send({}, 503);
       return send({
-        title: 'SOAP',
+        title: state.requestedTemplate ? 'Follow-up' : 'SOAP',
         sections: [
           {
             heading: 'Subjective',
@@ -485,6 +500,91 @@ test('in-person voice clusters stay anonymous in the transcript and SOAP evidenc
   await expect(staff.getByText(/Room mic · 1-S2 — I have no fever/)).toBeVisible();
   await expect(staff.getByText(/Patient mic|Clinician mic/)).toHaveCount(0);
   await expect(staff.getByLabel('Internal notes', { exact: true })).toHaveValue('');
+});
+
+test('a clinician copies SOAP, orders private sections and recovers safely from stale edits', async ({
+  page,
+  context,
+}) => {
+  const state = await mock(context);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/clinician?view=templates');
+  await button(page, 'Copy SOAP').click();
+  await page.getByLabel('Template name').fill('Follow-up');
+  await button(page, 'Remove section 2').click();
+  await button(page, 'Remove section 2').click();
+  await button(page, 'Move section 2 up').click();
+  await page.getByLabel('Heading 1').fill('Next steps');
+  await expect(page.getByRole('complementary', { name: 'Note outline' })).toContainText(
+    'Next steps',
+  );
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+  ).toBeTruthy();
+  await button(page, 'Save template').click();
+  await expect(page.getByText('Follow-up saved.')).toBeVisible();
+  expect(state.templates[0].sections).toEqual([
+    { kind: 'plan', heading: 'Next steps' },
+    { kind: 'subjective', heading: 'Subjective' },
+  ]);
+  await page.reload();
+  await button(page, 'Edit').click();
+  state.stale = true;
+  await button(page, 'Save template').click();
+  await expect(page.getByText(/changed or was deleted/)).toBeVisible();
+  await button(page, 'Cancel').click();
+  await button(page, 'Delete').click();
+  await button(page, 'Delete template').click();
+  await expect(page.getByText(/No personal templates yet/)).toBeVisible();
+  await expect(button(page, 'Copy SOAP')).toBeVisible();
+});
+test('personal outlines support manual care, local worksheets and provider selection', async ({
+  page,
+  context,
+}) => {
+  const state = await mock(context);
+  state.phase = 'in_progress';
+  const noteTemplates = [
+    {
+      id: 'soap-v1',
+      title: 'SOAP',
+      headings: ['Subjective', 'Objective', 'Assessment', 'Plan'],
+    },
+    { id: 'version', title: 'Follow-up', headings: ['History', 'Next steps'] },
+  ];
+  state.local = { noteTemplates };
+  await page.goto('/clinician?view=waiting');
+  await page.getByText('Insert note headings').click();
+  const picker = page.getByLabel('Note template', { exact: true });
+  await expect(picker).toHaveValue('soap-v1');
+  await page.getByLabel('Internal notes', { exact: true }).fill('Keep this');
+  await picker.selectOption('version');
+  await button(page, 'Insert Follow-up headings').click();
+  await expect(page.getByLabel('Internal notes', { exact: true })).toHaveValue(
+    'Keep this\n\nHistory\n\nNext steps',
+  );
+  state.local = {
+    noteTemplates,
+    roomNotice: 'room-local-v1',
+    roomConsent: 'granted',
+    roomMic: 'open',
+    scribeStatus: 'listening',
+    roomTurns: [{ speaker: 'room', text: 'Synthetic statement.' }],
+  };
+  await page.reload();
+  await picker.selectOption('version');
+  await button(page, 'Prepare Follow-up worksheet').click();
+  await expect(page.getByLabel('Review draft')).toHaveValue(
+    /Synthetic statement\.\n\nHistory\n\nNext steps/,
+  );
+  state.local.roomNotice = 'room-oak-astra-v1';
+  state.requestedTemplate = 'version';
+  await page.reload();
+  await expect(picker).toHaveValue('soap-v1');
+  await picker.selectOption('version');
+  await button(page, 'Create Follow-up draft').click();
+  await expect(page.getByText('Check Follow-up sources')).toBeVisible();
+  await expect(page.getByLabel('Internal notes', { exact: true })).toHaveValue('');
 });
 
 test('provider notes show the notice, voice labels and original evidence without saving a draft', async ({

@@ -34,7 +34,7 @@ Use these terms in discussions, DTOs and reviews. [The ontology](ontology.md) re
 | Local speech consent | A separate, single-video decision to let an automated listener transcribe the two microphones on the private server. | `appointments.scribe_local_v1` |
 | Provider consent | A separate choice for this video to send microphone audio to Speechmatics AU and allow clinician-requested drafting from final speech with OpenAI. | `appointments.scribe_provider_v1` |
 | Voice label | A diarization estimate scoped to one microphone publication. A label cannot prove identity or clinical role. | `video/oak.ts` |
-| Note template | A versioned definition that orders headings, sets generation instructions and determines the review schema. SOAP is the first system template. | `care/note-templates.ts` |
+| Note template | An ordered set of content types and headings. SOAP is the read-only default. A personal format belongs to a clinician at one clinic. Edits replace the selectable revision. | [Personal templates](../decisions/0045-personal-note-templates.md) |
 | Reviewed extract | Utterances the clinician checks and explicitly adds to unsaved internal notes. No automatic chart or patient summary write. | Clinician browser |
 | Arrival | One check-in for an already scheduled visit. A new arrival gets a fresh ID even if the appointment stays the same. | `appointments.arrival_id`, `arrived_at`, `called_at` |
 | Ticket | Server-issued waiting-room identity reused as appointment ID on successful matching. | `waiting_tickets.id` |

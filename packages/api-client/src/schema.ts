@@ -576,6 +576,38 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/note-templates': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['TemplatesController_list'];
+    put?: never;
+    post: operations['TemplatesController_create'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/note-templates/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put: operations['TemplatesController_update'];
+    post?: never;
+    delete: operations['TemplatesController_remove'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/patients': {
     parameters: {
       query?: never;
@@ -954,6 +986,16 @@ export interface components {
       /** @enum {string} */
       channel: 'card' | 'medicare';
     };
+    PersonalTemplate: {
+      /**
+       * Format: uuid
+       * @description Opaque revision identifier. Replaced on every edit.
+       */
+      id: string;
+      revision: number;
+      sections: components['schemas']['TemplateSection'][];
+      title: string;
+    };
     PracticeView: {
       /** Format: date-time */
       lastVisit: string | null;
@@ -1129,9 +1171,27 @@ export interface components {
       revision: number;
       symptoms: string;
     };
+    TemplateDefinition: {
+      sections: components['schemas']['TemplateSection'][];
+      title: string;
+    };
     TemplateOption: {
+      headings?: string[];
       id: string;
       title: string;
+    };
+    TemplateSection: {
+      heading: string;
+      /** @enum {string} */
+      kind:
+        | 'subjective'
+        | 'objective'
+        | 'assessment'
+        | 'plan'
+        | 'history'
+        | 'medications'
+        | 'allergies'
+        | 'followUp';
     };
     TermsView: {
       cents: number;
@@ -2295,6 +2355,109 @@ export interface operations {
     requestBody?: never;
     responses: {
       200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  TemplatesController_list: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
+        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-clinic'?: 'north' | 'south';
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PersonalTemplate'][];
+        };
+      };
+    };
+  };
+  TemplatesController_create: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
+        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-clinic'?: 'north' | 'south';
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['TemplateDefinition'];
+      };
+    };
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PersonalTemplate'];
+        };
+      };
+    };
+  };
+  TemplatesController_update: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
+        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-clinic'?: 'north' | 'south';
+      };
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['TemplateDefinition'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PersonalTemplate'];
+        };
+      };
+    };
+  };
+  TemplatesController_remove: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
+        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-clinic'?: 'north' | 'south';
+      };
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Personal template removed. Saved notes are unchanged. */
+      204: {
         headers: {
           [name: string]: unknown;
         };

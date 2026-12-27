@@ -6,8 +6,7 @@ export type NoteTemplate = {
   sections: readonly { key: string; heading: string; instruction: string }[];
 };
 
-// Version the definition, not the transport. Future clinic templates must be
-// resolved on the server against the actor's clinic before generation.
+// Personal headings stay on the server. Only fixed keys and instructions go to the writer.
 export const soap: NoteTemplate = {
   id: 'soap-v1',
   title: 'SOAP',
@@ -38,6 +37,47 @@ export const soap: NoteTemplate = {
 };
 
 export const systemTemplates: readonly NoteTemplate[] = [soap];
+export const sectionKinds = [
+  'subjective',
+  'objective',
+  'assessment',
+  'plan',
+  'history',
+  'medications',
+  'allergies',
+  'followUp',
+] as const;
+export type SectionKind = (typeof sectionKinds)[number];
+const instructions = new Map(soap.sections.map((s) => [s.key, s.instruction]));
+instructions.set('history', 'Only documented relevant past medical and surgical history.');
+instructions.set(
+  'medications',
+  'Only explicitly reported medications, doses and changes. Do not recommend treatment.',
+);
+instructions.set(
+  'allergies',
+  'Only stated allergies or reactions. Silence does not imply no allergies.',
+);
+instructions.set(
+  'followUp',
+  'Explicitly discussed follow-up timing, referrals and agreed review arrangements.',
+);
+
+export function personalTemplate(definition: {
+  id: string;
+  title: string;
+  sections: readonly { kind: SectionKind; heading: string }[];
+}): NoteTemplate {
+  return {
+    id: definition.id,
+    title: definition.title,
+    sections: definition.sections.map(({ kind, heading }) => {
+      const instruction = instructions.get(kind);
+      if (!instruction) throw Error('Unsupported note section');
+      return { key: kind, heading, instruction };
+    }),
+  };
+}
 export function noteRequest(template: NoteTemplate, turns: Turn[]) {
   const fields = template.sections.map(({ key }) => key);
   return {

@@ -4,6 +4,15 @@ Use synthetic participants and test media only. No hosted project or public ingr
 
 ## In-person consultations
 
+### Personal note formats
+
+1. Open **Note templates** from the clinician schedule. Use **Copy SOAP** or **New template**. Give it a fictional name, change the headings, reorder the sections and save. Sign in as the other clinician to verify isolation.
+2. Open a consultation. Expand **Insert note headings** for manual writing. With consent and final speech, choose a format in the transcript workspace. Each new visit starts with SOAP.
+3. In Preview, check the selected excerpts and ordered headings. With external providers, check the generated sections and sources. Edit before adding to internal notes. Saving the chart is separate.
+4. Edit or delete a personal template in another window. A stale selection must not generate with an unexpected format. Existing notes remain unchanged.
+
+### Shared microphone
+
 1. Book **In person** and check the practice address. Select **Check in at practice** and confirm arrival. The clinician selects **Call from reception** at the matching site, meets the patient and starts the visit.
 2. Use separate devices or browser windows. The clinician can ask for consent once. The patient chooses on their own portal. Declining, ignoring or withdrawing still allows manual care. No patient media device is needed.
 3. With a grant, choose **Start microphone** on the clinician device. Keep that tab visible. Use synthetic English speech. Stop the microphone before others enter. Restart explicitly to resume. The private Preview transcribes locally and can prepare a SOAP worksheet from excerpts. It cannot separate voices. Provider-enabled Dev uses temporary voice clusters and evidence-linked SOAP drafts. Check speaker attribution manually.

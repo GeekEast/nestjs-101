@@ -2,13 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import { createApiClient, type components } from '@careflow/api-client';
 import { Alert, Badge, Button, Dialog, Skeleton } from '@careflow/ui';
 import { ArrowLeft, ArrowRight, RefreshCw } from 'lucide-react';
-import { currentPortal, type Session } from '../patient/identity';
+import { currentPortal, clinicFromUrl, type Session } from '../patient/identity';
 import { BillingLink } from '../patient/billing';
 import { RoomIntake } from '../visits/intake';
 import { HistoryLink, PrescriptionOutcome, SharedText } from '../visits/history';
 import { RoomMicrophone } from '../video/room-microphone';
 import { VideoVisit } from '../video/video-visit';
-import { VisitNotes } from './visit-notes';
+import { VisitNotes, ManualOutline } from './visit-notes';
 import './room.css';
 
 type Entry = components['schemas']['RoomEntry'];
@@ -50,6 +50,14 @@ export function RoomLink() {
         Waiting room <ArrowRight size={16} aria-hidden />
       </a>
       <HistoryLink />
+      {currentPortal === 'clinician' && (
+        <a
+          className="room-link"
+          href={location.pathname + '?clinic=' + clinicFromUrl() + '&view=templates'}
+        >
+          Note templates <ArrowRight size={16} aria-hidden />
+        </a>
+      )}
       {currentPortal === 'patient' && <BillingLink />}
     </nav>
   );
@@ -823,6 +831,14 @@ export function WaitingRoom({
                       disabled={disabled}
                       submit={(action) => void act(action, active)}
                     />
+                    {active.noteTemplates?.length && active.scribeStatus !== 'listening' ? (
+                      <ManualOutline
+                        entry={active}
+                        disabled={disabled}
+                        notes={draft.notes}
+                        insert={(notes) => setDraft({ ...draft, notes })}
+                      />
+                    ) : null}
                     <label htmlFor="room-notes">Internal notes</label>
                     <p id="notes-hint">
                       Only you can read these notes. Use fictional details only.

@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import type { components } from '@careflow/api-client';
-import { Badge, Button } from '@careflow/ui';
+import { Badge, Button, SelectField } from '@careflow/ui';
 
 type Entry = components['schemas']['RoomEntry'];
 type Turn = components['schemas']['TranscriptTurn'] | components['schemas']['RoomTurn'];
@@ -44,6 +44,74 @@ function highlights(turns: Turn[], speaker: Turn['speaker']) {
     : '';
 }
 
+function useFormat(entry: Entry, disabled: boolean) {
+  const [id, select] = useState('soap-v1');
+  const list = entry.noteTemplates ?? [];
+  const selected = list.find((t) => t.id === id);
+  const stale = !selected && id !== 'soap-v1';
+  const picker =
+    list.length > 1 || stale ? (
+      <div className="template-picker">
+        <SelectField
+          label="Note template"
+          value={id}
+          disabled={disabled}
+          onChange={(e) => select(e.target.value)}
+          error={stale ? 'This template changed. Choose a current version.' : undefined}
+        >
+          {stale && (
+            <option value={id} disabled>
+              Unavailable
+            </option>
+          )}
+          {list.map((t) => (
+            <option key={t.id} value={t.id}>
+              {t.title}
+            </option>
+          ))}
+        </SelectField>
+        {selected?.headings && <p>{selected.headings.join(' · ')}</p>}
+      </div>
+    ) : null;
+  return { selected, picker, stale };
+}
+
+export function ManualOutline({
+  entry,
+  disabled,
+  notes,
+  insert,
+}: {
+  entry: Entry;
+  disabled: boolean;
+  notes: string;
+  insert: (value: string) => void;
+}) {
+  const { selected, picker } = useFormat(entry, disabled);
+  const headings = selected?.headings?.join('\n\n');
+  const next = [notes, headings].filter(Boolean).join('\n\n');
+  return (
+    <details className="template-picker">
+      <summary>Insert note headings</summary>
+      {picker}
+      <p>Add headings to your private draft without using AI.</p>
+      {next.length > 2000 && <p role="alert">Not enough space for these headings.</p>}
+      <div className="room-actions">
+        <Button
+          variant="secondary"
+          disabled={disabled || !headings || next.length > 2000}
+          onClick={() => {
+            insert(next);
+            document.getElementById('room-notes')?.focus();
+          }}
+        >
+          Insert {selected?.title} headings
+        </Button>
+      </div>
+    </details>
+  );
+}
+
 export function VisitNotes({
   entry,
   disabled,
@@ -66,7 +134,8 @@ export function VisitNotes({
   useEffect(() => () => currentRequest.current?.abort(), []);
   const cloud = !!entry.providerConsent || entry.roomNotice === 'room-oak-astra-v1';
   const shared = !!entry.roomNotice;
-  const template = entry.noteTemplates?.[0];
+  const { selected: template, picker, stale } = useFormat(entry, disabled || pending);
+  const personal = template && template.id !== 'soap-v1';
   const turns = entry.roomTurns ?? entry.turns;
   if (
     (entry.roomConsent ?? entry.providerConsent ?? entry.localConsent) !== 'granted' ||
@@ -97,6 +166,13 @@ export function VisitNotes({
         currentRequest.current = undefined;
         setPending(false);
       }
+      return;
+    }
+    if (personal && template.headings) {
+      const speech = shared
+        ? [highlights(turns, 'room')]
+        : [highlights(turns, 'patient'), highlights(turns, 'practitioner')];
+      setReview([...speech.filter(Boolean), ...template.headings].join('\n\n'));
       return;
     }
     if (shared) {
@@ -140,11 +216,12 @@ export function VisitNotes({
           ))}
         </ol>
       )}
+      {review === undefined && picker}
       <p>
         {cloud
-          ? `The ${template?.title ?? 'note'} template sends up to 240 recent, finished speech segments to OpenAI. Review before ending ${shared ? 'AI notes' : 'video'}.`
-          : shared
-            ? 'Use selected speech to fill out a SOAP worksheet. Check who said each statement and remove the excerpts before saving.'
+          ? `The ${evidence?.title ?? template?.title ?? 'note'} template sends up to 240 recent, finished speech segments to OpenAI. Review before ending ${shared ? 'AI notes' : 'video'}.`
+          : shared || personal
+            ? 'Use selected speech to fill out your worksheet. Check who said each statement and remove the excerpts before saving.'
             : 'Drafts select up to three finished statements per microphone from the last 240. Review before ending video.'}
       </p>
       {failed && (
@@ -154,7 +231,7 @@ export function VisitNotes({
       )}
       {review === undefined ? (
         <Button
-          disabled={disabled || pending || !turns.length || (cloud && !template)}
+          disabled={disabled || pending || stale || !turns.length || (cloud && !template)}
           variant="secondary"
           onClick={() => void prepare()}
         >
@@ -162,8 +239,8 @@ export function VisitNotes({
             ? 'Preparing draft…'
             : cloud
               ? `Create ${template?.title ?? 'note'} draft`
-              : shared
-                ? 'Prepare SOAP worksheet'
+              : shared || personal
+                ? `Prepare ${template?.title ?? 'SOAP'} worksheet`
                 : 'Create draft'}
         </Button>
       ) : (

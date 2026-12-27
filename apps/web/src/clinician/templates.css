@@ -1,0 +1,128 @@
+.portal main.note-library {
+  display: block;
+  width: min(1040px, 91%);
+  min-height: 0;
+  padding-block: 24px 72px;
+  overflow-wrap: anywhere;
+}
+.note-library .room-heading {
+  margin-block: 24px 8px;
+}
+.note-library .cf-title {
+  font-size: clamp(2.25rem, 5vw, 3.25rem);
+  letter-spacing: -0.035em;
+}
+.note-library p,
+.note-library small {
+  color: var(--color-muted);
+  line-height: 1.55;
+}
+.note-library > p {
+  margin-bottom: 24px;
+}
+.template-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+  padding-block: 22px;
+  border-bottom: 1px solid var(--color-border);
+  flex-wrap: wrap;
+}
+.template-row > div:first-child {
+  flex: 1 1 280px;
+}
+.template-row h3 {
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+.template-row h2 {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.template-row p {
+  margin-top: 6px;
+}
+.template-row:first-of-type,
+.note-library > p + .template-row {
+  border-top: 1px solid var(--color-border);
+}
+.note-library > .cf-heading {
+  margin-block: 36px 12px;
+}
+.template-form {
+  display: grid;
+  grid-template-columns: minmax(0, 2.25fr) minmax(240px, 1fr);
+  gap: 22px 40px;
+  align-items: start;
+}
+.template-form fieldset,
+.template-form li > * {
+  min-width: 0;
+}
+.template-form fieldset h2 {
+  margin-top: 28px;
+}
+.template-form ol {
+  list-style: none;
+  padding: 0;
+  margin: 12px 0 18px;
+}
+.template-form fieldset li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) auto;
+  align-items: end;
+  gap: 12px;
+  border-bottom: 1px solid var(--color-border);
+  padding: 16px 0;
+}
+.template-order {
+  display: flex;
+}
+.template-form aside {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-panel);
+  padding: 24px;
+  box-shadow: var(--shadow-panel);
+}
+.template-form aside li {
+  padding-block: 12px;
+  border-bottom: 1px solid var(--color-border);
+}
+.template-form aside strong,
+.template-form aside small {
+  display: block;
+}
+.template-form aside p {
+  font-size: 0.875rem;
+}
+.template-save {
+  display: grid;
+  gap: 18px;
+}
+.template-picker {
+  margin: 16px 0;
+  max-width: 28rem;
+}
+.template-picker .room-actions {
+  margin-top: 12px;
+}
+@media (max-width: 940px) {
+  .template-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 600px) {
+  .template-form fieldset li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .template-order {
+    justify-self: end;
+  }
+  .template-row .room-actions {
+    gap: 4px;
+  }
+}

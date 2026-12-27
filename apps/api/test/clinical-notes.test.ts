@@ -1,8 +1,34 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Boundary, segments } from '../src/video/oak';
-import { noteRequest, reviewDraft, soap } from '../src/care/note-templates';
+import { noteRequest, reviewDraft, soap, personalTemplate } from '../src/care/note-templates';
 
+test('[CLN-006] custom headings are display text and never provider instructions or schema keys', () => {
+  const template = personalTemplate({
+    id: 'a',
+    title: 'Private title',
+    sections: [
+      { kind: 'followUp', heading: 'Private heading' },
+      { kind: 'allergies', heading: 'Reactions' },
+    ],
+  });
+  const turns = [{ speaker: 'patient' as const, text: 'Test statement.' }];
+  const body = noteRequest(template, turns);
+  assert.doesNotMatch(JSON.stringify(body), /Private heading|Private title|Reactions/);
+  assert.deepEqual(body.text.format.schema.required, ['followUp', 'allergies']);
+  const result = reviewDraft(template, turns, {
+    followUp: { text: 'Test', sources: [1] },
+    allergies: { text: '', sources: [] },
+  });
+  assert.deepEqual(
+    result.map((s) => s.heading),
+    ['Private heading', 'Reactions'],
+  );
+  assert.equal(result[1].text, 'Not documented');
+  assert.throws(() =>
+    reviewDraft(template, turns, { followUp: { text: 'Test', sources: [2] } }),
+  );
+});
 test('a shared microphone preserves voice changes, punctuation and unknown speakers', () => {
   const word = (content: string, speaker?: string) => ({
     type: 'word',

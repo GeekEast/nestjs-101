@@ -472,6 +472,24 @@ export class ProviderConsent1780000000016 implements MigrationInterface {
   }
 }
 
+export class PersonalTemplates1780000000017 implements MigrationInterface {
+  async up(q: QueryRunner) {
+    await q.query(`
+   CREATE TABLE note_templates (
+     template_id uuid PRIMARY KEY, clinic text NOT NULL, owner_id uuid NOT NULL,
+     version_id uuid UNIQUE NOT NULL, revision integer NOT NULL CHECK(revision > 0),
+     title text NOT NULL CHECK(length(title) BETWEEN 1 AND 60 AND lower(title)<>'soap'),
+     sections jsonb NOT NULL CHECK(jsonb_typeof(sections)='array' AND jsonb_array_length(sections) BETWEEN 1 AND 8),
+     FOREIGN KEY(clinic,owner_id) REFERENCES members(clinic,id)
+   );
+   CREATE UNIQUE INDEX personal_template_title ON note_templates(clinic,owner_id,lower(title));
+  `);
+  }
+  async down(q: QueryRunner) {
+    await q.query('DROP TABLE note_templates');
+  }
+}
+
 export function databaseOptions(url: string) {
   return {
     type: 'postgres' as const,
@@ -495,6 +513,7 @@ export function databaseOptions(url: string) {
       ScribeDemo1780000000014,
       LocalScribe1780000000015,
       ProviderConsent1780000000016,
+      PersonalTemplates1780000000017,
     ],
     poolSize: 5,
     connectTimeoutMS: 3000,

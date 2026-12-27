@@ -4,6 +4,8 @@ The [decision](../decisions/0021-design-system.md) combines warm patient brandin
 
 ## Try it locally
 
+Review [note templates](http://127.0.0.1:6006/?path=/story/careflow-system--note-templates) at phone and desktop widths. Keep section order visible, preserve keyboard controls and distinguish the system default from a clinician's personal formats.
+
 1. Run `pnpm install --frozen-lockfile` at the repository root.
 2. Run `pnpm storybook` and open [Foundations](http://127.0.0.1:6006/?path=/story/careflow-system--foundations). Try button variants and field errors in Controls. Inspect keyboard focus and run the Accessibility panel.
 3. In another terminal run `pnpm dev:web`. Open [the appointment preview](http://127.0.0.1:5173/design.html) on the printed port. Book a synthetic visit, try the same time with a different doctor, then cancel and check the slot returns. Reload to clear all visits. The [directory](../runbooks/web-delivery.md) needs a running API for live results.
