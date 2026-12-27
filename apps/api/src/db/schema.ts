@@ -459,6 +459,19 @@ export class LocalScribe1780000000015 implements MigrationInterface {
   }
 }
 
+export class ProviderConsent1780000000016 implements MigrationInterface {
+  async up(q: QueryRunner) {
+    await q.query(`ALTER TABLE appointments
+      ADD COLUMN scribe_provider_v1 text CHECK (scribe_provider_v1 IN ('requested','granted','declined','withdrawn')),
+      ADD COLUMN note_requested_at timestamptz`);
+  }
+  async down(q: QueryRunner) {
+    await q.query(
+      'ALTER TABLE appointments DROP COLUMN scribe_provider_v1, DROP COLUMN note_requested_at',
+    );
+  }
+}
+
 export function databaseOptions(url: string) {
   return {
     type: 'postgres' as const,
@@ -481,6 +494,7 @@ export function databaseOptions(url: string) {
       VideoVisit1780000000013,
       ScribeDemo1780000000014,
       LocalScribe1780000000015,
+      ProviderConsent1780000000016,
     ],
     poolSize: 5,
     connectTimeoutMS: 3000,

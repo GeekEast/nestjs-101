@@ -31,8 +31,17 @@ export class SpeechLink {
     private readonly url: string,
     secret: string,
     private readonly revoke: (arrival: string) => void,
+    notice = 'local-v1',
   ) {
-    this.key = Buffer.from(hkdfSync('sha256', secret, 'careflow', channel, 32));
+    this.key = Buffer.from(
+      hkdfSync(
+        'sha256',
+        secret,
+        'careflow',
+        notice === 'local-v1' ? channel : channel + notice,
+        32,
+      ),
+    );
   }
   async open() {
     if (this.disposed) return;

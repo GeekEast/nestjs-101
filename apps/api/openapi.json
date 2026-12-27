@@ -2428,6 +2428,80 @@
         ]
       }
     },
+    "/appointments/{id}/note-drafts": {
+      "post": {
+        "operationId": "RoomController_draft",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-clinic",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "north",
+                "south"
+              ],
+              "default": "north"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-careflow-portal",
+            "required": false,
+            "description": "Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "patient",
+                "clinician"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DraftRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NoteDraft"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Speech unavailable or draft requested too recently."
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "Consultation room"
+        ]
+      }
+    },
     "/appointments/{id}/check-in": {
       "post": {
         "operationId": "RoomController_checkIn",
@@ -4079,9 +4153,28 @@
           "channel"
         ]
       },
+      "TemplateOption": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title"
+        ]
+      },
       "TranscriptTurn": {
         "type": "object",
         "properties": {
+          "voice": {
+            "type": "string",
+            "description": "Temporary voice label within one microphone publication. Not an identity."
+          },
           "speaker": {
             "type": "string",
             "enum": [
@@ -4104,6 +4197,23 @@
           "arrivalId": {
             "type": "string",
             "format": "uuid"
+          },
+          "noteTemplates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TemplateOption"
+            }
+          },
+          "providerConsent": {
+            "type": "string",
+            "enum": [
+              "unrequested",
+              "requested",
+              "granted",
+              "declined",
+              "withdrawn"
+            ],
+            "description": "This visit only. Speechmatics AU audio processing and OpenAI drafting."
           },
           "localConsent": {
             "type": "string",
@@ -4224,7 +4334,8 @@
             "type": "string",
             "enum": [
               "demo-v1",
-              "local-v1"
+              "local-v1",
+              "oak-astra-v1"
             ]
           }
         },
@@ -4232,6 +4343,63 @@
           "arrivalId",
           "action",
           "notice"
+        ]
+      },
+      "DraftRequest": {
+        "type": "object",
+        "properties": {
+          "arrivalId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "templateId": {
+            "type": "string",
+            "example": "soap-v1"
+          }
+        },
+        "required": [
+          "arrivalId",
+          "templateId"
+        ]
+      },
+      "DraftSection": {
+        "type": "object",
+        "properties": {
+          "heading": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TranscriptTurn"
+            }
+          }
+        },
+        "required": [
+          "heading",
+          "text",
+          "sources"
+        ]
+      },
+      "NoteDraft": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "sections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DraftSection"
+            }
+          }
+        },
+        "required": [
+          "title",
+          "sections"
         ]
       },
       "CheckIn": {

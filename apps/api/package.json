@@ -45,13 +45,15 @@
     "rxjs": "catalog:",
     "sherpa-onnx-node": "2.0.4",
     "stripe": "23.4.0",
-    "typeorm": "catalog:"
+    "typeorm": "catalog:",
+    "ws": "^8.23.4"
   },
   "devDependencies": {
     "@types/express": "catalog:",
     "@types/node": "catalog:",
     "@types/pg": "8.23.1",
     "@types/supertest": "catalog:",
+    "@types/ws": "^8.18.2",
     "fast-check": "catalog:",
     "supertest": "catalog:",
     "typescript": "catalog:"

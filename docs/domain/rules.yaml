@@ -112,9 +112,13 @@ VID-002:
   source: apps/api/src/care/room.ts
   anchor: row.arrival_id !== choice.arrivalId
 VID-003:
-  rule: Only a fresh patient grant for the local notice in an open video can start transcription. Never disclose speech to the patient. Stop on withdrawal or video end.
+  rule: Only a fresh patient grant for the active notice in an open video can start transcription. Never disclose speech to the patient. Stop on withdrawal or video end.
   source: apps/api/src/care/room.ts
   anchor: choice.notice !==
+VID-004:
+  rule: Only the assigned clinician can request a template draft from final speech under current provider consent. Reject stale arrivals and withhold drafts after withdrawal.
+  source: apps/api/src/care/room.ts
+  anchor: note_requested_at=clock_timestamp()
 EVT-004:
   rule: Only the current relay claim may mark a cloud outbox row sent after the queue confirms.
   source: apps/api/src/cloud/delivery.ts

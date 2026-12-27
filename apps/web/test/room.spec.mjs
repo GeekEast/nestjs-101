@@ -100,6 +100,22 @@ async function mock(context) {
     }
     expect(req.method()).toBe('POST');
     state.writes.push(path);
+    if (path === 'note-drafts') {
+      expect(who).toBe('clinician');
+      expect(req.postDataJSON()).toEqual({ arrivalId: 'latest', templateId: 'soap-v1' });
+      if (state.draftOffline) return send({}, 503);
+      return send({
+        title: 'SOAP',
+        sections: [
+          {
+            heading: 'Subjective',
+            text: 'No fever reported.',
+            sources: [state.local.turns[0]],
+          },
+          { heading: 'Objective', text: 'Not documented', sources: [] },
+        ],
+      });
+    }
     if (path === 'check-in') {
       expect(req.postDataJSON()).toEqual({ expectedVersion: 2 });
       state.phase = 'waiting';
@@ -427,6 +443,41 @@ test('an expired session clears the active chart and unsaved draft', async ({
   await expect(page.getByText(patient.name)).toHaveCount(0);
   await expect(page.getByLabel('Internal notes')).toHaveCount(0);
   expect(state.writes).toEqual([]);
+});
+
+test('provider notes show the notice, voice labels and original evidence without saving a draft', async ({
+  page,
+  context,
+}) => {
+  const state = await mock(context);
+  state.phase = 'in_progress';
+  state.local = { providerConsent: 'requested' };
+  await page.goto('/patient?view=waiting');
+  await expect(page.getByText(/Speechmatics in Australia/)).toBeVisible();
+  await expect(page.getByText(/outside Australia/)).toBeVisible();
+  state.local = {
+    providerConsent: 'granted',
+    noteTemplates: [{ id: 'soap-v1', title: 'SOAP' }],
+    scribeStatus: 'listening',
+    turns: [{ speaker: 'patient', voice: '1-S2', text: 'I have no fever.' }],
+  };
+  const clinician = await context.newPage();
+  await clinician.goto('/clinician?view=waiting');
+  await expect(clinician.getByText(/Patient mic · 1-S2/)).toBeVisible();
+  state.draftOffline = true;
+  await button(clinician, 'Create SOAP draft').click();
+  await expect(clinician.getByText(/Draft unavailable/)).toBeVisible();
+  state.draftOffline = false;
+  await button(clinician, 'Create SOAP draft').click();
+  const review = clinician.getByLabel('Review draft');
+  await expect(review).toHaveValue(/Subjective.*No fever reported.*Objective.*Not documented/s);
+  await clinician.getByText('Check SOAP sources').click();
+  await expect(clinician.getByText(/1-S2 — I have no fever/)).toBeVisible();
+  await expect(clinician.getByLabel('Internal notes', { exact: true })).toHaveValue('');
+  await expect(page.getByText('Live transcript')).toHaveCount(0);
+  state.local = { providerConsent: 'withdrawn' };
+  await expect(review).toHaveCount(0);
+  expect(state.writes).toEqual(['note-drafts', 'note-drafts']);
 });
 
 test('review only finalized speech and recheck consent before appending to private notes', async ({

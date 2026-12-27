@@ -1,9 +1,16 @@
-import { useState } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import type { components } from '@careflow/api-client';
 import { Badge, Button } from '@careflow/ui';
 
 type Entry = components['schemas']['RoomEntry'];
 type Turn = components['schemas']['TranscriptTurn'];
+type Draft = components['schemas']['NoteDraft'];
+
+function label(turn: Turn, provider: boolean) {
+  const name = speakerName[turn.speaker];
+  if (!provider) return name;
+  return name + ' mic' + (turn.voice ? ' · ' + turn.voice : '');
+}
 const speakerName = { patient: 'Patient', practitioner: 'Clinician' };
 
 // Extract complete utterances with TextRank. Keep the original words and order,
@@ -42,7 +49,9 @@ export function VisitNotes({
   disabled,
   remaining,
   append,
+  generate,
 }: {
+  generate: (templateId: string, signal: AbortSignal) => Promise<Draft>;
   entry: Entry;
   disabled: boolean;
   remaining: number;
@@ -50,11 +59,45 @@ export function VisitNotes({
 }) {
   const [review, setReview] = useState<string>();
   const [added, setAdded] = useState(false);
+  const [evidence, setEvidence] = useState<Draft>();
+  const [pending, setPending] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const currentRequest = useRef<AbortController | undefined>(undefined);
+  useEffect(() => () => currentRequest.current?.abort(), []);
+  const cloud = !!entry.providerConsent;
+  const template = entry.noteTemplates?.[0];
   const turns = entry.turns ?? [];
-  if (entry.localConsent !== 'granted' || entry.scribeStatus !== 'listening' || !entry.turns)
+  if (
+    (entry.providerConsent ?? entry.localConsent) !== 'granted' ||
+    entry.scribeStatus !== 'listening' ||
+    !entry.turns
+  )
     return null;
   const current = [...turns.slice(-6), ...(entry.partial ?? [])];
-  const prepare = () => {
+  const prepare = async () => {
+    setAdded(false);
+    if (cloud) {
+      if (currentRequest.current || !template) return;
+      const controller = new AbortController();
+      currentRequest.current = controller;
+      setPending(true);
+      setFailed(false);
+      try {
+        const draft = await generate(
+          template.id,
+          AbortSignal.any([controller.signal, AbortSignal.timeout(30000)]),
+        );
+        if (controller.signal.aborted) return;
+        setEvidence(draft);
+        setReview(draft.sections.map((s) => s.heading + '\n' + s.text).join('\n\n'));
+      } catch {
+        if (!controller.signal.aborted) setFailed(true);
+      } finally {
+        currentRequest.current = undefined;
+        setPending(false);
+      }
+      return;
+    }
     setReview(
       [highlights(turns, 'patient'), highlights(turns, 'practitioner')]
         .filter(Boolean)
@@ -66,31 +109,75 @@ export function VisitNotes({
     <section aria-label="AI notes workspace" className="scribe-workspace">
       <div className="room-actions">
         <h3>Live transcript</h3>
-        <Badge>English</Badge>
+        <Badge>{cloud ? 'Speechmatics AU' : 'English'}</Badge>
       </div>
-      <p>Labels follow the microphone. Check who spoke, names, numbers and medical terms.</p>
+      <p>
+        {cloud
+          ? 'Voice numbers are local to each microphone connection. They do not identify people.'
+          : 'Labels follow the microphone.'}{' '}
+        Check who spoke, names, numbers and medical terms.
+      </p>
       {!current.length ? (
         <p>Waiting for speech…</p>
       ) : (
         <ol aria-label="Latest speech">
-          {current.map(({ speaker, text }, i) => (
+          {current.map((turn, i) => (
             <li key={i}>
-              <strong>{speakerName[speaker]}</strong> {text}
+              <strong>{label(turn, cloud)}</strong> {turn.text}
               {i >= Math.min(turns.length, 6) ? '…' : ''}
             </li>
           ))}
         </ol>
       )}
       <p>
-        Drafts select up to three finished statements per microphone from the last 240. Review
-        before ending video.
+        {cloud
+          ? `The ${template?.title ?? 'note'} template sends up to 240 recent, finished speech segments to OpenAI. Review before ending video.`
+          : 'Drafts select up to three finished statements per microphone from the last 240. Review before ending video.'}
       </p>
+      {failed && (
+        <p role="alert">
+          Draft unavailable. Check consent and retry in 15 seconds, or write notes manually.
+        </p>
+      )}
       {review === undefined ? (
-        <Button disabled={disabled || !turns.length} variant="secondary" onClick={prepare}>
-          Create draft
+        <Button
+          disabled={disabled || pending || !turns.length || (cloud && !template)}
+          variant="secondary"
+          onClick={() => void prepare()}
+        >
+          {pending
+            ? 'Preparing draft…'
+            : cloud
+              ? `Create ${template?.title ?? 'note'} draft`
+              : 'Create draft'}
         </Button>
       ) : (
         <>
+          {evidence && (
+            <details>
+              <summary>Check {evidence.title} sources</summary>
+              <p>
+                These excerpts refer to the original draft. Verify them against the
+                consultation.
+              </p>
+              {evidence.sections.map((section) => (
+                <div key={section.heading}>
+                  <strong>{section.heading}</strong>
+                  {!section.sources.length ? (
+                    <p>No supporting speech.</p>
+                  ) : (
+                    <ul>
+                      {section.sources.map((s, i) => (
+                        <li key={i}>
+                          {label(s, true)} — {s.text}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              ))}
+            </details>
+          )}
           <label htmlFor="review-notes">Review draft</label>
           <p id="review-hint">
             Correct errors and remove irrelevant statements. Only reviewed text goes into your
@@ -101,7 +188,7 @@ export function VisitNotes({
             aria-describedby="review-hint"
             readOnly={disabled}
             value={review}
-            rows={7}
+            rows={cloud ? 14 : 7}
             onChange={(e) => setReview(e.target.value)}
           />
           {review.trim().length > remaining && (
@@ -116,11 +203,18 @@ export function VisitNotes({
               onClick={async () => {
                 setAdded(await append(review.trim()));
                 setReview(undefined);
+                setEvidence(undefined);
               }}
             >
               Add to internal notes
             </Button>
-            <Button variant="secondary" onClick={() => setReview(undefined)}>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setReview(undefined);
+                setEvidence(undefined);
+              }}
+            >
               Discard draft
             </Button>
           </div>

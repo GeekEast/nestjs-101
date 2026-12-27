@@ -80,8 +80,8 @@ function ScribeConsent({
   failed: boolean;
   submit: (action: keyof typeof scribeActions) => void;
 }) {
-  const state = entry.localConsent ?? entry.scribeConsent;
-  const local = !!entry.localConsent;
+  const state = entry.providerConsent ?? entry.localConsent ?? entry.scribeConsent;
+  const processing = !!(entry.localConsent || entry.providerConsent);
   if (!state) return null;
   const messages = {
     unrequested:
@@ -106,7 +106,7 @@ function ScribeConsent({
           <h3>
             AI visit notes{' '}
             <Badge>
-              {local
+              {processing
                 ? state === 'granted' && !failed
                   ? entry.scribeStatus === 'listening'
                     ? 'Transcribing'
@@ -122,9 +122,26 @@ function ScribeConsent({
               ? 'Consent status unavailable. Refresh to check the latest choice.'
               : messages[state]}
           </p>
-          {local ? (
+          {processing ? (
             <>
-              {state === 'requested' || state === 'unrequested' ? (
+              {entry.providerConsent &&
+              (state === 'unrequested' || state === 'requested' || state === 'granted') ? (
+                <>
+                  <p>
+                    With your permission, Speechmatics in Australia receives audio from both
+                    microphones to transcribe speech and distinguish voices. Use fictional
+                    details only.
+                  </p>
+                  <p>
+                    When the clinician requests a draft, OpenAI receives the transcript.
+                    Processing may take place outside Australia. OpenAI may keep safety logs for
+                    up to 30 days.
+                  </p>
+                  <p>
+                    Withdrawal stops further sharing. It cannot recall information already sent.
+                  </p>
+                </>
+              ) : state === 'requested' || state === 'unrequested' ? (
                 <p>
                   With permission, an automated listener joins this video call and transcribes
                   both microphones in English on the private server. Use fictional details only.
@@ -132,9 +149,9 @@ function ScribeConsent({
               ) : null}
               {(state === 'requested' || state === 'granted') && (
                 <p>
-                  Only the clinician sees the transcript. Audio is never saved. Withdrawal or
-                  video end clears the transcript and draft. Reviewed text already added to the
-                  chart can remain. The choice is logged.
+                  Only the clinician can view the transcript in CareFlow. CareFlow does not save
+                  audio. Withdrawal or video end clears the transcript and draft. Reviewed text
+                  already added to the chart can remain. The choice is logged.
                 </p>
               )}
               {state === 'granted' && entry.scribeStatus === 'unavailable' && (
@@ -376,7 +393,9 @@ export function WaitingRoom({
           setReading(false);
           timer = window.setTimeout(
             () => void poll(),
-            last.current?.localConsent === 'granted' ? 1200 : 5000,
+            (last.current?.providerConsent ?? last.current?.localConsent) === 'granted'
+              ? 1200
+              : 5000,
           );
         }
       }
@@ -420,7 +439,11 @@ export function WaitingRoom({
               body: {
                 ...body,
                 action: scribeActions[action],
-                notice: entry.localConsent ? 'local-v1' : 'demo-v1',
+                notice: entry.providerConsent
+                  ? 'oak-astra-v1'
+                  : entry.localConsent
+                    ? 'local-v1'
+                    : 'demo-v1',
               },
             });
           case 'approved':
@@ -658,10 +681,19 @@ export function WaitingRoom({
                 draft &&
                 draft.arrivalId === active.arrivalId &&
                 active.scribeStatus === 'listening' &&
-                active.localConsent === 'granted' && (
+                (active.providerConsent ?? active.localConsent) === 'granted' && (
                   <VisitNotes
-                    key={active.arrivalId}
+                    key={active.arrivalId + (active.providerConsent ? 'provider' : 'local')}
                     entry={active}
+                    generate={async (templateId, signal) => {
+                      const result = await api.POST('/appointments/{id}/note-drafts', {
+                        params: { header, path: { id: active.id } },
+                        signal,
+                        body: { arrivalId: active.arrivalId, templateId },
+                      });
+                      if (!result.data) throw new Error('Draft unavailable');
+                      return result.data;
+                    }}
                     disabled={disabled}
                     remaining={2000 - draft.notes.length - (draft.notes ? 2 : 0)}
                     append={async (text) => {
@@ -678,7 +710,9 @@ export function WaitingRoom({
                             (row) =>
                               row.id === active.id &&
                               row.arrivalId === active.arrivalId &&
-                              row.localConsent === 'granted' &&
+                              (active.providerConsent
+                                ? row.providerConsent
+                                : row.localConsent) === 'granted' &&
                               row.scribeStatus === 'listening' &&
                               row.turns,
                           )

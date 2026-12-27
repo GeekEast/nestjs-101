@@ -16,6 +16,7 @@ import { SandboxGateway, CheckoutService, CheckoutController } from './care/chec
 import { BillingController, PaymentProvider, SimulatedPayment } from './care/billing';
 import { Charts, ConsultationsController } from './care/consultations';
 import { IntakeController, IntakeService } from './care/intake';
+import { NoteWriter } from './care/note-writer';
 import { RoomController, ConsultationRoom } from './care/room';
 import { VisitHistory, VisitHistoryController } from './care/history';
 import { DocumentsController } from './care/documents';
@@ -65,6 +66,7 @@ class SchedulingModule {}
     Charts,
     ClinicPolicy,
     ConsultationRoom,
+    NoteWriter,
     VideoVisits,
     Scribe,
     VideoSessions,
