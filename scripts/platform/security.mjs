@@ -100,8 +100,22 @@ scan: try {
     for (const c of [...pod.containers, ...(pod.initContainers ?? [])]) {
       if (roles.slice(0, 4).includes(c.name)) {
         assert.equal(c.envFrom[0].secretRef.name, 'careflow-' + c.name + '-synced');
-        if (c.name !== 'migrate')
-          assert.equal(c.env.filter((v) => v.name.startsWith('CAREFLOW_')).length, 2);
+        const expected =
+          c.name === 'migrate'
+            ? []
+            : [
+                { name: 'CAREFLOW_TRACES_URL', value: 'http://tempo:4318/v1/traces' },
+                {
+                  name: 'CAREFLOW_METRICS_URL',
+                  value: 'http://prometheus:9090/api/v1/otlp/v1/metrics',
+                },
+              ];
+        if (c.name === 'api') expected.push({ name: 'CAREFLOW_DEV_SPEECH', value: 'enabled' });
+        const byName = (a, b) => a.name.localeCompare(b.name);
+        assert.deepEqual(
+          (c.env ?? []).filter((v) => v.name.startsWith('CAREFLOW_')).sort(byName),
+          expected.sort(byName),
+        );
       }
       assert.match(c.image, /@sha256:[a-f0-9]{64}$/);
       assert.equal(c.securityContext.runAsNonRoot, true);
