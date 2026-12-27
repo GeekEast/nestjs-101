@@ -76,6 +76,7 @@ The baseline is [57a8266](https://github.com/GeekEast/nestjs-101/commit/57a8266)
 | Outbox and Inbox | Fixed retries and TLC | [Generated retries](../../test/delivery.property.test.ts), [TLA+](../../formal/delivery/Delivery.tla) and [Lean](../../formal/lean/CareFlow.lean) for unique stored IDs |
 | Worker crash | Covered | [Real child exits](../../test/crash-worker.ts) before and after SQL commit, [system recovery](../../test/system.test.ts) and TLC crash cycles |
 | Relay takeover | Expired claim | [Lease model](../../formal/delivery/Lease.tla) and [SQL race](../../test/cloud.test.ts) fence an old confirmation |
+| Video admission and media | SQL authorization, race and retry tests | [Two browsers with self-hosted LiveKit](../runbooks/video.md) verify actual decoded video and audio |
 | Waiting room | Integration race and rollback | [TLA+](../../formal/waiting/Waiting.tla) checks one visit per ticket and prevents a stale match removing the next patient |
 | Circuit breaker | Half-open and recovery tests | [Unit tests](../../apps/api/test/domain.test.ts) include late success. [TLA+](../../formal/breaker/Breaker.tla) checks cooldown and a single probe |
 | Preview release record | Generated histories and TLC | [Record tests](../../scripts/platform/preview-record.test.mjs) race two writers on a real Git branch and run four processes at once. [TLA+](../../formal/preview/Release.tla) checks late publications, closure and reopening |

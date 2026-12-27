@@ -6,6 +6,7 @@ import { currentPortal, type Session } from '../patient/identity';
 import { BillingLink } from '../patient/billing';
 import { RoomIntake } from '../visits/intake';
 import { HistoryLink, PrescriptionOutcome, SharedText } from '../visits/history';
+import { VideoVisit } from '../video/video-visit';
 import './room.css';
 
 type Entry = components['schemas']['RoomEntry'];
@@ -48,7 +49,10 @@ export function RoomLink() {
 function Details({ entry }: { entry: Entry }) {
   return (
     <div className="arrival">
-      <strong>{entry.name}</strong>
+      <strong>
+        {entry.name}
+        {entry.video && ' - Video'}
+      </strong>
       <time dateTime={entry.startsAt}>{slot.format(new Date(entry.startsAt))}</time>
       <span>Checked in at {clock.format(new Date(entry.arrivedAt))}</span>
     </div>
@@ -361,7 +365,7 @@ export function WaitingRoom({
       draft.saved.summary !== draft.summary ||
       draft.saved.followUp !== draft.followUp);
   const saved = !!draft?.notes.trim() && !dirty;
-  if (checking)
+  if (checking && !active?.video)
     return (
       <main className="consultation-room">
         <Skeleton label="Checking your session" />
@@ -386,7 +390,7 @@ export function WaitingRoom({
     );
   }
   return (
-    <main className="consultation-room">
+    <main className="consultation-room" aria-hidden={checking} inert={checking}>
       <div className="room-heading room-navigation">
         <a className="room-link" href={roomUrl(false)}>
           <ArrowLeft size={16} aria-hidden />
@@ -430,12 +434,29 @@ export function WaitingRoom({
               ? finished
                 ? 'Your summary is available in Visit history.'
                 : 'Check in from a scheduled appointment.'
-              : current.phase === 'waiting'
-                ? 'Stay on this page. We’ll let you know when your clinician calls you. Checking in early does not change your appointment time.'
-                : current.phase === 'called'
-                  ? 'Stay here while your clinician starts the consultation. There is no video call in this exercise.'
-                  : 'Your clinician is writing your visit notes. This page will update when the consultation ends.'}
+              : current.video && current.phase !== 'in_progress'
+                ? current.phase === 'waiting'
+                  ? 'Stay here until your clinician calls you for video.'
+                  : 'Your clinician will start the consultation shortly.'
+                : current.video && current.phase === 'in_progress'
+                  ? current.video === 'ended'
+                    ? 'Video ended. Your visit remains open until your clinician finishes the notes.'
+                    : 'Only you and your clinician can join this video visit.'
+                  : current.phase === 'waiting'
+                    ? 'Stay on this page. We’ll let you know when your clinician calls you. Checking in early does not change your appointment time.'
+                    : current.phase === 'called'
+                      ? 'Stay here while your clinician starts the consultation. There is no video call in this exercise.'
+                      : 'Your clinician is writing your visit notes. This page will update when the consultation ends.'}
           </p>
+          {current?.phase === 'in_progress' && current.video && current.video !== 'ended' && (
+            <VideoVisit
+              key={'video-' + current.arrivalId}
+              entry={current}
+              member={member}
+              recheck={recheck}
+              refresh={refresh}
+            />
+          )}
           {current && current.phase !== 'in_progress' && leave(current)}
           {current?.phase === 'in_progress' && (
             <PrescriptionReview
@@ -462,6 +483,19 @@ export function WaitingRoom({
                 {active.phase === 'called' ? 'Patient called' : 'Consultation in progress'}
               </h2>
               <Details entry={active} />
+              {active.phase === 'in_progress' &&
+                active.video &&
+                (active.video === 'ended' ? (
+                  <p>Video ended. Finish your notes below.</p>
+                ) : (
+                  <VideoVisit
+                    key={active.arrivalId}
+                    entry={active}
+                    member={member}
+                    recheck={recheck}
+                    refresh={refresh}
+                  />
+                ))}
               <RoomIntake
                 key={active.intakeRevision}
                 entry={active}

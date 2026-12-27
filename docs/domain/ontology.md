@@ -12,6 +12,7 @@ erDiagram
   MEMBER ||--o{ SLOT : publishes_as_practitioner
   MEMBER ||--o{ APPOINTMENT : books_as_patient
   SLOT ||--o{ APPOINTMENT : referenced_by
+  APPOINTMENT ||--o| VIDEO_SESSION : supports
   APPOINTMENT ||--o| ARRIVAL : tracks
   APPOINTMENT ||--|| CHART : owns
   APPOINTMENT ||--|{ FACT : produces
@@ -27,6 +28,7 @@ erDiagram
 - In protected care labs, the clinic key identifies an organization. Locations never partition member identities. A service may support remote care and several physical sites. A remote option has no location. See [ADR 0034](../decisions/0034-hybrid-catalogue.md) for the service-first booking plan. [Hybrid availability](../decisions/0035-hybrid-booking.md) offers several options on one slot. The appointment retains the selected terms. Visits predating these terms remain unspecified.
 - A slot may be referenced by many cancelled appointments and at most one non-cancelled appointment. A move changes the snapshot's slot. Earlier slots remain in the ordered facts. Every active visit requires a published slot. The clinician can withdraw an unoccupied future time and republish it with the same ID.
 - A patient member and a practitioner member are distinct roles. A practitioner signing into another clinic gets a distinct identity. No global patient or practitioner identifier links the two organizations.
+- An active video visit can open one short-lived media room. Completion closes media access. Media events never advance the appointment version.
 - An arrival tracks attendance on an existing appointment. A call reserves one clinician until release, withdrawal, a move, cancellation or completion. Neither check-in nor call changes the booking version. The assigned clinician starts the called visit.
 - Intake belongs to one appointment and survives a move. A patient draft stays private. Submission replaces shared answers without changing the patient profile. Starting the consultation freezes the submitted answers. No submission means no intake in visit history.
 - The environment selects one payment provider for pending invoices. A change of provider preserves the original method for settled invoices. Only the current Stripe attempt is retained on an invoice. An expired unpaid session releases it. A paid session stays bound to the invoice. Browser navigation has no authority over settlement.

@@ -37,6 +37,7 @@
     "@opentelemetry/sdk-trace-node": "2.7.1",
     "class-transformer": "catalog:",
     "class-validator": "catalog:",
+    "livekit-server-sdk": "2.21.0",
     "pdf-lib": "catalog:",
     "pg": "catalog:",
     "reflect-metadata": "catalog:",

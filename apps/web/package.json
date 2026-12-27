@@ -12,6 +12,7 @@
   "dependencies": {
     "@careflow/api-client": "workspace:*",
     "@careflow/ui": "workspace:*",
+    "livekit-client": "2.26.3",
     "lucide-react": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:"

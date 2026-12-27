@@ -89,6 +89,7 @@ async function mock(context) {
                 startsAt: visit.startsAt,
                 arrivedAt: '2099-01-04T00:55:00Z',
                 phase: state.phase,
+                video: state.video,
                 prescription: state.phase === 'in_progress' ? state.prescription : undefined,
               },
             ]
@@ -562,4 +563,30 @@ test('uncertain check-in and interrupted reads never replay a write or imply com
   await expect(page.getByText(/Your check-in has ended/)).toBeVisible();
   await expect(page.getByText('Consultation complete')).toHaveCount(0);
   expect(state.writes).toEqual(['check-in']);
+});
+
+test('video stays opt-in and a device error never admits a patient', async ({
+  page,
+  context,
+}) => {
+  const state = await mock(context);
+  state.phase = 'in_progress';
+  state.video = 'ready';
+  await page.addInitScript(() => {
+    window.requests = 0;
+    navigator.mediaDevices.getUserMedia = async () => {
+      window.requests++;
+      throw new DOMException('Denied', 'NotAllowedError');
+    };
+  });
+  await page.goto('/patient?view=waiting');
+  await expect(button(page, 'Check devices')).toBeVisible();
+  expect(await page.evaluate(() => window.requests)).toBe(0);
+  await button(page, 'Check devices').click();
+  await expect(page.getByText(/Check device permissions/)).toBeVisible();
+  expect(state.writes).toEqual([]);
+  state.video = 'ended';
+  await button(page, 'Refresh').click();
+  await expect(page.getByText(/Video ended/)).toBeVisible();
+  await expect(button(page, 'Check devices')).toHaveCount(0);
 });

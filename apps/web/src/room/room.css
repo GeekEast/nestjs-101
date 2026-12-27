@@ -5,6 +5,9 @@
   padding-block: 24px 64px;
   overflow-wrap: anywhere;
 }
+.portal main.consultation-room[inert] {
+  visibility: hidden;
+}
 .room-link {
   color: var(--color-primary);
   display: inline-flex;

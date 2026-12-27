@@ -1,0 +1,185 @@
+import { chromium } from '@playwright/test';
+import { preview } from 'vite';
+import { randomUUID } from 'node:crypto';
+import assert from 'node:assert/strict';
+import { api, isolatedDatabase } from '../../../test/dist/support.js';
+
+export async function exercise(env) {
+  let cleanup;
+  const { config, cleanups, db } = await isolatedDatabase(
+    { after: (fn) => (cleanup = fn) },
+    'care',
+  );
+  try {
+    const app = await api({
+      ...config,
+      sampleSchedule: true,
+      video: {
+        apiUrl: env.LIVEKIT_API_URL,
+        wsUrl: env.LIVEKIT_WS_URL,
+        key: env.LIVEKIT_API_KEY,
+        secret: env.LIVEKIT_API_SECRET,
+      },
+    });
+    cleanups.push(() => app.close());
+    await app.listen(0, '127.0.0.1');
+    const gateway = await preview({
+      root: 'apps/web',
+      configFile: false,
+      envDir: false,
+      preview: {
+        host: '127.0.0.1',
+        port: 0,
+        proxy: { '/api/': { target: await app.getUrl(), rewrite: (p) => p.slice(4) } },
+      },
+    });
+    cleanups.push(() => gateway.close());
+    const origin = 'http://127.0.0.1:' + gateway.httpServer.address().port;
+    const browser = await chromium.launch({
+      chromiumSandbox: true,
+      args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'],
+    });
+    cleanups.push(() => browser.close());
+    const portal = async (role) => {
+      const ctx = await browser.newContext({
+        viewport:
+          role === 'patient' ? { width: 390, height: 844 } : { width: 1200, height: 880 },
+      });
+      const page = await ctx.newPage();
+      // Observe real peer connections without replacing media or signalling.
+      await page.addInitScript(() => {
+        const connections = [];
+        window.RTCPeerConnection = class extends window.RTCPeerConnection {
+          constructor(...args) {
+            super(...args);
+            connections.push(this);
+          }
+        };
+        window.disconnected = () =>
+          connections.length > 0 && connections.every((c) => c.connectionState === 'closed');
+        window.receiving = async () => {
+          let audio = false,
+            video = false;
+          for (const peer of connections) {
+            if (peer.connectionState !== 'connected') continue;
+            const stats = await peer.getStats();
+            stats.forEach((s) => {
+              if (s.type !== 'inbound-rtp') return;
+              if (s.kind === 'audio' && s.packetsReceived > 10 && s.totalAudioEnergy > 0)
+                audio = true;
+              if (s.kind === 'video' && s.framesDecoded > 5) video = true;
+            });
+          }
+          return audio && video;
+        };
+      });
+      const call = async (path, data, status = 201) => {
+        const reply = await ctx.request.fetch(origin + '/api' + path, {
+          method: data ? 'POST' : 'GET',
+          data,
+          headers: { origin, 'x-clinic': 'north', 'x-careflow-portal': role },
+          maxRedirects: 0,
+        });
+        assert.equal(reply.status(), status, path.split('/').at(-1));
+        return status === 204 ? null : reply.json();
+      };
+      const button = (name) => page.getByRole('button', { name, exact: true });
+      return { page, call, button, click: async (name) => button(name).click() };
+    };
+    const p = await portal('patient'),
+      d = await portal('clinician');
+    const credentials = {
+      handle: 'p_demo_' + randomUUID().slice(0, 7),
+      password: randomUUID(),
+    };
+    await p.call('/patients', { name: 'Alex Morgan', ...credentials });
+    const patient = await p.call('/auth/session', credentials);
+    const doctor = await d.call('/auth/session', {
+      handle: 'doctor',
+      password: config.passwords.doctor,
+    });
+    const catalogue = await p.call('/care-catalogue', undefined, 200);
+    const video = catalogue.services[0].options.find((option) => option.mode === 'video');
+    const [slot] = await p.call(
+      '/slots?doctorId=' + doctor.id + '&optionId=' + video.id,
+      undefined,
+      200,
+    );
+    const visit = await p.call('/appointments', {
+      slotId: slot.id,
+      patientId: patient.id,
+      optionId: video.id,
+      quote: video.quote,
+    });
+    const path = '/appointments/' + visit.id + '/video/';
+    const arrival = await p.call('/appointments/' + visit.id + '/check-in', {
+      expectedVersion: 1,
+    });
+    await p.call(path + 'join', arrival, 409);
+    await d.page.goto(origin + '/clinician?view=waiting');
+    await d.click('Call patient');
+    await d.click('Start consultation');
+    await p.page.goto(origin + '/patient?view=waiting');
+    await p.call(path + 'join', arrival, 409);
+    await p.click('Check devices');
+    await p.button('Waiting for clinician').waitFor();
+    await d.click('Check devices');
+    await d.click('Join video');
+    await d.button('Leave video').waitFor();
+    await p.click('Join video');
+    const peers = [p, d];
+    async function verifyMedia() {
+      for (const { page } of peers) {
+        await page.waitForFunction(() => window.receiving());
+        await page.waitForFunction(
+          () =>
+            document.querySelector('video[aria-label="Remote camera"]')?.videoWidth > 0 &&
+            document.querySelector('audio')?.currentTime > 0,
+        );
+        assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      }
+    }
+    await verifyMedia();
+    console.log(
+      'Two isolated portals received decoded video and non-silent audio via LiveKit.',
+    );
+    await p.click('Mute');
+    await d.page.locator('.media-name').filter({ hasText: 'Muted' }).waitFor();
+    await p.click('Unmute');
+    await d.page
+      .locator('.media-name')
+      .filter({ hasText: 'Muted' })
+      .waitFor({ state: 'hidden' });
+    await d.click('Stop camera');
+    await p.page.getByText('Camera off', { exact: true }).waitFor();
+    await d.click('Start camera');
+    await p.page.locator('video[aria-label="Remote camera"]').waitFor();
+    await p.click('Leave video');
+    await p.page.waitForFunction(() => window.disconnected());
+    await p.click('Check devices');
+    await p.click('Join video');
+    await verifyMedia();
+    await d.click('End video');
+    await d.click('End for everyone');
+    await p.page.getByText(/Video ended/).waitFor();
+    for (const { page } of peers) {
+      await page.waitForFunction(
+        () => !document.querySelector('.visit-video') && window.disconnected(),
+      );
+    }
+    await p.call(path + 'join', arrival, 409);
+    await d.call(path + 'renew', arrival, 409);
+    const [state] = await db.query(
+      'SELECT status,video_closed_at FROM appointments WHERE id=$1',
+      [visit.id],
+    );
+    assert.equal(state.status, 'in_progress');
+    assert(state.video_closed_at);
+    assert.equal((await db.query('SELECT * FROM invoices')).length, 0);
+    console.log(
+      'Mute, camera, leave, rejoin and video end verified. Consultation still open, no invoice.',
+    );
+  } finally {
+    await cleanup();
+  }
+}

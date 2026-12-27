@@ -22,6 +22,8 @@
     "dev:catalog": "node scripts/platform/dev-state.mjs catalog",
     "dev:release": "node scripts/platform/dev-state.mjs release",
     "dev:logs": "node scripts/platform/dev-state.mjs logs",
+    "lab:video": "pnpm run setup && docker compose up -d --wait postgres && pnpm migrate && node --env-file=.env scripts/video-lab.mjs",
+    "test:video": "docker compose up -d --wait postgres && pnpm build:web && tsc -b test && node scripts/video-lab.mjs test",
     "lab:patient": "pnpm run setup && docker compose up -d --wait postgres && pnpm migrate && pnpm start care --sample-schedule",
     "lab": "pnpm run setup && docker compose up -d --wait postgres && pnpm migrate && pnpm start postgres",
     "cloud:doctor": "node scripts/platform/preflight.mjs doctor",

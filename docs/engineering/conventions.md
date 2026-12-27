@@ -50,6 +50,13 @@ Start with [architecture principles](architecture-principles.md), [API design](a
 
 - [Portal sessions](../decisions/0023-portal-sessions.md) use the matching browser client, cookie and notification channel. Test both roles together in one profile and prove that signing out of one leaves the other live. Dev fixes the portal by private host. Each PR uses a single origin and two paths. Keep Support reserved until its permissions are designed.
 
+## Video consultations
+
+- Follow [ADR 0037](../decisions/0037-video-consultations.md). Self-host locally and keep the hosted option configuration-driven. Supply management and browser origins separately through Nest. Use one LiveKit adapter for both. Isolate SDK imports to the media adapter and Web video feature.
+- Authorize the verified portal, participant, active video booking and current arrival on the server. Grant microphone and camera publishing only for that room. Keep signing secrets on the server and join credentials in memory. Never log tokens, media or patient names.
+- Ask for devices only on explicit action. Keep device preview local. A disconnect, a leave and a video end must never complete a consultation or create an invoice. Keep external room management outside SQL transactions. Recheck access after provisioning and retry failed closure.
+- Run [the two-browser exercise](../runbooks/video.md) for transport changes. Include denial, stale access, concurrent termination, session expiry and disabled-provider checks. Browser mocks alone do not verify media. Drain rooms and verify the target before changing provider credentials or endpoints.
+
 ## Product feature acceptance
 
 1. Exercise the user journey locally with synthetic data. Cover a happy path and a failure or isolation boundary. Open a draft PR and review CI, including the disposable kind check.

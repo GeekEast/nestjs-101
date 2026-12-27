@@ -66,7 +66,7 @@ export function sessionName(req: Request, config: Settings) {
   );
 }
 
-function sid(req: Request, config: Settings) {
+export function sid(req: Request, config: Settings) {
   const name = sessionName(req, config);
   return req.headers.cookie
     ?.split(';')
@@ -76,7 +76,7 @@ function sid(req: Request, config: Settings) {
     .match(/^[a-f0-9-]{36}$/)?.[0];
 }
 
-const digest = (id: string) => createHash('sha256').update(id).digest('hex');
+export const digest = (id: string) => createHash('sha256').update(id).digest('hex');
 
 const claims: Record<Role, Claim[]> = {
   patient: ['schedule'],

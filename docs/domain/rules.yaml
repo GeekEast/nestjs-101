@@ -103,6 +103,10 @@ WRM-003:
   rule: Only the assigned clinician can call a checked-in patient and start the visit. One call or active consultation per clinician per clinic.
   source: apps/api/src/db/schema.ts
   anchor: CREATE UNIQUE INDEX clinician_on_call
+VID-001:
+  rule: Only the assigned clinician can open or end video. Both participants need the current arrival and a matching portal session on an active video visit. Video closure cannot complete or bill a visit.
+  source: apps/api/src/video/video.ts
+  anchor: visit.arrival_id !== arrival
 EVT-004:
   rule: Only the current relay claim may mark a cloud outbox row sent after the queue confirms.
   source: apps/api/src/cloud/delivery.ts

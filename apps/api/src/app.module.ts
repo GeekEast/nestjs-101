@@ -25,6 +25,9 @@ import { DeliveryModule, TimelineController } from './delivery/delivery.module';
 import { Breaker } from './delivery/breaker';
 import { Directory, DirectoryController, PrivacyController } from './directory';
 import { SETTINGS, Settings } from './settings';
+import { VideoSessions } from './access/video-sessions';
+import { LiveKitAdapter, VideoConferencePort } from './video/conference';
+import { VideoController, VideoVisits } from './video/video';
 import { CloudWaiting, DrainState, Health } from './cloud/http';
 
 @Module({ controllers: [DirectoryController], providers: [Directory], exports: [Directory] })
@@ -48,6 +51,7 @@ class SchedulingModule {}
     BillingController,
     CheckoutController,
     RoomController,
+    VideoController,
     IntakeController,
     VisitHistoryController,
   ],
@@ -60,6 +64,8 @@ class SchedulingModule {}
     Charts,
     ClinicPolicy,
     ConsultationRoom,
+    VideoVisits,
+    VideoSessions,
     VisitHistory,
   ],
   exports: [Charts],
@@ -85,6 +91,10 @@ export class AppModule {
                 module: CareModule,
                 providers: [
                   { provide: SETTINGS, useValue: config },
+                  {
+                    provide: VideoConferencePort,
+                    useFactory: () => (config.video ? new LiveKitAdapter(config.video) : null),
+                  },
                   {
                     provide: PaymentProvider,
                     useExisting: config.stripe ? CheckoutService : SimulatedPayment,

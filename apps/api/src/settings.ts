@@ -56,6 +56,35 @@ export function settings(
       throw new Error('Expected an HTTPS or loopback PATIENT_ORIGIN');
     return { key, signingSecret, origin, polling };
   }
+  function video() {
+    if (!care || !env.VIDEO_PROVIDER || env.VIDEO_PROVIDER === 'disabled') return;
+    if (env.VIDEO_PROVIDER !== 'livekit' || env.PREVIEW_ROLE)
+      throw new Error('Invalid video provider');
+    function endpoint(key: string, protocol: string) {
+      const input = value(key);
+      let url: URL;
+      try {
+        url = new URL(input);
+      } catch {
+        throw new Error('Invalid ' + key);
+      }
+      const local = lab !== 'cloud' && ['localhost', '127.0.0.1'].includes(url.hostname);
+      if (
+        url.origin !== input ||
+        (url.protocol !== protocol + 's:' && !(local && url.protocol === protocol + ':'))
+      )
+        throw new Error('Invalid ' + key);
+      return input;
+    }
+    const secret = value('LIVEKIT_API_SECRET');
+    if (secret.length < 32) throw new Error('LIVEKIT_API_SECRET too short');
+    return {
+      apiUrl: endpoint('LIVEKIT_API_URL', 'http'),
+      wsUrl: endpoint('LIVEKIT_WS_URL', 'ws'),
+      key: value('LIVEKIT_API_KEY'),
+      secret,
+    };
+  }
   const samplesRequested =
     (['clinics', 'care'].includes(lab) && args.includes('--sample-schedule')) ||
     (lab === 'cloud' && env.PREVIEW_ROLE === 'api');
@@ -66,6 +95,7 @@ export function settings(
     care,
     timeline,
     database,
+    video: video(),
     stripe: stripe ? sandbox() : undefined,
     sampleSchedule:
       samplesRequested && ['127.0.0.1', 'localhost'].includes(new URL(database).hostname),

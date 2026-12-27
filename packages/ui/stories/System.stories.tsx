@@ -630,3 +630,42 @@ export const HybridBooking: Story = {
     );
   },
 };
+
+export const VideoConsultation: Story = {
+  render: () => <VideoStates />,
+};
+
+function VideoStates() {
+  const [state, setState] = useState('Ready');
+  return (
+    <Card>
+      <h2 className="cf-heading">Video consultation</h2>
+      <p>Training only. Device access stays off in this story.</p>
+      <SelectField
+        label="Video state"
+        value={state}
+        onChange={(event) => setState(event.target.value)}
+      >
+        {['Ready', 'Preview', 'Connected', 'Device unavailable', 'Ended'].map((label) => (
+          <option key={label}>{label}</option>
+        ))}
+      </SelectField>
+      {state === 'Device unavailable' && (
+        <Alert tone="warning">Check device permissions and try again.</Alert>
+      )}
+      {state === 'Preview' && <p>Only you can see this preview.</p>}
+      {state === 'Connected' && <p role="status">Connected to Dr Mia Chen</p>}
+      {state === 'Ended' ? (
+        <p>Video ended. Your consultation is still open.</p>
+      ) : state === 'Connected' ? (
+        <Button variant="secondary" onClick={() => setState('Ready')}>
+          Leave video
+        </Button>
+      ) : (
+        <Button onClick={() => setState(state === 'Preview' ? 'Connected' : 'Preview')}>
+          {state === 'Preview' ? 'Join video' : 'Check devices'}
+        </Button>
+      )}
+    </Card>
+  );
+}

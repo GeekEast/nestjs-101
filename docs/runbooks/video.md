@@ -1,0 +1,49 @@
+# Local video consultation
+
+Use synthetic participants and test media only. No hosted project or public ingress is required. The [decision](../decisions/0037-video-consultations.md) explains session and room lifetimes.
+
+## Automated rehearsal
+
+With Docker running, install dependencies and Playwright Chromium, then run the rehearsal from the repository root.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm exec playwright install --only-shell chromium
+pnpm test:video
+```
+
+This starts the local Compose PostgreSQL dependency and a temporary LiveKit server. A disposable database, real Nest API, built SPA and two isolated Chromium contexts exercise booking through video closure. Synthetic capture devices generate sound and moving pictures. The test checks inbound audio energy, decoded frames, track controls, rejoining and the absence of an invoice. It never requests a real device. The harness removes its media container and test database on normal exit. PostgreSQL and its existing volume remain available.
+
+## Try it yourself
+
+Use two terminals. Stop the automated rehearsal first. Do not run two local media servers on the same ports.
+
+```sh
+pnpm lab:video
+```
+
+```sh
+pnpm dev:web
+```
+
+1. Open the [patient portal](http://127.0.0.1:5173/patient) and the [clinician portal](http://127.0.0.1:5173/clinician). Use North clinic in both. Register a fictional patient. Sign in as doctor using the local DOCTOR_PASSWORD from the ignored environment file.
+2. Pick Video and a time offered by that clinician. If the existing schedule has none, publish a video opening first. Book and check in. In the clinician waiting room choose **Call patient** and **Start consultation**.
+3. Both participants can choose **Check devices**. Use virtual devices for the exercise. The preview stays local until **Join video**. The clinician joins first. Allow a waiting-room refresh for the patient. Use headphones to avoid feedback. For a camera that can only be opened once use the automated rehearsal.
+4. Mute, stop the camera, leave and rejoin. **End video** closes both sides. Verify that the clinician can still edit notes. **Complete consultation** is the separate billing action.
+5. Stop the two commands with Ctrl+C. If the launcher was killed, inspect the one-off container with `docker compose --profile video ps -a` and stop only the matching local video container. Do not reset shared volumes.
+
+## Configuration and recovery
+
+The launcher generates a fresh key pair and injects it into one container and API process. The API and browser use loopback TCP 7880 for signalling. Media uses UDP 7882 with TCP 7881 fallback. Keep these ports free. Open the SPA on loopback so the browser accepts device requests. Check device permissions on denial. A camera preview alone sends no media to the server. If both users leave and the empty room expires, have the clinician rejoin first.
+
+Without the launcher video is disabled by default. For a separately managed deployment, configure only the API.
+
+| Setting | Purpose |
+| --- | --- |
+| VIDEO_PROVIDER | Use livekit to opt in or disabled to keep ordinary waiting rooms |
+| LIVEKIT_API_URL | Server management origin over HTTPS |
+| LIVEKIT_WS_URL | Browser signalling origin over WSS |
+| LIVEKIT_API_KEY | Server credential identifier |
+| LIVEKIT_API_SECRET | Server signing secret |
+
+Only non-cloud loopback endpoints may use HTTP and WS. Never put signing credentials in Vite settings, logs or source control. Preview rejects enabled video. Do not use Dev credentials for tests. Cloud switching requires the [cutover checks](../decisions/0037-video-consultations.md#revisit).
