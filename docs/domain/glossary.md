@@ -29,6 +29,7 @@ Use these terms in discussions, DTOs and reviews. [The ontology](ontology.md) re
 | Checkout attempt | A server-issued reservation shared by Stripe Sandbox retries until verified expiry or settlement. It excludes simulated payment while active. | `invoices.stripe_attempt` |
 | Payment or refund | A conditional change to one invoice's status. Refunds apply only to simulated payments. No payment ledger or insurer claim is submitted. | `pending → paid → refunded` |
 | Video session | A two-person media room attached to an active video appointment. Leaving is reversible. Ending the room does not complete the visit. | `appointments.video_id` |
+| AI notes demo consent | A patient choice about a simulated transcription and drafting request for one active video visit. It grants no media access. | `appointments.scribe_demo_v1` |
 | Arrival | One check-in for an already scheduled visit. A new arrival gets a fresh ID even if the appointment stays the same. | `appointments.arrival_id`, `arrived_at`, `called_at` |
 | Ticket | Server-issued waiting-room identity reused as appointment ID on successful matching. | `waiting_tickets.id` |
 | Fact | One accepted appointment lifecycle event in a versioned stream. | `Fact`, SQL `facts` |

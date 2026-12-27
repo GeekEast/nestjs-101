@@ -2,6 +2,19 @@
 
 Use synthetic participants and test media only. No hosted project or public ingress is required. The [decision](../decisions/0037-video-consultations.md) explains session and room lifetimes.
 
+## Rehearse AI notes consent
+
+P0-15 uses synthetic visits only. It works in private Preview with media disabled. No worker joins the call. No recording, transcription or generated notes are involved.
+
+1. Book a **Video** appointment, check in and start the consultation as the assigned clinician. Keep both waiting rooms open. Joining video is optional.
+2. Type an unsaved internal note. Select **Ask for consent**. The patient can ignore the request and continue receiving care.
+3. As the patient, select **Allow AI notes**. Check both portals after the next refresh. Select **Withdraw consent**. Verify the draft survived and the clinician cannot ask again.
+4. On a fresh video visit choose **Decline** instead. Complete the visit normally. A phone or in-person visit should never show this prompt.
+
+The room polls every five seconds. A failed read hides the previous choice and disables writes until the next successful refresh. The API checks the portal session, clinic, participant, current arrival and video window. Ending video, reaching its time limit or completing the visit closes decisions. Leaving and rejoining alone keeps the same choice.
+
+PostgreSQL retains the last demo state on the appointment and an audit entry per transition with notice version, actor, visit and time. No free text is accepted. Retrying the current result creates no second entry. The room omits closed choices. Neither chart nor history exposes the decision. A future transcription service must obtain fresh permission under a new notice.
+
 ## Automated rehearsal
 
 With Docker running, install dependencies and Playwright Chromium, then run the rehearsal from the repository root.

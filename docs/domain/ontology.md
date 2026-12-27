@@ -13,6 +13,7 @@ erDiagram
   MEMBER ||--o{ APPOINTMENT : books_as_patient
   SLOT ||--o{ APPOINTMENT : referenced_by
   APPOINTMENT ||--o| VIDEO_SESSION : supports
+  APPOINTMENT ||--o| SCRIBE_DEMO_CHOICE : records
   APPOINTMENT ||--o| ARRIVAL : tracks
   APPOINTMENT ||--|| CHART : owns
   APPOINTMENT ||--|{ FACT : produces
@@ -29,6 +30,7 @@ erDiagram
 - A slot may be referenced by many cancelled appointments and at most one non-cancelled appointment. A move changes the snapshot's slot. Earlier slots remain in the ordered facts. Every active visit requires a published slot. The clinician can withdraw an unoccupied future time and republish it with the same ID.
 - A patient member and a practitioner member are distinct roles. A practitioner signing into another clinic gets a distinct identity. No global patient or practitioner identifier links the two organizations.
 - An active video visit can open one short-lived media room. Completion closes media access. Media events never advance the appointment version.
+- An AI notes request belongs to the visit. A patient can decline or grant once and can withdraw a grant. Reconnecting to video preserves the choice. No choice carries over to another visit.
 - An arrival tracks attendance on an existing appointment. A call reserves one clinician until release, withdrawal, a move, cancellation or completion. Neither check-in nor call changes the booking version. The assigned clinician starts the called visit.
 - Intake belongs to one appointment and survives a move. A patient draft stays private. Submission replaces shared answers without changing the patient profile. Starting the consultation freezes the submitted answers. No submission means no intake in visit history.
 - The environment selects one payment provider for pending invoices. A change of provider preserves the original method for settled invoices. Only the current Stripe attempt is retained on an invoice. An expired unpaid session releases it. A paid session stays bound to the invoice. Browser navigation has no authority over settlement.

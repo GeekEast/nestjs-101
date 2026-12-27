@@ -107,6 +107,16 @@
   margin: 0;
   font-size: 1.16rem;
 }
+.room-consent {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+.room-consent h3 {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
 .room-review .room-actions,
 .room-review > button {
   margin-top: 16px;

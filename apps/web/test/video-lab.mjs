@@ -143,6 +143,9 @@ export async function exercise(env) {
     console.log(
       'Two isolated portals received decoded video and non-silent audio via LiveKit.',
     );
+    await d.click('Ask for consent');
+    await p.click('Allow AI notes');
+    await d.page.getByText(/The patient allowed AI notes/).waitFor();
     await p.click('Mute');
     await d.page.locator('.media-name').filter({ hasText: 'Muted' }).waitFor();
     await p.click('Unmute');
@@ -159,6 +162,10 @@ export async function exercise(env) {
     await p.click('Check devices');
     await p.click('Join video');
     await verifyMedia();
+    await p.click('Withdraw consent');
+    await d.page.getByText(/The patient withdrew consent/).waitFor();
+    await verifyMedia();
+    console.log('Demo consent survived rejoining. Withdrawal left both media streams active.');
     await d.click('End video');
     await d.click('End for everyone');
     await p.page.getByText(/Video ended/).waitFor();

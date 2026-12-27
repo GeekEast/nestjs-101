@@ -2361,6 +2361,73 @@
         ]
       }
     },
+    "/appointments/{id}/scribe-consent": {
+      "post": {
+        "operationId": "RoomController_consent",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-clinic",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "north",
+                "south"
+              ],
+              "default": "north"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-careflow-portal",
+            "required": false,
+            "description": "Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "patient",
+                "clinician"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConsentChoice"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Demo choice recorded or already current."
+          },
+          "409": {
+            "description": "Stale arrival, closed visit or invalid transition."
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "Consultation room"
+        ]
+      }
+    },
     "/appointments/{id}/check-in": {
       "post": {
         "operationId": "RoomController_checkIn",
@@ -4019,6 +4086,17 @@
             "type": "string",
             "format": "uuid"
           },
+          "scribeConsent": {
+            "type": "string",
+            "enum": [
+              "unrequested",
+              "requested",
+              "granted",
+              "declined",
+              "withdrawn"
+            ],
+            "description": "Demo consent only. Never authorizes media processing."
+          },
           "video": {
             "type": "string",
             "enum": [
@@ -4074,6 +4152,35 @@
           "startsAt",
           "arrivedAt",
           "phase"
+        ]
+      },
+      "ConsentChoice": {
+        "type": "object",
+        "properties": {
+          "arrivalId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "request",
+              "grant",
+              "decline",
+              "withdraw"
+            ]
+          },
+          "notice": {
+            "type": "string",
+            "enum": [
+              "demo-v1"
+            ]
+          }
+        },
+        "required": [
+          "arrivalId",
+          "action",
+          "notice"
         ]
       },
       "CheckIn": {
