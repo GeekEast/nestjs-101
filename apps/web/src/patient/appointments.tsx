@@ -459,7 +459,7 @@ export function Appointments({
             <VisitTerms terms={receipt.terms} />
             <Reminder enabled={reminders} startsAt={receipt.startsAt} />
           </div>
-          <Button className="patient-action" onClick={() => setNotice(undefined)}>
+          <Button onClick={() => setNotice(undefined)}>
             View my visits <ArrowRight size={18} aria-hidden />
           </Button>
           {patient.notifications && (

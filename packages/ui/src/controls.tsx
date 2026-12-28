@@ -27,7 +27,14 @@ export function Button({
   type = 'button',
   ...props
 }: ComponentProps<'button'> & VariantProps<typeof button>) {
-  return <button {...props} type={type} className={button({ variant, size, className })} />;
+  return (
+    <button
+      {...props}
+      type={type}
+      data-variant={variant ?? 'primary'}
+      className={button({ variant, size, className })}
+    />
+  );
 }
 
 export function Toggle({

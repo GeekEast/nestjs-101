@@ -181,7 +181,7 @@ export function Portal({ clinician }: { clinician: boolean }) {
               : view === 'billing' && patient
                 ? Billing
                 : undefined;
-  if (patient && Page !== WaitingRoom) {
+  if (patient) {
     return (
       <PatientWorkspace
         key={actor}

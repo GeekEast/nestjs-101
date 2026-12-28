@@ -4,6 +4,7 @@ import { Alert, Badge, Button, Dialog, Skeleton } from '@careflow/ui';
 import { ArrowLeft, ArrowRight, RefreshCw } from 'lucide-react';
 import { currentPortal, clinicFromUrl, type Session } from '../patient/identity';
 import { BillingLink } from '../patient/billing';
+import { PatientHeading, PatientTools } from '../patient/patient-heading';
 import { MedicalRecord } from '../record/record';
 import { RoomIntake } from '../visits/intake';
 import { HistoryLink, PrescriptionOutcome, SharedText } from '../visits/history';
@@ -616,34 +617,47 @@ export function WaitingRoom({
       </Dialog>
     );
   }
+  const refreshButton = (
+    <Button variant="ghost" onClick={refresh} disabled={busy || reading}>
+      <RefreshCw size={16} aria-hidden /> Refresh
+    </Button>
+  );
+  const updateLabel = 'Updates every 5 seconds · Sydney time';
   return (
     <main
       className={workspace ? 'consultation-room has-workspace' : 'consultation-room'}
       aria-hidden={checking}
       inert={checking}
     >
-      <div className="room-heading room-navigation">
-        <a className="room-link" href={roomUrl(false)}>
-          <ArrowLeft size={16} aria-hidden />
-          {patient ? 'My appointments' : 'My schedule'}
-        </a>
-        {!finished && <HistoryLink />}
-        {workspace && (
-          <Button variant="ghost" onClick={refresh} disabled={busy || reading}>
-            <RefreshCw size={16} aria-hidden />
-            Refresh
-          </Button>
-        )}
-      </div>
-      {!workspace && (
+      {patient ? (
         <>
-          <div className="room-heading">
-            <h1 className="cf-title">Waiting room</h1>
-            <Button variant="ghost" onClick={refresh} disabled={busy || reading}>
-              <RefreshCw size={16} aria-hidden /> Refresh
-            </Button>
+          <PatientHeading title="Waiting room">
+            <p>{updateLabel}</p>
+          </PatientHeading>
+          <PatientTools clinic={member.clinic}>
+            {!finished && <HistoryLink />}
+            {refreshButton}
+          </PatientTools>
+        </>
+      ) : (
+        <>
+          <div className="room-heading room-navigation">
+            <a className="room-link" href={roomUrl(false)}>
+              <ArrowLeft size={16} aria-hidden />
+              My schedule
+            </a>
+            {!finished && <HistoryLink />}
+            {workspace && refreshButton}
           </div>
-          <p>Updates every 5 seconds · Sydney time</p>
+          {!workspace && (
+            <>
+              <div className="room-heading">
+                <h1 className="cf-title">Waiting room</h1>
+                {refreshButton}
+              </div>
+              <p>{updateLabel}</p>
+            </>
+          )}
         </>
       )}
       {failed && (

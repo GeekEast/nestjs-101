@@ -2,19 +2,10 @@
 [role='dialog']:has(.mr[inert]) {
   visibility: hidden;
 }
-.mr p,
-.mr-health header p {
+.mr p {
   padding: 0;
   margin-top: 4px;
 }
-.portal main.mr-health {
-  display: block;
-  min-height: 0;
-  width: min(66rem, 100%);
-  margin: 0 auto;
-  padding: 24px clamp(14px, 3vw, 40px) 64px;
-}
-.mr-health > header,
 .mr-strip,
 .mr-buttons,
 .mr-row,
@@ -28,17 +19,10 @@
   flex-wrap: wrap;
   gap: 8px;
 }
-.mr-health > header,
 .mr-row,
 .mr-line {
   justify-content: space-between;
 }
-.mr-health > header {
-  border: none;
-  margin: 30px 0 20px;
-  gap: 18px;
-}
-.mr-health > header p,
 .mr-by,
 .mr small,
 .mr-section > p,
@@ -46,12 +30,6 @@
 .mr-form > p {
   color: var(--color-muted);
   font-size: 0.93rem;
-}
-.mr-health > header p {
-  margin-top: 6px;
-}
-.mr-health .cf-title {
-  font-size: clamp(2.25rem, 5vw, 3.3rem);
 }
 .mr-strip {
   gap: 10px 20px;

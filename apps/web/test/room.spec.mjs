@@ -276,6 +276,51 @@ const bill = {
   channel: null,
 };
 
+test('patient destinations share a heading and return to visits with an empty schedule', async ({
+  page,
+  context,
+}) => {
+  await mock(context);
+  await page.route('**/api/appointments?*', (r) => r.fulfill({ json: [] }));
+  await page.route('**/api/invoices?*', (r) => r.fulfill({ json: [bill] }));
+  const root = '/patient?clinic=north&view=';
+  const visits = page
+    .getByRole('navigation', { name: 'Patient portal' })
+    .getByRole('link', { name: 'My visits' });
+  for (const width of [320, 390, 820, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(root + 'visits');
+    await expect(page.getByText('No scheduled appointments.')).toBeVisible();
+    const heading = page.locator('main h1');
+    const start = await heading.boundingBox();
+    expect((await page.locator('#my-visits').boundingBox()).width).toBeGreaterThan(
+      Math.min(width - 40, 350),
+    );
+    for (const view of ['waiting', 'history', 'health', 'billing']) {
+      await page.goto(root + view);
+      await expect(heading).toBeVisible();
+      await expect(visits).toBeInViewport();
+      if (view === 'waiting' || view === 'history')
+        await expect(visits).toHaveAttribute('aria-current', 'page');
+      const box = await heading.boundingBox();
+      expect(box.x).toBeCloseTo(start.x, 0);
+      expect(box.y).toBeCloseTo(start.y, 0);
+      if (view === 'billing') {
+        const pay = page.getByRole('button', { name: /Pay now for/ });
+        await expect(pay).toBeVisible();
+        expect(
+          await pay.evaluate(
+            (e) => parseFloat(getComputedStyle(e).borderRadius) >= e.offsetHeight / 2,
+          ),
+        ).toBe(true);
+      }
+      await page.getByRole('link', { name: 'Back to My visits', exact: true }).click();
+      await expect(page).toHaveURL(root + 'visits');
+      await expect(page.getByText('No scheduled appointments.')).toBeVisible();
+    }
+  }
+});
+
 test('billing has one action even with a stale capability and refreshes pending checkout without writes', async ({
   page,
   context,
@@ -577,6 +622,11 @@ test('patient record keeps the visit mounted, distinguishes unknown allergies an
   await page.getByLabel('Verification').selectOption('confirmed');
   await inspect(page, info, 'record-edit');
   await button(page, 'Save allergy').click();
+  for (const width of [320, 390, 624, 625, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(button(page, 'Full record')).toBeVisible({ visible: width > 624 });
+    expect((await page.getByRole('dialog').boundingBox()).width).toBe(Math.min(width, 624));
+  }
   await button(page, 'Full record').click();
   await expect(button(page, 'Review allergies')).toHaveCount(0);
   await expect(page.getByText(/Moderate severity/)).toBeVisible();
@@ -1471,6 +1521,11 @@ test('a patient can review unread notifications, recover stale preferences and s
   await page.goto('/patient?view=notifications');
   await expect(page.getByText('1 unread')).toBeVisible();
   await inspect(page, info, 'notification-feed');
+  for (const width of [800, 801, 820, 821]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect((await page.locator('.notice-tools').boundingBox()).width).toBeGreaterThan(350);
+    await page.screenshot({ path: info.outputPath('notification-layout-' + width + '.png') });
+  }
   await page.setViewportSize({ width: 360, height: 780 });
   await inspect(page, info, 'notification-mobile');
   await button(page, 'Mark as read').click();

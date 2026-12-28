@@ -851,6 +851,38 @@ test('clinician search clears the prior choice and filters the Sydney week', asy
   expect(writes).toEqual([]);
 });
 
+test('booking stays readable across the sign-in and workspace breakpoints', async ({
+  page,
+}, info) => {
+  await mock(page, 'hybrid');
+  await page.route('**/api/slots?*', (route) => route.fulfill({ json: times }));
+  await page.goto(portal + '&view=book');
+  await expect(first(page)).toBeVisible();
+  for (const width of [390, 800, 801, 820, 821, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    const calendar = await page.locator('.calendar-column').boundingBox();
+    const summary = await page.locator('.booking-review').boundingBox();
+    const tools = await page.locator('.schedule-options').boundingBox();
+    // A zero horizontal overflow check alone misses vertical, letter-by-letter wrapping.
+    expect(calendar.width, 'calendar at ' + width).toBeGreaterThanOrEqual(350);
+    expect(tools.height).toBeLessThan(65);
+    if (width === 390 || width === 820) {
+      // The illustration scales with the page. Keep platform-specific text out of pixel baselines.
+      await expect(page.locator('.patient-intro .harbour')).toHaveScreenshot(
+        'patient-harbour-' + width + '.png',
+        { maxDiffPixelRatio: 0.01 },
+      );
+    }
+    if (width <= 800) {
+      const dock = await page.locator('.patient-links').boundingBox();
+      expect(summary.y + summary.height).toBeCloseTo(dock.y, 0);
+    } else {
+      expect(summary.x).toBeGreaterThanOrEqual(calendar.x + calendar.width);
+    }
+    await page.screenshot({ path: info.outputPath('booking-layout-' + width + '.png') });
+  }
+});
+
 test('the booking review follows the inbox setting across phone and desktop', async ({
   page,
 }, info) => {
