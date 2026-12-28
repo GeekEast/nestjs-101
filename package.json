@@ -52,6 +52,7 @@
     "test:ui": "playwright test -c playwright.config.mjs",
     "dev:links": "node scripts/platform/developer.mjs links",
     "dev:doctor": "node scripts/platform/developer.mjs doctor",
+    "support:copy": "node scripts/platform/clinician-password.mjs --support",
     "clinician:copy": "node scripts/platform/clinician-password.mjs",
     "image:web": "docker build -f apps/web/Dockerfile -t careflow-web:preflight .",
     "clean": "tsc -b --clean",

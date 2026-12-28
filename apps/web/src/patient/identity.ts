@@ -3,9 +3,11 @@ import { createApiClient, type components } from '@careflow/api-client';
 export type Session = components['schemas']['SessionView'];
 export type Clinic = Session['clinic'];
 export const clinics = { north: 'North clinic', south: 'South clinic' };
-export const currentPortal = /^\/clinician\/?$/.test(location.pathname)
-  ? 'clinician'
-  : 'patient';
+export const currentPortal = /^\/support\/?$/.test(location.pathname)
+  ? 'support'
+  : /^\/clinician\/?$/.test(location.pathname)
+    ? 'clinician'
+    : 'patient';
 const api = createApiClient(currentPortal);
 
 export function clinicFromUrl(): Clinic {
@@ -59,7 +61,7 @@ export type Access =
   | { state: 'unavailable' }
   | { state: 'mismatch' }
   | { state: 'staff' }
-  | { state: 'patient' | 'practitioner'; session: Session };
+  | { state: 'patient' | 'practitioner' | 'support'; session: Session };
 
 export async function restore(clinic: Clinic, signal: AbortSignal): Promise<Access> {
   const request = options(clinic);
@@ -77,6 +79,10 @@ export async function restore(clinic: Clinic, signal: AbortSignal): Promise<Acce
     !Number.isFinite(Date.parse(data.expiresAt))
   )
     return { state: 'unavailable' };
+  if (currentPortal === 'support')
+    return data.role === 'admin' || data.role === 'receptionist'
+      ? { state: 'support', session: data }
+      : { state: 'mismatch' };
   if (data.role !== 'patient' && data.role !== 'practitioner') return { state: 'staff' };
   return { state: data.role, session: data };
 }

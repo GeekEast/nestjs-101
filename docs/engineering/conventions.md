@@ -53,7 +53,7 @@ Start with [architecture principles](architecture-principles.md), [API design](a
 - Keep HTML and API responses out of caches. Only publish reviewed fingerprinted JS and CSS from the release image. Verify immutable keys before switching HTML, retain old assets for rollback and exercise both delivery modes. Keep Dev and review sites on the tailnet.
 - Link to [canonical browser routes](../runbooks/web-delivery.md#browser-routes-and-saved-links) at `/patient` and `/clinician`. Keep replaced links working. Limit cross-host redirects to the paired private Dev origins. Test route boundaries in Vite, Nginx and the shared preview gateway so browser routes cannot shadow API operations.
 
-- [Portal sessions](../decisions/0023-portal-sessions.md) use the matching browser client, cookie and notification channel. Test both roles together in one profile and prove that signing out of one leaves the other live. Dev fixes the portal by private host. Each PR uses a single origin and two paths. Keep Support reserved until its permissions are designed.
+- [Portal sessions](../decisions/0023-portal-sessions.md) use the matching browser client, cookie and notification channel. Test portal sessions together in one profile and prove that signing out of one leaves the others live. Dev fixes the portal by private host. Local and PR routes include [/support](../decisions/0054-support-portal.md) on the same origin. Keep Support reads operational and clinic-scoped. Use existing care commands, version checks and audit for delegated changes.
 
 ## Video consultations
 

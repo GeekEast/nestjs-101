@@ -54,7 +54,17 @@ export function portalRole(req: Request) {
   if (portal === undefined) return undefined;
   if (portal === 'patient') return 'patient';
   if (portal === 'clinician') return 'practitioner';
+  if (portal === 'support') return 'support';
   throw new BadRequestException('Unknown portal');
+}
+
+export const SupportOnly = () => SetMetadata('supportOnly', true);
+export const SessionInfo = () => SetMetadata('sessionInfo', true);
+export function portalAllows(portal: ReturnType<typeof portalRole>, role: Role) {
+  return (
+    !portal ||
+    (portal === 'support' ? role === 'receptionist' || role === 'admin' : role === portal)
+  );
 }
 
 export function sessionName(req: Request, config: Settings) {
@@ -62,7 +72,7 @@ export function sessionName(req: Request, config: Settings) {
   if (!role) return 'sid';
   return (
     (config.lab === 'cloud' ? '__Host-careflow-' : 'sid-') +
-    (role === 'patient' ? 'patient' : 'clinician')
+    (role === 'practitioner' ? 'clinician' : role)
   );
 }
 
@@ -176,7 +186,7 @@ export class Identity implements OnApplicationBootstrap {
     const id = sid(req, this.config);
     if (id)
       await this.db.query(
-        'DELETE FROM sessions s USING members m WHERE s.digest=$1 AND m.id=s.member_id AND m.clinic=s.clinic AND ($2::text IS NULL OR m.role=$2)',
+        "DELETE FROM sessions s USING members m WHERE s.digest=$1 AND m.id=s.member_id AND m.clinic=s.clinic AND ($2::text IS NULL OR m.role=$2 OR ($2='support' AND m.role IN ('admin','receptionist')))",
         [digest(id), portalRole(req) ?? null],
       );
   }
@@ -218,7 +228,9 @@ export class AccessGuard implements CanActivate {
   async canActivate(ctx: ExecutionContext) {
     const req = this.request;
     const route = ctx.getHandler();
+    const supportOnly = this.reflector.get<boolean>('supportOnly', ctx.getClass());
     if (!this.config.secure) {
+      if (supportOnly) throw new ForbiddenException();
       req.selected = 'sandbox';
       req.actor = {
         id: '00000000-0000-4000-8000-000000000000',
@@ -239,7 +251,10 @@ export class AccessGuard implements CanActivate {
     const claim = this.reflector.get<Claim>('claim', route);
     if (
       actor.clinic !== clinic ||
-      (required && actor.role !== required) ||
+      !portalAllows(required, actor.role) ||
+      (supportOnly && required !== 'support') ||
+      (required === 'support' &&
+        (!req.currentSession || (!supportOnly && !this.reflector.get('sessionInfo', route)))) ||
       (roles && !roles.includes(actor.role)) ||
       (claim && !actor.claims.includes(claim))
     )

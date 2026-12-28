@@ -118,10 +118,15 @@ export function configureHttp(app: INestApplication, secure: boolean) {
         required: false,
         description:
           'Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid.',
-        schema: { type: 'string', enum: ['patient', 'clinician'] },
+        schema: { type: 'string', enum: ['patient', 'clinician', 'support'] },
       })
       .addBearerAuth()
       .addCookieAuth('sid')
+      .addCookieAuth(
+        '__Host-careflow-support',
+        { type: 'apiKey', in: 'cookie' },
+        'supportCookie',
+      )
       .addSecurityRequirements('bearer')
       .addSecurityRequirements('cookie');
   const doc = SwaggerModule.createDocument(app, builder.build());

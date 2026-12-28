@@ -1,0 +1,1019 @@
+.support {
+  --wash: color-mix(in srgb, var(--color-border) 40%, var(--color-canvas));
+  --edge: min(1140px, 92%);
+  --gap: clamp(26px, 4vw, 64px);
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  font-size: 0.9rem;
+  & small {
+    display: block;
+    font-size: 0.8125rem;
+    font-weight: 400;
+    margin-top: 2px;
+  }
+  & b,
+  & h3 {
+    font-weight: 600;
+  }
+  & b,
+  & small {
+    overflow-wrap: anywhere;
+  }
+  & h3 {
+    font-size: 1rem;
+  }
+  & svg {
+    flex: none;
+  }
+  & section p {
+    padding: 0;
+    margin: 0;
+  }
+  & main,
+  & .topin,
+  & .foot {
+    width: var(--edge);
+    margin-inline: auto;
+  }
+  & main {
+    margin-block: 0;
+    padding: 32px 0 44px;
+    flex: 1;
+  }
+  & .topin,
+  & .identity,
+  & .staff,
+  & .navtop,
+  & .rowline,
+  & .between,
+  & .lead,
+  & .person,
+  & .doctor,
+  & .kind,
+  & .commands,
+  & .message,
+  & .doctorline,
+  & .verify,
+  & .tabs,
+  & .lookup,
+  & .linelink,
+  & .patientrow,
+  & .event,
+  & .vacant,
+  & .banner {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  & .topin,
+  & .between,
+  & .lead,
+  & .linelink,
+  & .patientrow,
+  & .event {
+    justify-content: space-between;
+  }
+  & .rowline > *,
+  & .person > *,
+  & .doctor > *,
+  & .split > *,
+  & .gridrow > *,
+  & .edit > *,
+  & .linelink > * {
+    min-width: 0;
+  }
+  & .apphead {
+    background: var(--color-paper);
+  }
+  & .topin {
+    min-height: 70px;
+    gap: 30px;
+  }
+  & .identity {
+    gap: 18px;
+  }
+  & .identity > span:first-child {
+    font: 700 27px/1.15 var(--font-display);
+    letter-spacing: -0.04em;
+  }
+  & .identity svg {
+    width: 27px;
+    height: 27px;
+  }
+  & .clinic {
+    font-size: 0.8125rem;
+    color: var(--color-muted);
+    border-left: 1px solid var(--color-border);
+    padding-left: 18px;
+  }
+  & .staff {
+    gap: 8px;
+    font-size: 0.8125rem;
+    text-align: right;
+  }
+  & .staff small {
+    font-size: 0.75rem;
+  }
+  & .navtop {
+    align-self: stretch;
+    margin-left: auto;
+    gap: clamp(12px, 2vw, 30px);
+  }
+  & .navtop button,
+  & .tabs button {
+    position: relative;
+    color: var(--color-muted);
+    height: 100%;
+    padding-inline: 0;
+  }
+  & .navtop button svg,
+  & .navfoot,
+  & .smalldoc,
+  & .inspect > .back,
+  & .phone-doctors {
+    display: none;
+  }
+  & .navtop button[aria-current],
+  & .tabs button[aria-pressed='true'] {
+    font-weight: 650;
+    color: var(--color-ink);
+  }
+  & .navtop button[aria-current]:after,
+  & .tabs button[aria-pressed='true']:after {
+    content: '';
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    height: 3px;
+    background: var(--color-primary);
+    border-radius: 3px;
+  }
+  & .navtop button:hover,
+  & .tabs button:hover {
+    color: var(--color-primary-hover);
+  }
+  & .foot {
+    border-top: 1px solid var(--color-border);
+    display: flex;
+    justify-content: space-between;
+    color: var(--color-muted);
+    padding: 18px 0 24px;
+    font-size: 0.8125rem;
+  }
+  & .lead {
+    min-height: 76px;
+    margin-bottom: 24px;
+  }
+  & .lead .cf-title {
+    font-size: clamp(2rem, 3.5vw, 2.65rem);
+    line-height: 1.15;
+    letter-spacing: -0.035em;
+  }
+  & .cf-title:after {
+    content: '.';
+    color: var(--color-accent);
+  }
+  & .lead p {
+    font-size: 0.875rem;
+    margin-top: 7px;
+  }
+  & .lead button,
+  & .record > .between button {
+    flex: none;
+  }
+  & .banner {
+    margin-bottom: 16px;
+    background: var(--color-success-soft);
+    border-radius: var(--radius-field);
+    justify-content: space-between;
+  }
+  & .tools {
+    float: right;
+    position: relative;
+    margin: 16px 0 0 8px;
+  }
+  & .tools button {
+    padding: 0;
+    width: 44px;
+  }
+  & .split,
+  & .edit {
+    display: grid;
+    align-items: start;
+    grid-template-columns: minmax(0, 1fr) clamp(320px, 31vw, 370px);
+    gap: var(--gap);
+  }
+  & .face,
+  & .portrait {
+    width: 38px;
+    height: 38px;
+    flex: none;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    background: var(--color-tint);
+    color: var(--color-selected);
+    font-weight: 600;
+    font-size: 0.85rem;
+  }
+  & .portrait {
+    background-image: url('/portraits/practitioners.webp');
+    background-size: 300% auto;
+    background-position: 0 26%;
+  }
+  & .portrait.second {
+    background-position: 50% 26%;
+  }
+  & .portrait.third {
+    background-position: 100% 26%;
+  }
+  & .lookup {
+    flex: 1;
+    min-height: 46px;
+    border: 1px solid var(--color-control);
+    border-radius: var(--radius-field);
+    background: var(--color-surface);
+    padding: 0 13px;
+    color: var(--color-muted);
+  }
+  & .lookup:focus-within {
+    outline: 3px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+  & .lookup input {
+    height: 42px;
+    min-width: 0;
+    width: 100%;
+    outline: none;
+    color: var(--color-ink);
+  }
+  & .lookup input::placeholder {
+    color: var(--color-muted);
+  }
+  & .tabs {
+    gap: clamp(14px, 2vw, 30px);
+    border-bottom: 1px solid var(--color-border);
+    margin-top: 12px;
+  }
+  & .tabs button {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-height: 46px;
+  }
+  & .tabs button[aria-pressed='true']:after {
+    height: 2px;
+    bottom: -1px;
+  }
+  & .tabs button span {
+    display: grid;
+    place-items: center;
+    background: var(--wash);
+    font-size: 0.75rem;
+    border-radius: 6px;
+    padding: 1px 6px;
+  }
+  & .tabs button[aria-pressed='true'] span {
+    background: var(--color-tint);
+  }
+  & .gridrow {
+    display: grid;
+    grid-template-columns:
+      minmax(70px, 0.75fr) minmax(110px, 1.32fr) minmax(106px, 1.15fr)
+      minmax(106px, 1fr) 16px;
+    align-items: center;
+    width: 100%;
+    gap: 6px;
+    padding: 11px 12px;
+    text-align: left;
+    min-height: 66px;
+    border-bottom: 1px solid var(--color-border);
+  }
+  & time {
+    font-variant-numeric: tabular-nums;
+    font-size: 0.875rem;
+    font-weight: 550;
+  }
+  & .kind {
+    gap: 5px;
+    font-size: 0.8125rem;
+    color: var(--color-muted);
+    font-weight: 400;
+  }
+  & .qp {
+    display: grid;
+    gap: 4px;
+  }
+  & .docname {
+    font-size: 0.8125rem;
+  }
+  & .thead {
+    font-size: 0.75rem;
+    color: var(--color-muted);
+    min-height: 38px;
+  }
+  & .gridrow > span:nth-child(4),
+  & .between > span:not(.person),
+  & .event > span:nth-child(2) {
+    justify-self: start;
+    flex: none;
+  }
+  & .gridrow[aria-pressed='true'],
+  & .patientrow[aria-pressed='true'] {
+    background: var(--color-tint);
+    box-shadow: inset 3px 0 var(--color-accent);
+  }
+  & button.gridrow:hover,
+  & .patientrow:hover,
+  & .linelink:hover,
+  & .dates button:hover {
+    background: var(--wash);
+  }
+  & .details,
+  & .record,
+  & .confirm {
+    padding: clamp(18px, 2vw, 26px);
+    background: var(--color-paper);
+    overflow-wrap: anywhere;
+  }
+  & section > .between > .person b {
+    font: 400 1.5rem/1.2 var(--font-display);
+    letter-spacing: -0.025em;
+  }
+  & section > .between .face {
+    width: 44px;
+    height: 44px;
+  }
+  & .stack {
+    display: grid;
+    gap: 20px;
+    padding: 22px 0 15px;
+    border-top: 1px solid var(--color-border);
+    margin-top: 20px;
+  }
+  & .stack .kind {
+    color: var(--color-ink);
+    font-weight: 600;
+    font-size: 0.9rem;
+  }
+  & .stack svg {
+    color: var(--color-muted);
+  }
+  & .fee {
+    padding-top: 16px;
+    border-top: 1px solid var(--color-border);
+  }
+  & .commands {
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 16px;
+  }
+  & .cancel {
+    color: var(--color-danger);
+  }
+  & .details .commands,
+  & .invoice {
+    display: grid;
+  }
+  & .invoice {
+    gap: 8px;
+    padding-top: 12px;
+    border-top: 1px solid var(--color-border);
+  }
+  & .patientlink {
+    width: 100%;
+    border-top: 1px solid var(--color-border);
+    border-radius: 0;
+    padding-top: 16px;
+    margin-top: 16px;
+  }
+  & .message {
+    padding: 12px;
+    gap: 8px;
+    margin-block: 10px;
+    background: var(--wash);
+    border-radius: var(--radius-field);
+    font-size: 0.8125rem;
+  }
+  & .message > svg {
+    color: var(--color-success);
+  }
+  & .message:has(button) {
+    background: var(--color-warning-soft);
+  }
+  & .message button {
+    padding: 0 6px;
+    margin-left: auto;
+  }
+  & .empty {
+    display: grid;
+    gap: 14px;
+    text-align: center;
+    justify-items: center;
+    padding: 44px 10px;
+    color: var(--color-muted);
+  }
+  & .narrow {
+    max-width: 860px;
+    margin: auto;
+  }
+  & .narrow .lookup {
+    max-width: 460px;
+    margin-bottom: 10px;
+  }
+  & .linelink,
+  & .patientrow {
+    min-height: 68px;
+    border-bottom: 1px solid var(--color-border);
+    text-align: left;
+    padding: 10px 12px;
+    width: 100%;
+  }
+  & .linelink > span:first-of-type,
+  & .patientrow .person {
+    flex: 1;
+  }
+  & .linelink > .invoice-date {
+    width: 30%;
+  }
+  & .patientcols {
+    grid-template-columns: minmax(270px, 33%) minmax(0, 1fr);
+  }
+  & .ptrows {
+    margin-top: 14px;
+    border-top: 1px solid var(--color-border);
+  }
+  & .patientpage .patient-intro {
+    min-height: 105px;
+    margin-bottom: 12px;
+  }
+  & .patient-intro .harbour {
+    width: 44%;
+  }
+  & .record {
+    padding: clamp(18px, 2.5vw, 34px);
+  }
+  & .record > .between .face {
+    width: 52px;
+    height: 52px;
+  }
+  & .record .tabs {
+    margin-top: 18px;
+  }
+  & .nextvisit,
+  & .msgitem,
+  & .others {
+    margin-top: 20px;
+  }
+  & .nextvisit h2 {
+    margin: 6px 0;
+  }
+  & .doctorline {
+    margin: 20px 0;
+    flex-wrap: wrap;
+    gap: 20px;
+  }
+  & .others {
+    border-top: 1px solid var(--color-border);
+    padding-top: 16px;
+  }
+  & .others .linelink {
+    padding-inline: 0;
+  }
+  & .single {
+    max-width: 490px;
+    margin: auto;
+  }
+  & .single > .details,
+  & .editor fieldset {
+    margin-top: 14px;
+  }
+  & .confirm,
+  & .booking {
+    display: grid;
+    gap: 18px;
+  }
+  & .booking .lead {
+    margin-bottom: 0;
+  }
+  & .confirm .stack {
+    margin: 0;
+    padding: 16px 0 0;
+    gap: 12px;
+  }
+  & .verify {
+    min-height: 44px;
+    font-size: 0.875rem;
+    cursor: pointer;
+  }
+  & .verify input {
+    width: 18px;
+    height: 18px;
+    flex: none;
+    accent-color: var(--color-primary);
+  }
+  & .held {
+    padding: 12px 14px;
+    background: var(--color-paper);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-field);
+  }
+  & .pair {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  & .pair > * {
+    flex: 1;
+    min-width: min(100%, 210px);
+  }
+  & .pair select {
+    max-width: 100%;
+  }
+  & .lookup-patient .lookup {
+    margin-top: 10px;
+  }
+  & .lookup-patient .ptrows {
+    max-height: 216px;
+    overflow: auto;
+  }
+  & .dates .rowline {
+    gap: 4px;
+  }
+  & .dates .rowline button {
+    min-width: 44px;
+    min-height: 44px;
+    display: grid;
+    place-items: center;
+    border-radius: var(--radius-field);
+    color: var(--color-primary);
+  }
+  & .dates button:disabled {
+    opacity: 0.5;
+  }
+  & .week {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 3px;
+    margin: 8px 0;
+  }
+  & .week button {
+    display: grid;
+    place-items: center;
+    gap: 2px;
+    padding: 6px 1px;
+    border-radius: var(--radius-compact);
+    font-size: 0.8125rem;
+    color: var(--color-muted);
+    position: relative;
+    min-height: 65px;
+  }
+  & .week button b {
+    font-size: 1.125rem;
+  }
+  & .week button i {
+    position: absolute;
+    bottom: 3px;
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: currentColor;
+  }
+  & .week button[aria-pressed='true'] {
+    background: var(--color-primary);
+    color: var(--color-on-primary);
+  }
+  & .times {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+    gap: 9px;
+  }
+  & .times button {
+    border: 1px solid var(--color-border);
+    background: var(--color-surface);
+    border-radius: var(--radius-compact);
+    padding: 10px 4px;
+  }
+  & .times button:hover,
+  & .times button[aria-pressed='true'] {
+    background: var(--color-tint);
+    border-color: var(--color-accent);
+  }
+  & .times button[aria-pressed='true'] {
+    box-shadow: inset 0 0 0 1px var(--color-accent);
+  }
+  & .diary {
+    margin-top: 20px;
+    border-top: 1px solid var(--color-border);
+  }
+  & .calrow {
+    display: grid;
+    grid-template-columns: 85px repeat(auto-fit, minmax(0, 1fr));
+    gap: 8px;
+    padding: 6px 0;
+    border-bottom: 1px solid var(--color-border);
+  }
+  & .calrow time,
+  & .calhead > span {
+    align-self: center;
+  }
+  & .calhead {
+    padding-block: 14px;
+  }
+  & .calhead > span {
+    color: var(--color-muted);
+    font-size: 0.8125rem;
+  }
+  & .slot:not(.inview),
+  & .dochead:not(.inview) {
+    display: none;
+  }
+  & .slot {
+    min-height: 62px;
+    border-radius: var(--radius-compact);
+    font-size: 0.875rem;
+  }
+  & .event {
+    padding: 8px 12px;
+    text-align: left;
+    background: var(--wash);
+    overflow-wrap: anywhere;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  & .event.video {
+    background: color-mix(in srgb, var(--color-focus) 7%, var(--color-paper));
+  }
+  & .event.in_person {
+    background: var(--color-tint);
+  }
+  & .event.phone {
+    background: var(--color-success-soft);
+  }
+  & .vacant {
+    justify-content: center;
+    gap: 6px;
+    color: var(--color-muted);
+    border: 1px dashed var(--color-control);
+  }
+  & .vacant:hover,
+  & .event:hover {
+    background: var(--color-paper);
+    box-shadow: inset 0 0 0 1px var(--color-selected);
+  }
+  & .gone {
+    display: grid;
+    place-items: center;
+    color: var(--color-muted);
+  }
+}
+
+@media (max-width: 1060px) {
+  .support {
+    --gap: 22px;
+    & .navtop {
+      gap: 14px;
+    }
+    & .topin {
+      gap: 18px;
+    }
+    & .gridrow {
+      padding-inline: 6px;
+      gap: 5px;
+      grid-template-columns: 72px 1.15fr 1fr 100px 16px;
+    }
+    & .patientcols {
+      grid-template-columns: 260px minmax(0, 1fr);
+    }
+    & .tools {
+      margin-left: 2px;
+    }
+    & .sort svg {
+      display: none;
+    }
+  }
+}
+@media (max-width: 940px) {
+  .support {
+    & .widecopy,
+    & .clinic,
+    & .gridrow .docname,
+    & .gridrow .kind {
+      display: none;
+    }
+    & .gridrow .smalldoc {
+      display: block;
+    }
+    & .gridrow {
+      grid-template-columns: 65px 1fr 100px 15px;
+    }
+    & .tabs {
+      gap: 12px;
+    }
+    & .tabs button {
+      gap: 4px;
+      font-size: 0.8125rem;
+    }
+    & .tabs button span {
+      padding-inline: 4px;
+    }
+    & .lead .cf-title {
+      font-size: 2rem;
+    }
+    & .topin {
+      gap: 12px;
+    }
+    & .navtop {
+      gap: 12px;
+    }
+    & .lead button {
+      padding-inline: 14px;
+    }
+    & .staff {
+      gap: 2px;
+    }
+    & .doctorline {
+      gap: 10px;
+    }
+  }
+}
+@media (max-width: 790px) {
+  .support {
+    --edge: calc(100% - 32px);
+    & .topin {
+      min-height: 60px;
+    }
+    & .identity {
+      gap: 10px;
+    }
+    & .clinic {
+      display: block;
+      font-size: 0.75rem;
+      padding-left: 10px;
+    }
+    & .identity > span:first-child {
+      font-size: 23px;
+      gap: 6px;
+    }
+    & .identity svg {
+      width: 23px;
+      height: 23px;
+    }
+    & .staff {
+      font-size: 0.75rem;
+    }
+    & .staff small,
+    & .navtop,
+    & .foot,
+    & .queue:not(.push) > .inspect,
+    & .patientpage:not(.push) .inspect,
+    & .split.push > .listzone,
+    & .patientpage.push .listzone,
+    & .patientpage.push > .patient-intro,
+    & main:has(.push) .tools {
+      display: none;
+    }
+    & main {
+      padding-block: 20px 32px;
+    }
+    & .navfoot {
+      position: sticky;
+      bottom: 0;
+      z-index: 3;
+      background: var(--color-paper);
+      display: grid;
+      border-top: 1px solid var(--color-border);
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      padding: 6px 2px max(8px, env(safe-area-inset-bottom));
+      gap: 0;
+    }
+    & .navfoot button {
+      display: grid;
+      place-items: center;
+      justify-content: center;
+      font-size: 0.75rem;
+      min-height: 52px;
+      padding: 3px 0;
+      color: var(--color-muted);
+      position: relative;
+    }
+    & .navfoot button[aria-current] {
+      color: var(--color-primary);
+      font-weight: 650;
+    }
+    & .navfoot button[aria-current]:before {
+      position: absolute;
+      content: '';
+      top: -7px;
+      width: 65%;
+      height: 3px;
+      border-radius: 3px;
+      background: currentColor;
+    }
+    & :focus-visible {
+      scroll-margin-block: 74px;
+    }
+    & .lead {
+      align-items: start;
+      gap: 6px;
+      min-height: 0;
+      margin-bottom: 20px;
+    }
+    & .lead .cf-title {
+      font-size: clamp(1.62rem, 7.4vw, 2rem);
+    }
+    & .lead p {
+      font-size: 0.78rem;
+    }
+    & .lead button {
+      padding-inline: 12px;
+      gap: 5px;
+      font-size: 0.86rem;
+    }
+    & .tools {
+      margin-top: 0;
+    }
+    & .tools button {
+      width: 44px;
+    }
+    & .split,
+    & .edit {
+      display: block;
+    }
+    & .inspect > .back {
+      display: flex;
+    }
+    & .inspect > .back,
+    & .editor > .back {
+      margin-bottom: 10px;
+      padding-left: 4px;
+    }
+    & .lookup input {
+      font-size: 1rem;
+    }
+    & .lookup input::placeholder {
+      font-size: 0.85rem;
+    }
+    & .lookup {
+      gap: 6px;
+      padding-inline: 10px;
+    }
+    & .rowline {
+      gap: 8px;
+    }
+    & .sort {
+      padding: 0 11px;
+      flex: none;
+      font-size: 0.8125rem;
+    }
+    & .tabs {
+      justify-content: space-between;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    & .tabs button {
+      font-size: 0.8rem;
+    }
+    & .gridrow {
+      grid-template-columns: 65px 1fr 88px 13px;
+      gap: 5px;
+      padding: 9px 2px;
+      font-size: 0.85rem;
+    }
+    & .gridrow time {
+      font-size: 0.8rem;
+    }
+    & .gridrow[aria-pressed='true'],
+    & .patientrow[aria-pressed='true'] {
+      box-shadow: none;
+      background: transparent;
+    }
+    & .gridrow > span:nth-child(4) {
+      padding: 4px 6px;
+      font-size: 0.72rem;
+    }
+    & .patientpage .patient-intro {
+      padding: 0;
+      min-height: 74px;
+      margin-bottom: 12px;
+    }
+    & .patientpage .harbour {
+      display: none;
+    }
+    & .patient-intro p {
+      font-size: 0.75rem;
+    }
+    & .details,
+    & .record,
+    & .confirm {
+      padding: 18px 15px;
+    }
+    & .record > .between .face {
+      width: 40px;
+      height: 40px;
+    }
+    & .record > .between > button {
+      padding: 0 12px;
+    }
+    & .record > .between > .person b {
+      font-size: 1.32rem;
+    }
+    & .linelink {
+      padding-inline: 3px;
+      gap: 8px;
+    }
+    & .invoice-date {
+      display: none;
+    }
+    & .person {
+      gap: 8px;
+    }
+    & .commands {
+      display: grid;
+    }
+    & .daybook .dates {
+      margin-top: 0;
+    }
+    & .dates .between {
+      font-size: 0.8rem;
+      gap: 3px;
+    }
+    & .dates .rowline {
+      gap: 0;
+    }
+    & .week {
+      gap: 0;
+    }
+    & .week button b {
+      font-size: 1rem;
+    }
+    & .phone-doctors {
+      display: block;
+    }
+    & .pages,
+    & .calhead,
+    & .calrow > .slot:not(.chosen) {
+      display: none;
+    }
+    & .calrow:not(.calhead) {
+      grid-template-columns: 70px minmax(0, 1fr);
+    }
+    & .slot.chosen {
+      display: flex;
+    }
+    & .slot.gone.chosen {
+      display: grid;
+    }
+    & .edit .confirm {
+      margin-top: 18px;
+    }
+    & .booking-options [role='radiogroup'] {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    & .booking-options [role='radio'] {
+      padding-inline: 3px;
+      font-size: 0.82rem;
+      gap: 5px;
+    }
+    & .times {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+}
+@media (max-width: 375px) {
+  .support {
+    --edge: calc(100% - 24px);
+    & .clinic,
+    & .tabs button span,
+    & .booking-options [role='radio'] svg,
+    & .record > .between .face {
+      display: none;
+    }
+    & .gridrow {
+      grid-template-columns: 59px 1fr 78px 13px;
+      gap: 4px;
+      font-size: 0.8rem;
+    }
+    & .gridrow time,
+    & .navfoot button {
+      font-size: 0.71rem;
+    }
+    & .lead button {
+      padding-inline: 9px;
+    }
+    & .lead .cf-title {
+      font-size: 1.49rem;
+    }
+    & .record,
+    & .details,
+    & .confirm {
+      padding: 14px 12px;
+    }
+    & .record .tabs {
+      justify-content: flex-start;
+      gap: 18px;
+    }
+  }
+}

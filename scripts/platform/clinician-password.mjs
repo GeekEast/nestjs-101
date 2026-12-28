@@ -2,6 +2,38 @@ import { copy } from './clipboard.mjs';
 import { pathToFileURL } from 'node:url';
 import { run, sandboxContext, selectedContext } from './developer.mjs';
 
+// Preview staff credentials are derived independently inside each disposable pod.
+export async function copySupport([target, handle, ...extra], call, context, copy) {
+  if (
+    extra.length ||
+    !/^pr-[1-9][0-9]{0,8}$/.test(target) ||
+    !['admin', 'desk'].includes(handle)
+  )
+    throw Error('Expected a preview and support handle');
+  const ctx = await sandboxContext(call, context);
+  const value = await call('kubectl', [
+    '--context',
+    ctx,
+    '--request-timeout=8s',
+    '-n',
+    'careflow-previews',
+    'exec',
+    'deployment/careflow-' + target,
+    '-c',
+    'api',
+    '--',
+    'node',
+    '-r',
+    '/preview/runtime.cjs',
+    '-e',
+    'process.stdout.write(process.env.' +
+      (handle === 'desk' ? 'DESK_PASSWORD' : 'ADMIN_PASSWORD') +
+      ')',
+  ]);
+  if (!/^[a-f0-9]{64}$/.test(value)) throw Error('Invalid preview response');
+  copy(value);
+}
+
 // Explicit operator action only. Discovery, CI and the SPA never use this command.
 export async function copyClinician([target, handle, ...extra], call, context, copy) {
   const preview = /^pr-([1-9][0-9]{0,8})$/.exec(target);
@@ -45,19 +77,29 @@ export async function copyClinician([target, handle, ...extra], call, context, c
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const support = process.argv[2] === '--support';
   try {
     if (process.env.CI || process.platform !== 'win32') throw Error();
-    await copyClinician(process.argv.slice(2), run, selectedContext(), copy);
-    console.log(
-      'Copied ' +
-        process.argv[3] +
-        ' password for ' +
-        process.argv[2] +
-        '. Paste only into its clinician portal and clear the clipboard.',
-    );
+    if (support) {
+      await copySupport(process.argv.slice(3), run, selectedContext(), copy);
+      console.log(
+        'Copied the preview support password. Paste only in its support portal and clear the clipboard.',
+      );
+    } else {
+      await copyClinician(process.argv.slice(2), run, selectedContext(), copy);
+      console.log(
+        'Copied ' +
+          process.argv[3] +
+          ' password for ' +
+          process.argv[2] +
+          '. Paste only into its clinician portal and clear the clipboard.',
+      );
+    }
   } catch {
     console.error(
-      'Use pnpm clinician:copy <dev|pr-N> <doctor|second> on Windows. Check sandbox access and workload readiness.',
+      support
+        ? 'Use pnpm support:copy pr-N <desk|admin> on Windows. Check sandbox access and workload readiness.'
+        : 'Use pnpm clinician:copy <dev|pr-N> <doctor|second> on Windows. Check sandbox access and workload readiness.',
     );
     process.exitCode = 1;
   }

@@ -46,7 +46,7 @@ Keep the `dev-promotion` environment limited to the `main` branch, with the Care
 
 After the smoke test, follow [PR demos](pr-demos.md) for visible outcomes while the exact head is live. Finish before asking for acceptance. Closing the PR retires its recording target.
 
-Keep a single `pr-<number>` host. Open `/patient` and `/clinician` side by side in one browser profile. Use the [test doctor](developer.md#reusable-test-accounts). Refresh both tabs, sign out in one and confirm the other remains signed in. The gateway accepts one matching portal cookie on each scoped API request. The two tabs share the same origin and database. Avoid untrusted scripts.
+Keep a single `pr-<number>` host. Open `/patient`, `/clinician` and `/support` side by side in one browser profile. Use the [test doctor](developer.md#reusable-test-accounts). Refresh the tabs, sign out in one and confirm the others remain signed in. The gateway accepts one matching portal cookie on each scoped API request. The tabs share the same origin and database. Avoid untrusted scripts.
 
 For a patient identity change, open `/patient` on the current PR host. Create a new synthetic account, refresh, sign out and sign back in. Confirm a wrong clinic cannot use that account. The [host-only session](../decisions/0023-portal-sessions.md) is disposable. Local and Dev logins do not carry over. Record the tested commit and outcome without credentials. Ask for user acceptance before merge. Repeat the journey independently in Dev after promotion.
 
@@ -100,3 +100,13 @@ Unlabel previews first and verify cascading deletion. Immutable registry images 
 ## Disposable notification services
 
 Each API Pod runs a headless Temporal CLI development server (7233) and a Mailpit sink (8025 and 1025) on loopback. Only the API and worker receive `CAREFLOW_NOTIFICATIONS=local`. Older images ignore it. No Service, external SMTP relay, shared credentials or browser access to either console is provided. Inspect startup with `kubectl describe pod` in the preview namespace and check the two startup probes before investigating a rollout. Use only synthetic fixtures. Their separate scratch volumes survive container restart and disappear with the Pod, just like the preview database. The worker has extra memory headroom for workflow bundling. This setup is only for isolated reviews and kind.
+
+## Support acceptance
+
+On the verified PR host open `/support`. Choose North clinic. On a Windows machine with sandbox access run `pnpm support:copy pr-N desk` and paste the disposable password for `desk`. Replace N with the PR number. For manager controls sign out of Support, use `pnpm support:copy pr-N admin` and sign in as `admin`. These are independent per-Preview secrets. Keep passwords off the PR.
+
+1. Register a fictional patient and publish openings as the test clinician if the day is empty. Use an in-person option less than 30 minutes away to test arrival.
+2. In Schedule select an opening, choose a patient and confirm. Find the booking in Today or Patients. Reschedule before check-in and verify Activity.
+3. Check in the patient, confirm the clinician sees the waiting patient and verify that changing the visit from Support is no longer available.
+4. After completing a visit and simulating payment, request a billing review. Only a manager can resolve it or issue a full simulated refund. Check the outcome in the patient account.
+5. Repeat at mobile width. Confirm no chart, intake, recording or consent data appears in Support.

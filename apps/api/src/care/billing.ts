@@ -164,29 +164,35 @@ export class BillingController {
   @Needs('finance')
   pay(@Current() actor: Actor, @Param('id', ParseUUIDPipe) id: string, @Body() body: Payment) {
     if (this.payments.kind === 'stripe-sandbox') throw new RuleViolation('transition');
-    return this.change(actor, id, body.channel);
+    return changeSimulation(this.db, actor, id, body.channel);
   }
   @Post(':id/refund')
   @Needs('finance')
   refund(@Current() actor: Actor, @Param('id', ParseUUIDPipe) id: string) {
-    return this.change(actor, id);
+    return changeSimulation(this.db, actor, id);
   }
-  private change(actor: Actor, id: string, channel?: string) {
-    return this.db.transaction(async (tx) => {
-      const [rows] = await tx.query(
-        `UPDATE invoices SET status=$3, channel=COALESCE($4,channel)
+}
+export function changeSimulation(
+  db: DataSource,
+  actor: Actor,
+  id: string,
+  channel?: string,
+  reason?: string,
+) {
+  return db.transaction(async (tx) => {
+    const [rows] = await tx.query(
+      `UPDATE invoices SET status=$3, channel=COALESCE($4,channel), reviewed_at=CASE WHEN $3='refunded' AND review_reason IS NOT NULL THEN COALESCE(reviewed_at,now()) ELSE reviewed_at END
        WHERE clinic=$1 AND appointment_id=$2 AND status=$5 AND stripe_attempt IS NULL RETURNING appointment_id,clinic,cents,status,channel`,
-        [
-          actor.clinic,
-          id,
-          channel ? 'paid' : 'refunded',
-          channel ?? null,
-          channel ? 'pending' : 'paid',
-        ],
-      );
-      if (!rows.length) throw new RuleViolation('transition');
-      await audit(tx, actor, channel ? 'payment.simulate' : 'refund.simulate', id);
-      return rows[0];
-    });
-  }
+      [
+        actor.clinic,
+        id,
+        channel ? 'paid' : 'refunded',
+        channel ?? null,
+        channel ? 'pending' : 'paid',
+      ],
+    );
+    if (!rows.length) throw new RuleViolation('transition');
+    await audit(tx, actor, channel ? 'payment.simulate' : 'refund.simulate', id, reason);
+    return rows[0];
+  });
 }

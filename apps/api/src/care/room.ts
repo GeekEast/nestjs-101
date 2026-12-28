@@ -449,6 +449,12 @@ export class ConsultationRoom {
         key,
       );
       if (action.kind === 'check-in') {
+        if (
+          actor.role !== 'patient' &&
+          (appointment.terms?.mode !== 'in_person' ||
+            Math.abs(+appointment.startsAt - Date.now()) >= 30 * 60_000)
+        )
+          throw new RuleViolation('transition');
         if (appointment.version !== action.expectedVersion) throw new RuleViolation('stale');
         if (current.arrival_id) return { arrivalId: current.arrival_id };
         const arrivalId = randomUUID();

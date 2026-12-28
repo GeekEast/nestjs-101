@@ -76,11 +76,19 @@ export class SqlAppointments implements Appointments {
         if (actor.role === 'patient' && actor.id !== patientId) throw new ForbiddenException();
         // Compare under the visit lock, after checking access and before reading the new slot.
         if (
-          change.kind === 'rescheduled' &&
-          change.expectedVersion !== undefined &&
-          previous!.version !== change.expectedVersion
-        )
-          throw new RuleViolation('stale');
+          (change.kind === 'rescheduled' || change.kind === 'cancelled') &&
+          change.expectedVersion !== undefined
+        ) {
+          if (previous!.version !== change.expectedVersion) throw new RuleViolation('stale');
+          // Arrivals share this lock but do not increment the appointment version.
+          if (actor.role === 'receptionist' || actor.role === 'admin') {
+            const [arrived] = await tx.query(
+              'SELECT 1 FROM appointments WHERE clinic=$1 AND id=$2 AND arrival_id IS NOT NULL',
+              [clinic, change.id],
+            );
+            if (arrived) throw new RuleViolation('transition');
+          }
+        }
         if (
           change.kind === 'booked' &&
           !(await tx.existsBy(Member, { clinic, id: patientId, role: 'patient' }))
@@ -190,7 +198,7 @@ export class SqlAppointments implements Appointments {
           await tx.query('INSERT INTO notification_outbox(event_id) VALUES ($1)', [
             event.eventId,
           ]);
-        await audit(tx, actor, event.kind, id);
+        await audit(tx, actor, event.kind, id, 'reason' in change ? change.reason : undefined);
         return next;
       }),
     );

@@ -7,10 +7,12 @@ type Problems = { name?: string; handle?: string; password?: string; form?: stri
 
 export function Credentials({
   clinician,
+  support = false,
   notice,
   signedIn,
 }: {
   clinician: boolean;
+  support?: boolean;
   notice?: string;
   signedIn: (clinic: Clinic) => void;
 }) {
@@ -33,7 +35,9 @@ export function Credentials({
     if (create && !name) errors.name = 'Enter a display name.';
     if (clinician && !/^(doctor|second|dr_[a-z0-9_]{2,40})$/.test(handle))
       errors.handle = 'Enter your clinic-issued username.';
-    if (!clinician && !/^p_[a-z0-9_]{2,40}$/.test(handle))
+    if (support && !['admin', 'desk'].includes(handle))
+      errors.handle = 'Use the desk or admin account for this clinic.';
+    if (!clinician && !support && !/^p_[a-z0-9_]{2,40}$/.test(handle))
       errors.handle = 'Start with p_ and add 2–40 lowercase letters, numbers or underscores.';
     if (!password || (create && [...password].length < 12))
       errors.password = create ? 'Use at least 12 characters.' : 'Enter your password.';
@@ -67,7 +71,7 @@ export function Credentials({
       if (!created)
         show({
           form:
-            status === 401
+            status === 401 || status === 403
               ? 'Check your clinic, username and password.'
               : 'Sign-in is unavailable. Please try again.',
         });
@@ -118,8 +122,10 @@ export function Credentials({
       )}
       <TextField
         name="handle"
-        label={clinician ? 'Clinician username' : 'Patient username'}
-        placeholder={clinician ? 'dr_lee' : 'p_jamie'}
+        label={
+          support ? 'Support username' : clinician ? 'Clinician username' : 'Patient username'
+        }
+        placeholder={support ? 'desk' : clinician ? 'dr_lee' : 'p_jamie'}
         autoCapitalize="none"
         spellCheck={false}
         autoComplete="username"
@@ -160,7 +166,7 @@ export function Credentials({
         {busy ? 'Please wait…' : create ? 'Create account' : 'Sign in'}
         <ArrowRight size={18} aria-hidden />
       </Button>
-      {!clinician && (
+      {!clinician && !support && (
         <div className="switch-form">
           {create ? 'Already registered?' : 'New to CareFlow?'}
           <button

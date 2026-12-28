@@ -1,3 +1,5 @@
+import { SupportController } from './support/controller';
+import { SupportDesk } from './support/desk';
 import { DurableWorkflows } from './notifications/dev';
 import { NotificationController } from './notifications/controller';
 import { DynamicModule, Module } from '@nestjs/common';
@@ -62,11 +64,13 @@ class SchedulingModule {}
     IntakeController,
     VisitHistoryController,
     NotificationController,
+    SupportController,
   ],
   providers: [
     Catalogue,
     CheckoutService,
     DurableWorkflows,
+    SupportDesk,
     SimulatedPayment,
     SandboxGateway,
     IntakeService,

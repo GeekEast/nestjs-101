@@ -272,7 +272,33 @@ try {
     '/auth/session',
     [],
   ]);
-  for (const portal of ['', 'support', 'patient,clinician']) {
+  const ops = '__Host-careflow-support';
+  const opsCookie = ops + '=' + id;
+  const all = both + '; ' + opsCookie;
+  const support = { 'x-careflow-portal': 'support', cookie: all };
+  assert.deepEqual(await send(session, 'GET', support), [200, 'api:' + opsCookie, []]);
+  assert.deepEqual(await send(session, 'POST', support), [
+    201,
+    '/auth/session',
+    [opsCookie + '; Path=/; Max-Age=900' + attrs],
+  ]);
+  assert.deepEqual(await send(session, 'DELETE', support), [
+    204,
+    '',
+    [ops + '=; Path=/; Max-Age=0' + attrs],
+  ]);
+  assert.deepEqual(await send(session, 'GET', { cookie: all }), [
+    200,
+    'api:' + name + '=' + id,
+    [],
+  ]);
+  assert.deepEqual(await send(session, 'GET', { ...doctor, cookie: all }), [
+    200,
+    'api:' + staff + '=' + id,
+    [],
+  ]);
+  assert.deepEqual(await send(session, 'GET', { ...support, cookie: both }), [200, 'api:', []]);
+  for (const portal of ['', 'staff', 'patient,clinician']) {
     assert.deepEqual(
       await send(session, 'GET', { 'x-careflow-portal': portal, cookie: both }),
       [200, 'api:', []],
@@ -298,6 +324,8 @@ try {
     '/patient/?clinic=south',
     '/clinician?week=2028-01-03',
     '/clinician/',
+    '/support',
+    '/support/?clinic=south',
     '/app',
     '/app/patient',
     '/portraits/practitioners.webp',

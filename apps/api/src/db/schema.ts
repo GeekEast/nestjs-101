@@ -529,6 +529,20 @@ export class ClinicianTemplateDefaults1780000000019 implements MigrationInterfac
   }
 }
 
+export class SupportDesk1780000000022 implements MigrationInterface {
+  async up(q: QueryRunner) {
+    await q.query(`ALTER TABLE audit ADD COLUMN reason text;
+ ALTER TABLE invoices ADD COLUMN review_reason text, ADD COLUMN reviewed_at timestamptz;
+ CREATE INDEX desk_visits ON appointments(clinic,"startsAt",id);
+ CREATE INDEX desk_activity ON audit(clinic,seq DESC);`);
+  }
+  async down(q: QueryRunner) {
+    await q.query(`DROP INDEX desk_visits,desk_activity;
+ ALTER TABLE audit DROP COLUMN reason;
+ ALTER TABLE invoices DROP COLUMN review_reason,DROP COLUMN reviewed_at;`);
+  }
+}
+
 export function databaseOptions(url: string) {
   return {
     type: 'postgres' as const,
@@ -557,6 +571,7 @@ export function databaseOptions(url: string) {
       ClinicianTemplateDefaults1780000000019,
       MedicalRecords1780000000020,
       Notifications1780000000021,
+      SupportDesk1780000000022,
     ],
     poolSize: 5,
     connectTimeoutMS: 3000,

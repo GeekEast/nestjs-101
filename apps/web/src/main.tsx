@@ -41,6 +41,11 @@ function Directory() {
             Patient portal
           </a>
           <a href="/clinician">Clinician workspace</a>
+          {!location.hostname.endsWith('.ts.net') && (
+            <a className="support-link" href="/support">
+              Support portal
+            </a>
+          )}
           <a className="launch" href="/docs">
             Open Swagger UI <ArrowUpRight size={18} aria-hidden />
           </a>
@@ -123,9 +128,14 @@ function Directory() {
 }
 const route = location.pathname.replace(/\/$/, '');
 const clinician = route === '/clinician';
-const portal = clinician || route === '/patient';
+const support = route === '/support';
+const portal = support || clinician || route === '/patient';
 if (portal)
-  document.title = clinician ? 'CareFlow · Clinician workspace' : 'CareFlow · Patient portal';
+  document.title = support
+    ? 'CareFlow · Support portal'
+    : clinician
+      ? 'CareFlow · Clinician workspace'
+      : 'CareFlow · Patient portal';
 createRoot(document.getElementById('root')!).render(
-  portal ? <Portal clinician={clinician} /> : <Directory />,
+  portal ? <Portal clinician={clinician} support={support} /> : <Directory />,
 );

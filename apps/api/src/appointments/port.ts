@@ -10,8 +10,14 @@ export type Change =
       optionId?: string;
       quote?: string;
     }
-  | { kind: 'rescheduled'; id: string; slotId: string; expectedVersion?: number }
-  | { kind: 'cancelled'; id: string }
+  | {
+      kind: 'rescheduled';
+      id: string;
+      slotId: string;
+      expectedVersion?: number;
+      reason?: string;
+    }
+  | { kind: 'cancelled'; id: string; expectedVersion?: number; reason?: string }
   | { kind: 'started'; id: string; arrivalId?: string }
   | { kind: 'completed'; id: string; cents: number; expectedRevision?: number };
 
