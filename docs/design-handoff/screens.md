@@ -1,6 +1,19 @@
 # Screen map and state boundaries
 
-IDs stay the same across Desktop and Mobile. A board shows one state, not a complete specification. The final column lists transitions and failure states to preserve during iteration. Confirm behavior against the [business rules](../domain/business-rules.md) and [portal tests](../../apps/web/test) before implementation.
+Use the Pages menu in CareFlow Studio. Each ID opens a section with the Desktop and Mobile layouts side by side. The final column below lists transitions and failure states to preserve during iteration. Confirm behavior against the [business rules](../domain/business-rules.md) and [portal tests](../../apps/web/test) before implementation.
+
+| Page | Paired screen IDs or reference |
+| --- | --- |
+| Patient · Booking | P04, P05, P06 |
+| Patient · Home and access | P01, P02, P03 |
+| Patient · Waiting and consent | P07, P11 |
+| Patient · History, health and billing | P08, P09, P10 |
+| Clinician · Scheduling | C01, C02, C03 |
+| Clinician · Consultation | C04, C05, C12 |
+| Clinician · Patient record | C06, C07 |
+| Clinician · AI notes | C08, C09 |
+| Clinician · Templates | C10, C11 |
+| Design system | D00–D06, shared components and reference states |
 
 ## Patient
 

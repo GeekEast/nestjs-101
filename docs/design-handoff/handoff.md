@@ -11,7 +11,7 @@ booking-01/
   prototype.html           (optional visual reference)
 ```
 
-Export the same approved state for each width. If one is intentionally unchanged, identify the baseline ID. Include an approved design revision or export date. Do not rely on a mutable link alone.
+Export both boards from the same approved CareFlow Studio iteration. Record the page, screen ID, board titles and revision or export date. If one width is intentionally unchanged, identify its baseline ID. Do not rely on a mutable link alone.
 
 ## design-spec.md
 

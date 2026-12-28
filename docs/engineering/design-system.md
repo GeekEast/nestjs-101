@@ -1,6 +1,6 @@
 # CareFlow design system
 
-For visual iterations across Desktop and Mobile, follow the [Design Handoff Kit](../design-handoff/README.md). Keep one shared library and pair each state by screen ID.
+For visual iterations, follow the [Design Handoff Kit](../design-handoff/README.md). CareFlow Studio keeps the shared library and paired Desktop and Mobile boards in a single artifact. The UI package remains the source for released components and tokens.
 
 The [decision](../decisions/0021-design-system.md) combines warm patient branding with a compact schedule. The patient portal, directory and booking preview share the [public entry](../../packages/ui/src/index.ts). The portal and directory ship together. The [patient appointment screen](../runbooks/web-delivery.md#patient-booking) uses live clinic availability. The separate design preview uses in-memory fixtures and stays local.
 

@@ -1,19 +1,23 @@
-# Working in Claude Design
+# Working in CareFlow Studio
 
-Use these prompts with the matching private project. The original boards are the reference. Request a copy before experimenting. Attach only the relevant PNGs, screen IDs and component guidance if they are missing. Keep the source revision with each iteration.
+Start a single conversation in the private Design artifact. Name the journey and screen IDs. Use the same request for Desktop and Mobile. A manual edit affects only the selected layer, so ask Claude to carry an approved change across both boards.
 
-## Desktop
+## Start an iteration
 
-> Work in CareFlow Desktop at 1440 CSS pixels. Start by locating the existing patient boards P01–P11 and clinician boards C01–C12. Keep the imported baseline intact. Use the matching CareFlow library and preserve the warm patient palette, calm typography and compact clinician schedule. For the listed screen IDs, duplicate the selected boards and name the copies with the iteration number. Keep the original clinical meaning, clinic scope, permissions and labels intact. Show the primary decision, keyboard focus order, recovery path and the effect of long names. Keep identity, draft status, consent and patient visibility explicit. Explain any component or behavior change. Do not connect a backend, publish, change code or overwrite a baseline.
+> Work in this CareFlow Studio artifact. For each screen ID I mention, find its Desktop and Mobile pair in the same section. Duplicate both boards together, keep the original pair and label the copies with one iteration name. Apply the requested change to both copies unless I explicitly limit the scope. Use the Design system page for components and tokens. Preserve clinical meaning, permissions, clinic scope and synthetic data. Show the result at both widths, describe intentional differences and flag unsupported behavior. Do not update production code, publish or replace the originals.
 
-## Mobile
+## Example for booking
 
-> Work in CareFlow Mobile at 390 CSS pixels. Use the same screen IDs, synthetic data and clinical decisions as Desktop. Duplicate the selected boards first. Design for one-handed use, 44 px minimum controls, long labels, the on-screen keyboard and a visible primary action. Preserve content order and access to all actions. Show where a wide panel becomes a sheet, tab or separate step, how it closes and where focus returns. Make the distinction between a private clinical note and a patient summary unambiguous. Check 320 and 430 px as additional cases. Flag any desktop change needed for parity. Keep the baseline intact and do not publish or change code.
+> On Patient · Booking, duplicate both widths of P04–P06 as Booking 01. Make the selected practice and time easy to confirm. Keep the clinician, address, Sydney time and fee visible. Show recovery when location access is denied or a slot is taken. At 1440 px use the available space to compare choices. At 390 px keep the action within reach, preserve a 44 px minimum control height and account for the keyboard. Present both widths together.
 
-## Example iteration
+## Example for a shared control
 
-> Duplicate P04, P05 and P06 into a group called Booking 01. Help a patient choose an in-person appointment without losing the selected clinician or time. Compare one compact option with one guided option. Preserve clinician, practice address, time zone and fee on review. Include a location-denied case and a slot-taken case. Do not add new backend capabilities. Return the selected IDs, open decisions and interaction differences for the other width.
+> On the Design system page, try a clearer selected-time control on a copy. Apply it to both P04 boards and show the existing, selected and unavailable states. Preserve focus indication and provide a cue in addition to colour. Tell me which components or tokens would change. Leave the code-owned library untouched.
+
+## Review before returning to engineering
+
+Check long labels, keyboard and touch, focus return, loading, empty states and recovery. For clinical work, preserve identity, draft status, consent and the distinction between internal notes and a shared summary. Review 320 and 430 px where the proposed reflow could break.
 
 ## Return to engineering
 
-> Summarize only the approved variation using the CareFlow handoff template. Include both widths, unchanged behavior, state transitions, accessible names, keyboard and touch behavior, token or component changes, failure recovery and testable acceptance criteria. Export the matching PNGs and an HTML reference if available. Flag unapproved changes separately. Do not copy live records or include credentials, access links or session data.
+> Summarize only the approved variation using the CareFlow handoff template. Include the page, paired screen IDs, iteration name, unchanged behavior, interactions, accessibility, component decisions and acceptance criteria. Export the approved Desktop and Mobile PNGs together and an HTML reference if available. Flag unapproved changes separately. Keep live records, credentials, private links and session data out of public files.

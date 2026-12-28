@@ -1,6 +1,8 @@
 # CareFlow Design Handoff Kit
 
-Use one component library and two private Claude Design canvases, **CareFlow Desktop** and **CareFlow Mobile**. Both cover the patient and clinician portals. A screen ID such as P06 describes the same decision on both canvases. These are two widths of the React application. A mobile board does not imply a native app.
+Open **CareFlow Studio**, a single private Claude Design artifact. Choose a journey in Pages. Each section pairs Desktop on the left with Mobile on the right. Both boards carry the same ID. Use one conversation to change both widths of the React application. The Design system page contains the component reference, examples and visual foundations.
+
+For example, find P04 on Patient · Booking. Ask Claude to duplicate the pair, make the selected time easier to see at both widths and keep the fee and clinician visible. Review both copies before approving them. Pairing is a working convention. Dragging a layer or changing text on one board only edits that board.
 
 | Part | Use it for |
 | --- | --- |
@@ -16,8 +18,14 @@ Use one component library and two private Claude Design canvases, **CareFlow Des
 1. Record the full Git SHA. Start the current Web app with `pnpm dev:web`. Use a fresh browser profile with synthetic fixtures. Intercept all API requests before opening a portal, block off-origin requests and fail on missing routes. See the [portal tests](../../apps/web/test) for states. Never export credentials, real records, browser storage, media streams, network archives or live environment configuration.
 2. Capture each [screen](screens.md) with the same fixture at **1440 × 1000** and **390 × 844**, CSS pixel ratio 1, Sydney time, en-AU and reduced motion. Wait for the intended content and fonts. Use full pages for scrolling views and the viewport for dialogs. Keep overlays aligned with their trigger. Name each file by ID and state, for example `Desktop/P06-Review.png`. Include the revision, route without secrets, fixture state, dimensions and capture method in a manifest. Preserve the original PNGs.
 3. Use the [theme](../../packages/ui/src/theme.css), [public controls](../../packages/ui/src/index.ts) and [stories](../../packages/ui/stories) from that revision. Keep token names and reuse existing components where possible. Mark new variants explicitly. Use a private system derived from the UI package only. Review any later sync separately from edits to a canvas.
-4. Import each width into its own private canvas. Keep labels, controls and containers separately editable. Pair identical screen IDs, preserve the reference copy and compare every board with its PNG, especially dense schedules, dialogs and the narrow workspace. Design layers freeze a visual state. Authentication, focus trapping, scrolling and network responses still need real browser tests.
+4. Import both widths into one private Design artifact. Give each file a unique name and place both boards for an ID in the same section on the same page. Keep labels, controls and containers separately editable. Compare every board with its PNG, especially dense schedules, dialogs and the narrow workspace. Design layers freeze a visual state. Authentication, focus trapping, scrolling and network responses still need real browser tests.
 5. Store exports and private links outside tracked files. Use `.local/handoff/` for working copies. Share only the approved selection with engineering. On a later refresh compare the prior SHA with the new source, recapture changed states at both widths and keep the designer's working boards intact.
+
+## Keep the library available in the same artifact
+
+Install a versioned copy of the library's tokens, styles, component bundle and prop definitions. Put live component examples, editable visual references and the synced library view on the Design system page. The synced library is a code-owned source. Designers can stay in Studio for day-to-day work. Existing screen layers preserve their captured appearance and do not automatically inherit later library updates.
+
+After an approved library update, refresh the installed copy and compare affected pairs against the new Web revision. Check the source version and board hashes before importing. If a designer has changed a board, preserve it and reconcile differences on a new copy.
 
 ## Iterate safely
 
