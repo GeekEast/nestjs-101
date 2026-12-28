@@ -1,4 +1,5 @@
-import { ForbiddenException, Injectable } from '@nestjs/common';
+import { SETTINGS, Settings } from '../settings';
+import { ForbiddenException, Injectable, Inject } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { DataSource, EntityManager } from 'typeorm';
 import { readCatalogue, termsFor } from '../catalogue';
@@ -20,7 +21,10 @@ export async function visit(tx: EntityManager, actor: Actor, id: string, lock = 
 
 @Injectable()
 export class SqlAppointments implements Appointments {
-  constructor(private readonly db: DataSource) {}
+  constructor(
+    private readonly db: DataSource,
+    @Inject(SETTINGS) private readonly settings: Settings,
+  ) {}
   async stream(actor: Actor, id: string) {
     await visit(this.db.manager, actor, id);
     const rows: { payload: Fact }[] = await this.db.query(
@@ -182,6 +186,10 @@ export class SqlAppointments implements Appointments {
           event.eventId,
           traceParent(),
         ]);
+        if (this.settings.notifications)
+          await tx.query('INSERT INTO notification_outbox(event_id) VALUES ($1)', [
+            event.eventId,
+          ]);
         await audit(tx, actor, event.kind, id);
         return next;
       }),

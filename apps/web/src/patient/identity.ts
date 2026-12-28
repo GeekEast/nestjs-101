@@ -23,7 +23,8 @@ export function selectClinic(clinic: Clinic) {
       (view === 'waiting' ||
       view === 'history' ||
       (view === 'templates' && currentPortal === 'clinician') ||
-      ((view === 'billing' || view === 'health') && currentPortal === 'patient')
+      ((view === 'billing' || view === 'health' || view === 'notifications') &&
+        currentPortal === 'patient')
         ? '&view=' + view
         : ''),
   );

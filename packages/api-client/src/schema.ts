@@ -752,6 +752,70 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/notifications': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['NotificationController_list'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/notifications/{id}/read': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['NotificationController_read'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/notifications/preferences': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put: operations['NotificationController_save'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/notifications/read': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['NotificationController_readAll'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/patients': {
     parameters: {
       query?: never;
@@ -1122,6 +1186,17 @@ export interface components {
       notes: string;
       summary?: string;
     };
+    NotificationFeed: {
+      items: components['schemas']['PatientNotification'][];
+      preferences: components['schemas']['NotificationPreferences'];
+      total: number;
+      unread: number;
+    };
+    NotificationPreferences: {
+      email: boolean;
+      reminders: boolean;
+      revision: number;
+    };
     Organization: {
       defaultTimeZone: string;
       /** @enum {string} */
@@ -1163,6 +1238,19 @@ export interface components {
       startsAt: string;
       /** @enum {string} */
       status: 'pending' | 'paid' | 'refunded';
+    };
+    PatientNotification: {
+      /** Format: date-time */
+      createdAt: string;
+      /** @enum {string} */
+      email: 'off' | 'pending' | 'sending' | 'captured' | 'uncertain' | 'skipped';
+      /** Format: uuid */
+      id: string;
+      /** @enum {string} */
+      kind: 'booked' | 'rescheduled' | 'cancelled' | 'day' | 'soon';
+      read: boolean;
+      /** Format: date-time */
+      startsAt: string;
     };
     PatientPayment: {
       /** @enum {string} */
@@ -1390,6 +1478,7 @@ export interface components {
       /** Format: uuid */
       id: string;
       name: string;
+      notifications?: boolean;
       /** @enum {string} */
       role: 'patient' | 'practitioner' | 'receptionist' | 'admin';
     };
@@ -2994,6 +3083,103 @@ export interface operations {
         content: {
           'application/json': components['schemas']['SampleResult'];
         };
+      };
+    };
+  };
+  NotificationController_list: {
+    parameters: {
+      query?: {
+        limit?: number;
+        offset?: number;
+      };
+      header?: {
+        /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
+        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-clinic'?: 'north' | 'south';
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['NotificationFeed'];
+        };
+      };
+    };
+  };
+  NotificationController_read: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
+        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-clinic'?: 'north' | 'south';
+      };
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  NotificationController_save: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
+        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-clinic'?: 'north' | 'south';
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['NotificationPreferences'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['NotificationPreferences'];
+        };
+      };
+    };
+  };
+  NotificationController_readAll: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
+        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-clinic'?: 'north' | 'south';
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
     };
   };

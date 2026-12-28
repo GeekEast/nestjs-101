@@ -152,3 +152,21 @@ During a partition, linearizable operations and successful responses from every 
 - Application-scoped tenancy, shared demo staff secrets, local HTTP, SQL sessions and limited audit coverage. Activity includes pseudonymous IDs and times. Audit includes successful chart/profile reads and workflow changes. Neither is a comprehensive access log.
 - Generic HTTP retries lack an idempotency key. The queue token covers only waiting-room assignment. No automatic repair, stream upcasting or guaranteed message order. Queue retention is finite.
 - A patient may check in early for the exercises. The assigned doctor can then call and start a future visit. See [the arrival protocol](decisions/0003-postgresql.md#scheduled-arrivals). Past completed relationships retain profile access in this model. Review both policies before expanding the domain.
+
+## Appointment notification boundary
+
+```mermaid
+flowchart LR
+  S[Scheduling transaction] --> F[Versioned facts and audit]
+  S --> A[Activity outbox]
+  A --> Q[SQS inbox and timeline]
+  S --> N[Notification intent]
+  N --> R[Leased relay]
+  R --> T[Temporal signal and timers]
+  T --> C[Activity checks current visit and preferences]
+  F --> C
+  C --> P[Patient notification and read state]
+  P --> M[Reserved Mailpit capture]
+```
+
+The independent relay recovers a lost acknowledgement by lease expiry. Scheduling never waits for either destination. The reservation transaction locks the appointment before accepting an effect. Reminders for an old version, a started visit or an expired window are suppressed. The clinic and patient scope each receipt. [ADR 0050](decisions/0050-temporal-notifications.md) and [failure exercises](runbooks/notifications.md) cover replay and ambiguous external outcomes.

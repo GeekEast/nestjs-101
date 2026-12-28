@@ -1,0 +1,316 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Alert, Button, Skeleton } from '@careflow/ui';
+import {
+  ArrowLeft,
+  Bell,
+  CalendarCheck,
+  CalendarClock,
+  CalendarX,
+  Check,
+  Clock3,
+  Mail,
+  RefreshCw,
+} from 'lucide-react';
+import { createApiClient, type components } from '@careflow/api-client';
+import type { Session } from './identity';
+import './notifications.css';
+
+const api = createApiClient('patient');
+type Feed = components['schemas']['NotificationFeed'];
+type Preferences = Feed['preferences'];
+type Props = { member: Session; checking: boolean; recheck: () => void };
+const titles = {
+  booked: ['Appointment confirmed', CalendarCheck],
+  rescheduled: ['Appointment rescheduled', CalendarClock],
+  cancelled: ['Appointment cancelled', CalendarX],
+  day: ['Coming up in the next day', Clock3],
+  soon: ['Starting soon', Clock3],
+} as const;
+const mail = {
+  off: 'Email off',
+  pending: 'Email pending',
+  sending: 'Capturing email',
+  captured: 'Email captured',
+  uncertain: 'Email unconfirmed',
+  skipped: 'Email skipped',
+};
+const stamp = new Intl.DateTimeFormat('en-AU', {
+  day: 'numeric',
+  month: 'short',
+  hour: 'numeric',
+  minute: '2-digit',
+  timeZone: 'Australia/Sydney',
+});
+const visit = new Intl.DateTimeFormat('en-AU', {
+  dateStyle: 'full',
+  timeStyle: 'short',
+  timeZone: 'Australia/Sydney',
+});
+const headers = (member: Session) => ({ 'x-clinic': member.clinic });
+const size = 8;
+
+function useFeed({ member, checking, recheck }: Props, limit: number, offset: number) {
+  const [feed, setFeed] = useState<Feed>();
+  const [failed, setFailed] = useState(false);
+  const active = useRef<AbortController | undefined>(undefined);
+  const refresh = useCallback(async () => {
+    if (checking) return;
+    active.current?.abort();
+    const request = new AbortController();
+    active.current = request;
+    try {
+      const { data, response } = await api.GET('/notifications', {
+        params: { header: headers(member), query: { limit, offset } },
+        signal: AbortSignal.any([request.signal, AbortSignal.timeout(8000)]),
+      });
+      if (request.signal.aborted) return;
+      if ([401, 403].includes(response.status)) return recheck();
+      if (!data) throw Error();
+      setFeed(data);
+      setFailed(false);
+    } catch {
+      if (!request.signal.aborted) setFailed(true);
+    }
+  }, [checking, member, recheck, limit, offset]);
+  useEffect(() => {
+    setFeed(undefined);
+    void refresh();
+    const timer = setInterval(() => {
+      if (!document.hidden) void refresh();
+    }, 15000);
+    return () => {
+      active.current?.abort();
+      clearInterval(timer);
+    };
+  }, [refresh]);
+  return { feed, failed, refresh };
+}
+
+export function NotificationLink(props: Props) {
+  const { feed } = useFeed(props, 1, 0);
+  const n = feed?.unread;
+  return (
+    <a
+      className="notice-link"
+      aria-label={n ? 'Notifications, ' + n + ' unread' : 'Notifications'}
+      href={'/patient?clinic=' + props.member.clinic + '&view=notifications'}
+    >
+      <Bell size={20} aria-hidden />
+      <span>Notifications</span>
+      {!!n && <b>{n > 99 ? '99+' : n}</b>}
+    </a>
+  );
+}
+
+function Options({
+  value,
+  save,
+  busy,
+}: {
+  value: Preferences;
+  save: (p: Preferences) => void;
+  busy: boolean;
+}) {
+  const [draft, setDraft] = useState(value);
+  const changed = value.email !== draft.email || value.reminders !== draft.reminders;
+  return (
+    <aside className="notice-options" aria-labelledby="notice-options">
+      <h2 className="cf-heading" id="notice-options">
+        Delivery settings
+      </h2>
+      <p>Confirmations, changes and cancellations always appear here.</p>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          save(draft);
+        }}
+      >
+        {(['reminders', 'email'] as const).map((key) => (
+          <label key={key}>
+            <input
+              type="checkbox"
+              disabled={busy}
+              checked={draft[key]}
+              onChange={(e) => setDraft({ ...draft, [key]: e.target.checked })}
+            />
+            <span>
+              <strong>{key === 'reminders' ? 'Appointment reminders' : 'Email copies'}</strong>
+              <small>
+                {key === 'reminders'
+                  ? '24 hours and 15 minutes before your visit.'
+                  : 'Captured in Mailpit for training. No email leaves this environment.'}
+              </small>
+            </span>
+          </label>
+        ))}
+        <Button disabled={busy || !changed} type="submit">
+          Save settings
+        </Button>
+      </form>
+    </aside>
+  );
+}
+
+export function Notifications(props: Props) {
+  const { member, checking, recheck } = props;
+  const [offset, setOffset] = useState(0);
+  const { feed, failed, refresh } = useFeed(props, size, offset);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
+  const header = headers(member);
+  async function update(action: () => Promise<{ response: Response }>, success: string) {
+    setBusy(true);
+    setMessage('');
+    setError('');
+    try {
+      const { response } = await action();
+      if ([401, 403].includes(response.status)) return recheck();
+      if (response.status === 409) {
+        setError('Settings changed in another tab. Review the latest settings and try again.');
+      } else if (!response.ok) throw Error();
+      else setMessage(success);
+      await refresh();
+    } catch {
+      setError('Could not confirm your change. Refresh and try again.');
+    } finally {
+      setBusy(false);
+    }
+  }
+  const signal = () => AbortSignal.timeout(8000);
+  return (
+    <main className="notice-centre">
+      <a className="room-link" href={'/patient?clinic=' + member.clinic}>
+        <ArrowLeft size={16} aria-hidden /> My appointments
+      </a>
+      <div className="notice-top">
+        <h1 className="cf-title">Notifications</h1>
+        <Button variant="ghost" disabled={busy || checking} onClick={() => void refresh()}>
+          <RefreshCw size={16} aria-hidden />
+          Refresh
+        </Button>
+      </div>
+      {failed && <Alert tone="warning">Could not refresh notifications. Try again.</Alert>}
+      {error && <Alert tone="warning">{error}</Alert>}
+      <div role="status" className="notice-status">
+        {message}
+      </div>
+      {checking || !feed ? (
+        !failed && <Skeleton label="Loading notifications" />
+      ) : (
+        <div className="notice-layout">
+          <section aria-label="Notification history">
+            <div className="notice-tools">
+              <strong>{feed.unread ? feed.unread + ' unread' : 'All caught up'}</strong>
+              {!!feed.unread && (
+                <Button
+                  variant="ghost"
+                  disabled={busy}
+                  onClick={() =>
+                    void update(
+                      () =>
+                        api.POST('/notifications/read', {
+                          params: { header },
+                          signal: signal(),
+                        }),
+                      'All notifications marked as read.',
+                    )
+                  }
+                >
+                  <Check size={17} aria-hidden />
+                  Mark all as read
+                </Button>
+              )}
+            </div>
+            {feed.total === 0 ? (
+              <div className="notice-empty">
+                <h2 className="cf-heading">No notifications yet</h2>
+                <p>Your next booking confirmation will appear here.</p>
+              </div>
+            ) : (
+              <ol>
+                {feed.items.map((item) => {
+                  const [title, Icon] = titles[item.kind];
+                  return (
+                    <li key={item.id} className={item.read ? '' : 'is-new'}>
+                      <Icon size={22} aria-hidden />
+                      <div>
+                        <div className="notice-meta">
+                          <time dateTime={item.createdAt}>
+                            {stamp.format(new Date(item.createdAt))}
+                          </time>
+                          {!item.read && <b>Unread</b>}
+                        </div>
+                        <h2>{title}</h2>
+                        <p>{visit.format(new Date(item.startsAt))}</p>
+                        <div className="notice-actions">
+                          <span>
+                            <Mail size={15} aria-hidden />
+                            {mail[item.email]}
+                          </span>
+                          {!item.read && (
+                            <Button
+                              variant="ghost"
+                              disabled={busy}
+                              onClick={() =>
+                                void update(
+                                  () =>
+                                    api.POST('/notifications/{id}/read', {
+                                      params: { header, path: { id: item.id } },
+                                      signal: signal(),
+                                    }),
+                                  'Marked as read.',
+                                )
+                              }
+                            >
+                              Mark as read
+                            </Button>
+                          )}
+                        </div>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ol>
+            )}
+            {feed.total > size && (
+              <nav aria-label="Notification pages">
+                <Button
+                  variant="ghost"
+                  disabled={!offset || busy}
+                  onClick={() => setOffset(offset - size)}
+                >
+                  Newer
+                </Button>
+                <span>Page {1 + offset / size}</span>
+                <Button
+                  variant="ghost"
+                  disabled={offset + size >= feed.total || busy}
+                  onClick={() => setOffset(offset + size)}
+                >
+                  Older
+                </Button>
+              </nav>
+            )}
+          </section>
+          <Options
+            key={feed.preferences.revision}
+            value={feed.preferences}
+            busy={busy}
+            save={(body) =>
+              void update(
+                () =>
+                  api.PUT('/notifications/preferences', {
+                    body,
+                    params: { header },
+                    signal: signal(),
+                  }),
+                'Delivery settings saved.',
+              )
+            }
+          />
+        </div>
+      )}
+    </main>
+  );
+}

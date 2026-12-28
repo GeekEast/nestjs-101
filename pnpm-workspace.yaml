@@ -5,6 +5,8 @@ packages:
 
 allowBuilds:
   '@scarf/scarf': false
+  '@swc/core': false
+  protobufjs: false
   esbuild: false
 
 catalog:

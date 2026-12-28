@@ -14,6 +14,7 @@ import {
 import { SETTINGS, Settings } from '../settings';
 import {
   ApiProperty,
+  ApiPropertyOptional,
   ApiTags,
   ApiCreatedResponse,
   ApiOkResponse,
@@ -34,6 +35,7 @@ class LoginView extends IdentityView {
   @ApiProperty({ type: [String] }) claims!: string[];
 }
 class SessionView extends IdentityView {
+  @ApiPropertyOptional() notifications?: boolean;
   @ApiProperty() name!: string;
   @ApiProperty() handle!: string;
   @ApiProperty({ type: String, format: 'date-time' }) expiresAt!: Date;
@@ -70,7 +72,9 @@ export class AuthController {
   current(@Req() req: SessionRequest) {
     // A valid bearer token alone does not establish a browser session.
     if (!req.currentSession) throw new UnauthorizedException();
-    return req.currentSession;
+    return this.config.notifications && req.currentSession.role === 'patient'
+      ? { ...req.currentSession, notifications: true }
+      : req.currentSession;
   }
 
   @Post('session')

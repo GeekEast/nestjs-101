@@ -55,3 +55,4 @@ Keep accepted history. Record a replacement in a new [decision](template.md) and
 | 0047 | [Review bounded speech before drafting a clinical note](0047-transcript-review.md) | Accepted |
 | 0048 | [Link patient memberships and scope the longitudinal record to a clinic](0048-medical-records.md) | Proposed |
 | 0049 | [Build the API and Web release layers with Bazel](0049-bazel-release.md) | Accepted |
+| 0050 | [Prefer Temporal and self-hosted infrastructure for durable workflows](0050-temporal-notifications.md) | Proposed |

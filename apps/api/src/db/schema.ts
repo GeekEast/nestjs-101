@@ -1,3 +1,4 @@
+import { Notifications1780000000021 } from '../notifications/schema';
 import { MedicalRecords1780000000020 } from './medical-records';
 import { Column, Entity, MigrationInterface, PrimaryColumn, QueryRunner } from 'typeorm';
 import type { BookingTerms, Clinic } from '@careflow/contracts';
@@ -555,6 +556,7 @@ export function databaseOptions(url: string) {
       TemplateInstructions1780000000018,
       ClinicianTemplateDefaults1780000000019,
       MedicalRecords1780000000020,
+      Notifications1780000000021,
     ],
     poolSize: 5,
     connectTimeoutMS: 3000,

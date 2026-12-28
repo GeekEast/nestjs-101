@@ -37,6 +37,7 @@ for (const example of [
   'clinical-workspace',
   'transcript-review',
   'medical-record',
+  'notifications',
   'visit-history',
   'visit-preparation',
   'prescription-review',

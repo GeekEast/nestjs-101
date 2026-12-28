@@ -43,6 +43,8 @@ Use these terms in discussions, DTOs and reviews. [The ontology](ontology.md) re
 | Arrival | One check-in for an already scheduled visit. A new arrival gets a fresh ID even if the appointment stays the same. | `appointments.arrival_id`, `arrived_at`, `called_at` |
 | Ticket | Server-issued waiting-room identity reused as appointment ID on successful matching. | `waiting_tickets.id` |
 | Fact | One accepted appointment lifecycle event in a versioned stream. | `Fact`, SQL `facts` |
+| Notification | Patient-owned update or time-limited reminder with read state and a simulated email receipt. | SQL `notifications` checked against the current appointment version |
+| Notification intent | Independent, leased request for Temporal to process an appointment fact. | SQL `notification_outbox` |
 | Activity | A patient's projected event with a simulated notification. It may arrive later than the SQL commit. | SQL `activity_inbox` joined to `facts` |
 | Audit entry | Actor, action, target and time for selected reads and changes. The source of appointment replay is the fact stream. | SQL `audit` |
 

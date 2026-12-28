@@ -24,6 +24,10 @@ erDiagram
   APPOINTMENT ||--|{ FACT : produces
   FACT ||--|| OUTBOX_ENTRY : queues
   FACT ||--o| ACTIVITY : projects
+  FACT ||--o| NOTIFICATION_INTENT : schedules
+  FACT ||--o{ NOTIFICATION : explains
+  MEMBER ||--o{ NOTIFICATION : reads
+  MEMBER ||--o| NOTIFICATION_PREFERENCES : chooses
   APPOINTMENT ||--o| INVOICE : incurs
   INVOICE ||--o| CHECKOUT_ATTEMPT : reserves
   MEMBER ||--o| WAITING_ENTRY : joins_as_patient
