@@ -49,11 +49,19 @@ For medical records, run `pnpm test:db` against disposable schemas. [Record test
 | Image, role grants, migrations, replica rollout and queue wiring | Disposable kind cluster, Helm, PostgreSQL and AWS Emulator | `pnpm cloud:check` and [mock Terraform plans](../cloud.md) |
 | Environment drift | Compare both mock plans against shared controls and expected scale, including negative input cases | [Offline commands](../runbooks/sandbox.md#before-opening-an-account) and [parity limits](../decisions/0010-environment-parity.md) |
 
+### Build timings
+
+[Build timings](../../.github/workflows/build-timings.yml) runs daily and on manual dispatch from main. Run `node scripts/ci/timings.mjs` locally with read-only GitHub CLI access. It reads run and job metadata, never private cluster data. Inspect the run summary for samples and durations in seconds.
+
+Start with the latest 60 runs of each workflow. Inspect up to 30 matching groups and report up to 20 successful distinct revisions per series, separated by build policy. Skip retries. Match PR runs by branch, SHA and start times within ten seconds. Count queue time once and finish when the last required job completes. Require both platforms and an actual rehearsal. A publisher must build an image and run the merge step. The push clock ends at that step, before notification and cluster rollout. Use the [Dev release checks](../runbooks/dev-delivery.md) for running digests and health.
+
+Use nearest-rank P50. Withhold P95 until the group has 20 samples. Small samples and shared runners can obscure regressions. Compare the restore, dependency, test and assembly steps before attributing a change to a cache.
+
 ### Checks selected in CI
 
 Require `verify`, `offline` and `bazel-gate`. The `offline` gate requires both parallel jobs, `terraform` and `cluster`, and checks the selected rehearsal result. The cluster job scans the same local images it loaded into kind. The `bazel-gate` check aggregates planning, the PR graph audit and selected Linux and Windows jobs. Single-record promotions have their own validated checks. Four expensive checks run only when the changed files can affect them: the browser tests, the kind rehearsal with its image checks, the Terraform mock plans and the Bazel jobs. Everything else runs on every PR. [ADR 0026](../decisions/0026-selective-checks.md) records why.
 
-- Read **Selected checks** in the job summary of `verify`, `offline` or `select`. It names each decision and the files behind it.
+- Read **Selected checks** in the job summary of `verify`, `cluster`, `terraform` or `select`. It names each decision and the files behind it.
 - The rules live in [`scripts/ci/plan.mjs`](../../scripts/ci/plan.mjs). A file without a rule runs every check. Add a rule only when a check that always runs covers the file, or when you can name the checks it needs. Add the case to [the tests](../../scripts/platform/selection.test.mjs).
 - The `impact` job compares the rules with the Bazel graph. When the audit names a missing dependency, widen the named rule. If Git cannot resolve the event base, check the checkout first. A Dev promotion can move main between the event and the merge build. Bazel's `select` and `impact` fetch full history so both compare the merge tree to the recorded base SHA even then.
 - The `impact` job also lists **Image inputs**: one fingerprint for each image, compared with the base and the previous head. It reads only and selects nothing. [ADR 0027](../decisions/0027-image-input-fingerprints.md) explains the fingerprint and [ADR 0030](../decisions/0030-preview-record-rehearsal.md) covers its use by the separate preview publisher.
