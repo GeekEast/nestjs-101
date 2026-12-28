@@ -62,6 +62,7 @@ function track(
   publication: number,
   pcm: Int16Array,
   received: TimedTurn[],
+  boundary: Pick<Boundary, 'next'>,
 ) {
   return new Promise<void>((resolve, reject) => {
     const socket = new WebSocket(oakEndpoint, {
@@ -71,7 +72,6 @@ function track(
       perMessageDeflate: false,
       followRedirects: false,
     });
-    const boundary = new Boundary();
     let seq = 0,
       ack = 0,
       offset = 0,
@@ -142,11 +142,15 @@ function track(
   });
 }
 
-export async function recognise(recording: Recording, key: string) {
+export async function recognise(
+  recording: Recording,
+  key: string,
+  detector: () => Pick<Boundary, 'next'> = () => new Boundary(),
+) {
   const received: TimedTurn[] = [];
   await Promise.all(
     [...recording.tracks].map(([speaker, pcm], i) =>
-      onCapacity(() => track(key, speaker, i + 1, pcm, received)),
+      onCapacity(() => track(key, speaker, i + 1, pcm, received, detector())),
     ),
   );
   return received.slice(-240);

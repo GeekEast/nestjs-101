@@ -6,7 +6,7 @@ import { probes } from './metamorphic';
 export type Talker = 'patient' | 'practitioner';
 export type Clip = { scenario: Scenario; talkers: Talker[]; terms: RegExp[]; doses: RegExp[] };
 
-const extra = (
+export const extra = (
   id: string,
   lines: string[],
   facts: Scenario['facts'],
@@ -19,14 +19,14 @@ const extra = (
   facts,
   forbidden,
   fault: {
-    key: 'subjective',
-    value: { text: facts.subjective.text, sources: [2] },
-    expected: 'evidence:subjective',
+    key: Object.keys(facts)[0],
+    value: { text: Object.values(facts)[0].text, sources: [2] },
+    expected: 'evidence:' + Object.keys(facts)[0],
   },
 });
 const original = (family: string) =>
   probes.find((p) => p.family === family && p.transformation === 'original')!;
-const clip = (
+export const clip = (
   scenario: Scenario,
   terms: RegExp[],
   doses: RegExp[] = [],

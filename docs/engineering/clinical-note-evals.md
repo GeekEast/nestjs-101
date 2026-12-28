@@ -106,6 +106,18 @@ B and C use the same candidate boundaries. Require a known matching publication 
 
 Require all 50 unique triples. Count speech duration only once per case. Group results by four shared and six video cases. Repeats measure generation stability conditional on one transcript. The grader checks evidence at reference-turn granularity, so a pass cannot guarantee every cited fragment supports the entire claim. The fixtures have clean pauses. Test rapid speaker changes, overlap, noise and new voices before considering live use. These strategies do not change capture or patient-facing behaviour.
 
+## Silence thresholds and semantic turn detection
+
+The [VAD replay](../../apps/api/test/evals/run-vad.ts) uses the same synthetic-only opt-in as the speech suite. Build the API and run `pnpm exec node apps/api/dist/test/evals/run-vad.js --live` on Windows with both evaluation credentials. Clear them after use. Keep the 65 metric lines local. Expect five complete D/E/F triples per encounter, 195 paid draft generations and 20 recognitions across 13 encounters. Never replace a failed trial with a passing retry.
+
+- D sends a forced end after 1,000 ms of quiet. E waits 1,500 ms. Both retain the live energy threshold and 12-second cap, and use the same gap limit as their silence window for grouping. Two real Oak replays use identical PCM. Differences can reflect recognition as well as grouping.
+- F reuses E's exact finals and adds a deterministic English continuation rule. A role introduction can continue into a first-person statement. Completed claims, obvious questions, new introductions and speaker changes split groups. This operates between final fragments and cannot split a mistaken join within one fragment. All arms use the prior C grouping prompt and original citations.
+- Replay video once per case with unchanged production settings. All three video requests are identical before inference. Score variation here is a control for generation variability. Compare historical C only on the original ten cases. Each arm freezes its recognition across five generations, so repetitions are not independent acoustic trials.
+
+The [counterexamples](../../apps/api/test/evals/vad-cases.ts) add a 120 ms handoff with an unattributed medication, a 400 ms interruption with an unsupported diagnosis and a noisy copy of the heel-pain case. The latter mixes seeded hiss and a 120 Hz tone at a target 12 dB signal-to-noise ratio over the whole recording. Check whether the distracting words survived recognition before interpreting abstention. Prefer direct word midpoint hits over timing tolerance. Reject cited words with overlapping reference speakers. These spans are for scoring only. Avoid interpreting single-speaker diarization metrics during overlap.
+
+Inspect missing facts, citation failures, prohibited content and groups crossing reference turns separately. Count audio seconds once per actual stream, including both shared replays and every video track. The synthetic pauses and voices cannot establish safety for live use.
+
 ## Review a regression
 
 For `wrong-citation`, the symptom is correct but the control cites the audio check. Expect `evidence:subjective`. For `template-missing`, invented medication history is a failure even if the final document renders correctly. Review the transcript, expected field and bad example together. When a gap is confirmed, add an original synthetic case with a failing control before changing the prompt. Never copy real speech or clinical records.

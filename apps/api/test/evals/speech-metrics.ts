@@ -104,10 +104,23 @@ export function diarization(ref: Span[], words: Span[], seconds: number, collar 
   return { reference, miss, alarm, confusion: reference - miss - correct };
 }
 
-function origin(rec: Recording, row: TimedTurn) {
+export function origin(rec: Recording, row: TimedTurn) {
   const ids = new Set<number>();
   for (const w of row.words) {
     const mid = (w.start + w.end) / 2;
+    const active = rec.spans.flatMap((s, i) =>
+      s.start <= mid &&
+      mid < s.end &&
+      (row.turn.speaker === 'room' || s.label === row.turn.speaker)
+        ? [i + 1]
+        : [],
+    );
+    // For rapid switches, prefer a true hit over a neighbouring tolerance window.
+    // Overlap supplies no unique evidence for either speaker.
+    if (active.length) {
+      ids.add(active.length === 1 ? active[0] : 0);
+      continue;
+    }
     const index = rec.spans.findIndex(
       (s) =>
         s.start - 0.2 <= mid &&
