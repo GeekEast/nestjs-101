@@ -1,0 +1,53 @@
+# Clinical note evaluation
+
+Use this when changing [note instructions, templates or validation](../../apps/api/src/care/note-templates.ts) or comparing models. The failure to catch is a plausible draft that misrepresents the visit. A structurally valid note can still turn 0.5 mg into 5 mg or cite an unrelated turn.
+
+## What is measured
+
+The [golden set](../../apps/api/test/evals/golden.ts) contains 24 development and 8 held-out synthetic encounters. All dialogue, examples and annotations were written for this lab. [ACI-Bench](https://github.com/wyim/aci-bench) is a useful conversation-to-note benchmark (CC BY 4.0). We did not import its records. CareFlow needs per-field evidence, shared microphones, custom templates and deliberate counterexamples. The public holdout is a tuning convention, not a secret test set.
+
+Each scenario declares a template, numbered turns, required facts with acceptable expressions, exact supporting turn sets, forbidden patterns and a deliberately bad field. Unlisted fields must have empty text and no sources. The example text is one possible passing answer. Only the application request built by `noteRequest` goes to the model. Case IDs, controls, checks and expected citations stay local.
+
+The [grader](../../apps/api/test/evals/grader.ts) checks the response shape and calls the application's `reviewDraft`. A case passes only with zero violations. Inspect each failure even if the overall pass rate rises.
+
+| Code | Inspect |
+|---|---|
+| `schema` | Missing or extra fields, invalid types or out-of-range citations |
+| `missing:field:n` | The nth required expression in that field, starting at 1 |
+| `forbidden:field:n` | The nth forbidden expression anywhere in the draft |
+| `unsupported:field` | The model filled a field that should stay empty |
+| `evidence:field` | Missing, unrelated or extra turns. Order and duplicates do not change the evidence set. |
+| Provider error | Check the request or model availability. Treat the run as incomplete. |
+
+These narrow lexical checks can miss a novel contradiction or reject a correct paraphrase. Exact citations can penalise extra context. The 240-turn fixture tests the retained window, not eviction or speech recognition. Clinical review remains necessary. A passing control run says nothing about model accuracy.
+
+## Run locally
+
+After the normal frozen pnpm install, run from the repository root.
+
+```sh
+pnpm test
+```
+
+This builds the API and runs both splits, tests the real template renderer, verifies each negative control fails for the intended reason, and exercises the HTTP adapter with a mocked transport. No model, Promptfoo installation, database or credentials are required.
+
+For a side-by-side report use the optional [Promptfoo CLI](https://www.promptfoo.dev/docs/usage/command-line/). The first run downloads a pinned CLI with npx outside the release dependencies. Run from a clean shell without application credentials. PowerShell example:
+
+```powershell
+pnpm --filter @careflow/api build
+$env:PROMPTFOO_DISABLE_TELEMETRY = '1'
+$env:PROMPTFOO_DISABLE_UPDATE = '1'
+$env:PROMPTFOO_CONFIG_DIR = "$PWD/.local/promptfoo"
+$env:CAREFLOW_EVAL_LIVE = 'no'
+$env:CAREFLOW_EVAL_SPLIT = 'development'
+pnpm --filter @careflow/api exec npx --yes promptfoo@0.128.0 eval -c dist/test/evals/promptfooconfig.js --no-cache --no-write --no-share
+```
+
+- Default offline run expects all reference examples to pass. Set `CAREFLOW_EVAL_FAULTS=yes` and rerun the last command to add a second column. Every deliberate error should fail and the CLI should exit nonzero. Clear this option afterwards.
+- Set `CAREFLOW_EVAL_SPLIT=holdout` for the final comparison after freezing the prompt. Avoid iterating on these cases. Add fresh independent examples if the holdout informs tuning.
+- For authorised paid evaluation only, inject a dedicated `CAREFLOW_EVAL_KEY` through the local process environment and set `CAREFLOW_EVAL_LIVE=yes`. An optional `CAREFLOW_EVAL_MODEL` adds a second model alongside the application model. Use a trusted local CLI installation. Never set these variables on public PRs. Clear them after use.
+- Rerun the last command with `--repeat 3 -j 1` to check variability. Budget for cases x models x repetitions, including long inputs. Record revision, split, model IDs, repetitions, per-case failures and provider errors. Compare prompt revisions on identical cases and model settings. The [provider](../../apps/api/test/evals/provider.ts) returns only diagnostic codes to Promptfoo. Do not publish raw drafts, prompts or keys.
+
+## Review a regression
+
+For `wrong-citation`, the symptom is correct but the control cites the audio check. Expect `evidence:subjective`. For `template-missing`, invented medication history is a failure even if the final document renders correctly. Review the transcript, expected field and bad example together. When a gap is confirmed, add an original synthetic case with a failing control before changing the prompt. Never copy real speech or clinical records.
