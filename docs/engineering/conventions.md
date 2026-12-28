@@ -4,6 +4,8 @@ Use these defaults in new work. The [baseline review](baseline.md) separates cur
 
 | Concern | Team default | Evidence |
 |---|---|---|
+| Temporal-first | Start with Temporal for durable orchestration, signals, timers and recovery. Use replay-safe workflows, idempotent Activities, independent transactional handoffs and version checks. Keep simple reads and atomic domain decisions in their owning module. | [ADR 0050](../decisions/0050-temporal-notifications.md) |
+| Self-hosted-first | Prefer an operable self-hosted component. Identify its owner, isolation, storage, upgrades and recovery. Document the capability gap, data boundary, cost and exit path before adding a hosted provider. | [Notification lab](../runbooks/notifications.md) |
 | English only | Write identifiers, comments, tests, fixtures, UI and API messages, documentation, commit messages and pull requests in English. Keep agent prompt keywords in English. | `pnpm language:check` and PR review. Mathematical symbols and typographic punctuation are allowed. |
 | TypeScript | Strict TypeScript. Narrow untrusted input. Give exported package contracts explicit shapes. Keep dependency versions in the pnpm catalog where shared. | Project references, ESLint and Prettier |
 | Documentation | Link to the configuration that owns each version. Use [package.json](../../package.json) for pnpm and Node.js, [compose.yaml](../../compose.yaml) for service images and the [lockfile](../../pnpm-lock.yaml) for resolved dependencies. Generate any inline list of current pins from those files. Keep version details that explain compatibility, known issues or historical decisions. | `pnpm context:check` checks the root README for exact pnpm and Node.js versions and image digests |

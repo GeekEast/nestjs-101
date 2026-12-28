@@ -13,6 +13,8 @@ export { SpeechLink } from './video/speech-link';
 export { SandboxGateway, CheckoutService } from './care/checkout';
 export { settings, type Lab, type Settings } from './settings';
 export { databaseOptions } from './db/schema';
+export { activities as notificationActivities } from './notifications/activities';
+export { forward as forwardNotification } from './notifications/bridge';
 export { reconcile } from './db/reconcile';
 export { publishNext, consumeActivity } from './cloud/delivery';
 
@@ -23,4 +25,13 @@ export async function createApi(config: Settings, options?: NestApplicationOptio
   });
   configureHttp(app, config.secure);
   return app;
+}
+
+export async function runNotifications(
+  db: import('typeorm').DataSource,
+  stop: AbortSignal,
+  queue: string,
+) {
+  const { serve } = await import('./notifications/worker');
+  await serve(db, stop, queue);
 }

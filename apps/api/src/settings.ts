@@ -126,6 +126,10 @@ export function settings(
     care,
     timeline,
     database,
+    notifications:
+      care &&
+      env.CAREFLOW_NOTIFICATIONS === 'local' &&
+      ['127.0.0.1', 'localhost'].includes(new URL(database).hostname),
     video: media,
     speechPeers,
     providers:

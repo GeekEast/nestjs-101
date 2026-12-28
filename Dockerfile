@@ -33,6 +33,19 @@ RUN tar -xf /tmp/layer.tar \
     && pnpm --filter @careflow/api --prod deploy /runtime \
     && cd /runtime && node -e "require('@careflow/contracts')"
 
+# Ship the actual Node bridge and its dependency manifest. The nested Rust
+# workspace includes independent crates (including an S3 driver) and test locks.
+RUN set -eu; cd /runtime; \
+    for bridge in node_modules/.pnpm/@temporalio+core-bridge@*/node_modules/@temporalio/core-bridge; do \
+      (cd "$bridge"; test -s Cargo.lock; \
+       target="$(node -p 'require("./common").getPrebuiltTargetName()')"; \
+       test -s "releases/$target/index.node"; \
+       cp sdk-core/LICENSE.txt SDK-CORE-LICENSE.txt; \
+       rm -rf sdk-core; \
+       find releases -mindepth 1 -maxdepth 1 ! -name "$target" -exec rm -rf -- {} +); \
+    done; \
+    node -e "require('@temporalio/worker')"
+
 FROM base
 ENV NODE_ENV=production
 # The runtime only executes compiled code. Keep the package manager in the build stage.

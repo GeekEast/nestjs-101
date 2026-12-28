@@ -1410,3 +1410,84 @@ test('video stays opt-in and a device error never admits a patient', async ({
   await expect(page.getByText(/Video ended/)).toBeVisible();
   await expect(button(page, 'Check devices')).toHaveCount(0);
 });
+
+test('a patient can review unread notifications, recover stale preferences and silence future email', async ({
+  page,
+}, info) => {
+  const feed = {
+    items: [
+      {
+        id: 'notice',
+        kind: 'rescheduled',
+        startsAt: '2030-02-18T02:00:00Z',
+        createdAt: '2030-02-16T00:25:00Z',
+        email: 'captured',
+        read: false,
+      },
+      {
+        id: 'old',
+        kind: 'booked',
+        startsAt: '2030-02-19T02:00:00Z',
+        createdAt: '2030-02-15T02:25:00Z',
+        email: 'off',
+        read: true,
+      },
+    ],
+    total: 2,
+    unread: 1,
+    preferences: { revision: 0, reminders: true, email: true },
+  };
+  let stale = true;
+  await page.route('**/api/**', async (r) => {
+    const req = r.request();
+    expect(req.headers()['x-clinic']).toBe('north');
+    const path = new URL(req.url()).pathname;
+    if (path.endsWith('/auth/session'))
+      return r.fulfill({
+        json: {
+          ...patient,
+          notifications: true,
+          expiresAt: new Date(Date.now() + 900000).toISOString(),
+        },
+      });
+    if (path.endsWith('/notifications')) return r.fulfill({ json: feed });
+    if (path.endsWith('/notifications/notice/read')) {
+      feed.items[0].read = true;
+      feed.unread = 0;
+      return r.fulfill({ status: 204 });
+    }
+    if (path.endsWith('/notifications/preferences')) {
+      if (stale) {
+        stale = false;
+        feed.preferences.revision++;
+        return r.fulfill({ status: 409, json: {} });
+      }
+      expect(req.postDataJSON()).toEqual({ revision: 1, email: false, reminders: true });
+      feed.preferences = { ...req.postDataJSON(), revision: 2 };
+      return r.fulfill({ json: feed.preferences });
+    }
+    return r.fulfill({ json: [] });
+  });
+  await page.goto('/patient?view=notifications');
+  await expect(page.getByText('1 unread')).toBeVisible();
+  await inspect(page, info, 'notification-feed');
+  await page.setViewportSize({ width: 360, height: 780 });
+  await inspect(page, info, 'notification-mobile');
+  await button(page, 'Mark as read').click();
+  await expect(page.getByText('All caught up')).toBeVisible();
+  const email = page.getByRole('checkbox', { name: /Email copies/ });
+  await email.uncheck();
+  await button(page, 'Save settings').click();
+  await expect(page.getByText(/Settings changed in another tab/)).toBeVisible();
+  await expect(email).toBeChecked();
+  await email.uncheck();
+  await button(page, 'Save settings').click();
+  await expect(page.getByText('Delivery settings saved.')).toBeVisible();
+  await page.reload();
+  await expect(email).not.toBeChecked();
+  feed.total = 0;
+  feed.items = [];
+  await button(page, 'Refresh').click();
+  await expect(page.getByText('No notifications yet')).toBeVisible();
+  await inspect(page, info, 'notifications-empty');
+});

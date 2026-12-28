@@ -26,6 +26,16 @@ async function run() {
   const stopSignals = startSignals(role);
   const db = await new DataSource(databaseOptions(DATABASE_URL)).initialize();
   observePool(db, role);
+  const stopNotifications = new AbortController();
+  const notifications =
+    role === 'worker' &&
+    process.env.PREVIEW_ROLE === 'worker' &&
+    process.env.CAREFLOW_NOTIFICATIONS === 'local' &&
+    new URL(DATABASE_URL).hostname === '127.0.0.1'
+      ? import('../notifications/worker')
+          .then((m) => m.serve(db, stopNotifications.signal))
+          .catch(() => console.warn('Notification worker stopped'))
+      : undefined;
   let stopping = false;
   const stop = () => {
     stopping = true;
@@ -72,6 +82,8 @@ async function run() {
       }
     }
   } finally {
+    stopNotifications.abort();
+    await notifications;
     sqs.destroy();
     await stopSignals();
     await db.destroy();

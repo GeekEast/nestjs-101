@@ -1,3 +1,4 @@
+import { NotificationController } from './notifications/controller';
 import { DynamicModule, Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { CqrsModule } from '@nestjs/cqrs';
@@ -59,6 +60,7 @@ class SchedulingModule {}
     VideoController,
     IntakeController,
     VisitHistoryController,
+    NotificationController,
   ],
   providers: [
     Catalogue,
@@ -92,7 +94,7 @@ export class AppModule {
         JwtModule.register({ secret: config.jwtSecret }),
         DirectoryModule,
         CqrsModule.forRoot(),
-        SchedulingModule,
+        { module: SchedulingModule, providers: [{ provide: SETTINGS, useValue: config }] },
         ...(care
           ? [
               {

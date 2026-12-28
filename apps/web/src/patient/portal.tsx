@@ -3,6 +3,7 @@ import { Alert, Badge, Brand, Button, Card, Skeleton } from '@careflow/ui';
 import { LogOut, ShieldCheck } from 'lucide-react';
 import { Hills } from '../design/art';
 import { Appointments } from './appointments';
+import { Notifications, NotificationLink } from './notifications';
 import { Billing } from './billing';
 import { Credentials } from './credentials';
 import {
@@ -122,6 +123,7 @@ export function Portal({ clinician }: { clinician: boolean }) {
     void check('Your session has ended. Sign in again.');
   }, [check]);
   const member = patient ?? practitioner;
+  const view = new URLSearchParams(location.search).get('view');
   const header = (
     <header>
       <div className="row">
@@ -144,6 +146,14 @@ export function Portal({ clinician }: { clinician: boolean }) {
             <Badge>Training only</Badge>
           </>
         )}
+        {patient?.notifications && view !== 'notifications' && (
+          <NotificationLink
+            key={actor}
+            member={patient}
+            recheck={account}
+            checking={checking}
+          />
+        )}
         {(patient || practitioner) && (
           <Button
             variant="ghost"
@@ -165,19 +175,20 @@ export function Portal({ clinician }: { clinician: boolean }) {
     </footer>
   );
 
-  const view = new URLSearchParams(location.search).get('view');
   const Page =
-    view === 'waiting'
-      ? WaitingRoom
-      : view === 'history'
-        ? VisitHistory
-        : view === 'health' && patient
-          ? MedicalRecord
-          : view === 'templates' && practitioner
-            ? Templates
-            : view === 'billing' && patient
-              ? Billing
-              : undefined;
+    view === 'notifications' && patient?.notifications
+      ? Notifications
+      : view === 'waiting'
+        ? WaitingRoom
+        : view === 'history'
+          ? VisitHistory
+          : view === 'health' && patient
+            ? MedicalRecord
+            : view === 'templates' && practitioner
+              ? Templates
+              : view === 'billing' && patient
+                ? Billing
+                : undefined;
   if (member && Page) {
     return (
       <div className="portal workspace">

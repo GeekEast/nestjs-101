@@ -159,3 +159,7 @@ CAT-003:
   rule: Only the signed-in patient's own completed in-person visits can supply a recent practice. Next times exclude occupied slots and patient conflicts within the organization.
   source: apps/api/src/directory.ts
   anchor: "AND status='completed' AND terms->>'mode'='in_person'"
+EVT-005:
+  rule: Only the current appointment version may reserve a patient notification. Each appointment, version and kind has at most one receipt. Only that patient in the same clinic may read it.
+  source: apps/api/src/notifications/activities.ts
+  anchor: ON CONFLICT (appointment_id,version,kind) DO NOTHING

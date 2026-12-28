@@ -5,7 +5,8 @@
   "scripts": {
     "build": "tsc -b",
     "test": "tsc -b && node --test \"dist/*.test.js\"",
-    "test:db": "tsc -b && node --test dist/postgres.test.js dist/cloud.test.js dist/record.test.js",
+    "test:db": "tsc -b && node --test dist/postgres.test.js dist/cloud.test.js dist/record.test.js dist/notifications.test.js",
+    "test:notifications": "tsc -b && node --test dist/notifications.e2e.js",
     "test:property": "tsc -b && node --test dist/delivery.property.test.js",
     "test:system": "tsc -b && node --test dist/system.test.js"
   },

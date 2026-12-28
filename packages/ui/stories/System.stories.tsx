@@ -57,6 +57,24 @@ function RecordExample() {
     </Page>
   );
 }
+export const Notifications: Story = {
+  render: () => (
+    <Page title="Notifications">
+      <Card>
+        <h2 className="cf-heading">Appointment confirmed</h2>
+        <p>Wednesday, 9 June 2027 at 2:30 pm</p>
+        <Badge>Unread</Badge> <Button variant="ghost">Mark as read</Button>
+      </Card>
+      <Card>
+        <h2 className="cf-heading">No notifications yet</h2>
+        <p>Your next booking confirmation will appear here.</p>
+      </Card>
+      <Alert tone="warning">
+        Settings changed in another tab. Review the latest settings and try again.
+      </Alert>
+    </Page>
+  ),
+};
 export const MedicalRecord: Story = { render: () => <RecordExample /> };
 
 export const NoteTemplates: Story = {
