@@ -83,6 +83,7 @@ async function mock(page, mode = 'normal', team = doctors, openings = times) {
           lastVisit: '2023-05-01T05:00:00Z',
         },
       ]);
+    if (url.pathname === '/api/visits') return reply([]);
     if (url.pathname === '/api/practitioners') return reply(team);
     if (url.pathname === '/api/slots') {
       if (mode === 'hybrid' && url.searchParams.get('optionId') !== 'Park') return reply([]);
@@ -182,6 +183,7 @@ test('mobile patient reviews both times, keeps the original or moves it once', a
   const writes = await mock(page, 'normal', doctors, [...times, later]);
   await page.goto(booking);
   await confirm(page);
+  await button(page, 'View my visits').click();
   await reviewChange(page);
   await page.screenshot({ path: info.outputPath('reschedule-review.png') });
   await page.keyboard.press('Escape');
@@ -200,6 +202,7 @@ test('mobile patient reviews both times, keeps the original or moves it once', a
     'datetime',
     later.startsAt,
   );
+  await page.getByRole('link', { name: 'Book another visit' }).click();
   await expect(first(page)).toBeEnabled();
   expect(writes).toEqual(['/api/appointments', movePath]);
 });
@@ -209,11 +212,13 @@ for (const mode of ['move-lost', 'move-conflict']) {
     const writes = await mock(page, mode, doctors, [...times, later]);
     await page.goto(booking);
     await confirm(page);
+    await button(page, 'View my visits').click();
     await reviewChange(page);
     await button(page, 'Confirm reschedule').click();
     await expect(
       page.getByText(mode === 'move-lost' ? /Appointment rescheduled/ : /new time has changed/),
     ).toBeVisible();
+    if (mode === 'move-lost') await button(page, 'View my visits').click();
     await expect(page.locator('.scheduled-visit time')).toHaveAttribute(
       'datetime',
       mode === 'move-lost' ? later.startsAt : times[0].startsAt,
@@ -228,6 +233,7 @@ test('no alternatives keeps the current visit and a refresh detects an edit in a
   const writes = await mock(page);
   await page.goto(booking);
   await confirm(page);
+  await button(page, 'View my visits').click();
   await button(page, 'Reschedule').click();
   await expect(page.getByText(/Your appointment is still booked/)).toBeVisible();
   await expect(button(page, 'Cancel appointment')).toHaveCount(0);
@@ -235,7 +241,7 @@ test('no alternatives keeps the current visit and a refresh detects an edit in a
   const { violations } = await new AxeBuilder({ page })
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
     .analyze();
-  expect(violations.map((v) => v.id)).toEqual([]);
+  expect(violations.map((v) => [v.id, v.nodes.map((n) => n.target)])).toEqual([]);
   await page.route('**/api/appointments?*', (route) =>
     route.fulfill({
       json: [
@@ -266,7 +272,7 @@ test('patient books, restores a scheduled visit and releases the time on mobile'
   await page.setViewportSize({ width: 390, height: 844 });
   const writes = await mock(page);
   await page.goto(portal);
-  await expect(page.getByRole('heading', { name: 'Welcome, River Demo' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Book a visit' })).toBeVisible();
   await first(page).waitFor();
   await page.screenshot({ path: info.outputPath('appointments.png'), fullPage: true });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
@@ -275,7 +281,7 @@ test('patient books, restores a scheduled visit and releases the time on mobile'
   const { violations } = await new AxeBuilder({ page })
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
     .analyze();
-  expect(violations.map((v) => v.id)).toEqual([]);
+  expect(violations.map((v) => [v.id, v.nodes.map((n) => n.target)])).toEqual([]);
   await first(page).press('Space');
   await button(page, 'Review booking').press('Enter');
   await expect(page.getByRole('dialog')).toContainText('Dr Lee');
@@ -284,19 +290,25 @@ test('patient books, restores a scheduled visit and releases the time on mobile'
   await button(page, 'Review booking').click();
   await button(page, 'Confirm booking').click();
   await expect(page.getByText('Appointment booked.')).toBeVisible();
-  await expect(page.getByRole('button', { name: /already booked/ })).toBeDisabled();
+  await expect(page.locator('.visit-receipt')).toContainText('Dr Lee');
+  await page.screenshot({ path: info.outputPath('booking-confirmed.png') });
+  await button(page, 'View my visits').click();
   await expect(button(page, 'Reschedule')).toBeInViewport({ ratio: 1 });
   await expect(page.getByRole('heading', { name: 'Next appointment' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Book another visit' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Book another visit' })).toBeVisible();
   await expect(page.locator('.scheduled-visit')).toContainText('General practice');
   await page.screenshot({ path: info.outputPath('patient-booked.png') });
+  await page.getByRole('link', { name: 'Book another visit' }).click();
+  await expect(page.getByRole('button', { name: /already booked/ })).toBeDisabled();
+  await page.getByRole('link', { name: 'My visits' }).click();
   await page.reload();
   await button(page, 'Cancel appointment').click();
   await button(page, 'Keep appointment').click();
   await button(page, 'Cancel appointment').click();
   await button(page, 'Yes, cancel appointment').click();
-  await expect(first(page)).toBeEnabled();
   await expect(page.getByText('No scheduled appointments.')).toBeVisible();
+  await page.getByRole('link', { name: 'Book another visit' }).click();
+  await expect(first(page)).toBeEnabled();
   expect(writes).toEqual(['/api/appointments', '/api/appointments/visit/cancel']);
 });
 test('a competing booking invalidates the selection and reloads filtered availability', async ({
@@ -305,11 +317,13 @@ test('a competing booking invalidates the selection and reloads filtered availab
   const writes = await mock(page, 'conflict');
   await page.goto(booking);
   await first(page).click();
-  await page.locator('.clinician-picker summary').click();
-  await page.getByRole('radio', { name: /Dr Hill/ }).click();
+  await button(page, 'By clinician').click();
+  await page.locator('.doctor-row').filter({ hasText: 'Dr Hill' }).click();
+  await expect(page.locator('.chosen-clinician')).toContainText('Dr Hill');
   await expect(first(page)).toHaveCount(0);
-  await expect(button(page, 'Review booking')).toBeDisabled();
-  await page.getByRole('radio', { name: /Dr Lee/ }).click();
+  await expect(button(page, 'Review booking')).toHaveCount(0);
+  await button(page, 'Change clinician').click();
+  await page.locator('.doctor-row').filter({ hasText: 'Dr Lee' }).click();
   await confirm(page);
   await expect(page.getByText(/no longer available/)).toBeVisible();
   await expect(page.getByText('No available times')).toBeVisible();
@@ -335,25 +349,27 @@ test('clinician cards keep keyboard focus and earliest selection identifies the 
   }));
   const writes = await mock(page, 'normal', team, slots);
   await page.goto(booking);
-  await page.locator('.clinician-picker summary').click();
-  const any = page.getByRole('radio', { name: /Any available clinician/ });
-  await expect(any).toBeChecked();
-  await expect(page.getByRole('radio')).toHaveCount(4);
-  await expect(page.getByRole('radio', { name: /Dr Isla Bennett.*French/ })).toBeVisible();
+  await button(page, 'By clinician').click();
+  await expect(page.locator('.doctor-row')).toHaveCount(3);
+  await expect(
+    page.locator('.doctor-row').filter({ hasText: 'Dr Isla Bennett' }),
+  ).toContainText('French');
   const portraits = page.locator('.clinician-options .clinician-avatar img');
   await expect(portraits).toHaveCount(3);
   for (const portrait of await portraits.all())
     await portrait.evaluate((image) => image.decode());
   // Keep the portrait on a whole pixel independently of platform font metrics above it.
-  const anchor = await page.addStyleTag({
-    content: '.first-opening { position: fixed; top: 0; left: 0; z-index: 2; }',
-  });
-  await expect(page.locator('.first-opening .clinician-avatar')).toHaveScreenshot(
-    'next-clinician.png',
-    { maxDiffPixelRatio: 0.01 },
+  const portrait = page
+    .locator('.doctor-row')
+    .filter({ hasText: 'Dr Arjun Patel' })
+    .locator('.clinician-avatar');
+  await portrait.evaluate((el) =>
+    Object.assign(el.style, { position: 'fixed', top: '0px', left: '0px', zIndex: '30' }),
   );
-  await anchor.evaluate((style) => style.remove());
+  await expect(portrait).toHaveScreenshot('next-clinician.png', { maxDiffPixelRatio: 0.01 });
+  await portrait.evaluate((el) => el.removeAttribute('style'));
   await page.screenshot({ path: info.outputPath('clinicians.png'), fullPage: true });
+  await button(page, 'By time').click();
   await button(page, 'Select earliest').click();
   await expect(
     page.getByRole('button', { name: /11:00 am .*Dr Arjun Patel/i }),
@@ -362,18 +378,17 @@ test('clinician cards keep keyboard focus and earliest selection identifies the 
   await expect(page.getByRole('dialog')).toContainText('Dr Arjun Patel');
   await button(page, 'Change selection').click();
   await expect(button(page, 'Review booking')).toBeFocused();
-  await any.focus();
+  await button(page, 'By clinician').click();
   for (const { name } of team) {
-    const radio = page.getByRole('radio', { name: new RegExp(name) });
-    await page.keyboard.down('ArrowRight');
-    await expect(radio).toBeChecked();
-    await page.keyboard.up('ArrowRight');
+    const row = page.locator('.doctor-row').filter({ hasText: name });
+    await expect(row).toBeEnabled();
+    await row.press('Enter');
     await expect(page.locator('.opening-times button')).toHaveCount(1);
     await expect(page.locator('.opening-times button')).toContainText(name);
-    await expect(radio).toBeFocused();
-    await expect(button(page, 'Review booking')).toBeDisabled();
+    await expect(button(page, 'Review booking')).toHaveCount(0);
+    await button(page, 'Change clinician').press('Enter');
   }
-  await any.click();
+  await button(page, 'By time').click();
   await expect(page.locator('.opening-times button')).toHaveCount(3);
   await page.setViewportSize({ width: 375, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
@@ -417,7 +432,7 @@ test('a returning patient can compare openings without moving the booked visit',
   await page.goto(portal);
   const next = page.getByRole('region', { name: 'Next appointment' });
   await expect(next).toContainText('Dr Mia Chen');
-  await expect(page.locator('.doctor-opening time')).toHaveCount(3);
+
   await page.locator('.scheduled-visit img').evaluate((image) => image.decode());
   for (const width of [1366, 768, 390, 320]) {
     await page.setViewportSize({ width, height: 844 });
@@ -429,8 +444,12 @@ test('a returning patient can compare openings without moving the booked visit',
       fullPage: true,
     });
   }
-  await page.getByRole('radio', { name: /Dr Arjun Patel/ }).click();
+  await page.getByRole('link', { name: 'Book another visit' }).click();
+  await button(page, 'By clinician').click();
+  await expect(page.locator('.doctor-opening time')).toHaveCount(3);
+  await page.locator('.doctor-row').filter({ hasText: 'Dr Arjun Patel' }).click();
   await expect(page.locator('.opening-times button')).toHaveCount(1);
+  await page.getByRole('link', { name: 'My visits' }).click();
   await expect(next).toContainText('Dr Mia Chen');
   expect(writes).toEqual([]);
 });
@@ -441,6 +460,7 @@ test('lost booking response refreshes the patient schedule without repeating the
   await page.goto(booking);
   await confirm(page);
   await expect(page.getByText(/Appointment booked/)).toBeVisible();
+  await button(page, 'View my visits').click();
   await expect(button(page, 'Cancel appointment')).toBeVisible();
   expect(writes).toHaveLength(1);
 });
@@ -483,7 +503,7 @@ test('later openings use the next offset and clear the previous selection', asyn
   await first(page).click();
   await button(page, 'Later times').click();
   await expect(page.locator('.opening-times button')).toHaveCount(1);
-  await expect(button(page, 'Review booking')).toBeDisabled();
+  await expect(button(page, 'Select earliest')).toBeEnabled();
   await button(page, 'Earlier times').click();
   await expect(page.locator('.opening-times button')).toHaveCount(24);
   expect(offsets).toEqual([0, 24, 0]);
@@ -531,7 +551,8 @@ test('mobile selection stays in reach, refreshes and restores the same review', 
   await page.route('**/api/slots?*', (r) => r.fulfill({ json: slots.slice(1) }));
   await revisit(page);
   await expect(page.getByText(/selected time is no longer available/i)).toBeVisible();
-  await expect(review).toBeDisabled();
+  await expect(review).toHaveCount(0);
+  await expect(button(page, 'Select earliest')).toBeEnabled();
   expect(writes).toEqual([]);
 });
 
@@ -557,9 +578,9 @@ test('a verified change of patient discards an open review', async ({ page }) =>
     }),
   );
   await revisit(page);
-  await expect(page.getByRole('heading', { name: /Another patient/ })).toBeVisible();
+  await expect(page.getByText('Another patient')).toBeVisible();
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect(button(page, 'Review booking')).toBeDisabled();
+  await expect(button(page, 'Select earliest')).toBeEnabled();
   expect(writes).toEqual([]);
 });
 
@@ -569,6 +590,7 @@ test('recheck after a lost move only reads and does not claim a later edit', asy
   const writes = await mock(page, 'move-lost', doctors, [...times, later]);
   await page.goto(portal);
   await confirm(page);
+  await button(page, 'View my visits').click();
   await reviewChange(page);
   await revisit(page);
   await expect(page.getByRole('dialog')).toContainText('Current time');
@@ -613,9 +635,10 @@ test('the last slot and its review stay visible at narrow widths', async ({ page
     const review = button(page, 'Review booking');
     await expect(review).toBeInViewport({ ratio: 1 });
     await expect(last).toBeInViewport({ ratio: 1 });
-    expect((await last.boundingBox()).y + (await last.boundingBox()).height).toBeLessThan(
-      (await review.boundingBox()).y,
-    );
+    if (width < 801)
+      expect((await last.boundingBox()).y + (await last.boundingBox()).height).toBeLessThan(
+        (await review.boundingBox()).y,
+      );
     await page.keyboard.press('Tab');
     await expect(review).toBeFocused();
     await last.click();
@@ -647,7 +670,7 @@ test('an unsuccessful session recheck hides and discards the booking review', as
   await expect(page.getByText(/River Demo/)).toHaveCount(0);
   resume();
   await button(page, 'Try again').click();
-  await expect(button(page, 'Review booking')).toBeDisabled();
+  await expect(button(page, 'Select earliest')).toBeEnabled();
 });
 
 test('review and book the selected practice at the quoted fee on a phone', async ({ page }) => {
@@ -669,6 +692,8 @@ test('review and book the selected practice at the quoted fee on a phone', async
   await expect(dialog).toContainText('Park Street');
   await expect(dialog).toContainText('$80.00 AUD');
   await button(page, 'Confirm booking').click();
+  await expect(page.locator('.visit-receipt')).toContainText('Park Street');
+  await button(page, 'View my visits').click();
   await expect(page.locator('.scheduled-visit')).toContainText('Park Street');
   await button(page, 'Reschedule').click();
   await expect(page.getByRole('radio')).toHaveCount(0);
@@ -717,7 +742,7 @@ for (const width of [390, 1280]) {
       try {
         expect(await position()).toEqual(start);
         for (const target of [
-          page.locator('.first-opening button'),
+          page.locator('button.first-opening'),
           page.locator('.opening-times button').first(),
         ]) {
           expect(
@@ -804,4 +829,80 @@ test('old API still allows selecting a practice without guessing availability', 
   await expect(page.getByText(/Distances and live times are unavailable/)).toBeVisible();
   await page.locator('.practice-result').filter({ hasText: 'Park' }).click();
   await expect(button(page, 'Select earliest')).toBeEnabled();
+});
+test('clinician search clears the prior choice and filters the Sydney week', async ({
+  page,
+}) => {
+  const writes = await mock(page, 'normal', doctors, [...times, later]);
+  await page.goto(booking);
+  await first(page).click();
+  await button(page, 'By clinician').click();
+  await page.getByRole('searchbox').fill('Hill');
+  await expect(button(page, 'Review booking')).toBeDisabled();
+  await page.getByRole('button', { name: /Dr Hill.*(View times|Next available)/ }).click();
+  await expect(page.locator('.opening-times button')).toHaveCount(1);
+  await expect(page.locator('.opening-times button')).toContainText('Dr Hill');
+  await page.getByRole('button', { name: /Fri 2 Jan/ }).click();
+  await expect(page.getByText('No available times')).toBeVisible();
+  await expect(page.getByRole('button', { name: /Earlier opening/ })).toBeVisible();
+  await button(page, 'By time').click();
+  await page.getByRole('button', { name: /Fri 2 Jan/ }).click();
+  await expect(page.locator('.opening-times button')).toContainText('Dr Lee');
+  expect(writes).toEqual([]);
+});
+
+test('the booking review follows the inbox setting across phone and desktop', async ({
+  page,
+}, info) => {
+  const writes = await mock(page, 'hybrid');
+  await page.route('**/api/auth/session', (route) =>
+    route.fulfill({
+      json: {
+        ...patient,
+        notifications: true,
+        expiresAt: new Date(Date.now() + 900000).toISOString(),
+      },
+    }),
+  );
+  await page.route('**/api/slots?*', (route) => route.fulfill({ json: [...times, later] }));
+  await page.route('**/api/notifications?*', (route) =>
+    route.fulfill({
+      json: {
+        preferences: { revision: 1, email: false, reminders: false },
+        unread: 1,
+        total: 1,
+        items: [
+          {
+            id: 'notice',
+            kind: 'booked',
+            startsAt: later.startsAt,
+            createdAt: times[0].startsAt,
+            email: 'off',
+            read: false,
+          },
+        ],
+      },
+    }),
+  );
+  await page.goto(portal + '&view=book');
+  const bell = page.getByRole('link', { name: 'Notifications, 1 unread' });
+  await expect(bell).toBeVisible();
+  await first(page).click();
+  for (const width of [1280, 390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    await expect(first(page)).toHaveAttribute('aria-pressed', 'true');
+    await expect(button(page, 'Review booking')).toBeInViewport();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
+    await page.screenshot({ path: info.outputPath('patient-hybrid-' + width + '.png') });
+  }
+  await button(page, 'Review booking').click();
+  await expect(page.getByRole('dialog')).toContainText('Appointment reminders are off.');
+  await button(page, 'Change selection').click();
+  await bell.click();
+  await expect(page.getByRole('heading', { name: 'Appointment confirmed' })).toBeVisible();
+  await page.getByRole('link', { name: 'Book a visit' }).click();
+  await expect(first(page)).toHaveAttribute('aria-pressed', 'false');
+  expect(writes).toEqual([]);
 });

@@ -87,7 +87,10 @@ test('mobile signup, patient session restoration, logout failure and retry', asy
   await page.getByLabel('Display name').fill(person.name);
   await credentials(page);
   await button(page, 'Create account').click();
-  await expect(page.getByRole('heading', { name: 'Welcome, River Demo' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Book a visit' })).toBeVisible();
+  await button(page, /River Demo.*patient account/).click();
+  await expect(page.getByRole('dialog').getByText(person.name)).toBeVisible();
+  await page.keyboard.press('Escape');
   await expect(page).toHaveURL('/patient?clinic=south');
   await page.reload();
   await expect(page.getByText('South clinic')).toBeVisible();
@@ -101,6 +104,7 @@ test('mobile signup, patient session restoration, logout failure and retry', asy
   expect(await page.evaluate(() => [localStorage.length, sessionStorage.length])).toEqual([
     0, 0,
   ]);
+  await button(page, /River Demo.*patient account/).click();
   await button(page, 'Sign out').click();
   await expect(page.getByRole('alert')).toContainText('Sign-out could not be confirmed');
   await expect(page.getByText(person.handle)).toHaveCount(0);
@@ -184,6 +188,7 @@ test('another tab signs out without passing patient details between tabs', async
   context,
 }) => {
   let signedIn = true;
+  await context.route('**/api/**', (route) => route.fulfill({ status: 503, json: {} }));
   await context.route('**/api/auth/session', (route) => {
     if (route.request().method() === 'DELETE') {
       signedIn = false;
@@ -199,6 +204,7 @@ test('another tab signs out without passing patient details between tabs', async
   await expect(page.getByText(person.handle)).toBeVisible();
   const peer = await context.newPage();
   await peer.goto(portal + '?clinic=south');
+  await button(peer, /River Demo.*patient account/).click();
   await button(peer, 'Sign out').click();
   await expect(button(page, 'Sign in')).toBeVisible();
   await expect(page.getByText(person.handle)).toHaveCount(0);

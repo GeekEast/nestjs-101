@@ -1,26 +1,36 @@
 import { useEffect, useRef, useState } from 'react';
+import { Alert, Button, Card, Dialog, Skeleton } from '@careflow/ui';
 import {
-  Alert,
-  Button,
-  Card,
-  Dialog,
-  Choice,
-  ChoiceGroup,
-  Skeleton,
-  Toggle,
-} from '@careflow/ui';
-import {
-  ChevronDown,
   ArrowRight,
+  Bell,
   CalendarClock,
+  CircleCheck,
   Clock3,
   RefreshCw,
-  UsersRound,
+  UserRound,
+  CalendarDays,
+  MapPin,
+  Video,
+  Phone,
 } from 'lucide-react';
 import { clinics, type Session } from './identity';
 import { BookingOptions, VisitTerms, titles, fee } from '../booking';
 import { PatientPreparation } from '../visits/intake';
-import { RoomLink, roomUrl } from '../room/room';
+import { roomUrl } from '../room/room';
+import { HistoryLink, useRecentVisits } from '../visits/history';
+import { PatientHeading } from './patient-heading';
+import {
+  Clinicians,
+  Clinician,
+  SlotCalendar,
+  When,
+  dayOf,
+  dateLabel,
+  availableAt,
+  zoneName,
+  day,
+  time,
+} from './availability';
 import { createApiClient } from '@careflow/api-client';
 import {
   changeAppointment,
@@ -28,27 +38,12 @@ import {
   schedule,
   SessionChanged,
   type Change,
-  type Doctor,
   type Slot,
   type Visit,
 } from './schedule';
 import { PracticePicker } from './practice-picker';
 import './appointments.css';
 
-const zone = 'Australia/Sydney';
-const day = new Intl.DateTimeFormat('en-AU', {
-  timeZone: zone,
-  weekday: 'short',
-  day: 'numeric',
-  month: 'short',
-  year: 'numeric',
-});
-const time = new Intl.DateTimeFormat('en-AU', {
-  timeZone: zone,
-  hour: 'numeric',
-  minute: '2-digit',
-  timeZoneName: 'short',
-});
 type Schedule = Awaited<ReturnType<typeof schedule>>;
 type Filter = { doctorId: string; offset: number; optionId?: string; moving?: Visit };
 type Message = { tone: 'warning' | 'success'; text: string; visit?: Visit };
@@ -79,67 +74,39 @@ function reconcile(change: Change, visits: Visit[]): Message {
   };
 }
 
-function groups(slots: Slot[]) {
-  const result = new Map<string, Slot[]>();
-  for (const slot of slots) {
-    const key = day.format(Date.parse(slot.startsAt));
-    const row = result.get(key) ?? [];
-    row.push(slot);
-    result.set(key, row);
-  }
-  return [...result.values()];
-}
-
-// The sprite belongs to the three reserved lab identities, never to list positions.
-const portraits = new Map([
-  ['doctor', '0%'],
-  ['second', '-100%'],
-  ['third', '-200%'],
-]);
-
-function Portrait({ doctor }: { doctor: Doctor | undefined }) {
-  if (!doctor) return null;
-  const position = portraits.get(doctor.handle);
+function Reminder({ enabled, startsAt }: { enabled?: boolean; startsAt: string }) {
+  if (enabled === undefined) return null;
+  const minutes = (Date.parse(startsAt) - Date.now()) / 60000;
+  if (minutes <= 0) return null;
   return (
-    <span aria-hidden className="clinician-avatar">
-      {position ? (
-        <img src="/portraits/practitioners.webp" alt="" style={{ left: position }} />
-      ) : (
-        doctor.name.trim().slice(0, 1)
-      )}
-    </span>
+    <p className="visit-reminder">
+      <Bell size={16} aria-hidden />
+      {!enabled
+        ? 'Appointment reminders are off.'
+        : minutes > 1440
+          ? 'Reminders 24 hours and 15 minutes before your visit.'
+          : minutes > 15
+            ? 'Reminder 15 minutes before your visit.'
+            : 'Too soon for another reminder.'}
+    </p>
   );
 }
 
-function Clinician({ doctor }: { doctor: Doctor }) {
-  return (
-    <>
-      <Portrait doctor={doctor} />
-      <span className="clinician-info">
-        <strong>{doctor.name}</strong>
-        <span>{doctor.specialty}</span>
-        <small>{doctor.qualification}</small>
-        {doctor.languages?.length ? <small>{doctor.languages.join(', ')}</small> : null}
-      </span>
-    </>
-  );
-}
-
-function When({ item }: { item: Slot | Visit }) {
-  const start = Date.parse(item.startsAt);
-  return (
-    <time dateTime={item.startsAt}>
-      {day.format(start)} · {time.format(start)}
-    </time>
-  );
-}
-
+type Panel = 'book' | 'visits';
 export function Appointments({
   patient,
+  panel,
+  setPanel,
+  reminders,
+  onUpdate,
   checking,
   recheck,
 }: {
   patient: Session;
+  panel?: Panel;
+  setPanel: (panel: Panel) => void;
+  reminders?: boolean;
+  onUpdate: () => Promise<void>;
   checking: boolean;
   recheck: () => void;
 }) {
@@ -155,10 +122,29 @@ export function Appointments({
   const [snapshot, setSnapshot] = useState<{ owner: Session; data: Schedule }>();
   const data = snapshot?.owner === patient ? snapshot.data : undefined;
   const [reviewing, setReviewing] = useState(false);
-  const [expanded, setExpanded] = useState<boolean>();
+  const [byDoctor, setByDoctor] = useState(!!filter.doctorId);
+  const [pickedDay, setPickedDay] = useState<number>();
+  const showVisits = panel === 'visits' && !moving;
+  const browsing = byDoctor && !filter.doctorId && !moving;
+  const { rows: recent, error: historyFailed } = useRecentVisits({
+    member: patient,
+    checking: checking || !(showVisits || browsing),
+    recheck,
+  });
+  function switchPanel(next: Panel) {
+    const url = new URL(location.href);
+    url.searchParams.delete('doctorId');
+    url.searchParams.delete('optionId');
+    url.searchParams.set('view', next);
+    url.hash = '';
+    history.replaceState(history.state, '', url);
+    setPanel(next);
+  }
+
   const [uncertain, setUncertain] = useState<Change>();
   const [retry, setRetry] = useState(0);
   const reviewButton = useRef<HTMLButtonElement>(null);
+  const firstOpening = useRef<HTMLButtonElement>(null);
   const selectedButton = useRef<HTMLButtonElement | null>(null);
 
   const [loading, setLoading] = useState(true);
@@ -169,6 +155,13 @@ export function Appointments({
   const busy = useRef(false);
   const active = useRef(false);
   const status = useRef<HTMLDivElement>(null);
+  const receipt =
+    notice?.visit && data && !loading && !failed && !uncertain && !checking
+      ? notice.visit
+      : undefined;
+  useEffect(() => {
+    if (receipt) status.current?.focus();
+  }, [receipt]);
 
   useEffect(() => {
     active.current = true;
@@ -191,6 +184,7 @@ export function Appointments({
       .then((result) => {
         if (controller.signal.aborted) return;
         setFailed(false);
+        if (!panel) setPanel(result.visits.length ? 'visits' : 'book');
         if (
           notice?.visit &&
           !result.visits.some(
@@ -205,7 +199,11 @@ export function Appointments({
         if (uncertain) {
           const resultNotice = reconcile(uncertain, result.visits);
           setNotice(resultNotice);
-          if (resultNotice.tone === 'success') setUncertain(undefined);
+          if (resultNotice.tone === 'success') {
+            setUncertain(undefined);
+            switchPanel('visits');
+            void onUpdate();
+          }
         }
         if (
           moving &&
@@ -218,6 +216,7 @@ export function Appointments({
           choose(undefined);
           setReviewing(false);
           setFilter({ doctorId: moving.doctorId, offset: 0 });
+          switchPanel('visits');
           return;
         }
         if (
@@ -260,7 +259,11 @@ export function Appointments({
     if (slot)
       requestAnimationFrame(() => {
         const dock = reviewButton.current?.closest('.booking-review');
-        if (dock && button.getBoundingClientRect().bottom > dock.getBoundingClientRect().top)
+        if (
+          dock &&
+          getComputedStyle(dock).position === 'fixed' &&
+          button.getBoundingClientRect().bottom > dock.getBoundingClientRect().top
+        )
           button.scrollIntoView({ block: 'center' });
       });
     choose(slot);
@@ -274,7 +277,23 @@ export function Appointments({
     setRetry((n) => n + 1);
   }
 
+  function go(day: number) {
+    choose(undefined);
+    setReviewing(false);
+    setNotice(undefined);
+    setPickedDay(day);
+  }
+  function group(by: boolean) {
+    if (by === byDoctor && !filter.doctorId) return;
+    setByDoctor(by);
+    choose(undefined);
+    setReviewing(false);
+    setNotice(undefined);
+    setPickedDay(undefined);
+    if (filter.doctorId) refresh('');
+  }
   function load(next: Filter) {
+    setPickedDay(undefined);
     choose(undefined);
     setReviewing(false);
     setFailed(false);
@@ -294,6 +313,8 @@ export function Appointments({
   }
 
   function changeMode(visit?: Visit) {
+    switchPanel(visit ? 'book' : 'visits');
+    setByDoctor(!!visit);
     setNotice(undefined);
     setUncertain(undefined);
     load({
@@ -372,7 +393,8 @@ export function Appointments({
                 ? 'That time is no longer available. Check the latest fee and times before trying again.'
                 : 'This appointment has changed. Check your updated schedule.',
         });
-      else
+      else {
+        if (booking) switchPanel('visits');
         setNotice({
           tone: 'success',
           visit: 'cancel' in change ? undefined : outcome,
@@ -383,6 +405,7 @@ export function Appointments({
                 ? 'Appointment booked.'
                 : 'Appointment cancelled.',
         });
+      }
     } catch (error) {
       if (!active.current) return;
       if (error instanceof SessionChanged) {
@@ -394,6 +417,8 @@ export function Appointments({
       busy.current = false;
       if (active.current) setSaving(false);
     }
+    if (!booking) switchPanel('visits');
+    void onUpdate();
     // The server may have committed even when the response was lost. Never replay a write.
     load({ optionId: filter.optionId, doctorId: filter.doctorId, offset: 0 });
     status.current?.focus();
@@ -408,39 +433,82 @@ export function Appointments({
     );
   const name = (item: Slot | Visit) => data?.directory.get(item.doctorId)?.name;
   const occupied = new Set(data?.visits.map((v) => Date.parse(v.startsAt)));
-  const earliest = data?.slots.find((slot) => !occupied.has(Date.parse(slot.startsAt)));
+  const available =
+    data?.slots.filter(
+      (slot) =>
+        !occupied.has(Date.parse(slot.startsAt)) && Date.parse(slot.startsAt) > Date.now(),
+    ) ?? [];
+  const start = available[0] ?? data?.slots[0];
+  const date =
+    pickedDay ?? (choice ? dayOf(choice.startsAt) : start ? dayOf(start.startsAt) : undefined);
+  const earliest = available.find((slot) => dayOf(slot.startsAt) === date);
+  const root = '/patient?clinic=' + patient.clinic;
+  // Only show the receipt after the scheduled list confirms the committed version.
+  if (receipt) {
+    return (
+      <main className="patient-schedule">
+        <div className="visit-receipt" ref={status} tabIndex={-1}>
+          <CircleCheck aria-hidden size={40} />
+          <h1 className="cf-title">{notice?.text}</h1>
+          <p>
+            {patient.name} · {clinics[patient.clinic]}
+          </p>
+          <div className="receipt-details">
+            <strong>{name(receipt)}</strong>
+            <When item={receipt} />
+            <VisitTerms terms={receipt.terms} />
+            <Reminder enabled={reminders} startsAt={receipt.startsAt} />
+          </div>
+          <Button className="patient-action" onClick={() => setNotice(undefined)}>
+            View my visits <ArrowRight size={18} aria-hidden />
+          </Button>
+          {patient.notifications && (
+            <a href={root + '&view=notifications'} className="room-link">
+              <Bell size={17} aria-hidden /> View notifications
+            </a>
+          )}
+        </div>
+      </main>
+    );
+  }
   const selected = data?.selected;
   const service = data?.services?.find((s) => s.options.some((o) => o.id === selected?.id));
-  // Keep the current option and its layout together until its replacement is ready.
   const switchingOption =
     loading && !moving && !!selected && !!filter.optionId && filter.optionId !== selected.id;
   const showOpenings = !loading || switchingOption;
-  const hasVisits = !!data?.visits.length && !moving;
   const next = data?.visits.find((visit) => Date.parse(visit.startsAt) > Date.now());
+  const practitioner = data?.directory.get(choice?.doctorId ?? filter.doctorId);
+  const mode = moving?.terms?.mode ?? selected?.mode;
+  const Icon = mode === 'phone' ? Phone : mode === 'in_person' ? MapPin : Video;
+  const cents = moving?.terms?.cents ?? service?.feeCents;
+  const site =
+    moving?.terms?.location ?? (selected?.mode === 'in_person' ? selected.location : undefined);
+  const title = moving?.terms?.serviceName ?? service?.name;
+  const quick = !choice && !browsing && !!earliest;
   return (
-    <main className="patient-schedule">
-      {!hasVisits && (
-        <div className="booking-intro">
-          <h1 className="cf-title">{moving ? 'Reschedule' : 'Welcome, ' + patient.name}</h1>
-          {!moving && <RoomLink />}
-          <p>Sydney time · 30-minute visits</p>
-        </div>
-      )}
+    <main className="patient-schedule" data-booking={!showVisits}>
+      <PatientHeading
+        title={showVisits ? 'My visits' : moving ? 'Reschedule visit' : 'Book a visit'}
+      >
+        {showVisits ? (
+          <p>{clinics[patient.clinic]} · Sydney time</p>
+        ) : (
+          <p>
+            {title && title + ' · '}30 min{cents !== undefined ? ' · ' + fee(cents) : ''}
+          </p>
+        )}
+      </PatientHeading>
       <div ref={status} tabIndex={-1} className="booking-status">
         {saving ? (
           <Alert>Updating your appointments…</Alert>
-        ) : uncertain && loading ? (
+        ) : (uncertain || notice?.visit) && loading && !failed ? (
           <Alert>Checking the latest appointment details…</Alert>
         ) : (
-          notice && (
+          notice &&
+          !notice.visit && (
             <Alert tone={notice.tone}>
               <div>
                 <span>{notice.text}</span>
-                {notice.visit && data && !loading && (
-                  <div>
-                    {name(notice.visit)} · <When item={notice.visit} />
-                  </div>
-                )}
               </div>
               {uncertain && !failed && (
                 <Button variant="secondary" onClick={retryRead}>
@@ -479,410 +547,520 @@ export function Appointments({
       ) : !data ? (
         <Skeleton label="Loading appointments" />
       ) : (
-        <div className="booking-layout">
-          {hasVisits && (
-            <section
-              id="my-visits"
-              tabIndex={-1}
-              className="scheduled-card"
-              aria-labelledby="visits-title"
-            >
-              <div className="booking-line room-heading">
-                <h1 id="visits-title" className="cf-title">
-                  {next ? 'Next appointment' : 'My appointments'}
-                </h1>
-                <RoomLink />
-              </div>
-              {data.visits.map((visit) => {
-                const doctor = data.directory.get(visit.doctorId);
-                const start = Date.parse(visit.startsAt);
-                return (
-                  <div className="scheduled-visit" key={visit.id} data-next={visit === next}>
-                    <div>
-                      <time dateTime={visit.startsAt}>
-                        <strong>
-                          {day.format(start) === day.format(Date.now()) && 'Today, '}
-                          {time.format(start)}
-                        </strong>
-                        <span>{day.format(start)} · 30 minutes · Sydney time</span>
-                      </time>
-                      <VisitTerms terms={visit.terms} />
-                    </div>
-                    <div className="visit-doctor">
-                      {doctor && <Clinician doctor={doctor} />}
-                    </div>
-                    <div className="visit-actions">
-                      {visit.terms?.location ? (
-                        <Dialog
-                          trigger={
-                            <Button disabled={saving || loading}>Check in at practice</Button>
-                          }
-                          title={'Are you at ' + visit.terms.location.name + '?'}
-                          description="Check in only after you arrive. Your clinician will see you in the waiting room."
-                          confirm="Yes, I’m here"
-                          cancel="Not yet"
-                          onConfirm={() => void checkIn(visit)}
-                        >
-                          <VisitTerms terms={visit.terms} />
-                        </Dialog>
-                      ) : (
-                        <Button
-                          disabled={saving || loading}
-                          onClick={() => void checkIn(visit)}
-                        >
-                          Check in
-                        </Button>
-                      )}
-                      {Date.parse(visit.startsAt) > Date.now() && (
-                        <Button
-                          variant="secondary"
-                          disabled={saving || loading}
-                          onClick={() => changeMode(visit)}
-                        >
-                          <CalendarClock size={17} aria-hidden /> Reschedule
-                        </Button>
-                      )}
-                      <Dialog
-                        destructive
-                        trigger={
-                          <Button variant="ghost" disabled={saving || loading}>
-                            Cancel appointment
-                          </Button>
-                        }
-                        title="Cancel this appointment?"
-                        description="This will release the time for another patient."
-                        confirm="Yes, cancel appointment"
-                        cancel="Keep appointment"
-                        onConfirm={() => void submit({ cancel: visit })}
-                      >
-                        <div className="visit-details">
-                          <strong>{name(visit)}</strong>
-                          <When item={visit} />
-                        </div>
-                      </Dialog>
-                    </div>
-                    <PatientPreparation
-                      member={patient}
-                      visit={visit}
-                      recheck={recheck}
-                      disabled={saving || loading}
-                    />
-                  </div>
-                );
-              })}
-            </section>
-          )}
-          <section
-            className="opening-card"
-            aria-labelledby="book-title"
-            onKeyDown={(e) => {
-              if (
-                e.key === 'Tab' &&
-                !e.shiftKey &&
-                choice &&
-                e.target === selectedButton.current &&
-                reviewButton.current
-              ) {
-                e.preventDefault();
-                reviewButton.current.focus();
-              }
-            }}
-          >
-            <div className="booking-line">
-              <h2 id="book-title" className="cf-heading">
-                {moving
-                  ? 'Choose a new time'
-                  : hasVisits
-                    ? 'Book another visit'
-                    : 'Choose a time'}
-              </h2>
-              <Button
-                variant="ghost"
-                disabled={saving}
-                onClick={() => {
-                  setNotice(undefined);
-                  refresh();
-                }}
+        <>
+          {showVisits ? (
+            <div className="patient-columns">
+              <section
+                id="my-visits"
+                tabIndex={-1}
+                className="scheduled-card"
+                aria-labelledby="visits-title"
               >
-                <RefreshCw size={16} aria-hidden /> Refresh
-              </Button>
-            </div>
-            {showOpenings && !moving && !data.visits.length && (
-              <p>No scheduled appointments.</p>
-            )}
-            {!moving && data.services && selected && (
-              <BookingOptions
-                services={data.services}
-                selected={selected}
-                disabled={saving || loading}
-                select={chooseOption}
-              />
-            )}
-            {!moving && service && selected?.mode === 'in_person' && (
-              <PracticePicker
-                key={patient.id + service.id}
-                clinic={patient.clinic}
-                service={service}
-                selected={selected}
-                doctorId={filter.doctorId}
-                doctorName={data.directory.get(filter.doctorId)?.name}
-                disabled={saving || loading}
-                select={chooseOption}
-                recheck={recheck}
-              />
-            )}
-            {!loading &&
-              !moving &&
-              filter.optionId &&
-              selected &&
-              filter.optionId !== selected.id && (
-                <Alert tone="warning">
-                  Your previous visit type is unavailable. Review the current options.
-                </Alert>
-              )}
-            {switchingOption && (
-              <span className="sr-only" role="status">
-                Loading appointments
-              </span>
-            )}
-            {showOpenings && earliest && !filter.offset && (
-              <div className="first-opening" inert={switchingOption}>
-                <div className="visit-doctor">
-                  <Portrait doctor={data.directory.get(earliest.doctorId)} />
-                  <div>
-                    <strong>Next available · {name(earliest)}</strong>
-                    <When item={earliest} />
-                  </div>
+                <div className="booking-line room-heading">
+                  <h2 id="visits-title" className="cf-heading">
+                    {next ? 'Next appointment' : 'My appointments'}
+                  </h2>
+                  <a className="room-link" href={roomUrl()}>
+                    Waiting room <ArrowRight size={16} aria-hidden />
+                  </a>
                 </div>
-                <Button
-                  variant="secondary"
-                  disabled={saving}
-                  onClick={(e) => select(earliest, e.currentTarget)}
-                >
-                  {choice?.id === earliest.id ? 'Selected' : 'Select earliest'}
-                </Button>
-              </div>
-            )}
-            {!moving && (
-              <details
-                className="clinician-picker"
-                open={expanded ?? hasVisits}
-                onToggle={(e) => setExpanded(e.currentTarget.open)}
-              >
-                <summary>
-                  <span id="clinician-title">Choose a clinician</span>
-                  <strong>
-                    {data.directory.get(filter.doctorId)?.name ?? 'Any available clinician'}
-                  </strong>
-                  <ChevronDown size={18} aria-hidden />
-                </summary>
-
-                <ChoiceGroup
-                  className="clinician-options"
-                  aria-labelledby="clinician-title"
-                  value={filter.doctorId || 'any'}
-                  disabled={saving}
-                  onValueChange={(id) => {
-                    setNotice(undefined);
-                    refresh(id === 'any' ? '' : id);
-                  }}
-                >
-                  <Choice value="any">
-                    <span className="clinician-avatar" aria-hidden>
-                      <UsersRound size={24} />
-                    </span>
-                    <span className="clinician-info">
-                      <strong>Any available clinician</strong>
-                      <span>See the earliest times across the clinic</span>
-                    </span>
-                  </Choice>
-                  {[...data.directory.values()].map((doctor) => {
-                    const opening =
-                      showOpenings &&
-                      !filter.offset &&
-                      data.slots.find(
-                        (slot) =>
-                          slot.doctorId === doctor.id &&
-                          !occupied.has(Date.parse(slot.startsAt)),
-                      );
-                    return (
-                      <Choice key={doctor.id} value={doctor.id}>
-                        <Clinician doctor={doctor} />
-                        <span className="doctor-opening">
-                          {opening ? (
-                            <When item={opening} />
-                          ) : filter.doctorId === doctor.id ? (
-                            'Selected'
-                          ) : (
-                            'View times'
-                          )}
-                        </span>
-                      </Choice>
-                    );
-                  })}
-                </ChoiceGroup>
-              </details>
-            )}
-            {!showOpenings ? (
-              <Skeleton label="Loading appointments" />
-            ) : (
-              <div className="opening-results" inert={switchingOption}>
-                {data.slots.length === 0 && (
-                  <div className="no-times">
-                    <Clock3 aria-hidden size={25} />
-                    <strong>No available times</strong>
-                    <p>
-                      {filter.offset
-                        ? 'Return to earlier times.'
-                        : moving
-                          ? 'Your appointment is still booked. Check back later for more times with this clinician.'
-                          : filter.doctorId
-                            ? 'Try another clinician or check back later.'
-                            : 'Try another visit type or check back later.'}
-                    </p>
-                  </div>
-                )}
-                {groups(data.slots).map((row) => {
-                  const first = row[0];
-                  const label = day.format(Date.parse(first.startsAt));
+                {!data.visits.length && <p>No scheduled appointments.</p>}
+                {data.visits.map((visit) => {
+                  const doctor = data.directory.get(visit.doctorId);
+                  const start = Date.parse(visit.startsAt);
                   return (
-                    <div key={first.id} className="opening-row">
-                      <h3>{label}</h3>
-                      <div className="opening-times">
-                        {row.map((slot) => {
-                          const start = Date.parse(slot.startsAt);
-                          const taken = occupied.has(start);
-                          return (
-                            <Toggle
-                              key={slot.id}
-                              pressed={choice?.id === slot.id}
-                              disabled={saving || taken}
-                              onClick={(e) =>
-                                select(
-                                  choice?.id === slot.id ? undefined : slot,
-                                  e.currentTarget,
-                                )
-                              }
-                            >
-                              <strong>
-                                {time.format(start)}
-                                {taken ? ' · Busy' : ''}
-                              </strong>
-                              <span>{name(slot)}</span>
-                              <span className="sr-only">
-                                {' '}
-                                on {label}
-                                {taken ? ', already booked' : ''}
-                              </span>
-                            </Toggle>
-                          );
-                        })}
+                    <div className="scheduled-visit" key={visit.id} data-next={visit === next}>
+                      <div>
+                        <time dateTime={visit.startsAt}>
+                          <strong>
+                            {day.format(start) === day.format(Date.now()) && 'Today, '}
+                            {time.format(start)}
+                          </strong>
+                          <span>{day.format(start)} · 30 minutes · Sydney time</span>
+                        </time>
+                        <VisitTerms terms={visit.terms} />
                       </div>
+                      <div className="visit-doctor">
+                        {doctor && <Clinician doctor={doctor} />}
+                      </div>
+                      <Reminder enabled={reminders} startsAt={visit.startsAt} />
+                      <div className="visit-actions">
+                        {visit.terms?.location ? (
+                          <Dialog
+                            trigger={
+                              <Button disabled={saving || loading}>Check in at practice</Button>
+                            }
+                            title={'Are you at ' + visit.terms.location.name + '?'}
+                            description="Check in only after you arrive. Your clinician will see you in the waiting room."
+                            confirm="Yes, I’m here"
+                            cancel="Not yet"
+                            onConfirm={() => void checkIn(visit)}
+                          >
+                            <VisitTerms terms={visit.terms} />
+                          </Dialog>
+                        ) : (
+                          <Button
+                            disabled={saving || loading}
+                            onClick={() => void checkIn(visit)}
+                          >
+                            Check in
+                          </Button>
+                        )}
+                        {Date.parse(visit.startsAt) > Date.now() && (
+                          <Button
+                            variant="secondary"
+                            disabled={saving || loading}
+                            onClick={() => changeMode(visit)}
+                          >
+                            <CalendarClock size={17} aria-hidden /> Reschedule
+                          </Button>
+                        )}
+                        <Dialog
+                          destructive
+                          trigger={
+                            <Button variant="ghost" disabled={saving || loading}>
+                              Cancel appointment
+                            </Button>
+                          }
+                          title="Cancel this appointment?"
+                          description="This will release the time for another patient."
+                          confirm="Yes, cancel appointment"
+                          cancel="Keep appointment"
+                          onConfirm={() => void submit({ cancel: visit })}
+                        >
+                          <div className="visit-details">
+                            <strong>{name(visit)}</strong>
+                            <When item={visit} />
+                          </div>
+                        </Dialog>
+                      </div>
+                      <PatientPreparation
+                        member={patient}
+                        visit={visit}
+                        recheck={recheck}
+                        disabled={saving || loading}
+                      />
                     </div>
                   );
                 })}
-                {(filter.offset > 0 || data.more) && (
-                  <div className="booking-line">
-                    <Button
-                      variant="ghost"
-                      disabled={saving || !filter.offset}
-                      onClick={() => refresh(filter.doctorId, filter.offset - pageSize)}
-                    >
-                      Earlier times
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      disabled={saving || !data.more || filter.offset + pageSize > 10000}
-                      onClick={() => refresh(filter.doctorId, filter.offset + pageSize)}
-                    >
-                      Later times
-                    </Button>
-                  </div>
-                )}
-                {data.slots.length > 0 && (
-                  <div className="booking-line booking-review" data-selected={!!choice}>
-                    <div aria-live="polite">
-                      {choice ? (
-                        <>
-                          <strong>{name(choice)}</strong>
-                          <When item={choice} />
-                        </>
-                      ) : (
-                        'Choose a time to continue'
-                      )}
+
+                <div className="booking-line past-title">
+                  <h2 className="cf-heading">Past visits</h2>
+                  <HistoryLink />
+                </div>
+                {historyFailed ? (
+                  <p>Visit history unavailable. Open visit history to try again.</p>
+                ) : recent?.length === 0 ? (
+                  <p>No completed visits yet.</p>
+                ) : (
+                  recent?.slice(0, 3).map((r) => (
+                    <div className="booking-line recent" key={r.id}>
+                      <div>
+                        <strong>{r.name}</strong>
+                        <div>
+                          {new Intl.DateTimeFormat('en-AU', {
+                            dateStyle: 'medium',
+                            timeZone: 'Australia/Sydney',
+                          }).format(new Date(r.startsAt))}
+                          {r.terms ? ' · ' + titles[r.terms.mode] : ''}
+                        </div>
+                      </div>
+                      <a
+                        className="room-link"
+                        href={
+                          root +
+                          '&view=book&doctorId=' +
+                          encodeURIComponent(r.doctorId) +
+                          (r.terms ? '&optionId=' + encodeURIComponent(r.terms.optionId) : '')
+                        }
+                      >
+                        Book again<span className="sr-only"> with {r.name}</span>
+                      </a>
                     </div>
-                    <Dialog
-                      open={reviewing && !!choice}
-                      onOpenChange={setReviewing}
-                      trigger={
-                        <Button ref={reviewButton} disabled={!choice || saving}>
-                          {moving ? 'Review change' : 'Review booking'}{' '}
-                          <ArrowRight size={17} aria-hidden />
-                        </Button>
-                      }
-                      title={moving ? 'Review your change' : 'Review your booking'}
-                      description={
-                        moving
-                          ? 'Your clinician stays the same. Confirming releases your current time.'
-                          : 'Book a 30-minute visit at ' +
-                            clinics[patient.clinic] +
-                            ' for ' +
-                            patient.name +
-                            '?'
-                      }
-                      confirm={moving ? 'Confirm reschedule' : 'Confirm booking'}
-                      cancel="Change selection"
-                      onConfirm={() => {
-                        if (choice)
-                          void submit(
-                            moving
-                              ? { move: moving, to: choice }
-                              : { book: choice, option: selected },
-                          );
+                  ))
+                )}
+              </section>
+              <aside className="patient-summary visit-tools">
+                <h2 className="cf-heading">
+                  {patient.notifications ? 'Visit reminders' : 'Plan a visit'}
+                </h2>
+                {patient.notifications && (
+                  <>
+                    <p>
+                      {reminders === undefined
+                        ? 'Check your notification preferences.'
+                        : reminders
+                          ? 'Reminders are on for 24 hours and 15 minutes before a visit.'
+                          : 'Reminders are off. Booking changes still appear in Notifications.'}
+                    </p>
+                    <a href={root + '&view=notifications'} className="room-link">
+                      <Bell aria-hidden size={17} /> Notifications and settings
+                    </a>
+                  </>
+                )}
+                <a className="book-more" href={root + '&view=book'}>
+                  Book another visit <ArrowRight size={18} aria-hidden />
+                </a>
+              </aside>
+            </div>
+          ) : (
+            <section
+              id="book-title"
+              className="patient-columns opening-card"
+              aria-label={moving ? 'Choose a new time' : 'Choose a time'}
+              onKeyDown={(e) => {
+                if (
+                  e.key === 'Tab' &&
+                  !e.shiftKey &&
+                  choice &&
+                  e.target === selectedButton.current &&
+                  reviewButton.current
+                ) {
+                  e.preventDefault();
+                  reviewButton.current.focus();
+                }
+              }}
+            >
+              <div className="calendar-column">
+                {!moving && data.services && selected && (
+                  <BookingOptions
+                    services={data.services}
+                    selected={selected}
+                    disabled={saving || loading}
+                    select={chooseOption}
+                  />
+                )}
+                {!moving && service && selected?.mode === 'in_person' && (
+                  <PracticePicker
+                    key={patient.id + service.id}
+                    clinic={patient.clinic}
+                    service={service}
+                    selected={selected}
+                    doctorId={filter.doctorId}
+                    doctorName={data.directory.get(filter.doctorId)?.name}
+                    disabled={saving || loading}
+                    select={chooseOption}
+                    recheck={recheck}
+                  />
+                )}
+                {!loading &&
+                  !moving &&
+                  filter.optionId &&
+                  selected &&
+                  filter.optionId !== selected.id && (
+                    <Alert tone="warning">
+                      Your previous visit type is unavailable. Review the current options.
+                    </Alert>
+                  )}
+
+                <div className="booking-line schedule-options">
+                  {!moving ? (
+                    <div className="search-mode" role="group" aria-label="Find a visit">
+                      <button
+                        type="button"
+                        aria-pressed={!byDoctor}
+                        disabled={loading || saving}
+                        onClick={() => group(false)}
+                      >
+                        <Clock3 size={16} aria-hidden />
+                        By time
+                      </button>
+                      <button
+                        type="button"
+                        aria-pressed={byDoctor}
+                        disabled={loading || saving}
+                        onClick={() => {
+                          if (!byDoctor) group(true);
+                        }}
+                      >
+                        <UserRound size={16} aria-hidden />
+                        By clinician
+                      </button>
+                    </div>
+                  ) : (
+                    <strong>Choose a new time</strong>
+                  )}
+                  <div className="zone">
+                    Sydney time
+                    {start
+                      ? ' · ' + zoneName(Date.parse((choice ?? earliest ?? start).startsAt))
+                      : ''}
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-label="Refresh"
+                      disabled={loading || saving}
+                      onClick={() => {
+                        setNotice(undefined);
+                        refresh();
                       }}
                     >
-                      {choice && (
-                        <div className="visit-details">
-                          <strong>{name(choice)}</strong>
-                          {moving ? (
-                            <VisitTerms terms={moving.terms} />
+                      <RefreshCw size={15} aria-hidden />
+                    </Button>
+                  </div>
+                </div>
+                {switchingOption && (
+                  <span className="sr-only" role="status">
+                    Loading appointments
+                  </span>
+                )}
+                {browsing ? (
+                  <Clinicians
+                    doctors={data.directory}
+                    recent={new Set(recent?.map((r) => r.doctorId))}
+                    openings={filter.offset ? [] : available}
+                    choose={(id) => {
+                      setNotice(undefined);
+                      refresh(id);
+                    }}
+                    disabled={saving || loading}
+                  />
+                ) : (
+                  <>
+                    {byDoctor && !moving && (
+                      <div className="booking-line chosen-clinician">
+                        <div className="visit-doctor">
+                          {practitioner ? (
+                            <Clinician doctor={practitioner} />
                           ) : (
-                            selected &&
-                            service && (
-                              <div className="visit-terms">
-                                <strong>{service.name}</strong> · {titles[selected.mode]}
-                                {selected.mode === 'in_person' && (
-                                  <p>
-                                    {selected.location.name} · {selected.location.address}
-                                  </p>
-                                )}
-                                <p>{fee(service.feeCents)} · Pay after your visit</p>
-                              </div>
-                            )
-                          )}
-                          {moving ? (
-                            <div className="move-comparison">
-                              <div>
-                                <span>Current time</span>
-                                <When item={moving} />
-                              </div>
-                              <div>
-                                <span>New time</span>
-                                <When item={choice} />
-                              </div>
-                            </div>
-                          ) : (
-                            <When item={choice} />
+                            <span>Selected clinician</span>
                           )}
                         </div>
-                      )}
-                    </Dialog>
-                  </div>
+                        <Button
+                          variant="ghost"
+                          onClick={() => group(true)}
+                          disabled={loading || saving}
+                        >
+                          Change clinician
+                        </Button>
+                      </div>
+                    )}
+                    {!showOpenings ? (
+                      <Skeleton label="Loading appointments" />
+                    ) : (
+                      <div className="opening-results" inert={switchingOption}>
+                        {data.slots.length === 0 && (
+                          <div className="no-times">
+                            <Clock3 aria-hidden size={25} />
+                            <strong>No available times</strong>
+                            <p>
+                              {filter.offset
+                                ? 'Return to earlier times.'
+                                : moving
+                                  ? 'Your appointment is still booked. Check back later for more times with this clinician.'
+                                  : filter.doctorId
+                                    ? 'Try another clinician or check back later.'
+                                    : 'Try another visit type or check back later.'}
+                            </p>
+                          </div>
+                        )}
+
+                        {date !== undefined && data.slots.length > 0 && (
+                          <SlotCalendar
+                            firstOpening={firstOpening}
+                            date={date}
+                            slots={data.slots}
+                            available={available}
+                            occupied={occupied}
+                            doctors={data.directory}
+                            choice={choice}
+                            disabled={saving || loading}
+                            select={select}
+                            go={go}
+                            paged={!!filter.offset || data.more}
+                          />
+                        )}
+                        {(filter.offset > 0 || data.more) && (
+                          <div className="booking-line">
+                            <Button
+                              variant="ghost"
+                              disabled={saving || !filter.offset}
+                              onClick={() => refresh(filter.doctorId, filter.offset - pageSize)}
+                            >
+                              Earlier times
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              disabled={
+                                saving || !data.more || filter.offset + pageSize > 10000
+                              }
+                              onClick={() => refresh(filter.doctorId, filter.offset + pageSize)}
+                            >
+                              Later times
+                            </Button>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </>
                 )}
               </div>
-            )}
-          </section>
-        </div>
+              <aside
+                className="patient-summary booking-review"
+                aria-label="Visit summary"
+                inert={switchingOption}
+              >
+                <div className="summary-details" aria-live="polite">
+                  <h2 className="cf-heading">{moving ? 'New time' : 'Your visit'}</h2>
+                  <div className="summary-line">
+                    <Icon size={19} aria-hidden />
+                    <div>
+                      <strong>{mode ? titles[mode] + ' consultation' : 'Appointment'}</strong>
+                      <div>{title && title + ' · '}30 min</div>
+                    </div>
+                  </div>
+                  {site && (
+                    <div className="summary-line">
+                      <MapPin size={19} aria-hidden />
+                      <div>
+                        <strong>{site.name}</strong>
+                        <div>{site.address}</div>
+                      </div>
+                    </div>
+                  )}
+                  {!browsing && date !== undefined && (
+                    <div className="summary-line">
+                      <CalendarDays size={19} aria-hidden />
+                      <div>
+                        <strong>{dateLabel(date)}</strong>
+                        <div>
+                          {choice
+                            ? availableAt(choice) + ' ' + zoneName(Date.parse(choice.startsAt))
+                            : 'Choose a time'}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                  <div className="summary-line">
+                    <UserRound size={19} aria-hidden />
+                    <div>
+                      <strong>
+                        {practitioner?.name ??
+                          (browsing ? 'Choose a clinician' : 'Any clinician')}
+                      </strong>
+                      <div>
+                        {practitioner?.specialty ??
+                          (browsing
+                            ? 'View their next available times'
+                            : 'Select a time or browse by clinician')}
+                      </div>
+                    </div>
+                  </div>
+                  {cents !== undefined && (
+                    <div className="booking-line fee">
+                      <div>
+                        <strong>Visit fee</strong>Pay after your visit
+                      </div>
+                      <strong>{fee(cents)}</strong>
+                    </div>
+                  )}
+                </div>
+                <div className="compact-review" aria-live="polite">
+                  {choice ? (
+                    <>
+                      <strong>{name(choice)}</strong>
+                      <When item={choice} />
+                    </>
+                  ) : quick ? (
+                    <>
+                      <strong>Earliest · {availableAt(earliest)}</strong>
+                      <span>
+                        {name(earliest)} · {dateLabel(dayOf(earliest.startsAt))}
+                      </span>
+                    </>
+                  ) : (
+                    <strong>{browsing ? 'Choose a clinician' : 'Choose a time'}</strong>
+                  )}
+                  {cents !== undefined && <span> · {fee(cents)}</span>}
+                </div>
+                {quick ? (
+                  <Button
+                    className="first-opening"
+                    aria-label="Select earliest"
+                    disabled={saving || loading}
+                    onClick={() => {
+                      const slot = firstOpening.current;
+                      if (slot) {
+                        select(earliest, slot);
+                        slot.focus({ preventScroll: true });
+                      }
+                    }}
+                  >
+                    Select earliest<span aria-hidden> · {availableAt(earliest)}</span>
+                  </Button>
+                ) : (
+                  <Dialog
+                    open={reviewing && !!choice}
+                    onOpenChange={setReviewing}
+                    trigger={
+                      <Button ref={reviewButton} disabled={!choice || saving || loading}>
+                        {moving ? 'Review change' : 'Review booking'}{' '}
+                        <ArrowRight size={17} aria-hidden />
+                      </Button>
+                    }
+                    title={moving ? 'Review your change' : 'Review your booking'}
+                    description={
+                      moving
+                        ? 'Your clinician stays the same. Confirming releases your current time.'
+                        : 'Book a 30-minute visit at ' +
+                          clinics[patient.clinic] +
+                          ' for ' +
+                          patient.name +
+                          '?'
+                    }
+                    confirm={moving ? 'Confirm reschedule' : 'Confirm booking'}
+                    cancel="Change selection"
+                    onConfirm={() => {
+                      if (choice)
+                        void submit(
+                          moving
+                            ? { move: moving, to: choice }
+                            : { book: choice, option: selected },
+                        );
+                    }}
+                  >
+                    {choice && (
+                      <div className="visit-details">
+                        <strong>{name(choice)}</strong>
+                        <Reminder enabled={reminders} startsAt={choice.startsAt} />
+                        {moving ? (
+                          <VisitTerms terms={moving.terms} />
+                        ) : (
+                          selected &&
+                          service && (
+                            <div className="visit-terms">
+                              <strong>{service.name}</strong> · {titles[selected.mode]}
+                              {selected.mode === 'in_person' && (
+                                <p>
+                                  {selected.location.name} · {selected.location.address}
+                                </p>
+                              )}
+                              <p>{fee(service.feeCents)} · Pay after your visit</p>
+                            </div>
+                          )
+                        )}
+                        {moving ? (
+                          <div className="move-comparison">
+                            <div>
+                              <span>Current time</span>
+                              <When item={moving} />
+                            </div>
+                            <div>
+                              <span>New time</span>
+                              <When item={choice} />
+                            </div>
+                          </div>
+                        ) : (
+                          <When item={choice} />
+                        )}
+                      </div>
+                    )}
+                  </Dialog>
+                )}
+              </aside>
+            </section>
+          )}
+        </>
       )}
     </main>
   );

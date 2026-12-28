@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, Button, Skeleton } from '@careflow/ui';
+import { Alert, Button, Dialog, Skeleton } from '@careflow/ui';
 import {
   ArrowLeft,
   Bell,
@@ -10,9 +10,11 @@ import {
   Clock3,
   Mail,
   RefreshCw,
+  SlidersHorizontal,
 } from 'lucide-react';
 import { createApiClient, type components } from '@careflow/api-client';
 import type { Session } from './identity';
+import { PatientHeading } from './patient-heading';
 import './notifications.css';
 
 const api = createApiClient('patient');
@@ -28,11 +30,11 @@ const titles = {
 } as const;
 const mail = {
   off: 'Email off',
-  pending: 'Email pending',
-  sending: 'Capturing email',
-  captured: 'Email captured',
-  uncertain: 'Email unconfirmed',
-  skipped: 'Email skipped',
+  pending: 'Preparing email copy',
+  sending: 'Saving demo copy',
+  captured: 'Demo copy saved',
+  uncertain: 'Email copy unconfirmed',
+  skipped: 'Email copy skipped',
 };
 const stamp = new Intl.DateTimeFormat('en-AU', {
   day: 'numeric',
@@ -49,7 +51,7 @@ const visit = new Intl.DateTimeFormat('en-AU', {
 const headers = (member: Session) => ({ 'x-clinic': member.clinic });
 const size = 8;
 
-function useFeed({ member, checking, recheck }: Props, limit: number, offset: number) {
+export function useFeed({ member, checking, recheck }: Props, limit: number, offset: number) {
   const [feed, setFeed] = useState<Feed>();
   const [failed, setFailed] = useState(false);
   const active = useRef<AbortController | undefined>(undefined);
@@ -86,17 +88,23 @@ function useFeed({ member, checking, recheck }: Props, limit: number, offset: nu
   return { feed, failed, refresh };
 }
 
-export function NotificationLink(props: Props) {
-  const { feed } = useFeed(props, 1, 0);
-  const n = feed?.unread;
+export function NotificationLink({
+  clinic,
+  n,
+  current,
+}: {
+  clinic: Session['clinic'];
+  n?: number;
+  current: boolean;
+}) {
   return (
     <a
-      className="notice-link"
+      className="patient-bell"
+      aria-current={current ? 'page' : undefined}
       aria-label={n ? 'Notifications, ' + n + ' unread' : 'Notifications'}
-      href={'/patient?clinic=' + props.member.clinic + '&view=notifications'}
+      href={'/patient?clinic=' + clinic + '&view=notifications'}
     >
-      <Bell size={20} aria-hidden />
-      <span>Notifications</span>
+      <Bell size={22} aria-hidden />
       {!!n && <b>{n > 99 ? '99+' : n}</b>}
     </a>
   );
@@ -105,20 +113,31 @@ export function NotificationLink(props: Props) {
 function Options({
   value,
   save,
+  error,
+  open,
+  setOpen,
   busy,
 }: {
   value: Preferences;
+  error: string;
+  open: boolean;
+  setOpen: (v: boolean) => void;
   save: (p: Preferences) => void;
   busy: boolean;
 }) {
   const [draft, setDraft] = useState(value);
+  const [small, setSmall] = useState(() => window.matchMedia('(max-width: 800px)').matches);
+  useEffect(() => {
+    const media = window.matchMedia('(max-width: 800px)');
+    const resize = () => setSmall(media.matches);
+    media.addEventListener('change', resize);
+    return () => media.removeEventListener('change', resize);
+  }, []);
   const changed = value.email !== draft.email || value.reminders !== draft.reminders;
-  return (
-    <aside className="notice-options" aria-labelledby="notice-options">
-      <h2 className="cf-heading" id="notice-options">
-        Delivery settings
-      </h2>
-      <p>Confirmations, changes and cancellations always appear here.</p>
+  const description = 'Confirmations, changes and cancellations always appear here.';
+  const form = (
+    <div className="notice-options">
+      {small && error && <Alert tone="warning">{error}</Alert>}
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -138,7 +157,7 @@ function Options({
               <small>
                 {key === 'reminders'
                   ? '24 hours and 15 minutes before your visit.'
-                  : 'Captured in Mailpit for training. No email leaves this environment.'}
+                  : 'Copies stay in this demo. No email is sent.'}
               </small>
             </span>
           </label>
@@ -147,6 +166,35 @@ function Options({
           Save settings
         </Button>
       </form>
+    </div>
+  );
+  return small ? (
+    <Dialog
+      title="Delivery settings"
+      description={description}
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) {
+          setDraft(value);
+          setOpen(false);
+        } else setOpen(true);
+      }}
+      trigger={
+        <Button variant="ghost" className="settings-trigger">
+          <SlidersHorizontal size={16} aria-hidden />
+          Delivery settings
+        </Button>
+      }
+    >
+      {form}
+    </Dialog>
+  ) : (
+    <aside className="delivery-panel" aria-labelledby="notice-options">
+      <h2 id="notice-options" className="cf-heading">
+        Delivery settings
+      </h2>
+      <p>{description}</p>
+      {form}
     </aside>
   );
 }
@@ -155,6 +203,7 @@ export function Notifications(props: Props) {
   const { member, checking, recheck } = props;
   const [offset, setOffset] = useState(0);
   const { feed, failed, refresh } = useFeed(props, size, offset);
+  const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
@@ -169,7 +218,10 @@ export function Notifications(props: Props) {
       if (response.status === 409) {
         setError('Settings changed in another tab. Review the latest settings and try again.');
       } else if (!response.ok) throw Error();
-      else setMessage(success);
+      else {
+        setMessage(success);
+        setOpen(false);
+      }
       await refresh();
     } catch {
       setError('Could not confirm your change. Refresh and try again.');
@@ -180,11 +232,14 @@ export function Notifications(props: Props) {
   const signal = () => AbortSignal.timeout(8000);
   return (
     <main className="notice-centre">
-      <a className="room-link" href={'/patient?clinic=' + member.clinic}>
-        <ArrowLeft size={16} aria-hidden /> My appointments
-      </a>
+      <PatientHeading title="Notifications">
+        <p>Sydney time</p>
+      </PatientHeading>
       <div className="notice-top">
-        <h1 className="cf-title">Notifications</h1>
+        <a className="room-link" href={'/patient?clinic=' + member.clinic + '&view=visits'}>
+          <ArrowLeft size={16} aria-hidden /> My visits
+        </a>
+
         <Button variant="ghost" disabled={busy || checking} onClick={() => void refresh()}>
           <RefreshCw size={16} aria-hidden />
           Refresh
@@ -295,6 +350,9 @@ export function Notifications(props: Props) {
           </section>
           <Options
             key={feed.preferences.revision}
+            error={error}
+            open={open}
+            setOpen={setOpen}
             value={feed.preferences}
             busy={busy}
             save={(body) =>

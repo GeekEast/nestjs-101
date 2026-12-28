@@ -56,10 +56,13 @@ test('patient and clinician bookmarks open independent same-profile sessions', a
     await tab.getByLabel(label).fill(handle);
     await tab.getByLabel('Password', { exact: true }).fill('synthetic-only');
     await tab.getByRole('button', { name: 'Sign in', exact: true }).click();
-    await expect(tab.getByRole('button', { name: 'Sign out' })).toBeVisible();
+    await expect(
+      tab.getByRole('button', { name: tab === page ? /patient account/ : 'Sign out' }),
+    ).toBeVisible();
   }
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'Choose a time' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Book a visit' })).toBeVisible();
+  await page.getByRole('button', { name: /patient account/ }).click();
   await page.getByRole('button', { name: 'Sign out' }).click();
   await expect(page.getByLabel('Patient username')).toBeVisible();
   await staff.reload();
