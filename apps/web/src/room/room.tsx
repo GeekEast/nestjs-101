@@ -4,6 +4,7 @@ import { Alert, Badge, Button, Dialog, Skeleton } from '@careflow/ui';
 import { ArrowLeft, ArrowRight, RefreshCw } from 'lucide-react';
 import { currentPortal, clinicFromUrl, type Session } from '../patient/identity';
 import { BillingLink } from '../patient/billing';
+import { MedicalRecord } from '../record/record';
 import { RoomIntake } from '../visits/intake';
 import { HistoryLink, PrescriptionOutcome, SharedText } from '../visits/history';
 import { RoomMicrophone } from '../video/room-microphone';
@@ -51,6 +52,11 @@ export function RoomLink() {
         Waiting room <ArrowRight size={16} aria-hidden />
       </a>
       <HistoryLink />
+      {currentPortal === 'patient' && (
+        <a className="room-link" href={'/patient?clinic=' + clinicFromUrl() + '&view=health'}>
+          My health <ArrowRight size={16} aria-hidden />
+        </a>
+      )}
       {currentPortal === 'clinician' && (
         <a
           className="room-link"
@@ -586,7 +592,7 @@ export function WaitingRoom({
       draft.saved.summary !== draft.summary ||
       draft.saved.followUp !== draft.followUp);
   const saved = !!draft?.notes.trim() && !dirty;
-  if (checking && !active?.video && !active?.roomMic)
+  if (checking && !active?.video && !active?.roomMic && active?.phase !== 'in_progress')
     return (
       <main className="consultation-room">
         <Skeleton label="Checking your session" />
@@ -753,6 +759,14 @@ export function WaitingRoom({
             <ClinicalWorkspace
               key={active.arrivalId}
               entry={active}
+              record={
+                <MedicalRecord
+                  member={member}
+                  checking={checking}
+                  recheck={recheck}
+                  visit={active}
+                />
+              }
               identity={
                 <div className="clinical-identity">
                   <h1 className="cf-title">{active.name}</h1>

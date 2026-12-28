@@ -4,6 +4,7 @@ import { X } from 'lucide-react';
 import { Button } from './controls.js';
 
 type DialogProps = {
+  presentation?: 'panel' | 'full';
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
   trigger: ReactElement;
@@ -21,6 +22,7 @@ type DialogProps = {
 );
 
 export function Dialog({
+  presentation,
   open,
   onOpenChange,
   trigger,
@@ -39,8 +41,13 @@ export function Dialog({
         <Modal.Overlay className="fixed inset-0 z-40 bg-ink/50" />
         <Modal.Content
           className={
-            'fixed left-1/2 z-50 grid max-h-[90dvh] w-[min(92vw,28rem)] -translate-x-1/2 gap-5 overflow-auto rounded-panel bg-surface p-6 shadow-panel ' +
-            (onConfirm ? 'top-1/2 -translate-y-1/2' : 'top-[5dvh] content-start')
+            presentation
+              ? 'fixed inset-y-0 right-0 z-50 w-full overflow-auto bg-surface p-5 shadow-panel ' +
+                (presentation === 'panel'
+                  ? 'max-w-[39rem]'
+                  : 'sm:px-[max(2rem,calc((100vw-68rem)/2))]')
+              : 'fixed left-1/2 z-50 grid max-h-[90dvh] w-[min(92vw,28rem)] -translate-x-1/2 gap-5 overflow-auto rounded-panel bg-surface p-6 shadow-panel ' +
+                (onConfirm ? 'top-1/2 -translate-y-1/2' : 'top-[5dvh] content-start')
           }
         >
           <Modal.Title className="cf-heading pr-10">{title}</Modal.Title>

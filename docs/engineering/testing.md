@@ -27,6 +27,8 @@ In review, link the rule, failure case and evidence. If the implementation chang
 
 ## Running the checks
 
+For medical records, run `pnpm test:db` against disposable schemas. [Record tests](../../test/record.test.ts) exercise two clinics, active assignment, concurrent revisions, revocation and audit failure. The timeline projects published visit fields directly. The chart policy, notification replay protocol and outbox invariants are unchanged. Run `pnpm test:ui` for record focus, corrections and sharing controls.
+
 | Risk | Smallest useful check | Command |
 |---|---|---|
 | Domain transitions, credential configuration, DTO validation | Node tests with literal fixtures and controlled clocks | `pnpm test` |

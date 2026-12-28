@@ -46,6 +46,65 @@ async function mock(context) {
     const member = who === 'patient' ? patient : doctor;
     const send = (json, status = 200) => r.fulfill({ json, status });
     const path = url.pathname.split('/').pop();
+    if (url.pathname.startsWith('/api/medical-record')) {
+      if (state.expired) return send({}, 401);
+      const record = (state.record ??= {
+        clinic: 'north',
+        items: [],
+        recent: [],
+        shared: [],
+        allergyStatus: 'unknown',
+        allergyRevision: 0,
+        sharingRevision: 0,
+        sharing: false,
+        linked: false,
+      });
+      if (who === 'clinician' && req.method() === 'GET')
+        expect(url.searchParams.get('appointmentId')).toBe('visit');
+      if (path === 'medical-record') return state.recordDown ? send({}, 503) : send(record);
+      if (path === 'timeline') {
+        state.filters = Object.fromEntries(url.searchParams);
+        return send({
+          items: record.items.filter(
+            (row) => !state.filters.kind || state.filters.kind === row.kind,
+          ),
+          more: false,
+        });
+      }
+      const input = req.postDataJSON();
+      if (path === 'join' || path === 'sharing') {
+        expect(who).toBe('patient');
+        expect(input.clinic).toBe('south');
+        if (path === 'join') record.linked = true;
+        else {
+          expect(input.expectedRevision).toBe(record.sharingRevision++);
+          record.sharing = input.enabled;
+        }
+        return send({}, 201);
+      }
+      expect(who).toBe('clinician');
+      expect(input.appointmentId).toBe('visit');
+      if (path === 'allergy-review') {
+        expect(input.expectedRevision).toBe(record.allergyRevision++);
+        record.allergyStatus = input.status;
+        return send({}, 201);
+      }
+      if (path === 'entries') {
+        if (state.conflict) return send({}, 409);
+        const previous = record.items.find((row) => row.entryId === input.entryId);
+        expect(input.expectedRevision).toBe(previous?.revision ?? 0);
+        const row = {
+          ...input,
+          recordedAt: '2026-01-10T00:00:00Z',
+          author: doctor.name,
+          revision: input.expectedRevision + 1,
+        };
+        if (previous) Object.assign(previous, row);
+        else record.items.push(row);
+        if (input.kind === 'allergy') record.allergyStatus = 'recorded';
+        return send({}, 201);
+      }
+    }
     if (path === 'session' && state.expired) return send({}, 401);
     if (path === 'session')
       return send({ ...member, expiresAt: new Date(Date.now() + 900000).toISOString() });
@@ -489,6 +548,97 @@ test('one visit keeps its media, private edits and review across workspace layou
   await expect(page.getByText('Live transcript')).toHaveCount(0);
   await expect(notes).toHaveValue('Keep this private');
   expect(state.writes).toEqual([]);
+});
+
+test('patient record keeps the visit mounted, distinguishes unknown allergies and preserves stale corrections', async ({
+  page,
+  context,
+}, info) => {
+  const state = await mock(context);
+  state.phase = 'in_progress';
+  state.video = 'open';
+  await page.goto('/clinician?view=waiting');
+  const notes = page.getByLabel('Internal notes', { exact: true });
+  await notes.fill('My private draft');
+  const video = await page.locator('video[aria-label="Remote camera"]').elementHandle();
+  await expect(page.getByText('Allergies not yet reviewed')).toBeVisible();
+  await button(page, 'Patient record').click();
+  await button(page, 'Review allergies').click();
+  await button(page, 'Confirm no known allergies').click();
+  await expect(page.getByText('No known allergies at this clinic.')).toBeVisible();
+  await button(page, 'Add allergy').click();
+  await page.getByLabel('Allergen').fill('Latex');
+  await page.getByLabel('Reaction').fill('Rash');
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect(page.getByLabel('Reaction')).toHaveValue('Rash');
+  await page.getByLabel('Severity').selectOption('moderate');
+  await page.getByLabel('Verification').selectOption('confirmed');
+  await inspect(page, info, 'record-edit');
+  await button(page, 'Save allergy').click();
+  await button(page, 'Full record').click();
+  await expect(button(page, 'Review allergies')).toHaveCount(0);
+  await expect(page.getByText(/Moderate severity/)).toBeVisible();
+  await inspect(page, info, 'record-full');
+  await button(page, 'History of Latex').click();
+  await expect(page.getByText(/Revision 1/)).toBeVisible();
+  expect(state.filters.entryId).toBe(state.record.items[0].entryId);
+  await button(page, 'Timeline').click();
+  await page.getByLabel('Activity', { exact: true }).selectOption('medication');
+  await page.getByLabel('Period', { exact: true }).selectOption('30');
+  await page.getByLabel('Clinician', { exact: true }).fill('Chen');
+  await expect.poll(() => state.filters.clinician).toBe('Chen');
+  await expect(page.getByText('No matching activity.')).toBeVisible();
+  await button(page, 'Overview').click();
+  state.conflict = true;
+  await button(page, 'Edit Latex').click();
+  await page.getByLabel('Reaction').fill('Corrected reaction');
+  await page.getByLabel('Reason for change').fill('Updated history');
+  await button(page, 'Save allergy').click();
+  await expect(page.getByText(/This record changed/)).toBeVisible();
+  await expect(page.getByLabel('Reaction')).toHaveValue('Corrected reaction');
+  await button(page, 'Cancel').click();
+  await page.keyboard.press('Escape');
+  await expect(notes).toHaveValue('My private draft');
+  expect(await video.evaluate((element) => element.isConnected)).toBeTruthy();
+  await expect(page.getByText('Allergies · Latex')).toBeVisible();
+});
+
+test('my health keeps joining separate from sharing and revoking, including narrow screens', async ({
+  page,
+  context,
+}, info) => {
+  const state = await mock(context);
+  await page.setViewportSize({ width: 360, height: 810 });
+  state.recordDown = true;
+  await page.goto('/patient?clinic=north&view=health');
+  await expect(page.getByText('Record unavailable')).toBeVisible();
+  state.recordDown = false;
+  await button(page, 'Refresh record').click();
+  await expect(page.getByText('Allergies not yet reviewed')).toBeVisible();
+  await expect(button(page, 'Add allergy')).toHaveCount(0);
+  await inspect(page, info, 'my-health');
+  await button(page, 'Sharing').click();
+  const confirm = async (label) => {
+    await button(page, label).click();
+    await button(page.getByRole('dialog'), label).click();
+  };
+  await confirm('Join South clinic');
+  await expect(page.getByText('Sharing is off', { exact: true })).toBeVisible();
+  expect(state.record.sharing).toBe(false);
+  await confirm('Share with South clinic');
+  await expect(page.getByText('Sharing is on')).toBeVisible();
+  await inspect(page, info, 'my-sharing');
+  await confirm('Stop sharing');
+  await expect(page.getByText('Sharing stopped.')).toBeVisible();
+  expect(state.record.sharing).toBe(false);
+  expect(state.record.sharingRevision).toBe(2);
+  await button(page, 'Share with South clinic').click();
+  state.record.sharing = true;
+  state.record.sharingRevision++;
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(button(page, 'Stop sharing')).toBeVisible();
+  expect(state.record.sharingRevision).toBe(3);
 });
 
 test('stale edits retain the local text and prevent publication', async ({ page, context }) => {

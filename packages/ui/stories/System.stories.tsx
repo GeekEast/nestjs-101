@@ -20,6 +20,45 @@ import './stories.css';
 export default { title: 'CareFlow/System' } satisfies Meta;
 type Story = StoryObj;
 
+function RecordExample() {
+  const [expanded, setExpanded] = useState(false);
+  return (
+    <Page title="Patient record">
+      <Card>
+        <h2 className="cf-heading">River Demo</h2>
+        <Alert tone="danger">Allergies · Latex (reported)</Alert>
+        <Dialog
+          presentation={expanded ? 'full' : 'panel'}
+          title="River Demo"
+          description="Patient record · North clinic"
+          trigger={<Button variant="secondary">Patient record</Button>}
+        >
+          <div className="grid gap-4 py-4">
+            <Button variant="secondary" onClick={() => setExpanded((v) => !v)}>
+              {expanded ? 'Side panel' : 'Full record'}
+            </Button>
+            <h3 className="cf-heading">Latex</h3>
+            <p>Rash · Moderate severity</p>
+            <p>Reported by patient · Awaiting verification</p>
+            <Button variant="secondary">History of Latex</Button>
+          </div>
+        </Dialog>
+      </Card>
+      <Card>
+        <h2 className="cf-heading">Allergy review</h2>
+        <Alert tone="neutral">Allergies not yet reviewed</Alert>
+        <Alert tone="success">No known allergies at this clinic.</Alert>
+      </Card>
+      <Card>
+        <h2 className="cf-heading">Clinic access</h2>
+        <Badge>Sharing is off</Badge>
+        <p>Joining another clinic does not share your record.</p>
+      </Card>
+    </Page>
+  );
+}
+export const MedicalRecord: Story = { render: () => <RecordExample /> };
+
 export const NoteTemplates: Story = {
   render: () => (
     <Page title="Note templates">

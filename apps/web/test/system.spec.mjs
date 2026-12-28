@@ -35,6 +35,7 @@ for (const example of [
   'upcoming-visit',
   'waiting-room',
   'clinical-workspace',
+  'medical-record',
   'visit-history',
   'visit-preparation',
   'prescription-review',
@@ -47,6 +48,15 @@ for (const example of [
     );
     await expect(page.getByRole('main')).toBeVisible();
     await checkAccess(page, 'main');
+    if (example === 'medical-record') {
+      const trigger = page.getByRole('button', { name: 'Patient record' });
+      await trigger.press('Enter');
+      await checkAccess(page, '[role="dialog"]');
+      await page.getByRole('button', { name: 'Full record' }).click();
+      await expect(page.getByRole('button', { name: 'Side panel' })).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(trigger).toBeFocused();
+    }
     if (example === 'appointment-states') {
       const time = (name) => page.getByRole('button', { name, exact: true });
       await expect(time('10:00 am · Busy')).toBeDisabled();

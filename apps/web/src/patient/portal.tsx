@@ -19,6 +19,7 @@ import { Templates } from '../clinician/templates';
 import { ClinicianSchedule } from '../clinician/schedule';
 import { WaitingRoom } from '../room/room';
 import { VisitHistory } from '../visits/history';
+import { MedicalRecord } from '../record/record';
 import './portal.css';
 
 export function Portal({ clinician }: { clinician: boolean }) {
@@ -170,11 +171,13 @@ export function Portal({ clinician }: { clinician: boolean }) {
       ? WaitingRoom
       : view === 'history'
         ? VisitHistory
-        : view === 'templates' && practitioner
-          ? Templates
-          : view === 'billing' && patient
-            ? Billing
-            : undefined;
+        : view === 'health' && patient
+          ? MedicalRecord
+          : view === 'templates' && practitioner
+            ? Templates
+            : view === 'billing' && patient
+              ? Billing
+              : undefined;
   if (member && Page) {
     return (
       <div className="portal workspace">

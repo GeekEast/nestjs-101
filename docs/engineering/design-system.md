@@ -25,6 +25,8 @@ Keep clinic, scheduling, API and persistence concerns out of UI. Prefer existing
 
 ## Signed-in workspaces
 
+Use the [record story](http://127.0.0.1:6006/?path=/story/careflow-system--medical-record) to compare allergy states. Show unknown, reviewed negative and reported reactions in words. A record panel uses the shared dialog focus trap and can expand without remounting the consultation. Keep the patient page read-only except for membership and sharing. Require explicit confirmation for each of those actions.
+
 Both portals use the warm paper surface, plum actions and display headings. Use a clear rule between tasks and compact controls. Keep the signed-in identity, clinic and sign-out action visible. Use the existing portrait mapping only for reserved synthetic practitioners.
 
 - The [next appointment](http://127.0.0.1:6006/?path=/story/careflow-system--upcoming-visit) leads with Sydney time, clinician details and the two management actions. Separate new bookings from rescheduling. A clinician row may show an opening from the first page. A missing time in a paged response does not establish that the clinician has no availability.
