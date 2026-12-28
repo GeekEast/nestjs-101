@@ -1,6 +1,6 @@
-name: Bazel foundation
+name: Bazel builds
 
-# Runs beside Verify CareFlow. The pnpm build remains the release path.
+# One stable required check across the matrix, selective skips and graph audit.
 on:
   push:
     branches: [main]
@@ -123,9 +123,24 @@ jobs:
           case "$ASSET" in *.exe) mv "$ASSET" bazelisk.exe ;; *) mv "$ASSET" bazelisk && chmod +x bazelisk ;; esac
           pwd -W 2>/dev/null >> "$GITHUB_PATH" || pwd >> "$GITHUB_PATH"
         working-directory: ${{ runner.temp }}
+      - name: Restore Bazel actions from main
+        id: actions-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/careflow-bazel
+          key: careflow-actions-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.bazelversion', 'MODULE.bazel', 'MODULE.bazel.lock', 'pnpm-lock.yaml') }}-${{ github.sha }}
+          restore-keys: |
+            careflow-actions-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.bazelversion', 'MODULE.bazel', 'MODULE.bazel.lock', 'pnpm-lock.yaml') }}-
       # Runs before any pnpm install so host packages and dist output cannot help.
       - name: Build and test from a clean checkout
         run: bazelisk test --config=ci //apps/... //packages/...
+      - name: Exercise the release entry points without registry credentials
+        if: runner.os == 'Linux'
+        run: |
+          bazelisk run --config=ci //:api_image -- careflow-bazel:api
+          bazelisk run --config=ci //:web_image -- careflow-bazel:web
+          docker run --rm careflow-bazel:api -e "require('@careflow/contracts');require.resolve('./dist/src/main.js')"
+          docker run --rm --entrypoint sh careflow-bazel:web -c 'test -s /site/index.html'
       # Bazel keeps using its own Node.js. This one runs the repository scripts.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -143,9 +158,32 @@ jobs:
         run: |
           bazelisk clean
           bazelisk test --config=ci --nofetch --disk_cache= //apps/... //packages/...
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - name: Compare with the pnpm build on this platform
+      - name: Save actions only after a successful protected main build
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.actions-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/careflow-bazel
+          key: ${{ steps.actions-cache.outputs.cache-primary-key }}
+
+  gate:
+    name: bazel-gate
+    runs-on: ubuntu-latest
+    needs: [select, impact, bazel]
+    if: always()
+    timeout-minutes: 2
+    steps:
+      - name: Require every selected job
+        env:
+          SELECT: ${{ needs.select.result }}
+          IMPACT: ${{ needs.impact.result }}
+          BUILD: ${{ needs.bazel.result }}
+          SELECTED: ${{ needs.select.outputs.bazel }}
         run: |
-          pnpm install --frozen-lockfile --filter @careflow/contracts --filter @careflow/api-client --filter @careflow/ui --filter @careflow/api --filter @careflow/web
-          pnpm --filter @careflow/contracts --filter @careflow/api-client --filter @careflow/ui --filter @careflow/api --filter @careflow/web build
-          node scripts/bazel/compare.mjs
+          [[ "$SELECT" == success ]]
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            [[ "$IMPACT" == success ]]
+          fi
+          case "$SELECTED:$BUILD" in
+            true:success|false:skipped) exit 0 ;;
+            *) exit 1 ;;
+          esac

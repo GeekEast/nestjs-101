@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        check: [verify, offline]
+        check: [verify, offline, bazel-gate]
     # Mixed PRs always use the full workflows. Never shadow their required names.
     if: github.event.pull_request.changed_files == 1
     name: ${{ github.event.pull_request.changed_files == 1 && matrix.check || format('mixed-{0}', matrix.check) }}
@@ -36,6 +36,8 @@ jobs:
         run: |
           node scripts/platform/dev-promotion.mjs check
           node scripts/context/language.mjs --pr
+      # No compiler inputs changed. The check above verifies the single allowed
+      # record, actor, ancestry and immutable pin before satisfying bazel-gate.
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         if: matrix.check == 'verify'
       - name: Enforce context and run release tests

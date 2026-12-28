@@ -1,3 +1,14 @@
+FROM node:24.24.0-bookworm@sha256:94e2ee3f505eff24c7ce2b866a6df9285f9652c42c9beefd1070ec3effc13e1f AS compiler
+WORKDIR /src
+COPY scripts/bazel/install.sh /tmp/install.sh
+RUN bash /tmp/install.sh /usr/local/bin
+COPY . .
+RUN bazelisk --batch build --config=ci //:api_layer
+
+# Plain Docker and kind build the same target. bazel run supplies this stage directly.
+FROM scratch AS artifacts
+COPY --from=compiler /src/.bazel/bin/api.tar /layer.tar
+
 FROM node:24.24.0-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202 AS base
 WORKDIR /app
 
@@ -12,8 +23,8 @@ COPY packages/contracts/package.json packages/contracts/
 COPY test/package.json test/
 RUN npm install -g --ignore-scripts "$(node -p 'require("./package.json").packageManager')" \
     && pnpm install --frozen-lockfile --filter @careflow/api...
-COPY . .
-RUN pnpm --filter @careflow/api build \
+COPY --from=artifacts /layer.tar /tmp/layer.tar
+RUN tar -xf /tmp/layer.tar \
     && pnpm --filter @careflow/api --prod deploy /runtime \
     && cd /runtime && node -e "require('@careflow/contracts')"
 

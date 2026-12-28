@@ -1,6 +1,6 @@
 # Building with Bazel
 
-Bazel builds `packages/contracts`, `packages/api-client`, `packages/ui`, `apps/api` and `apps/web` beside the pnpm build. It runs their unit tests, type-checks the stories and bundles Web with Vite. pnpm remains the release path and the everyday command set. See [ADR 0025](../decisions/0025-bazel-foundation.md) for the reasons and the [learning lab](../labs/bazel.md) for concepts and experiments.
+Bazel compiles both release layers and their workspace dependencies. pnpm owns dependency resolution, local development, Storybook and integration and browser tests. See [ADR 0049](../decisions/0049-bazel-release.md), [ADR 0025](../decisions/0025-bazel-foundation.md) for the reasons and the [learning lab](../labs/bazel.md) for concepts and experiments.
 
 ```mermaid
 flowchart LR
@@ -13,10 +13,12 @@ flowchart LR
   T --> Out[.bazel/bin]
   T --> Tests[unit tests]
   Src --> P[pnpm build]
-  P --> Dist[dist]
+  P --> Dist[Local dist]
   Out --> C{compare.mjs}
   Dist --> C
-  Dist --> Rel[Release images]
+  Out --> Layers[API and Web layer targets]
+  Layers --> Kit[BuildKit]
+  Kit --> Rel[Release images]
 ```
 
 ## Setup
@@ -30,6 +32,23 @@ bazelisk test //apps/... //packages/...
 ```
 
 This builds every migrated package and runs its tests. Use `bazelisk build //packages/contracts:contracts` for one target. Outputs appear under `.bazel/bin/<workspace>/dist`. Integration tests that need PostgreSQL or SQS, the Storybook build and the browser tests still run through pnpm. The first run needs network access. Put personal flags in `user.bazelrc`, which Git ignores.
+
+## Build release images
+
+On a Linux amd64 host with Docker BuildKit, run from the root:
+
+```sh
+bazelisk run --config=ci //:api_image -- careflow:trial
+bazelisk run --config=ci //:web_image -- careflow-web:trial
+```
+
+Each target passes only its tar via the named `artifacts` build context. The API uses pnpm to install and lay out production dependencies, including native modules. It does not run the pnpm compiler. BuildKit packages the final image locally. Registry login and promotion remain separate.
+
+On Windows with Linux containers or in the unprivileged Preview builder, use `docker build -t careflow:trial .` and `docker build -f apps/web/Dockerfile -t careflow-web:trial .`. Without the named context each Dockerfile builds the same `//:api_layer` or `//:web_layer` in its own compiler stage. Only allowlisted inputs are sent. The compiler needs network access for its first fetch. Offline CI covers compilation after fetching, not a cold image build.
+
+GitHub Actions restores the disk cache by OS, architecture and locked inputs. A new commit can reuse the latest matching archive. Only main pushes save successful builds. Inspect the restore log and Bazel action hit counts separately. To troubleshoot an invalid archive, change the cache namespace in both workflows and rebuild. A cache miss changes build time only. No remote executor is configured.
+
+The Linux and Windows jobs feed one required `bazel-gate`. The path planner and PR impact audit are mandatory on source PRs. A selected build cannot silently skip a platform. For the optional comparison, run the Bazel tests, `pnpm install --frozen-lockfile`, `pnpm build` and `node scripts/bazel/compare.mjs` on the same machine.
 
 ## Where each fact lives
 
@@ -59,7 +78,7 @@ This builds every migrated package and runs its tests. Use `bazelisk build //pac
 - Turn incremental state off in type-check targets with `args`. The rule does not declare that file when nothing is emitted, so Windows keeps it and can repeat old errors.
 - Declare configuration that a tool finds by itself. Vite reads the tsconfig chain for JSX, so `apps/web` lists it for the bundle as well as the type check. The offline step checks this in the execution log.
 - Never read `dist` or a host `node_modules`. Do not wrap a pnpm script in a `genrule`.
-- Add each migrated workspace to `scripts/bazel/compare.mjs` and to the pnpm step in the workflow. Give a library a small consumer. List files that a container or worker starts directly. Add each compile and test target to `scripts/bazel/executed.mjs`, so a target that disappears fails the offline step. The API runs with production dependencies laid out as in its image.
+- Add each migrated workspace to `scripts/bazel/compare.mjs` for manual comparisons. Give a library a small consumer. List files that a container or worker starts directly. Add each compile and test target to `scripts/bazel/executed.mjs`, so a target that disappears fails the offline step. The API runs with production dependencies laid out as in its image.
 - When a workspace starts to depend on another, update the path rules in [`scripts/ci/plan.mjs`](../../scripts/ci/plan.mjs). The `impact` job fails until they cover the new edge. See [checks selected in CI](testing.md#checks-selected-in-ci).
 - Build `//apps/... //packages/...` for now. `//...` fails until every workspace package linked at the root has a Bazel package target.
 
@@ -72,9 +91,9 @@ To change Node.js, update `package.json` as [CONTRIBUTING](../../CONTRIBUTING.md
 - **Host paths leak into Windows actions.** The action environment contains the Git for Windows location. A different location changes the action key and misses the cache.
 - **Windows skips option validation.** The rule compares `dist\tsconfig.tsbuildinfo` with `dist/tsconfig.tsbuildinfo` and fails. Linux CI validates the same targets. Remove the `select` when upstream handles separators. `//packages/api-client:usage` skips validation everywhere, because the rule cannot match an `outDir` inherited by a nested tsconfig. That target emits nothing.
 - **Bootstrap trust.** Bazelisk downloads Bazel over HTTPS. The repository pins the version, not the Bazel binary hash. The Node.js hashes were recorded from nodejs.org on first use.
-- **Reproducibility is only partly tested.** CI proves parity with pnpm on each platform separately. It does not compare Linux output with Windows output. `tsconfig.tsbuildinfo` differs because it records compiler paths. It is never imported.
+- **Reproducibility is only partly tested.** The optional lab compares with pnpm on one platform. It does not compare Linux output with Windows output. `tsconfig.tsbuildinfo` differs because it records compiler paths. It is never imported.
 - **API tests compile with the application.** Both belong to one TypeScript program, so editing a test compiles the API again. Splitting them needs a tsconfig change.
-- **Vite needs a sandbox plugin.** Vite 8 resolves files in native code that follows sandbox links back to the real output tree. `apps/web/vite.bazel.mjs` maps those paths into the sandbox and changes nothing else. Release builds do not use it. Remove it when [the upstream issue](https://github.com/aspect-build/rules_js/issues/2888) is fixed. The parity check compares the bundle with pnpm byte for byte.
+- **Vite needs a sandbox plugin.** Vite 8 resolves files in native code that follows sandbox links back to the real output tree. `apps/web/vite.bazel.mjs` maps those paths into the sandbox and changes nothing else. Release builds use this adapter too. Remove it when [the upstream issue](https://github.com/aspect-build/rules_js/issues/2888) is fixed. The optional parity check compares the bundle with pnpm byte for byte.
 - **Telemetry.** `rules_ts` includes a vendor usage reporter that is on by default. `.bazelrc` turns it off and a test checks the line.
 
 ## Troubleshooting
@@ -97,6 +116,4 @@ The disk cache lives in `~/.cache/careflow-bazel` and has no size limit. Delete 
 
 ## Rollback
 
-1. Revert the Bazel PR. The pnpm build, images and deployments do not use any of its files.
-2. Run `bazelisk clean --expunge` before removing the files, then delete `~/.cache/careflow-bazel`.
-3. Mark ADR 0025 Superseded with a replacement decision.
+Restore the previous digest and matching revision through a single-record PR for the affected component. Confirm `pnpm dev:release` matches both pins. If a build regression requires reverting the workflows, keep the required gate and its focused promotion check available until a replacement has passed. Reverting an image pin does not roll back a database migration.
