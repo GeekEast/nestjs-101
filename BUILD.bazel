@@ -1,3 +1,4 @@
+load("@aspect_rules_js//js:defs.bzl", "js_binary")
 load("@aspect_rules_ts//ts:defs.bzl", "ts_config")
 load("@npm//:defs.bzl", "npm_link_all_packages")
 
@@ -11,3 +12,32 @@ ts_config(
         "//packages:__subpackages__",
     ],
 )
+
+# Only runtime files enter the application layer. GNU tar runs on Linux image builders.
+# Keep Docker access outside the action graph and the shared cache.
+genrule(
+    name = "api_layer",
+    srcs = ["//apps/api:api", "//packages/contracts:contracts"],
+    outs = ["api.tar"],
+    cmd = "tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner --mode=u+rwX,go+rX,go-w -chf $@ -C $(BINDIR) apps/api/dist/src packages/contracts/dist/src",
+    tags = ["manual"],
+)
+
+genrule(
+    name = "web_layer",
+    srcs = ["//apps/web:web"],
+    outs = ["web.tar"],
+    cmd = "tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner --mode=u+rwX,go+rX,go-w -chf $@ -C $(BINDIR)/apps/web/dist .",
+    tags = ["manual"],
+)
+
+[
+    js_binary(
+        name = component + "_image",
+        entry_point = "scripts/bazel/image.mjs",
+        data = [":" + component + "_layer"],
+        fixed_args = [component],
+        tags = ["manual"],
+    )
+    for component in ["api", "web"]
+]

@@ -81,11 +81,12 @@ ts_project(
         "null",
     ],
     srcs = glob([
-        ".storybook/*.ts",
         "src/**/*.ts",
         "src/**/*.tsx",
+    ]) + glob([
+        ".storybook/*.ts",
         "stories/**/*.tsx",
-    ]),
+    ], allow_empty = True),  # Absent in the isolated Web image context.
     incremental = True,
     no_emit = True,
     out_dir = "dist",

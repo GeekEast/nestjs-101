@@ -4,6 +4,14 @@ on:
   push:
     branches: [main]
     paths:
+      - 'BUILD.bazel'
+      - 'MODULE.bazel'
+      - 'MODULE.bazel.lock'
+      - 'REPO.bazel'
+      - '.bazelrc'
+      - '.bazelversion'
+      - 'scripts/bazel/install.sh'
+      - 'scripts/bazel/image.mjs'
       - 'apps/web/**'
       - 'packages/api-client/**'
       - 'packages/ui/**'

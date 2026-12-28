@@ -10,3 +10,13 @@
 !packages/contracts/tsconfig.json
 !packages/contracts/src/**
 !test/package.json
+!.bazelrc
+!.bazelversion
+!BUILD.bazel
+!MODULE.bazel
+!MODULE.bazel.lock
+!REPO.bazel
+!scripts/bazel/install.sh
+!scripts/bazel/image.mjs
+!apps/api/BUILD.bazel
+!packages/contracts/BUILD.bazel

@@ -100,7 +100,7 @@ async function promote() {
     if (!result || result.status !== 'completed') continue;
     assert.equal(result.conclusion, 'success');
     const jobs = api('actions/runs/' + result.id + '/jobs').jobs;
-    for (const name of ['verify', 'offline'])
+    for (const name of ['verify', 'offline', 'bazel-gate'])
       assert.ok(jobs.some((j) => j.name === name && j.conclusion === 'success'));
     check();
     const merged = api(
