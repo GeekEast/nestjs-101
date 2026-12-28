@@ -1,3 +1,4 @@
+import { MedicalRecords1780000000020 } from './medical-records';
 import { Column, Entity, MigrationInterface, PrimaryColumn, QueryRunner } from 'typeorm';
 import type { BookingTerms, Clinic } from '@careflow/contracts';
 import type { Role, Status, Appointment, Chart } from '../appointments/domain';
@@ -553,6 +554,7 @@ export function databaseOptions(url: string) {
       PersonalTemplates1780000000017,
       TemplateInstructions1780000000018,
       ClinicianTemplateDefaults1780000000019,
+      MedicalRecords1780000000020,
     ],
     poolSize: 5,
     connectTimeoutMS: 3000,

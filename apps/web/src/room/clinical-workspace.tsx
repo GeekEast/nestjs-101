@@ -31,6 +31,7 @@ const panels = [
 interface WorkspaceProps {
   entry: Entry;
   identity: ReactNode;
+  record: ReactNode;
   media: ReactNode;
   consent: ReactNode;
   intake: ReactNode;
@@ -48,6 +49,7 @@ interface WorkspaceProps {
 export function ClinicalWorkspace({
   entry,
   identity,
+  record,
   media,
   consent,
   intake,
@@ -98,6 +100,7 @@ export function ClinicalWorkspace({
           )}
         </div>
       </div>
+      {record}
       <div className="clinical-grid">
         <div className="clinical-encounter">
           {media}

@@ -4,6 +4,10 @@ Use these terms in discussions, DTOs and reviews. [The ontology](ontology.md) re
 
 | Term | Meaning in this lab | Code or storage |
 |---|---|---|
+| Patient account | The original patient member anchors one credential. Joining another clinic creates a separate local member explicitly. | `medical_records.account_id` |
+| Medical record | Longitudinal history for one patient membership at one clinic, including completed summaries and versioned clinical entries. | `medical_records`, `medical_record_revisions` |
+| Allergy review | Unknown until a clinician records a positive entry or explicitly confirms no known allergies. Retiring the last active allergy returns to unknown. | `allergy_status` |
+| Record sharing | Revocable, directional permission to read active confirmed entries during treatment at the other clinic. Independent of audio and AI consent. | `sharing`, `sharing_revision` |
 | Organization | Healthcare tenant. The existing clinic key identifies it. One organization can operate several physical sites and offer remote care. | `organizations.clinic` |
 | Location | One physical site with an address and local time zone. Its ID is scoped to an organization. | `locations` |
 | Healthcare service | What the patient seeks. General consultation is the initial half-hour service. | `healthcare_services` |
