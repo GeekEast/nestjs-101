@@ -77,6 +77,17 @@ This simulation never issues a prescription. There is no medication, dose or pha
 3. **Add to internal notes** only after reviewing. Confirm the separate patient summary is unchanged. When another statement arrives, **Review new speech** starts after the last added range. Save the private notes explicitly. The cursor is local to this session and does not guarantee every statement was included.
 4. In the Web tests, check the rolling-window warning and expired review. Withdrawing consent must remove the review and draft, including when another panel is open. Never copy raw speech into an issue or log.
 
+## Patient medical record
+
+1. Create a synthetic patient in North clinic. Open **My health** from appointments. Expect an unreviewed allergy status. Sign into the clinician portal separately and start an assigned consultation.
+2. Type an unsaved internal note and open **Patient record**. Add a fictional allergy with a reaction. Mark it reported. Save, expand **Full record** and close. The allergy strip updates and the note stays in place. A saved entry is already visible to the patient.
+3. Reopen and edit the entry. Confirm it, giving a reason. Check both revisions using the history control. Record a condition and medicine. Stop the medicine in a later revision. Filter **Timeline** by activity, time and clinician.
+4. Complete the visit with a public summary. Start a second consultation at this clinic with another clinician. Verify the earlier summary and current entries appear without the original private note. The previous clinician no longer has record access through the completed visit.
+5. In **My health → Sharing**, join South clinic. Sign in there with the original credentials. The new record starts empty. If the username already exists, use a fresh synthetic account. Never merge by name.
+6. Grant access from North. During a South consultation, use **Refresh record** to see confirmed active entries in a read-only section. Check that previous visits, stopped medicines and unverified entries stay private. Stop sharing from North and refresh again. The shared section disappears.
+
+Do not place real clinical data in these exercises. An empty list, a failed request and an explicit negative allergy review must remain distinct.
+
 ## Prepare for a visit
 
 1. Book a synthetic visit. Choose **Prepare for your visit** and save a draft. Reload, continue editing and share it. Only **Reason for visit** is required to share. Check-in also works without preparation.

@@ -4,6 +4,7 @@ import { CqrsModule } from '@nestjs/cqrs';
 import { JwtModule } from '@nestjs/jwt';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AccessGuard, Identity } from './access/access';
+import { MedicalRecordsModule } from './medical-records/module';
 import { Availability, AvailabilityController } from './availability';
 import { AuthController } from './access/auth.controller';
 import { Catalogue } from './catalogue';
@@ -96,6 +97,7 @@ export class AppModule {
           ? [
               {
                 module: CareModule,
+                imports: [MedicalRecordsModule],
                 providers: [
                   { provide: SETTINGS, useValue: config },
                   {

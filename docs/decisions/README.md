@@ -53,3 +53,4 @@ Keep accepted history. Record a replacement in a new [decision](template.md) and
 | 0045 | [Keep note formats private to the clinician and resolve revisions on the server](0045-personal-note-templates.md) | Accepted |
 | 0046 | [View Dev reconciliation through a private read-only Argo CD server](0046-private-argocd-dashboard.md) | Accepted |
 | 0047 | [Review bounded speech before drafting a clinical note](0047-transcript-review.md) | Accepted |
+| 0048 | [Link patient memberships and scope the longitudinal record to a clinic](0048-medical-records.md) | Proposed |

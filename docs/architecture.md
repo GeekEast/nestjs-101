@@ -35,6 +35,23 @@ The [portal](runbooks/web-delivery.md#patient-identity) uses the existing protec
 
 JWT clients keep their existing endpoints. A bearer token alone cannot restore a browser session. Sign-out revokes the current digest before clearing the cookie. A failed request hides the account and offers a retry. Cross-tab notifications contain no identity and only trigger a fresh server check. Browser timers support presentation. PostgreSQL decides expiry. See [replica tests](../test/cloud.test.ts).
 
+## Returning patients
+
+The [record module](../apps/api/src/medical-records) runs in the API. The UI sends an appointment ID for a clinician. The service derives the patient from that locked appointment. A patient session supplies its own membership. No endpoint accepts an arbitrary patient lookup.
+
+```mermaid
+flowchart LR
+  Encounter[Assigned active consultation] --> Access[Record access]
+  Patient[Patient session] --> Access
+  Access --> Local[Clinic member and record]
+  Local --> History[Entry revisions and published summaries]
+  Local --> Consent{Other clinic grants access?}
+  Consent -->|Treating clinician only| Facts[Confirmed active entries]
+  Access --> Audit[Transaction audit]
+```
+
+Reads and changes fail closed if audit fails. The clinician overview refreshes every 15 seconds while visible. A revocation blocks subsequent reads at the source. It cannot retract an earlier response. Clinical data stays out of messages, logs and AI prompts. Keep the [existing chart guard](decisions/0024-visit-summary.md) independent of [record access](decisions/0048-medical-records.md).
+
 ## Keep scheduling in one consistency boundary
 
 ```mermaid
