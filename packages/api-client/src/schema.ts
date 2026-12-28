@@ -576,6 +576,86 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/note-templates': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['TemplatesController_list'];
+    put?: never;
+    post: operations['TemplatesController_create'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/note-templates/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put: operations['TemplatesController_update'];
+    post?: never;
+    delete: operations['TemplatesController_remove'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/note-templates/default': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['TemplatesController_preferred'];
+    put: operations['TemplatesController_setDefault'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/note-templates/library': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['TemplatesController_system'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/note-templates/sample': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['TemplatesController_sample'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/patients': {
     parameters: {
       query?: never;
@@ -883,6 +963,15 @@ export interface components {
       reason: string;
       symptoms: string;
     };
+    LibraryTemplate: {
+      /** @description Reusable text with optional [drafting hints]. */
+      body: string;
+      globalInstructions?: string;
+      id: string;
+      /** @enum {string} */
+      missing?: 'document' | 'omit' | 'blank';
+      title: string;
+    };
     LoginView: {
       claims: string[];
       /** @enum {string} */
@@ -897,6 +986,7 @@ export interface components {
       slotId: string;
     };
     NoteDraft: {
+      content?: string;
       sections: components['schemas']['DraftSection'][];
       title: string;
     };
@@ -953,6 +1043,20 @@ export interface components {
     Payment: {
       /** @enum {string} */
       channel: 'card' | 'medicare';
+    };
+    PersonalTemplate: {
+      /** @description Reusable text with optional [drafting hints]. */
+      body: string;
+      globalInstructions?: string;
+      /**
+       * Format: uuid
+       * @description Opaque revision identifier. Replaced on every edit.
+       */
+      id: string;
+      /** @enum {string} */
+      missing?: 'document' | 'omit' | 'blank';
+      revision: number;
+      title: string;
     };
     PracticeView: {
       /** Format: date-time */
@@ -1023,6 +1127,7 @@ export interface components {
       arrivalId: string;
       /** Format: date-time */
       arrivedAt: string;
+      defaultTemplateId?: string;
       /** Format: uuid */
       id: string;
       intakeRevision?: number;
@@ -1074,6 +1179,21 @@ export interface components {
       speaker: 'room';
       text: string;
       voice?: string;
+    };
+    SampleRequest: {
+      /** @description Reusable text with optional [drafting hints]. */
+      body: string;
+      globalInstructions?: string;
+      /** @enum {string} */
+      missing?: 'document' | 'omit' | 'blank';
+      /** @enum {string} */
+      session: 'follow-up' | 'brief' | 'therapy';
+      title: string;
+    };
+    SampleResult: {
+      content: string;
+      missingCount: number;
+      transcript: string[];
     };
     SaveIntake: {
       /** @enum {string} */
@@ -1129,8 +1249,23 @@ export interface components {
       revision: number;
       symptoms: string;
     };
+    TemplateDefault: {
+      /** @example soap-v1 */
+      templateId: string;
+    };
+    TemplateDefinition: {
+      /** @description Reusable text with optional [drafting hints]. */
+      body: string;
+      globalInstructions?: string;
+      /** @enum {string} */
+      missing?: 'document' | 'omit' | 'blank';
+      title: string;
+    };
     TemplateOption: {
+      fields?: number;
       id: string;
+      outline?: string;
+      system?: boolean;
       title: string;
     };
     TermsView: {
@@ -2299,6 +2434,208 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+    };
+  };
+  TemplatesController_list: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
+        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-clinic'?: 'north' | 'south';
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PersonalTemplate'][];
+        };
+      };
+    };
+  };
+  TemplatesController_create: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
+        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-clinic'?: 'north' | 'south';
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['TemplateDefinition'];
+      };
+    };
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PersonalTemplate'];
+        };
+      };
+    };
+  };
+  TemplatesController_update: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
+        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-clinic'?: 'north' | 'south';
+      };
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['TemplateDefinition'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PersonalTemplate'];
+        };
+      };
+    };
+  };
+  TemplatesController_remove: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
+        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-clinic'?: 'north' | 'south';
+      };
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Personal template removed. Saved notes are unchanged. */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  TemplatesController_preferred: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
+        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-clinic'?: 'north' | 'south';
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TemplateDefault'];
+        };
+      };
+    };
+  };
+  TemplatesController_setDefault: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
+        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-clinic'?: 'north' | 'south';
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['TemplateDefault'];
+      };
+    };
+    responses: {
+      /** @description Default saved for this clinician at this clinic. */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  TemplatesController_system: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
+        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-clinic'?: 'north' | 'south';
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['LibraryTemplate'][];
+        };
+      };
+    };
+  };
+  TemplatesController_sample: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
+        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-clinic'?: 'north' | 'south';
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SampleRequest'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SampleResult'];
+        };
       };
     };
   };

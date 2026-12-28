@@ -80,7 +80,7 @@ class Notes extends Review {
   @ApiProperty({ example: 'Synthetic encounter only' })
   @IsString()
   @Matches(/\S/)
-  @Length(1, 2000)
+  @Length(1, 20000)
   notes!: string;
   @ApiPropertyOptional({ maxLength: 2000 })
   @ValidateIf((_, value) => value !== undefined)

@@ -59,6 +59,10 @@ CLN-005:
   rule: During a consultation only the patient can request a simulated prescription once. Only the assigned practitioner can decide a pending request, and the decision is final.
   source: apps/api/src/care/consultations.ts
   anchor: "@Post('prescription')"
+CLN-006:
+  rule: Personal revisions and defaults belong to one clinician at one clinic. Deleting a default restores SOAP. Templates grant no speech access or policy control. Samples use synthetic speech without charts or providers.
+  source: apps/api/src/care/personal-templates.ts
+  anchor: Refresh the template selection
 BIL-001:
   rule: Completing a consultation creates exactly one invoice for its appointment. The same pending invoice cannot be paid twice.
   source: apps/api/src/db/appointments.ts

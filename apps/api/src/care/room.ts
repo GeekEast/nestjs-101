@@ -25,9 +25,11 @@ import {
   ApiPropertyOptional,
   ApiTags,
 } from '@nestjs/swagger';
-import { IsIn, IsInt, IsUUID, Min } from 'class-validator';
+import { IsIn, IsInt, IsUUID, Matches, Min } from 'class-validator';
 import { NoteWriter } from './note-writer';
-import { systemTemplates } from './note-templates';
+import { PersonalTemplates, templateIdPattern } from './personal-templates';
+import { systemTemplates } from './template-library';
+import { fillTemplate, personalTemplate } from './note-templates';
 import { CareLocation } from '../catalogue';
 import {
   Scribe,
@@ -74,7 +76,7 @@ const transitions = {
 
 class DraftRequest extends Arrival {
   @ApiProperty({ example: 'soap-v1' })
-  @IsIn(systemTemplates.map((t) => t.id))
+  @Matches(templateIdPattern)
   templateId!: string;
 }
 class TranscriptTurn {
@@ -98,10 +100,14 @@ class DraftSection {
   @ApiProperty({ type: [TranscriptTurn] }) sources!: TranscriptTurn[];
 }
 class NoteDraft {
+  @ApiPropertyOptional() content?: string;
   @ApiProperty() title!: string;
   @ApiProperty({ type: [DraftSection] }) sections!: DraftSection[];
 }
 class TemplateOption {
+  @ApiPropertyOptional() outline?: string;
+  @ApiPropertyOptional() fields?: number;
+  @ApiPropertyOptional() system?: boolean;
   @ApiProperty() id!: string;
   @ApiProperty() title!: string;
 }
@@ -113,6 +119,7 @@ class RoomEntry extends Arrival {
   @ApiPropertyOptional({ enum: [...consentStates] }) roomConsent?: ConsentState;
   @ApiPropertyOptional({ enum: ['ready', 'open', 'ended'] }) roomMic?:
     'ready' | 'open' | 'ended';
+  @ApiPropertyOptional() defaultTemplateId?: string;
   @ApiPropertyOptional({ type: [TemplateOption] }) noteTemplates?: TemplateOption[];
   @ApiPropertyOptional({
     enum: [...consentStates],
@@ -157,6 +164,7 @@ export class ConsultationRoom {
     @Inject(SETTINGS) private readonly settings: Settings,
     private readonly scribe: Scribe,
     private readonly writer: NoteWriter,
+    private readonly templates: PersonalTemplates,
   ) {}
   private get column() {
     if (this.settings.providers) return 'scribe_provider_v1';
@@ -212,6 +220,22 @@ export class ConsultationRoom {
      ORDER BY a.called_at NULLS LAST,a."startsAt",a.arrived_at,a.id`,
       [actor.clinic, actor.id, portalSession],
     );
+    const options =
+      portalSession &&
+      actor.role === 'practitioner' &&
+      actor.claims.includes('consult') &&
+      rows.some((row) => row.phase === 'in_progress')
+        ? [...systemTemplates, ...(await this.templates.list(actor)).map(personalTemplate)].map(
+            (t) => ({
+              id: t.id,
+              title: t.title,
+              outline: fillTemplate(t),
+              fields: t.sections.length,
+              system: systemTemplates.includes(t),
+            }),
+          )
+        : undefined;
+    const defaultTemplateId = options ? await this.templates.preferred(actor) : undefined;
     return rows.map(
       ({
         handle,
@@ -247,11 +271,8 @@ export class ConsultationRoom {
                 ? { localConsent: scribeConsent }
                 : { scribeConsent }
             : {}),
-        ...(scribeConsent &&
-        this.settings.providers &&
-        !patient &&
-        actor.claims.includes('consult')
-          ? { noteTemplates: systemTemplates.map(({ id, title }) => ({ id, title })) }
+        ...(options && row.phase === 'in_progress'
+          ? { noteTemplates: options, defaultTemplateId }
           : {}),
         ...(started && this.settings.scribe && scribeConsent === 'granted'
           ? this.transcript(
@@ -334,8 +355,9 @@ export class ConsultationRoom {
       !actor.claims.includes('consult')
     )
       throw new ForbiddenException();
-    const template = systemTemplates.find((t) => t.id === body.templateId);
-    if (!template) throw new ConflictException('Unknown template');
+    const template = await this.templates.resolve(actor, body.templateId);
+    if (!template.sections.length)
+      throw new ConflictException('Select a template with AI instructions');
     const params = [actor.clinic, id, actor.id, body.arrivalId];
     const scope = `a.clinic=$1 AND a.id=$2 AND a."doctorId"=$3 AND a.arrival_id=$4
       AND a.scribe_provider_v1='granted' AND a.video_started_at IS NOT NULL AND ${openWindow}`;
@@ -365,6 +387,7 @@ export class ConsultationRoom {
         throw new ServiceUnavailableException('Draft unavailable. Continue with manual notes.');
       });
       await allowed();
+      await this.templates.resolve(actor, body.templateId);
       if (
         signal.aborted ||
         this.scribe.read(id, body.arrivalId, false).scribeStatus !== 'listening'
@@ -372,6 +395,7 @@ export class ConsultationRoom {
         throw new ConflictException('Speech session closed');
       return {
         title: template.title,
+        ...(template.layout ? { content: fillTemplate(template, sections) } : {}),
         sections:
           speech.turns[0].speaker === 'room'
             ? sections.map((section) => ({

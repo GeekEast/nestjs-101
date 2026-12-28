@@ -202,6 +202,213 @@ test('[VID-005 VID-003 VID-004] shared room speech requires separate consent, on
   assert.equal((await db.query('SELECT status FROM appointments'))[0].status, 'in_progress');
 });
 
+test('[CLN-006] template revisions belong to one clinician and cannot replace SOAP or authorize speech', async (t) => {
+  const { http, d, p, other, base, arrival, db, app, act, consent } = await fixture(
+    t,
+    'in_person',
+    true,
+    true,
+    false,
+    true,
+  );
+  const path = '/note-templates';
+  const data = {
+    title: 'Follow-up',
+    body: '# Next steps\n[Describe the plan]\n\n**Progress**: [Summarise changes]\n- Review',
+  };
+  const create = (body: unknown) =>
+    http
+      .post(path)
+      .set(d.headers)
+      .send(body as object);
+  await http.get(path).set(p.headers).expect(403);
+  await http.post(path).set(p.headers).send(data).expect(403);
+  for (const bad of [
+    { title: ' SOAP ' },
+    { title: ' ' },
+    { body: ' ' },
+    { body: '[missing' },
+    { body: '[[nested]]' },
+    { body: '[slot]'.repeat(65) },
+    { body: 'x'.repeat(20001) },
+    { sections: [] },
+    { missing: 'guess' },
+    { globalInstructions: 'x'.repeat(1001) },
+    { body: '[Field] (How: )' },
+  ]) {
+    await create({ ...data, ...bad }).expect(400);
+  }
+  const starters = (
+    await http
+      .get(path + '/library')
+      .set(d.headers)
+      .expect(200)
+  ).body;
+  assert.equal(starters.length, 5);
+  await http
+    .get(path + '/library')
+    .set(p.headers)
+    .expect(403);
+  const trial = {
+    ...data,
+    body: '# Progress\n[Sleep] (How: Use bullets.)\n# Optional\n[Allergies]',
+    globalInstructions: 'Use short sentences.',
+    missing: 'omit',
+    session: 'follow-up',
+  };
+  await http
+    .post(path + '/sample')
+    .set(p.headers)
+    .send(trial)
+    .expect(403);
+  await http
+    .post(path + '/sample')
+    .set(d.headers)
+    .send({ ...trial, transcript: 'raw' })
+    .expect(400);
+  const sample = (
+    await http
+      .post(path + '/sample')
+      .set(d.headers)
+      .send(trial)
+      .expect(200)
+  ).body;
+  assert.match(sample.content, /Progress\n- .*sleep/i);
+  assert.doesNotMatch(sample.content, /Optional|Allergies|How:/);
+  assert.equal(sample.missingCount, 1);
+  assert.deepEqual((await http.get(path).set(d.headers)).body, []);
+  const large = (
+    await create({
+      ...data,
+      title: 'Long',
+      body: '[x]'.repeat(64) + 'z'.repeat(19808),
+      missing: 'blank',
+      globalInstructions: 'Keep it brief.',
+    }).expect(201)
+  ).body;
+  assert.equal(large.globalInstructions, 'Keep it brief.');
+  assert.equal(large.missing, 'blank');
+  await http
+    .delete(path + '/' + large.id)
+    .set(d.headers)
+    .expect(204);
+  const first = (await create(data).expect(201)).body;
+  await create({ ...data, title: 'FOLLOW-UP' }).expect(409);
+  const url = path + '/' + first.id;
+  await http.put(url).set(other.headers).send(data).expect(404);
+  await http.delete(url).set(other.headers).expect(404);
+  assert.deepEqual((await http.get(path).set(other.headers)).body, []);
+  assert.deepEqual((await http.get(path).set(d.headers)).body, [first]);
+  const list = async (who: typeof d) =>
+    (await http.get('/consultation-room').set(who.headers)).body[0];
+  assert.equal((await list(p)).noteTemplates, undefined);
+  assert.equal((await list(p)).defaultTemplateId, undefined);
+  const preference = path + '/default';
+  const choose = (templateId: string, who = d) =>
+    http.put(preference).set(who.headers).send({ templateId });
+  const preferred = async (who = d) =>
+    (await http.get(preference).set(who.headers).expect(200)).body.templateId;
+  assert.equal(await preferred(), 'soap-v1');
+  await http.get(preference).set(p.headers).expect(403);
+  await choose('soap-v1', p).expect(403);
+  await choose('unknown').expect(400);
+  await choose(first.id, other).expect(404);
+  await choose('psychology-v1').expect(204);
+  assert.equal((await list(d)).defaultTemplateId, 'psychology-v1');
+  await choose(first.id).expect(204);
+  assert.equal(await preferred(), first.id);
+  assert.equal(await preferred(other), 'soap-v1');
+  assert.equal((await list(d)).defaultTemplateId, first.id);
+  assert.deepEqual(
+    (await list(d)).noteTemplates.map((v: { id: string }) => v.id),
+    ['soap-v1', 'general-v1', 'follow-up-v1', 'mental-health-v1', 'psychology-v1', first.id],
+  );
+  const option = (await list(d)).noteTemplates.at(-1);
+  assert.equal(option.outline, 'Next steps\n____\n\nProgress: ____\n- Review');
+  assert.doesNotMatch(JSON.stringify(option), /Describe the plan/);
+  const draft = (templateId: string) =>
+    http
+      .post(base + '/note-drafts')
+      .set(d.headers)
+      .send({ ...arrival, templateId });
+  await draft(first.id).expect(409);
+  const writes = await Promise.all(
+    ['A', 'B'].map((title) =>
+      http
+        .put(url)
+        .set(d.headers)
+        .send({ ...data, title }),
+    ),
+  );
+  assert.deepEqual(writes.map((x) => x.status).sort(), [200, 404]);
+  const current = writes.find((x) => x.status === 200)!.body;
+  assert.equal(current.revision, 2);
+  assert.notEqual(first.id, current.id);
+  assert.equal(await preferred(), current.id);
+  await choose(first.id).expect(404);
+  assert.equal((await list(d)).defaultTemplateId, current.id);
+  await http.delete(url).set(d.headers).expect(404);
+  const notice = { notice: 'room-oak-astra-v1' };
+  const scribe = app.get(Scribe);
+  scribe.start = async () => {};
+  await consent(d, 'request', notice).expect(204);
+  await consent(p, 'grant', notice).expect(204);
+  await act(d, 'join', { ...arrival, roomNotice: notice.notice }).expect(201);
+  const turns = [{ speaker: 'room' as const, voice: '1-S1', text: 'Test speech.' }];
+  scribe.read = () => ({ scribeStatus: 'listening', turns, partial: [] });
+  const writer = app.get(NoteWriter);
+  let calls = 0;
+  writer.draft = async (template) => {
+    calls++;
+    assert.deepEqual(
+      template.sections.map((s) => s.key),
+      ['slot1', 'slot2'],
+    );
+    return template.sections.map(({ heading }) => ({ heading, text: 'Test', sources: turns }));
+  };
+  const manual = (await create({ title: 'Manual', body: '- Checklist' }).expect(201)).body;
+  await draft(manual.id).expect(409);
+  await http
+    .delete(path + '/' + manual.id)
+    .set(d.headers)
+    .expect(204);
+  assert.equal(calls, 0);
+  await draft(first.id).expect(409);
+  const generated = await draft(current.id).expect(200);
+  assert.equal(generated.body.content, 'Next steps\nTest\n\nProgress: Test\n- Review');
+  assert.equal(generated.body.sections[0].roomSources[0].voice, '1-S1');
+  assert.equal(calls, 1);
+  // Delete the definition while the writer is in flight. Its result must be withheld.
+  await db.query('UPDATE appointments SET note_requested_at=NULL');
+  let removed = false;
+  writer.draft = async () => {
+    await http
+      .delete(path + '/' + current.id)
+      .set(d.headers)
+      .expect(204);
+    removed = true;
+    return [{ heading: 'Next steps', text: 'Stale', sources: turns }];
+  };
+  await draft(current.id).expect(409);
+  assert.equal(removed, true);
+  await db.query('UPDATE appointments SET note_requested_at=NULL');
+  await draft(current.id).expect(409);
+  assert.deepEqual((await http.get(path).set(d.headers)).body, []);
+  assert.equal((await list(d)).noteTemplates[0].id, 'soap-v1');
+  assert.equal(await preferred(), 'soap-v1');
+  assert.equal((await list(d)).defaultTemplateId, 'soap-v1');
+  await http
+    .post(base + '/notes')
+    .set(d.headers)
+    .send({ notes: 'x'.repeat(20001), expectedRevision: 0 })
+    .expect(400);
+  await http
+    .post(base + '/notes')
+    .set(d.headers)
+    .send({ notes: 'x'.repeat(20000), expectedRevision: 0 })
+    .expect(201);
+});
+
 test('[VID-005] local room decline never opens a microphone', async (t) => {
   const { d, p, act, consent } = await fixture(t, 'in_person', true, true);
   const notice = { notice: 'room-local-v1' };

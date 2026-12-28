@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createApiClient, type components } from '@careflow/api-client';
 import { Alert, Badge, Button, Dialog, Skeleton } from '@careflow/ui';
 import { ArrowLeft, ArrowRight, RefreshCw } from 'lucide-react';
-import { currentPortal, type Session } from '../patient/identity';
+import { currentPortal, clinicFromUrl, type Session } from '../patient/identity';
 import { BillingLink } from '../patient/billing';
 import { RoomIntake } from '../visits/intake';
 import { HistoryLink, PrescriptionOutcome, SharedText } from '../visits/history';
@@ -50,6 +50,14 @@ export function RoomLink() {
         Waiting room <ArrowRight size={16} aria-hidden />
       </a>
       <HistoryLink />
+      {currentPortal === 'clinician' && (
+        <a
+          className="room-link"
+          href={location.pathname + '?clinic=' + clinicFromUrl() + '&view=templates'}
+        >
+          Note templates <ArrowRight size={16} aria-hidden />
+        </a>
+      )}
       {currentPortal === 'patient' && <BillingLink />}
     </nav>
   );
@@ -304,7 +312,12 @@ function PrescriptionReview({
 }
 
 type TextFields = { notes: string; summary: string; followUp: string };
-type Draft = TextFields & { arrivalId: string; saved: TextFields; revision: number };
+type Draft = TextFields & {
+  templateId: string;
+  arrivalId: string;
+  saved: TextFields;
+  revision: number;
+};
 export function WaitingRoom({
   member,
   checking,
@@ -404,6 +417,7 @@ export function WaitingRoom({
             followUp: chart.data?.followUp ?? '',
           };
           setDraft({
+            templateId: current.defaultTemplateId ?? 'soap-v1',
             arrivalId: current.arrivalId,
             ...fields,
             saved: fields,
@@ -735,72 +749,75 @@ export function WaitingRoom({
                     refresh={refresh}
                   />
                 )}
-              {!failed &&
-                !checking &&
-                draft &&
-                draft.arrivalId === active.arrivalId &&
-                active.scribeStatus === 'listening' &&
-                (active.roomConsent ?? active.providerConsent ?? active.localConsent) ===
-                  'granted' && (
-                  <VisitNotes
-                    key={active.arrivalId + (active.providerConsent ? 'provider' : 'local')}
-                    entry={active}
-                    generate={async (templateId, signal) => {
-                      const result = await api.POST('/appointments/{id}/note-drafts', {
-                        params: { header, path: { id: active.id } },
-                        signal,
-                        body: { arrivalId: active.arrivalId, templateId },
+              {!failed && !checking && draft && draft.arrivalId === active.arrivalId && (
+                <VisitNotes
+                  key={[
+                    active.arrivalId,
+                    active.roomConsent,
+                    active.providerConsent,
+                    active.localConsent,
+                    active.scribeStatus,
+                  ].join('/')}
+                  templateId={draft.templateId}
+                  select={(templateId) => setDraft({ ...draft, templateId })}
+                  notes={draft.notes}
+                  insert={(notes) => setDraft({ ...draft, notes })}
+                  entry={active}
+                  generate={async (templateId, signal) => {
+                    const result = await api.POST('/appointments/{id}/note-drafts', {
+                      params: { header, path: { id: active.id } },
+                      signal,
+                      body: { arrivalId: active.arrivalId, templateId },
+                    });
+                    if (!result.data) throw new Error('Draft unavailable');
+                    return result.data;
+                  }}
+                  disabled={disabled}
+                  remaining={20000 - draft.notes.length - (draft.notes ? 2 : 0)}
+                  append={async (text) => {
+                    if (submitting.current || disabled) return false;
+                    submitting.current = true;
+                    setBusy(true);
+                    try {
+                      const { data } = await api.GET('/consultation-room', {
+                        params: { header },
+                        signal: AbortSignal.timeout(10000),
                       });
-                      if (!result.data) throw new Error('Draft unavailable');
-                      return result.data;
-                    }}
-                    disabled={disabled}
-                    remaining={2000 - draft.notes.length - (draft.notes ? 2 : 0)}
-                    append={async (text) => {
-                      if (submitting.current || disabled) return false;
-                      submitting.current = true;
-                      setBusy(true);
-                      try {
-                        const { data } = await api.GET('/consultation-room', {
-                          params: { header },
-                          signal: AbortSignal.timeout(10000),
-                        });
-                        if (
-                          !data?.some(
-                            (row) =>
-                              row.id === active.id &&
-                              row.arrivalId === active.arrivalId &&
-                              (active.roomNotice
-                                ? row.roomNotice === active.roomNotice && row.roomConsent
-                                : active.providerConsent
-                                  ? row.providerConsent
-                                  : row.localConsent) === 'granted' &&
-                              row.scribeStatus === 'listening' &&
-                              (row.roomTurns ?? row.turns),
-                          )
+                      if (
+                        !data?.some(
+                          (row) =>
+                            row.id === active.id &&
+                            row.arrivalId === active.arrivalId &&
+                            (active.roomNotice
+                              ? row.roomNotice === active.roomNotice && row.roomConsent
+                              : active.providerConsent
+                                ? row.providerConsent
+                                : row.localConsent) === 'granted' &&
+                            row.scribeStatus === 'listening' &&
+                            (row.roomTurns ?? row.turns),
                         )
-                          return false;
-                        setDraft((current) =>
-                          current?.arrivalId === active.arrivalId &&
-                          current.notes === draft.notes
-                            ? {
-                                ...current,
-                                notes: [current.notes, text].filter(Boolean).join('\n\n'),
-                              }
-                            : current,
-                        );
-                        return true;
-                      } catch {
-                        setFailed(true);
+                      )
                         return false;
-                      } finally {
-                        submitting.current = false;
-                        setBusy(false);
-                        refresh();
-                      }
-                    }}
-                  />
-                )}
+                      setDraft((current) =>
+                        current?.arrivalId === active.arrivalId && current.notes === draft.notes
+                          ? {
+                              ...current,
+                              notes: [current.notes, text].filter(Boolean).join('\n\n'),
+                            }
+                          : current,
+                      );
+                      return true;
+                    } catch {
+                      setFailed(true);
+                      return false;
+                    } finally {
+                      submitting.current = false;
+                      setBusy(false);
+                      refresh();
+                    }
+                  }}
+                />
+              )}
               <RoomIntake
                 key={active.intakeRevision}
                 entry={active}
@@ -830,7 +847,7 @@ export function WaitingRoom({
                     <textarea
                       id="room-notes"
                       aria-describedby="notes-hint"
-                      maxLength={2000}
+                      maxLength={20000}
                       rows={4}
                       value={draft.notes}
                       disabled={busy}

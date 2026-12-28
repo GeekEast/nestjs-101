@@ -15,6 +15,7 @@ import {
   type Access,
   type Clinic,
 } from './identity';
+import { Templates } from '../clinician/templates';
 import { ClinicianSchedule } from '../clinician/schedule';
 import { WaitingRoom } from '../room/room';
 import { VisitHistory } from '../visits/history';
@@ -169,9 +170,11 @@ export function Portal({ clinician }: { clinician: boolean }) {
       ? WaitingRoom
       : view === 'history'
         ? VisitHistory
-        : view === 'billing' && patient
-          ? Billing
-          : undefined;
+        : view === 'templates' && practitioner
+          ? Templates
+          : view === 'billing' && patient
+            ? Billing
+            : undefined;
   if (member && Page) {
     return (
       <div className="portal workspace">

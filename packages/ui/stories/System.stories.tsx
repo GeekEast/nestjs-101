@@ -20,6 +20,68 @@ import './stories.css';
 export default { title: 'CareFlow/System' } satisfies Meta;
 type Story = StoryObj;
 
+export const NoteTemplates: Story = {
+  render: () => (
+    <Page title="Note templates">
+      <Card>
+        <h2 className="cf-heading">SOAP</h2>
+        <Badge>Default</Badge>
+        <p>Subjective · Objective · Assessment · Plan</p>
+        <Button variant="secondary">Customize</Button>
+      </Card>
+      <Card>
+        <h2 className="cf-heading">My templates</h2>
+        <h3>Follow-up visit</h3>
+        <Button variant="ghost">Set default</Button>
+        <SelectField
+          label="Note template"
+          defaultValue="personal"
+          hint="For this visit only. Applies to manual and AI notes."
+        >
+          <optgroup label="My templates">
+            <option value="personal">Follow-up visit</option>
+          </optgroup>
+          <optgroup label="System templates">
+            <option value="soap">SOAP · System</option>
+          </optgroup>
+        </SelectField>
+      </Card>
+      <Card>
+        <TextField label="Template name" defaultValue="Follow-up visit" />
+        <label htmlFor="note-source">Template text</label>
+        <textarea
+          id="note-source"
+          rows={5}
+          defaultValue={'# Progress\n[Describe changes]\n- **Review**: [Next steps]'}
+        />
+        <TextField label="Global instructions" defaultValue="Keep sentences brief." />
+        <SelectField label="Missing information">
+          <option>Not documented</option>
+          <option>Leave blank</option>
+          <option>Omit empty lines and sections</option>
+        </SelectField>
+        <h3 className="cf-heading">Structure</h3>
+        <strong>Progress</strong>
+        <mark>Describe changes</mark>
+        <ul>
+          <li>
+            <strong>Review</strong>: <mark>Next steps</mark>
+          </li>
+        </ul>
+        <Button>Save template</Button>
+      </Card>
+      <Card>
+        <h3 className="cf-heading">Example note</h3>
+        <Badge>Synthetic session</Badge>
+        <p>Progress</p>
+        <p>Sleep has improved from four to six hours.</p>
+        <Button variant="secondary">Test with sample session</Button>
+      </Card>
+      <Alert tone="warning">This template changed. Choose a current version.</Alert>
+    </Page>
+  ),
+};
+
 export const InPersonVisit: Story = {
   render: () => (
     <Page title="Waiting room">

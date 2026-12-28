@@ -472,6 +472,61 @@ export class ProviderConsent1780000000016 implements MigrationInterface {
   }
 }
 
+export class PersonalTemplates1780000000017 implements MigrationInterface {
+  async up(q: QueryRunner) {
+    await q.query(`
+   CREATE TABLE note_templates (
+     template_id uuid PRIMARY KEY, clinic text NOT NULL, owner_id uuid NOT NULL,
+     version_id uuid UNIQUE NOT NULL, revision integer NOT NULL CHECK(revision > 0),
+     title text NOT NULL CHECK(length(title) BETWEEN 1 AND 60 AND lower(title)<>'soap'),
+     body text NOT NULL CHECK(length(body) BETWEEN 1 AND 2000),
+     FOREIGN KEY(clinic,owner_id) REFERENCES members(clinic,id)
+   );
+   CREATE UNIQUE INDEX personal_template_title ON note_templates(clinic,owner_id,lower(title));
+  `);
+  }
+  async down(q: QueryRunner) {
+    await q.query('DROP TABLE note_templates');
+  }
+}
+
+export class TemplateInstructions1780000000018 implements MigrationInterface {
+  async up(q: QueryRunner) {
+    await q.query(`ALTER TABLE note_templates
+ DROP CONSTRAINT note_templates_body_check,
+ ADD CONSTRAINT note_templates_body_check CHECK(length(body) BETWEEN 1 AND 20000),
+ ADD COLUMN global_instructions text NOT NULL DEFAULT '' CHECK(length(global_instructions)<=1000),
+ ADD COLUMN missing text NOT NULL DEFAULT 'document' CHECK(missing IN ('document','omit','blank'))`);
+  }
+  async down(q: QueryRunner) {
+    // Refuse a downgrade that would truncate an expanded definition.
+    await q.query(`ALTER TABLE note_templates
+ DROP CONSTRAINT note_templates_body_check,
+ ADD CONSTRAINT note_templates_body_check CHECK(length(body) BETWEEN 1 AND 2000),
+ DROP COLUMN global_instructions, DROP COLUMN missing`);
+  }
+}
+
+export class ClinicianTemplateDefaults1780000000019 implements MigrationInterface {
+  async up(q: QueryRunner) {
+    await q.query(`
+    ALTER TABLE note_templates ADD CONSTRAINT owned_template UNIQUE(clinic, owner_id, template_id);
+    CREATE TABLE note_template_defaults (
+      clinic text NOT NULL, owner_id uuid NOT NULL, system_id text, template_id uuid,
+      PRIMARY KEY (clinic, owner_id),
+      CHECK ((system_id IS NULL) <> (template_id IS NULL)),
+      FOREIGN KEY (clinic, owner_id) REFERENCES members(clinic,id),
+      FOREIGN KEY (clinic, owner_id, template_id)
+        REFERENCES note_templates(clinic,owner_id,template_id) ON DELETE CASCADE
+    )`);
+  }
+  async down(q: QueryRunner) {
+    await q.query(
+      'DROP TABLE note_template_defaults; ALTER TABLE note_templates DROP CONSTRAINT owned_template',
+    );
+  }
+}
+
 export function databaseOptions(url: string) {
   return {
     type: 'postgres' as const,
@@ -495,6 +550,9 @@ export function databaseOptions(url: string) {
       ScribeDemo1780000000014,
       LocalScribe1780000000015,
       ProviderConsent1780000000016,
+      PersonalTemplates1780000000017,
+      TemplateInstructions1780000000018,
+      ClinicianTemplateDefaults1780000000019,
     ],
     poolSize: 5,
     connectTimeoutMS: 3000,

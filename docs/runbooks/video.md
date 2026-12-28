@@ -4,6 +4,32 @@ Use synthetic participants and test media only. No hosted project or public ingr
 
 ## In-person consultations
 
+### Personal note formats
+
+1. Open **Note templates** from the clinician schedule. Choose **Customize** on **Follow-up consultation** and give the unsaved format a fictional name. Check **Structure**, then open **Example note**. Run **Test with sample session** on **Sleep follow-up**. Check the bullet and review date against **Sample transcript**.
+2. Switch to **Brief visit · missing details** and test again. Expect missing evidence and a blank review date. Change **Missing information** to omit unsupported fields and retest. Empty headings disappear. The explicit blank stays. Samples use keyword matching with fixed fictional speech, never a chart or external model.
+3. Save the format and choose **Set default** in **My templates**. Reload and verify the **Default** badge. Verify the other clinician cannot see the format and retains their own preference. Built-in formats can also be selected directly.
+4. Start a consultation. Check **Note template** before transcription. Pick another format for this visit, expand **Insert note template** and insert the outline manually. Confirm that existing notes remain. With consent and final speech, verify the same selection controls the worksheet or draft. In Preview check the excerpts and blanks. With external providers check each filled field against its sources. Verify fixed text too. Edit before adding to internal notes. Saving the chart is separate.
+5. Reopen the room after saving your work. Expect the saved default again. Edit or delete a personal template in another window. A stale selection must not generate with an unexpected format. Existing notes remain unchanged. Editing a default keeps it selected for future visits. Deleting it restores SOAP.
+
+```md
+# Progress
+
+[Changes since the last visit]
+Medicines: [Current medications] (Omit)
+
+# Next steps
+
+[Agreed actions] (How: Use bullets.)
+[Agreed review timing] (Blank)
+```
+
+Write fixed prose freely. For each optional field, put the information requested in brackets. On the same line add an optional `(How: ...)` for style, then an optional `(Omit)`, `(Blank)` or `(Not documented)` for missing evidence. Use **Global instructions** for shared style. Leave out brackets for a manual format. Manual insertion leaves blanks for every field.
+
+Use at most 64 fields, 1,000 characters per request, style or global instruction and 20,000 per template or internal note. With consent, OpenAI receives field requests, writing preferences and the final transcript. The title and fixed prose stay out of that request. The chart stores plain text.
+
+### Shared microphone
+
 1. Book **In person** and check the practice address. Select **Check in at practice** and confirm arrival. The clinician selects **Call from reception** at the matching site, meets the patient and starts the visit.
 2. Use separate devices or browser windows. The clinician can ask for consent once. The patient chooses on their own portal. Declining, ignoring or withdrawing still allows manual care. No patient media device is needed.
 3. With a grant, choose **Start microphone** on the clinician device. Keep that tab visible. Use synthetic English speech. Stop the microphone before others enter. Restart explicitly to resume. The private Preview transcribes locally and can prepare a SOAP worksheet from excerpts. It cannot separate voices. Provider-enabled Dev uses temporary voice clusters and evidence-linked SOAP drafts. Check speaker attribution manually.
