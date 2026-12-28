@@ -8,7 +8,7 @@ A returning patient can see a different clinician. The [original chart](0024-vis
 
 ## Decision
 
-One patient account originates with one patient member. The original member ID anchors the platform identity. Only the authenticated patient can enrol in the other clinic. Create a new local member and an empty record there, retaining the original login credential in one place. Fail on a handle collision. Never deduplicate existing records by name, handle or demographics. Every login and session still selects a single clinic. Disable the clinic switch for other roles.
+One patient account originates with one patient member. The original member ID anchors the platform identity. Only the authenticated patient can enrol in the other clinic. Create a new local member and an empty record there, retaining the original login credential in one place. Fail on a handle collision. Never deduplicate existing records by name, handle or demographics. Every login and session still selects a single clinic. Other roles cannot enrol on a patient's behalf.
 
 The patient can read their own local medical record. A practitioner must present an appointment ID, pass the normal tenant and assignment checks and hold the visit lock while it is in progress. The patient's record provides only completed summaries and follow-up, never other clinicians' internal notes. Historical chart access stays unchanged. Do not import old intake, profile text, prescription decisions or generated suggestions as verified facts.
 

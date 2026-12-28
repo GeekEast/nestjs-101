@@ -50,7 +50,7 @@ flowchart LR
   Access --> Audit[Transaction audit]
 ```
 
-Reads and changes fail closed if audit fails. The clinician overview refreshes every 15 seconds while visible. A revocation blocks subsequent reads at the source. It cannot retract an earlier response. Clinical data stays out of messages, logs and AI prompts. Keep the [existing chart guard](decisions/0024-visit-summary.md) independent of [record access](decisions/0047-medical-records.md).
+Reads and changes fail closed if audit fails. The clinician overview refreshes every 15 seconds while visible. A revocation blocks subsequent reads at the source. It cannot retract an earlier response. Clinical data stays out of messages, logs and AI prompts. Keep the [existing chart guard](decisions/0024-visit-summary.md) independent of [record access](decisions/0048-medical-records.md).
 
 ## Keep scheduling in one consistency boundary
 

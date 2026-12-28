@@ -32,7 +32,7 @@ erDiagram
 ## Interpret the relationships
 
 - One patient account can anchor a membership at each participating clinic. Each clinic owns its record. An authenticated patient can join a second clinic explicitly, with sharing initially off. Matching names and handles never link records.
-- A clinician can record an allergy, condition or medication during an assigned consultation. Each correction adds a revision. Recent visits come from published summaries. Sharing reads a live subset of confirmed active entries without copying the history. See [ADR 0047](../decisions/0047-medical-records.md).
+- A clinician can record an allergy, condition or medication during an assigned consultation. Each correction adds a revision. Recent visits come from published summaries. Sharing reads a live subset of confirmed active entries without copying the history. See [ADR 0048](../decisions/0048-medical-records.md).
 
 - In protected care labs, the clinic key identifies an organization. Locations never partition member identities. A service may support remote care and several physical sites. A remote option has no location. See [ADR 0034](../decisions/0034-hybrid-catalogue.md) for the service-first booking plan. [Hybrid availability](../decisions/0035-hybrid-booking.md) offers several options on one slot. The appointment retains the selected terms. Visits predating these terms remain unspecified.
 - A slot may be referenced by many cancelled appointments and at most one non-cancelled appointment. A move changes the snapshot's slot. Earlier slots remain in the ordered facts. Every active visit requires a published slot. The clinician can withdraw an unoccupied future time and republish it with the same ID.
