@@ -27,7 +27,7 @@ import {
 } from '@nestjs/swagger';
 import { IsIn, IsInt, IsUUID, Matches, Min } from 'class-validator';
 import { NoteWriter } from './note-writer';
-import { PersonalTemplates } from './personal-templates';
+import { PersonalTemplates, templateIdPattern } from './personal-templates';
 import { systemTemplates } from './template-library';
 import { fillTemplate, personalTemplate } from './note-templates';
 import { CareLocation } from '../catalogue';
@@ -76,9 +76,7 @@ const transitions = {
 
 class DraftRequest extends Arrival {
   @ApiProperty({ example: 'soap-v1' })
-  @Matches(
-    /^(?:(?:soap|general|follow-up|mental-health|psychology)-v1|[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/,
-  )
+  @Matches(templateIdPattern)
   templateId!: string;
 }
 class TranscriptTurn {
@@ -121,6 +119,7 @@ class RoomEntry extends Arrival {
   @ApiPropertyOptional({ enum: [...consentStates] }) roomConsent?: ConsentState;
   @ApiPropertyOptional({ enum: ['ready', 'open', 'ended'] }) roomMic?:
     'ready' | 'open' | 'ended';
+  @ApiPropertyOptional() defaultTemplateId?: string;
   @ApiPropertyOptional({ type: [TemplateOption] }) noteTemplates?: TemplateOption[];
   @ApiPropertyOptional({
     enum: [...consentStates],
@@ -236,6 +235,7 @@ export class ConsultationRoom {
             }),
           )
         : undefined;
+    const defaultTemplateId = options ? await this.templates.preferred(actor) : undefined;
     return rows.map(
       ({
         handle,
@@ -271,7 +271,9 @@ export class ConsultationRoom {
                 ? { localConsent: scribeConsent }
                 : { scribeConsent }
             : {}),
-        ...(options && row.phase === 'in_progress' ? { noteTemplates: options } : {}),
+        ...(options && row.phase === 'in_progress'
+          ? { noteTemplates: options, defaultTemplateId }
+          : {}),
         ...(started && this.settings.scribe && scribeConsent === 'granted'
           ? this.transcript(
               row.id,

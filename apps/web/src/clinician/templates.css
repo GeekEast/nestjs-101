@@ -36,17 +36,21 @@
   font-size: 1.125rem;
   font-weight: 600;
 }
-.template-row h2 {
-  display: flex;
+.template-row .room-actions {
   align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
+  margin: 0;
+}
+.template-row .room-actions > button {
+  white-space: nowrap;
+}
+.template-row .room-actions > :first-child:not(button) {
+  margin-inline: 12px;
 }
 .template-row p {
   margin-top: 6px;
 }
 .template-row:first-of-type,
-.note-library > p + .template-row {
+.note-library > .cf-heading + .template-row {
   border-top: 1px solid var(--color-border);
 }
 .note-library > .cf-heading {
@@ -203,6 +207,7 @@
   margin: 16px 0;
   max-width: 28rem;
 }
+.template-picker details,
 .template-picker .room-actions {
   margin-top: 12px;
 }
@@ -224,5 +229,8 @@
   }
   .template-row .room-actions {
     gap: 4px;
+  }
+  .template-row .room-actions > button {
+    padding-inline: 12px;
   }
 }

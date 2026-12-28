@@ -355,6 +355,7 @@ export function Templates({
   checking: boolean;
   recheck: () => void;
 }) {
+  const [preferred, setPreferred] = useState('soap-v1');
   const [starters, setStarters] = useState<Starter[]>([]);
   const [items, setItems] = useState<Saved[]>();
   const [editor, setEditor] = useState<{ original?: Saved; value: Definition }>();
@@ -374,12 +375,14 @@ export function Templates({
     Promise.all([
       api.GET('/note-templates', request),
       api.GET('/note-templates/library', request),
+      api.GET('/note-templates/default', request),
     ])
-      .then(([personal, system]) => {
+      .then(([personal, system, preference]) => {
         if (ctrl.signal.aborted) return;
-        if ([personal, system].some((r) => [401, 403].includes(r.response.status)))
+        if ([personal, system, preference].some((r) => [401, 403].includes(r.response.status)))
           return recheck();
-        if (!personal.data || !system.data) throw Error();
+        if (!personal.data || !system.data || !preference.data) throw Error();
+        setPreferred(preference.data.templateId);
         setStarters(system.data);
         setItems(personal.data);
       })
@@ -394,6 +397,47 @@ export function Templates({
     setMessage('');
     window.scrollTo(0, 0);
   };
+  const makeDefault = async (item: Starter | Saved) => {
+    if (writing.current || checking) return;
+    writing.current = true;
+    setBusy(true);
+    setMessage('');
+    setError('');
+    try {
+      const { response } = await api.PUT('/note-templates/default', {
+        params: { header },
+        body: { templateId: item.id },
+        signal: AbortSignal.timeout(12000),
+      });
+      if ([401, 403].includes(response.status)) return recheck();
+      if (response.status === 404) {
+        setRefresh((n) => n + 1);
+        return setError('This template changed or was deleted. Choose a current version.');
+      }
+      if (!response.ok) throw Error();
+      setPreferred(item.id);
+      setMessage(item.title + ' is your default for new visits.');
+    } catch {
+      setRefresh((n) => n + 1);
+      setError('Could not confirm your default. Check the current selection before retrying.');
+    } finally {
+      writing.current = false;
+      setBusy(false);
+    }
+  };
+  const defaultAction = (item: Starter | Saved) =>
+    item.id === preferred ? (
+      <Badge>Default</Badge>
+    ) : (
+      <Button
+        variant="ghost"
+        aria-label={'Set default for ' + item.title}
+        disabled={busy}
+        onClick={() => void makeDefault(item)}
+      >
+        Set default
+      </Button>
+    );
   const write = async (original?: Saved, body?: Definition) => {
     if (writing.current || checking) return;
     writing.current = true;
@@ -420,6 +464,8 @@ export function Templates({
         return setError('You already have a template with this name.');
       if (!response.ok) throw Error();
       const saved = result.data;
+      const wasDefault = original?.id === preferred;
+      if (wasDefault) setPreferred(saved?.id ?? 'soap-v1');
       setItems((old) =>
         [...(saved ? [saved] : []), ...(old ?? []).filter((t) => t.id !== original?.id)].sort(
           (a, b) => a.title.localeCompare(b.title),
@@ -427,7 +473,11 @@ export function Templates({
       );
       change();
       setMessage(
-        saved ? saved.title + ' saved.' : 'Template deleted. Saved notes are unchanged.',
+        saved
+          ? saved.title + ' saved.'
+          : wasDefault
+            ? 'Template deleted. SOAP is your default again.'
+            : 'Template deleted. Saved notes are unchanged.',
       );
     } catch {
       setError('Could not confirm the change. Reload to check your templates before retrying.');
@@ -469,7 +519,7 @@ export function Templates({
       <p>
         {editor
           ? 'Write or paste a reusable format. Leave patient details out.'
-          : 'Choose a format during a visit. Your personal templates are private to you at this clinic.'}
+          : 'Your default applies to new visits at this clinic. You can choose another format during a visit.'}
       </p>
       {error && <Alert tone="danger">{error}</Alert>}
       {message && <p role="status">{message}</p>}
@@ -484,37 +534,6 @@ export function Templates({
         />
       ) : (
         <>
-          <div className="template-library">
-            {starters.map((t) => (
-              <div className="template-row" key={t.id}>
-                <div>
-                  <h2 className="cf-heading">
-                    {t.title}
-                    {t.id === 'soap-v1' && <Badge>System default</Badge>}
-                  </h2>
-                  <p>
-                    {t.body
-                      .split('\n')
-                      .filter((l) => l.startsWith('# '))
-                      .map((l) => l.slice(2))
-                      .join(' · ')}
-                  </p>
-                </div>
-                <Button
-                  variant="secondary"
-                  aria-label={'Copy ' + t.title}
-                  disabled={busy}
-                  onClick={() =>
-                    change({
-                      value: { title: t.id === 'soap-v1' ? '' : t.title, body: t.body },
-                    })
-                  }
-                >
-                  {t.id === 'soap-v1' ? 'Copy SOAP' : 'Copy'}
-                </Button>
-              </div>
-            ))}
-          </div>
           <h2 className="cf-heading">My templates</h2>
           {!items ? (
             error ? (
@@ -531,7 +550,7 @@ export function Templates({
               <Skeleton label="Loading templates" />
             )
           ) : items.length === 0 ? (
-            <p>No personal templates yet. Start from SOAP or create your own.</p>
+            <p>No personal templates yet. Customize a system template or create your own.</p>
           ) : (
             items.map((item) => (
               <div key={item.id} className="template-row">
@@ -545,6 +564,7 @@ export function Templates({
                   </p>
                 </div>
                 <div className="room-actions">
+                  {defaultAction(item)}
                   <Button
                     variant="secondary"
                     disabled={busy}
@@ -554,7 +574,11 @@ export function Templates({
                   </Button>
                   <Dialog
                     title={'Delete ' + item.title + '?'}
-                    description="This removes the template from future use. Saved notes will not change."
+                    description={
+                      preferred === item.id
+                        ? 'SOAP will become your default for new visits. Saved notes will not change.'
+                        : 'This removes the template from future use. Saved notes will not change.'
+                    }
                     trigger={
                       <Button variant="ghost" disabled={busy}>
                         Delete
@@ -571,6 +595,38 @@ export function Templates({
               </div>
             ))
           )}
+          <h2 className="cf-heading">System templates</h2>
+          <div className="template-library">
+            {starters.map((t) => (
+              <div className="template-row" key={t.id}>
+                <div>
+                  <h3>{t.title}</h3>
+                  <p>
+                    {t.body
+                      .split('\n')
+                      .filter((l) => l.startsWith('# '))
+                      .map((l) => l.slice(2))
+                      .join(' · ')}
+                  </p>
+                </div>
+                <div className="room-actions">
+                  {defaultAction(t)}
+                  <Button
+                    variant="secondary"
+                    aria-label={'Customize ' + t.title}
+                    disabled={busy}
+                    onClick={() =>
+                      change({
+                        value: { title: t.id === 'soap-v1' ? '' : t.title, body: t.body },
+                      })
+                    }
+                  >
+                    Customize
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </div>
         </>
       )}
     </main>

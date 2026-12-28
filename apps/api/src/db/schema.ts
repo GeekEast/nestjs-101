@@ -507,6 +507,26 @@ export class TemplateInstructions1780000000018 implements MigrationInterface {
   }
 }
 
+export class ClinicianTemplateDefaults1780000000019 implements MigrationInterface {
+  async up(q: QueryRunner) {
+    await q.query(`
+    ALTER TABLE note_templates ADD CONSTRAINT owned_template UNIQUE(clinic, owner_id, template_id);
+    CREATE TABLE note_template_defaults (
+      clinic text NOT NULL, owner_id uuid NOT NULL, system_id text, template_id uuid,
+      PRIMARY KEY (clinic, owner_id),
+      CHECK ((system_id IS NULL) <> (template_id IS NULL)),
+      FOREIGN KEY (clinic, owner_id) REFERENCES members(clinic,id),
+      FOREIGN KEY (clinic, owner_id, template_id)
+        REFERENCES note_templates(clinic,owner_id,template_id) ON DELETE CASCADE
+    )`);
+  }
+  async down(q: QueryRunner) {
+    await q.query(
+      'DROP TABLE note_template_defaults; ALTER TABLE note_templates DROP CONSTRAINT owned_template',
+    );
+  }
+}
+
 export function databaseOptions(url: string) {
   return {
     type: 'postgres' as const,
@@ -532,6 +552,7 @@ export function databaseOptions(url: string) {
       ProviderConsent1780000000016,
       PersonalTemplates1780000000017,
       TemplateInstructions1780000000018,
+      ClinicianTemplateDefaults1780000000019,
     ],
     poolSize: 5,
     connectTimeoutMS: 3000,

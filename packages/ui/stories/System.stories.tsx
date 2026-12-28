@@ -25,9 +25,26 @@ export const NoteTemplates: Story = {
     <Page title="Note templates">
       <Card>
         <h2 className="cf-heading">SOAP</h2>
-        <Badge>System default</Badge>
+        <Badge>Default</Badge>
         <p>Subjective · Objective · Assessment · Plan</p>
-        <Button variant="secondary">Copy SOAP</Button>
+        <Button variant="secondary">Customize</Button>
+      </Card>
+      <Card>
+        <h2 className="cf-heading">My templates</h2>
+        <h3>Follow-up visit</h3>
+        <Button variant="ghost">Set default</Button>
+        <SelectField
+          label="Note template"
+          defaultValue="personal"
+          hint="For this visit only. Applies to manual and AI notes."
+        >
+          <optgroup label="My templates">
+            <option value="personal">Follow-up visit</option>
+          </optgroup>
+          <optgroup label="System templates">
+            <option value="soap">SOAP · System</option>
+          </optgroup>
+        </SelectField>
       </Card>
       <Card>
         <TextField label="Template name" defaultValue="Follow-up visit" />

@@ -44,57 +44,68 @@ function highlights(turns: Turn[], speaker: Turn['speaker']) {
     : '';
 }
 
-function useFormat(entry: Entry, disabled: boolean) {
-  const [id, select] = useState('soap-v1');
-  const list = entry.noteTemplates ?? [];
-  const selected = list.find((t) => t.id === id);
-  const stale = !selected && id !== 'soap-v1';
-  const picker =
-    list.length > 1 || stale ? (
-      <div className="template-picker">
-        <SelectField
-          label="Note template"
-          value={id}
-          disabled={disabled}
-          onChange={(e) => select(e.target.value)}
-          error={stale ? 'This template changed. Choose a current version.' : undefined}
-        >
-          {stale && (
-            <option value={id} disabled>
-              Unavailable
-            </option>
-          )}
-          {list.map((t) => (
-            <option key={t.id} value={t.id}>
-              {t.title}
-              {t.system ? ' · System' : ''}
-            </option>
-          ))}
-        </SelectField>
-        {selected?.outline && <p className="template-outline">{selected.outline}</p>}
-      </div>
-    ) : null;
-  return { selected, picker, stale };
+type Format = NonNullable<Entry['noteTemplates']>[number];
+function TemplatePicker({
+  list,
+  id,
+  select,
+  disabled,
+  stale,
+}: {
+  list: Format[];
+  id: string;
+  select: (id: string) => void;
+  disabled: boolean;
+  stale: boolean;
+}) {
+  const groups = [
+    { label: 'My templates', items: list.filter((t) => !t.system && t.id !== 'soap-v1') },
+    { label: 'System templates', items: list.filter((t) => t.system || t.id === 'soap-v1') },
+  ];
+  return (
+    <SelectField
+      label="Note template"
+      value={id}
+      hint="For this visit only. Applies to manual and AI notes."
+      disabled={disabled}
+      onChange={(e) => select(e.target.value)}
+      error={stale ? 'This template changed. Choose a current version.' : undefined}
+    >
+      {stale && (
+        <option value={id} disabled>
+          Unavailable
+        </option>
+      )}
+      {groups.map(
+        ({ label, items }) =>
+          items.length > 0 && (
+            <optgroup key={label} label={label}>
+              {items.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.title}
+                  {t.system ? ' · System' : ''}
+                </option>
+              ))}
+            </optgroup>
+          ),
+      )}
+    </SelectField>
+  );
 }
 
-export function ManualOutline({
-  entry,
+type ManualProps = { notes: string; insert: (value: string) => void };
+function ManualOutline({
+  selected,
   disabled,
   notes,
   insert,
-}: {
-  entry: Entry;
-  disabled: boolean;
-  notes: string;
-  insert: (value: string) => void;
-}) {
-  const { selected, picker } = useFormat(entry, disabled);
-  const outline = selected?.outline;
+}: ManualProps & { selected: Format; disabled: boolean }) {
+  const outline = selected.outline;
   const next = [notes, outline].filter(Boolean).join('\n\n');
   return (
-    <details className="template-picker">
+    <details>
       <summary>Insert note template</summary>
-      {picker}
+      <p className="template-outline">{outline}</p>
       <p>Add the template without AI. Fill any blanks before saving.</p>
       {next.length > 20000 && <p role="alert">Not enough space for this template.</p>}
       <div className="room-actions">
@@ -106,7 +117,7 @@ export function ManualOutline({
             document.getElementById('room-notes')?.focus();
           }}
         >
-          Insert {selected?.title}
+          Insert {selected.title}
         </Button>
       </div>
     </details>
@@ -114,12 +125,18 @@ export function ManualOutline({
 }
 
 export function VisitNotes({
+  templateId,
+  select,
+  notes,
+  insert,
   entry,
   disabled,
   remaining,
   append,
   generate,
-}: {
+}: ManualProps & {
+  templateId: string;
+  select: (id: string) => void;
   generate: (templateId: string, signal: AbortSignal) => Promise<Draft>;
   entry: Entry;
   disabled: boolean;
@@ -135,7 +152,29 @@ export function VisitNotes({
   useEffect(() => () => currentRequest.current?.abort(), []);
   const cloud = !!entry.providerConsent || entry.roomNotice === 'room-oak-astra-v1';
   const shared = !!entry.roomNotice;
-  const { selected: template, picker, stale } = useFormat(entry, disabled || pending);
+  const list = entry.noteTemplates ?? [];
+  const template = list.find((t) => t.id === templateId);
+  const stale = !template && (list.length > 0 || templateId !== 'soap-v1');
+  const picker =
+    list.length > 0 || stale ? (
+      <div className="template-picker">
+        <TemplatePicker
+          list={list}
+          id={templateId}
+          select={select}
+          stale={stale}
+          disabled={disabled || pending || review !== undefined}
+        />
+        {template?.outline && review === undefined && (
+          <ManualOutline
+            selected={template}
+            disabled={disabled || pending}
+            notes={notes}
+            insert={insert}
+          />
+        )}
+      </div>
+    ) : null;
   const personal = template && template.id !== 'soap-v1';
   const turns = entry.roomTurns ?? entry.turns;
   if (
@@ -143,7 +182,7 @@ export function VisitNotes({
     entry.scribeStatus !== 'listening' ||
     !turns
   )
-    return null;
+    return picker;
   const current = [...turns.slice(-6), ...(entry.roomPartial ?? entry.partial ?? [])];
   const prepare = async () => {
     setAdded(false);
@@ -194,132 +233,134 @@ export function VisitNotes({
     setAdded(false);
   };
   return (
-    <section aria-label="AI notes workspace" className="scribe-workspace">
-      <div className="room-actions">
-        <h3>Live transcript</h3>
-        <Badge>{cloud ? 'Speechmatics AU' : 'English'}</Badge>
-      </div>
-      <p>
-        {cloud
-          ? 'Voice numbers are local to each microphone connection. They do not identify people.'
-          : shared
-            ? 'One room microphone. Local transcription cannot distinguish speakers.'
-            : 'Labels follow the microphone.'}{' '}
-        Check who spoke, names, numbers and medical terms.
-      </p>
-      {!current.length ? (
-        <p>Waiting for speech…</p>
-      ) : (
-        <ol aria-label="Latest speech">
-          {current.map((turn, i) => (
-            <li key={i}>
-              <strong>{label(turn, cloud)}</strong> {turn.text}
-              {i >= Math.min(turns.length, 6) ? '…' : ''}
-            </li>
-          ))}
-        </ol>
-      )}
-      {review === undefined && picker}
-      <p>
-        {cloud && template?.fields === 0 && !review
-          ? 'This manual template has no AI instructions. Choose another template for a generated draft.'
-          : cloud
-            ? `Drafting sends up to 240 recent speech segments${personal ? ' and template instructions' : ''} to OpenAI. Review the result before ending ${shared ? 'AI notes' : 'video'}.`
-            : shared || personal
-              ? 'Use selected speech to fill out your worksheet. Check who said each statement and remove the excerpts before saving.'
-              : 'Drafts select up to three finished statements per microphone from the last 240. Review before ending video.'}
-      </p>
-      {failed && (
-        <p role="alert">
-          Draft unavailable. Check consent and retry in 15 seconds, or write notes manually.
+    <>
+      {picker}
+      <section aria-label="AI notes workspace" className="scribe-workspace">
+        <div className="room-actions">
+          <h3>Live transcript</h3>
+          <Badge>{cloud ? 'Speechmatics AU' : 'English'}</Badge>
+        </div>
+        <p>
+          {cloud
+            ? 'Voice numbers are local to each microphone connection. They do not identify people.'
+            : shared
+              ? 'One room microphone. Local transcription cannot distinguish speakers.'
+              : 'Labels follow the microphone.'}{' '}
+          Check who spoke, names, numbers and medical terms.
         </p>
-      )}
-      {review === undefined ? (
-        cloud && template?.fields === 0 ? null : (
-          <Button
-            disabled={disabled || pending || stale || !turns.length || (cloud && !template)}
-            variant="secondary"
-            onClick={() => void prepare()}
-          >
-            {pending
-              ? 'Preparing draft…'
-              : cloud
-                ? `Create ${template?.title ?? 'note'} draft`
-                : shared || personal
-                  ? `Prepare ${template?.title ?? 'SOAP'} worksheet`
-                  : 'Create draft'}
-          </Button>
-        )
-      ) : (
-        <>
-          {evidence && (
-            <details>
-              <summary>Check {evidence.title} sources</summary>
-              <p>
-                These excerpts refer to the original draft. Verify them against the
-                consultation.
-              </p>
-              {evidence.sections.map((section) => (
-                <div key={section.heading}>
-                  <strong>{section.heading}</strong>
-                  {!(section.roomSources ?? section.sources).length ? (
-                    <p>No supporting speech.</p>
-                  ) : (
-                    <ul>
-                      {(section.roomSources ?? section.sources).map((s, i) => (
-                        <li key={i}>
-                          {label(s, true)} — {s.text}
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-              ))}
-            </details>
-          )}
-          <label htmlFor="review-notes">Review draft</label>
-          <p id="review-hint">
-            Correct errors and remove irrelevant statements. Only reviewed text goes into your
-            unsaved internal notes.
+        {!current.length ? (
+          <p>Waiting for speech…</p>
+        ) : (
+          <ol aria-label="Latest speech">
+            {current.map((turn, i) => (
+              <li key={i}>
+                <strong>{label(turn, cloud)}</strong> {turn.text}
+                {i >= Math.min(turns.length, 6) ? '…' : ''}
+              </li>
+            ))}
+          </ol>
+        )}
+        <p>
+          {cloud && template?.fields === 0 && !review
+            ? 'This manual template has no AI instructions. Choose another template for a generated draft.'
+            : cloud
+              ? `Drafting sends up to 240 recent speech segments${personal ? ' and template instructions' : ''} to OpenAI. Review the result before ending ${shared ? 'AI notes' : 'video'}.`
+              : shared || personal
+                ? 'Use selected speech to fill out your worksheet. Check who said each statement and remove the excerpts before saving.'
+                : 'Drafts select up to three finished statements per microphone from the last 240. Review before ending video.'}
+        </p>
+        {failed && (
+          <p role="alert">
+            Draft unavailable. Check consent and retry in 15 seconds, or write notes manually.
           </p>
-          <textarea
-            id="review-notes"
-            aria-describedby="review-hint"
-            readOnly={disabled}
-            value={review}
-            rows={cloud ? 14 : 7}
-            onChange={(e) => setReview(e.target.value)}
-          />
-          {review.trim().length > remaining && (
-            <p role="alert">
-              Shorten the draft to fit your internal notes ({Math.max(remaining, 0)} characters
-              available).
-            </p>
-          )}
-          <div className="room-actions">
+        )}
+        {review === undefined ? (
+          cloud && template?.fields === 0 ? null : (
             <Button
-              disabled={disabled || !review.trim() || review.trim().length > remaining}
-              onClick={async () => {
-                setAdded(await append(review.trim()));
-                setReview(undefined);
-                setEvidence(undefined);
-              }}
-            >
-              Add to internal notes
-            </Button>
-            <Button
+              disabled={disabled || pending || stale || !turns.length || (cloud && !template)}
               variant="secondary"
-              onClick={() => {
-                setReview(undefined);
-                setEvidence(undefined);
-              }}
+              onClick={() => void prepare()}
             >
-              Discard draft
+              {pending
+                ? 'Preparing draft…'
+                : cloud
+                  ? `Create ${template?.title ?? 'note'} draft`
+                  : shared || personal
+                    ? `Prepare ${template?.title ?? 'SOAP'} worksheet`
+                    : 'Create draft'}
             </Button>
-          </div>
-        </>
-      )}
-      {added && <p role="status">Added to internal notes. Review and save below.</p>}
-    </section>
+          )
+        ) : (
+          <>
+            {evidence && (
+              <details>
+                <summary>Check {evidence.title} sources</summary>
+                <p>
+                  These excerpts refer to the original draft. Verify them against the
+                  consultation.
+                </p>
+                {evidence.sections.map((section) => (
+                  <div key={section.heading}>
+                    <strong>{section.heading}</strong>
+                    {!(section.roomSources ?? section.sources).length ? (
+                      <p>No supporting speech.</p>
+                    ) : (
+                      <ul>
+                        {(section.roomSources ?? section.sources).map((s, i) => (
+                          <li key={i}>
+                            {label(s, true)} — {s.text}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                ))}
+              </details>
+            )}
+            <label htmlFor="review-notes">Review draft</label>
+            <p id="review-hint">
+              Correct errors and remove irrelevant statements. Only reviewed text goes into your
+              unsaved internal notes.
+            </p>
+            <textarea
+              id="review-notes"
+              aria-describedby="review-hint"
+              readOnly={disabled}
+              value={review}
+              rows={cloud ? 14 : 7}
+              onChange={(e) => setReview(e.target.value)}
+            />
+            {review.trim().length > remaining && (
+              <p role="alert">
+                Shorten the draft to fit your internal notes ({Math.max(remaining, 0)}{' '}
+                characters available).
+              </p>
+            )}
+            <div className="room-actions">
+              <Button
+                disabled={disabled || !review.trim() || review.trim().length > remaining}
+                onClick={async () => {
+                  setAdded(await append(review.trim()));
+                  setReview(undefined);
+                  setEvidence(undefined);
+                }}
+              >
+                Add to internal notes
+              </Button>
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setReview(undefined);
+                  setEvidence(undefined);
+                }}
+              >
+                Discard draft
+              </Button>
+            </div>
+          </>
+        )}
+        {added && <p role="status">Added to internal notes. Review and save below.</p>}
+      </section>
+    </>
   );
 }

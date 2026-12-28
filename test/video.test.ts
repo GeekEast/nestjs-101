@@ -302,6 +302,23 @@ test('[CLN-006] template revisions belong to one clinician and cannot replace SO
   const list = async (who: typeof d) =>
     (await http.get('/consultation-room').set(who.headers)).body[0];
   assert.equal((await list(p)).noteTemplates, undefined);
+  assert.equal((await list(p)).defaultTemplateId, undefined);
+  const preference = path + '/default';
+  const choose = (templateId: string, who = d) =>
+    http.put(preference).set(who.headers).send({ templateId });
+  const preferred = async (who = d) =>
+    (await http.get(preference).set(who.headers).expect(200)).body.templateId;
+  assert.equal(await preferred(), 'soap-v1');
+  await http.get(preference).set(p.headers).expect(403);
+  await choose('soap-v1', p).expect(403);
+  await choose('unknown').expect(400);
+  await choose(first.id, other).expect(404);
+  await choose('psychology-v1').expect(204);
+  assert.equal((await list(d)).defaultTemplateId, 'psychology-v1');
+  await choose(first.id).expect(204);
+  assert.equal(await preferred(), first.id);
+  assert.equal(await preferred(other), 'soap-v1');
+  assert.equal((await list(d)).defaultTemplateId, first.id);
   assert.deepEqual(
     (await list(d)).noteTemplates.map((v: { id: string }) => v.id),
     ['soap-v1', 'general-v1', 'follow-up-v1', 'mental-health-v1', 'psychology-v1', first.id],
@@ -327,6 +344,9 @@ test('[CLN-006] template revisions belong to one clinician and cannot replace SO
   const current = writes.find((x) => x.status === 200)!.body;
   assert.equal(current.revision, 2);
   assert.notEqual(first.id, current.id);
+  assert.equal(await preferred(), current.id);
+  await choose(first.id).expect(404);
+  assert.equal((await list(d)).defaultTemplateId, current.id);
   await http.delete(url).set(d.headers).expect(404);
   const notice = { notice: 'room-oak-astra-v1' };
   const scribe = app.get(Scribe);
@@ -375,6 +395,8 @@ test('[CLN-006] template revisions belong to one clinician and cannot replace SO
   await draft(current.id).expect(409);
   assert.deepEqual((await http.get(path).set(d.headers)).body, []);
   assert.equal((await list(d)).noteTemplates[0].id, 'soap-v1');
+  assert.equal(await preferred(), 'soap-v1');
+  assert.equal((await list(d)).defaultTemplateId, 'soap-v1');
   await http
     .post(base + '/notes')
     .set(d.headers)

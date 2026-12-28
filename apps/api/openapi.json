@@ -2936,6 +2936,113 @@
         ]
       }
     },
+    "/note-templates/default": {
+      "get": {
+        "operationId": "TemplatesController_preferred",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-clinic",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "north",
+                "south"
+              ],
+              "default": "north"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-careflow-portal",
+            "required": false,
+            "description": "Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "patient",
+                "clinician"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TemplateDefault"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "Note templates"
+        ]
+      },
+      "put": {
+        "operationId": "TemplatesController_setDefault",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-clinic",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "north",
+                "south"
+              ],
+              "default": "north"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-careflow-portal",
+            "required": false,
+            "description": "Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "patient",
+                "clinician"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TemplateDefault"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Default saved for this clinician at this clinic."
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "Note templates"
+        ]
+      }
+    },
     "/note-templates/{id}": {
       "put": {
         "operationId": "TemplatesController_update",
@@ -4627,6 +4734,9 @@
               "ended"
             ]
           },
+          "defaultTemplateId": {
+            "type": "string"
+          },
           "noteTemplates": {
             "type": "array",
             "items": {
@@ -5030,6 +5140,18 @@
         "required": [
           "title",
           "body"
+        ]
+      },
+      "TemplateDefault": {
+        "type": "object",
+        "properties": {
+          "templateId": {
+            "type": "string",
+            "example": "soap-v1"
+          }
+        },
+        "required": [
+          "templateId"
         ]
       },
       "VideoTicket": {

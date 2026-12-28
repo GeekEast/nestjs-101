@@ -51,6 +51,13 @@ async function mock(context) {
       return send({ ...member, expiresAt: new Date(Date.now() + 900000).toISOString() });
     if (url.pathname.startsWith('/api/note-templates')) {
       expect(who).toBe('clinician');
+      if (path === 'default') {
+        if (req.method() === 'GET') return send({ templateId: state.defaultId ?? 'soap-v1' });
+        expect(req.method()).toBe('PUT');
+        if (state.stale) return send({}, 404);
+        state.defaultId = req.postDataJSON().templateId;
+        return r.fulfill({ status: 204 });
+      }
       if (path === 'library')
         return send([
           { title: 'SOAP', id: 'soap-v1', body: '# Subjective\n[Symptoms]\n# Plan\n[Actions]' },
@@ -70,6 +77,7 @@ async function mock(context) {
       }
       if (req.method() === 'GET') return send(state.templates ?? []);
       if (req.method() === 'DELETE') {
+        if (state.defaultId === path) state.defaultId = 'soap-v1';
         state.templates = [];
         return r.fulfill({ status: 204 });
       }
@@ -520,14 +528,14 @@ test('in-person voice clusters stay anonymous in the transcript and SOAP evidenc
   await expect(staff.getByLabel('Internal notes', { exact: true })).toHaveValue('');
 });
 
-test('copy a starter and test unsaved settings without changing a chart', async ({
+test('customize a starter and test unsaved settings without changing a chart', async ({
   page,
   context,
 }) => {
   const state = await mock(context);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/clinician?view=templates');
-  await button(page, 'Copy Follow-up consultation').click();
+  await button(page, 'Customize Follow-up consultation').click();
   const body = page.getByLabel('Template text', { exact: true });
   await expect(body).toHaveValue(/Use bullets/);
   await page.getByLabel('Global instructions').fill('Use brief sentences.');
@@ -580,14 +588,14 @@ test('template toolbar wraps selected text and a manual format needs no AI', asy
   await expect(page.getByText('Review saved.')).toBeVisible();
   expect(state.templates[0].body).toBe('**Agreed actions**');
 });
-test('a clinician copies SOAP, previews free text and recovers safely from stale edits', async ({
+test('a clinician customizes SOAP, previews free text and recovers safely from stale edits', async ({
   page,
   context,
 }) => {
   const state = await mock(context);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/clinician?view=templates');
-  await button(page, 'Copy SOAP').click();
+  await button(page, 'Customize SOAP').click();
   await page.getByLabel('Template name').fill('Follow-up');
   const body = page.getByLabel('Template text', { exact: true });
   await expect(body).toHaveValue(/# Subjective\n\[.+\][\s\S]+# Plan/);
@@ -619,7 +627,38 @@ test('a clinician copies SOAP, previews free text and recovers safely from stale
   await button(page, 'Delete').click();
   await button(page, 'Delete template').click();
   await expect(page.getByText(/No personal templates yet/)).toBeVisible();
-  await expect(button(page, 'Copy SOAP')).toBeVisible();
+  await expect(button(page, 'Customize SOAP')).toBeVisible();
+});
+test('clinicians set a default for new visits and fall back to SOAP on deletion', async ({
+  page,
+  context,
+}) => {
+  const state = await mock(context);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/clinician?view=templates');
+  await button(page, 'Set default for Follow-up consultation').click();
+  await expect(page.getByRole('status')).toContainText('Follow-up consultation');
+  await button(page, 'Customize Follow-up consultation').click();
+  expect(state.templates).toBeUndefined();
+  await page.getByLabel('Template name').fill('Return visit');
+  await button(page, 'Save template').click();
+  await button(page, 'Set default for Return visit').click();
+  await expect(page.getByRole('status')).toContainText('Return visit');
+  await page.reload();
+  const personal = page.locator('.template-row').filter({ hasText: 'Return visit' });
+  await expect(personal.getByText('Default', { exact: true })).toBeVisible();
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+  ).toBeTruthy();
+  await button(page, 'Delete').click();
+  await expect(page.getByRole('dialog')).toContainText('SOAP');
+  await button(page, 'Delete template').click();
+  await expect(
+    page
+      .locator('.template-row')
+      .filter({ hasText: 'SOAP' })
+      .getByText('Default', { exact: true }),
+  ).toBeVisible();
 });
 test('personal outlines support manual care, local worksheets and provider selection', async ({
   page,
@@ -631,16 +670,25 @@ test('personal outlines support manual care, local worksheets and provider selec
     {
       id: 'soap-v1',
       title: 'SOAP',
+      system: true,
       outline: 'Subjective\n\nObjective\n\nAssessment\n\nPlan',
     },
     { id: 'version', title: 'Follow-up', outline: 'History: ____\n\nNext steps', fields: 1 },
     { id: 'manual', title: 'Checklist', outline: 'Review today', fields: 0 },
   ];
-  state.local = { noteTemplates };
+  state.local = {
+    noteTemplates,
+    defaultTemplateId: 'manual',
+    roomConsent: 'granted',
+    roomNotice: 'room-local-v1',
+    roomMic: 'ready',
+  };
   await page.goto('/clinician?view=waiting');
-  await page.getByText('Insert note template').click();
   const picker = page.getByLabel('Note template', { exact: true });
-  await expect(picker).toHaveValue('soap-v1');
+  await expect(picker).toHaveValue('manual');
+  await expect(picker.locator('optgroup[label="My templates"] option')).toHaveCount(2);
+  await expect(picker.locator('optgroup[label="System templates"] option')).toHaveCount(1);
+  await page.getByText('Insert note template').click();
   await page.getByLabel('Internal notes', { exact: true }).fill('Keep this');
   await picker.selectOption('version');
   await button(page, 'Insert Follow-up').click();
@@ -655,9 +703,11 @@ test('personal outlines support manual care, local worksheets and provider selec
     scribeStatus: 'listening',
     roomTurns: [{ speaker: 'room', text: 'Synthetic statement.' }],
   };
-  await page.reload();
-  await picker.selectOption('version');
+  await expect(button(page, 'Prepare Follow-up worksheet')).toBeVisible({ timeout: 8500 });
+  await expect(picker).toHaveCount(1);
+  await expect(picker).toHaveValue('version');
   await button(page, 'Prepare Follow-up worksheet').click();
+  await expect(picker).toBeDisabled();
   await expect(page.getByLabel('Review draft')).toHaveValue(
     /Synthetic statement\.\n\nHistory: ____\n\nNext steps/,
   );

@@ -608,6 +608,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/note-templates/default': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['TemplatesController_preferred'];
+    put: operations['TemplatesController_setDefault'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/note-templates/library': {
     parameters: {
       query?: never;
@@ -1111,6 +1127,7 @@ export interface components {
       arrivalId: string;
       /** Format: date-time */
       arrivedAt: string;
+      defaultTemplateId?: string;
       /** Format: uuid */
       id: string;
       intakeRevision?: number;
@@ -1231,6 +1248,10 @@ export interface components {
       reason: string;
       revision: number;
       symptoms: string;
+    };
+    TemplateDefault: {
+      /** @example soap-v1 */
+      templateId: string;
     };
     TemplateDefinition: {
       /** @description Reusable text with optional [drafting hints]. */
@@ -2511,6 +2532,55 @@ export interface operations {
     requestBody?: never;
     responses: {
       /** @description Personal template removed. Saved notes are unchanged. */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  TemplatesController_preferred: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
+        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-clinic'?: 'north' | 'south';
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TemplateDefault'];
+        };
+      };
+    };
+  };
+  TemplatesController_setDefault: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
+        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-clinic'?: 'north' | 'south';
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['TemplateDefault'];
+      };
+    };
+    responses: {
+      /** @description Default saved for this clinician at this clinic. */
       204: {
         headers: {
           [name: string]: unknown;

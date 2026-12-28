@@ -6,11 +6,11 @@ Use synthetic participants and test media only. No hosted project or public ingr
 
 ### Personal note formats
 
-1. Open **Note templates** from the clinician schedule. Copy **Follow-up consultation** and give the copy a fictional name. Check **Structure**, then open **Example note**. Run **Test with sample session** on **Sleep follow-up**. Check the bullet and review date against **Sample transcript**.
+1. Open **Note templates** from the clinician schedule. Choose **Customize** on **Follow-up consultation** and give the unsaved format a fictional name. Check **Structure**, then open **Example note**. Run **Test with sample session** on **Sleep follow-up**. Check the bullet and review date against **Sample transcript**.
 2. Switch to **Brief visit · missing details** and test again. Expect missing evidence and a blank review date. Change **Missing information** to omit unsupported fields and retest. Empty headings disappear. The explicit blank stays. Samples use keyword matching with fixed fictional speech, never a chart or external model.
-3. Save and reopen the format. Verify the other clinician cannot see it. In a consultation, expand **Insert note template** for manual writing. Each visit defaults to SOAP. All five system formats also work without copying.
-4. With consent and final speech, choose a format in the transcript workspace. In Preview check the excerpts and blanks. With external providers check each filled field against its sources. Verify fixed text too. Edit before adding to internal notes. Saving the chart is separate.
-5. Edit or delete a personal template in another window. A stale selection must not generate with an unexpected format. Existing notes remain unchanged.
+3. Save the format and choose **Set default** in **My templates**. Reload and verify the **Default** badge. Verify the other clinician cannot see the format and retains their own preference. Built-in formats can also be selected directly.
+4. Start a consultation. Check **Note template** before transcription. Pick another format for this visit, expand **Insert note template** and insert the outline manually. Confirm that existing notes remain. With consent and final speech, verify the same selection controls the worksheet or draft. In Preview check the excerpts and blanks. With external providers check each filled field against its sources. Verify fixed text too. Edit before adding to internal notes. Saving the chart is separate.
+5. Reopen the room after saving your work. Expect the saved default again. Edit or delete a personal template in another window. A stale selection must not generate with an unexpected format. Existing notes remain unchanged. Editing a default keeps it selected for future visits. Deleting it restores SOAP.
 
 ```md
 # Progress

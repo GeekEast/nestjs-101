@@ -60,7 +60,7 @@ CLN-005:
   source: apps/api/src/care/consultations.ts
   anchor: "@Post('prescription')"
 CLN-006:
-  rule: Only the owner in this clinic can use or edit the current personal format. SOAP stays read-only and default. Templates grant no speech access or policy control. Samples use synthetic speech without a chart or provider.
+  rule: Personal revisions and defaults belong to one clinician at one clinic. Deleting a default restores SOAP. Templates grant no speech access or policy control. Samples use synthetic speech without charts or providers.
   source: apps/api/src/care/personal-templates.ts
   anchor: Refresh the template selection
 BIL-001:

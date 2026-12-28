@@ -57,6 +57,13 @@ class TemplateDefinition {
 class LibraryTemplate extends TemplateDefinition {
   @ApiProperty() id!: string;
 }
+export const templateIdPattern =
+  /^(?:(?:soap|general|follow-up|mental-health|psychology)-v1|[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/;
+class TemplateDefault {
+  @ApiProperty({ example: 'soap-v1' })
+  @Matches(templateIdPattern)
+  templateId!: string;
+}
 class SampleRequest extends TemplateDefinition {
   @ApiProperty({ enum: [...scenarios] }) @IsIn(scenarios) session!: (typeof scenarios)[number];
 }
@@ -97,6 +104,41 @@ export class PersonalTemplates {
       [actor.clinic, actor.id],
     );
   }
+  async preferred(actor: Actor): Promise<string> {
+    const [row] = await this.db.query(
+      `SELECT d.system_id, t.version_id FROM note_template_defaults d
+       LEFT JOIN note_templates t USING (clinic,owner_id,template_id)
+       WHERE d.clinic=$1 AND d.owner_id=$2`,
+      [actor.clinic, actor.id],
+    );
+    return (
+      row?.version_id ?? systemTemplates.find((t) => t.id === row?.system_id)?.id ?? 'soap-v1'
+    );
+  }
+
+  async setDefault(actor: Actor, id: string) {
+    await this.db.transaction(async (tx) => {
+      const system = systemTemplates.some((t) => t.id === id);
+      let target = null;
+      if (!system) {
+        // Lock the submitted revision through the write, then follow its stable ID on edits.
+        const [row] = await tx.query(
+          'SELECT template_id FROM note_templates WHERE clinic=$1 AND owner_id=$2 AND version_id=$3 FOR UPDATE',
+          [actor.clinic, actor.id, id],
+        );
+        if (!row) throw new NotFoundException('Template changed or unavailable');
+        target = row.template_id;
+      }
+      await tx.query(
+        `INSERT INTO note_template_defaults (clinic,owner_id,system_id,template_id)
+        VALUES ($1,$2,$3,$4) ON CONFLICT (clinic,owner_id) DO UPDATE
+        SET system_id=excluded.system_id,template_id=excluded.template_id`,
+        [actor.clinic, actor.id, system ? id : null, target],
+      );
+      await audit(tx, actor, 'template.default', actor.id);
+    });
+  }
+
   async resolve(actor: Actor, id: string) {
     const system = systemTemplates.find((t) => t.id === id);
     if (system) return system;
@@ -208,6 +250,25 @@ export class TemplatesController {
     @Body() body: TemplateDefinition,
   ) {
     return this.templates.save(this.clinician(req, actor), body);
+  }
+  @Get('default')
+  @Roles('practitioner')
+  @Needs('consult')
+  @ApiOkResponse({ type: TemplateDefault })
+  async preferred(@Current() actor: Actor, @Req() req: SessionRequest) {
+    return { templateId: await this.templates.preferred(this.clinician(req, actor)) };
+  }
+  @Put('default')
+  @HttpCode(204)
+  @Roles('practitioner')
+  @Needs('consult')
+  @ApiNoContentResponse({ description: 'Default saved for this clinician at this clinic.' })
+  setDefault(
+    @Current() actor: Actor,
+    @Req() req: SessionRequest,
+    @Body() body: TemplateDefault,
+  ) {
+    return this.templates.setDefault(this.clinician(req, actor), body.templateId);
   }
   @Put(':id')
   @Roles('practitioner')

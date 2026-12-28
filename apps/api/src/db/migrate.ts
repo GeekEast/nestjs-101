@@ -18,6 +18,7 @@ async function migrate() {
       await db.query(`
       GRANT SELECT, INSERT, UPDATE ON members,slots,appointments,charts,invoices TO careflow_api;
       GRANT SELECT,INSERT,UPDATE,DELETE ON sessions,waiting_tickets,note_templates TO careflow_api;
+      GRANT SELECT,INSERT,UPDATE ON note_template_defaults TO careflow_api;
       GRANT SELECT,INSERT ON facts,audit,outbox TO careflow_api;
       GRANT SELECT ON activity_inbox TO careflow_api;
       GRANT SELECT ON organizations,locations,healthcare_services,service_options TO careflow_api;
