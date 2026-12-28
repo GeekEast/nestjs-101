@@ -92,12 +92,14 @@ test('a PR that can affect the preview gets a disposable one without AWS, write 
     JSON.stringify(workflow),
     /pull_request_target|secrets\.|id-token|self-hosted/,
   );
-  const job = workflow.jobs.offline;
+  const job = workflow.jobs.cluster;
   // A skipped job can still give the downstream publisher a successful workflow.
   assert.equal(job.if, undefined);
   assert.equal(job.steps[0].with['persist-credentials'], false);
   // scripts/platform/selection.test.mjs covers when this step may be skipped.
-  assert.ok(job.steps.some((s) => s.run === 'pnpm cloud:preview'));
+  assert.ok(
+    job.steps.some((s) => s.run?.includes('node scripts/platform/kind.mjs preview --built')),
+  );
   assert.ok(
     job.steps.some((s) => s.run?.includes('GITHUB_STEP_SUMMARY') && s.if?.includes('always()')),
   );

@@ -113,6 +113,7 @@ async function promote() {
       'merge_method=merge',
     );
     assert.equal(merged.merged, true);
+    appendFileSync(process.env.GITHUB_OUTPUT, 'merged=true\n');
     console.log('Promoted', target, merged.sha);
     return;
   }
