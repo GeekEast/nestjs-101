@@ -1,0 +1,299 @@
+.workspace.patient-workspace {
+  --page: min(1140px, 92%);
+  --dock: 0px;
+  --wash: color-mix(in srgb, var(--color-border) 40%, var(--color-canvas));
+  background: var(--color-canvas);
+  padding-bottom: var(--dock);
+}
+.workspace.patient-workspace > header {
+  background: var(--color-paper);
+  width: 100%;
+  border-bottom: 1px solid var(--color-border);
+}
+.patient-bar,
+.patient-links,
+.patient-links a,
+.patient-bell {
+  display: flex;
+  align-items: center;
+}
+.patient-bar {
+  width: var(--page);
+  margin: auto;
+  min-height: 70px;
+  gap: clamp(6px, 1.4vw, 20px);
+}
+.patient-bar > :first-child {
+  font-family: var(--font-display);
+  font-size: 1.65rem;
+  letter-spacing: -0.04em;
+}
+.patient-bar > :first-child svg {
+  width: 28px;
+}
+.patient-clinic,
+.patient-id {
+  font-size: 0.84rem;
+  color: var(--color-muted);
+}
+.patient-clinic {
+  border-left: 1px solid var(--color-border);
+  padding-left: 16px;
+}
+.patient-profile {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  gap: 6px;
+  max-width: 14%;
+}
+.profile-mark {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  color: var(--color-selected);
+  background: var(--color-tint);
+  font-size: 0.85rem;
+  font-weight: 700;
+  flex: none;
+}
+.account-details {
+  overflow-wrap: anywhere;
+}
+.patient-id {
+  text-align: right;
+  overflow-wrap: anywhere;
+  line-height: 1.3;
+  padding-block: 6px;
+}
+.patient-id strong {
+  display: block;
+  color: var(--color-ink);
+  font-weight: 600;
+}
+.patient-links {
+  margin-left: auto;
+  align-self: stretch;
+  gap: clamp(14px, 2.3vw, 32px);
+}
+.patient-links a {
+  align-self: stretch;
+  position: relative;
+  color: var(--color-muted);
+  font-size: 0.9rem;
+  font-weight: 500;
+}
+.patient-links svg,
+.patient-links a span:last-child {
+  display: none;
+}
+.patient-links a:hover,
+.patient-links a[aria-current] {
+  color: var(--color-primary);
+}
+.patient-links a[aria-current] {
+  font-weight: 650;
+}
+.patient-links a[aria-current]::after {
+  position: absolute;
+  content: '';
+  inset: auto 0 0;
+  height: 3px;
+  border-radius: 4px;
+  background: currentColor;
+}
+.patient-bell {
+  position: relative;
+  justify-content: center;
+  width: 44px;
+  min-height: 44px;
+  flex: none;
+  border-radius: 50%;
+}
+.patient-bell:hover,
+.patient-bell[aria-current] {
+  background: var(--wash);
+}
+.patient-bell b {
+  position: absolute;
+  right: 0;
+  top: 0;
+  font-size: 0.72rem;
+  background: var(--color-danger);
+  color: var(--color-on-primary);
+  border-radius: 1rem;
+  min-width: 19px;
+  text-align: center;
+  padding: 1px 3px;
+}
+.patient-intro {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 126px;
+  padding: 8px 0 14px;
+  gap: 12px;
+}
+.patient-intro .cf-title {
+  font-size: clamp(2rem, 4vw, 2.65rem);
+  line-height: 1.15;
+}
+.patient-workspace .patient-intro .cf-title::after {
+  content: '.';
+}
+.patient-intro p {
+  font-size: 0.9rem;
+  color: var(--color-muted);
+  margin: 7px 0 0;
+}
+.patient-intro svg.harbour {
+  width: 51%;
+  max-height: 120px;
+  flex: none;
+  stroke: none;
+  mask-image: linear-gradient(to right, transparent, black 11%, black 96%, transparent);
+}
+.workspace.patient-workspace .patient-action,
+.workspace.patient-workspace .visit-actions button,
+.workspace.patient-workspace .booking-review button {
+  border-radius: 2em;
+}
+@media (max-width: 1020px) {
+  .patient-bar {
+    gap: 9px;
+  }
+  .patient-links {
+    gap: 16px;
+  }
+  .patient-id {
+    position: absolute;
+    overflow: hidden;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    padding: 0;
+  }
+  .patient-clinic {
+    padding-left: 7px;
+    font-size: 0.75rem;
+  }
+  .patient-profile {
+    max-width: none;
+  }
+}
+@media (max-width: 800px) {
+  .workspace.patient-workspace {
+    --dock: calc(60px + env(safe-area-inset-bottom));
+    --page: min(94%, 660px);
+  }
+  .patient-bar {
+    min-height: 60px;
+    gap: 5px;
+  }
+  .patient-bar > :first-child {
+    font-size: 1.35rem;
+    gap: 5px;
+  }
+  .patient-bar > :first-child svg {
+    width: 24px;
+  }
+  .patient-bar > :first-child {
+    margin-right: 4px;
+  }
+  .patient-clinic {
+    display: block;
+    margin-right: auto;
+    padding-left: 9px;
+    font-size: 0.75rem;
+  }
+  .patient-profile {
+    min-width: 44px;
+    justify-content: center;
+  }
+  .patient-profile svg {
+    display: none;
+  }
+  .patient-links {
+    margin: 0;
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 22;
+    height: var(--dock);
+    padding-bottom: env(safe-area-inset-bottom);
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    background: var(--color-paper);
+    gap: 0;
+    border-top: 1px solid var(--color-border);
+  }
+  .patient-links a {
+    flex-direction: column;
+    justify-content: center;
+    gap: 3px;
+    font-size: 0.75rem;
+  }
+  .patient-links a[aria-current]::after,
+  .patient-links a span:first-of-type {
+    display: none;
+  }
+  .patient-links svg,
+  .patient-links a span:last-child {
+    display: block;
+  }
+  .patient-links a[aria-current] svg {
+    color: var(--color-selected);
+  }
+  .patient-workspace :focus-visible {
+    scroll-margin-bottom: calc(var(--dock) + 12px);
+  }
+  .patient-intro {
+    min-height: 96px;
+    padding: 14px 0;
+    position: relative;
+  }
+  .patient-intro p {
+    font-size: 0.82rem;
+  }
+  .patient-intro svg.harbour {
+    position: absolute;
+    right: 0;
+    top: 12px;
+    width: 43%;
+    max-height: 44px;
+    pointer-events: none;
+  }
+  .patient-intro > div {
+    z-index: 1;
+  }
+  .patient-intro .cf-title {
+    width: fit-content;
+    background: var(--color-canvas);
+    padding-right: 10px;
+    font-size: 1.9rem;
+  }
+}
+@media (max-width: 485px) {
+  .patient-bar {
+    gap: 5px;
+  }
+  .workspace.patient-workspace {
+    --page: calc(100% - 28px);
+  }
+}
+@media (max-width: 360px) {
+  .patient-bar > :first-child {
+    font-size: 1.15rem;
+  }
+  .patient-bar > :first-child svg {
+    width: 20px;
+  }
+  .patient-clinic {
+    font-size: 0.7rem;
+    padding-left: 5px;
+  }
+  .patient-intro p {
+    font-size: 0.76rem;
+  }
+}

@@ -4,7 +4,7 @@ import { createApiClient, type components } from '@careflow/api-client';
 import { Alert, Button, Skeleton } from '@careflow/ui';
 import { ArrowLeft, ArrowRight, ChevronDown } from 'lucide-react';
 import { IntakeDetails } from './intake';
-import { BillingLink } from '../patient/billing';
+
 import { currentPortal, clinicFromUrl, type Session } from '../patient/identity';
 import './history.css';
 
@@ -131,10 +131,12 @@ function VisitDetail({ row, member, recheck }: Access & { row: RecordRow }) {
   );
 }
 
-export function VisitHistory({ member, checking, recheck }: Access & { checking: boolean }) {
-  const [page, setPage] = useState(0);
+export function useRecentVisits(
+  { member, checking, recheck }: Access & { checking: boolean },
+  page = 0,
+) {
   const [result, setResult] = useState<{ owner: Session; rows: RecordRow[] }>();
-  const [selected, setSelected] = useState<string>();
+
   const [retry, setRetry] = useState(0);
   const [error, setError] = useState(false);
   const rows = result?.owner === member ? result.rows : undefined;
@@ -176,6 +178,16 @@ export function VisitHistory({ member, checking, recheck }: Access & { checking:
       });
     return () => ctrl.abort();
   }, [checking, member, patient, page, retry, recheck]);
+  return { rows, error, setError, setRetry, setResult };
+}
+export function VisitHistory({ member, checking, recheck }: Access & { checking: boolean }) {
+  const [page, setPage] = useState(0);
+  const [selected, setSelected] = useState<string>();
+  const patient = member.role === 'patient';
+  const { rows, error, setError, setRetry, setResult } = useRecentVisits(
+    { member, checking, recheck },
+    page,
+  );
   function changePage(next: number) {
     setSelected(undefined);
     setResult(undefined);
@@ -195,7 +207,6 @@ export function VisitHistory({ member, checking, recheck }: Access & { checking:
           <ArrowLeft size={16} aria-hidden />
           {patient ? 'My appointments' : 'My schedule'}
         </a>
-        {patient && <BillingLink />}
       </div>
       <h1 className="cf-title" id="history-title" tabIndex={-1}>
         Visit history

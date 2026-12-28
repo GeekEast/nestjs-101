@@ -693,7 +693,7 @@ test('visit history handles empty pages, older visits and rebooking with the sam
   const request = page.waitForRequest((r) => r.url().includes('/api/slots?'));
   await page.getByRole('link', { name: 'Book again with Dr Mia Chen' }).click();
   expect(new URL((await request).url()).searchParams.get('doctorId')).toBe(doctorId);
-  await expect(page.locator('.clinician-picker summary')).toContainText(doctor.name);
+  await expect(page.locator('.chosen-clinician')).toContainText(doctor.name);
 });
 
 test('an expired session clears the active chart and unsaved draft', async ({
@@ -1475,16 +1475,21 @@ test('a patient can review unread notifications, recover stale preferences and s
   await inspect(page, info, 'notification-mobile');
   await button(page, 'Mark as read').click();
   await expect(page.getByText('All caught up')).toBeVisible();
+  await button(page, 'Delivery settings').click();
   const email = page.getByRole('checkbox', { name: /Email copies/ });
   await email.uncheck();
   await button(page, 'Save settings').click();
-  await expect(page.getByText(/Settings changed in another tab/)).toBeVisible();
+  await expect(
+    page.getByRole('dialog').getByText(/Settings changed in another tab/),
+  ).toBeVisible();
   await expect(email).toBeChecked();
   await email.uncheck();
   await button(page, 'Save settings').click();
   await expect(page.getByText('Delivery settings saved.')).toBeVisible();
   await page.reload();
+  await button(page, 'Delivery settings').click();
   await expect(email).not.toBeChecked();
+  await page.keyboard.press('Escape');
   feed.total = 0;
   feed.items = [];
   await button(page, 'Refresh').click();

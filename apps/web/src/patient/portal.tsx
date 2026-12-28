@@ -2,8 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Badge, Brand, Button, Card, Skeleton } from '@careflow/ui';
 import { LogOut, ShieldCheck } from 'lucide-react';
 import { Hills } from '../design/art';
-import { Appointments } from './appointments';
-import { Notifications, NotificationLink } from './notifications';
+import { PatientWorkspace } from './workspace';
+import { Notifications } from './notifications';
 import { Billing } from './billing';
 import { Credentials } from './credentials';
 import {
@@ -146,14 +146,6 @@ export function Portal({ clinician }: { clinician: boolean }) {
             <Badge>Training only</Badge>
           </>
         )}
-        {patient?.notifications && view !== 'notifications' && (
-          <NotificationLink
-            key={actor}
-            member={patient}
-            recheck={account}
-            checking={checking}
-          />
-        )}
         {(patient || practitioner) && (
           <Button
             variant="ghost"
@@ -189,6 +181,20 @@ export function Portal({ clinician }: { clinician: boolean }) {
               : view === 'billing' && patient
                 ? Billing
                 : undefined;
+  if (patient && Page !== WaitingRoom) {
+    return (
+      <PatientWorkspace
+        key={actor}
+        member={patient}
+        view={view}
+        checking={checking}
+        recheck={account}
+        signOut={signOut}
+      >
+        {Page && <Page member={patient} checking={checking} recheck={account} />}
+      </PatientWorkspace>
+    );
+  }
   if (member && Page) {
     return (
       <div className="portal workspace">
@@ -208,14 +214,6 @@ export function Portal({ clinician }: { clinician: boolean }) {
           checking={checking}
           recheck={account}
         />
-        {footer}
-      </div>
-    );
-  if (patient)
-    return (
-      <div className="portal workspace">
-        {header}
-        <Appointments patient={patient} key={actor} checking={checking} recheck={account} />
         {footer}
       </div>
     );
