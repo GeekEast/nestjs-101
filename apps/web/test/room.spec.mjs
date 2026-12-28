@@ -421,16 +421,88 @@ test('a lost request response recovers without replay and a decline is final', a
   expect(state.writes).toEqual(['prescription', 'decision']);
 });
 
+test('one visit keeps its media, private edits and review across workspace layouts', async ({
+  page,
+  context,
+}, info) => {
+  const state = await mock(context);
+  state.phase = 'in_progress';
+  state.video = 'open';
+  state.local = {
+    localConsent: 'granted',
+    scribeStatus: 'listening',
+    turns: Array.from({ length: 8 }, (_, i) => ({
+      speaker: 'patient',
+      text: 'Synthetic phrase ' + (i + 1),
+    })),
+    noteTemplates: [
+      { id: 'soap-v1', title: 'SOAP' },
+      { id: 'personal', title: 'Short review', outline: 'Progress' },
+    ],
+  };
+  await page.goto('/clinician?view=waiting');
+  await expect(button(page, 'Split view')).toHaveAttribute('aria-pressed', 'true');
+  const video = await page.locator('video[aria-label="Remote camera"]').elementHandle();
+  await page.getByLabel('Note template', { exact: true }).selectOption('personal');
+  const notes = page.getByLabel('Internal notes', { exact: true });
+  await notes.fill('Keep this private');
+  await button(page, 'Prepare Short review worksheet').click();
+  const review = page.getByLabel('Review draft');
+  await review.fill('Corrected excerpt');
+  await button(page, 'For patient').click();
+  await page.getByLabel('Consultation summary').fill('Shared summary');
+  await button(page, 'Video focus').click();
+  await expect(button(page, 'Check devices')).toBeVisible();
+  await expect(page.getByLabel('Consultation summary')).toBeHidden();
+  await inspect(page, info, 'video-focus');
+  await button(page, 'Open notes').click();
+  await button(page, 'Close panel').click();
+  await expect(review).toBeHidden();
+  await button(page, 'Open notes').click();
+  await expect(review).toHaveValue('Corrected excerpt');
+  await button(page, 'Chart focus').click();
+  await expect(page.getByRole('list', { name: 'Latest speech' })).not.toContainText(
+    'Synthetic phrase 1',
+  );
+  await button(page, 'View all').click();
+  await expect(page.getByRole('list', { name: 'Latest speech' })).toContainText(
+    'Synthetic phrase 1',
+  );
+  await inspect(page, info, 'chart-focus');
+  await button(page, 'Split view').click();
+  await expect(notes).toHaveValue('Keep this private');
+  await expect(review).toHaveValue('Corrected excerpt');
+  await expect(page.getByLabel('Note template', { exact: true })).toHaveValue('personal');
+  await button(page, 'For patient').click();
+  await expect(page.getByLabel('Consultation summary')).toHaveValue('Shared summary');
+  await button(page, 'Intake').click();
+  await expect(page.getByText('No intake submitted for this visit.')).toBeVisible();
+  await button(page, 'For patient').click();
+  expect(await video.evaluate((node) => node.isConnected)).toBe(true);
+  await page.setViewportSize({ width: 320, height: 760 });
+  await inspect(page, info, 'split-narrow');
+  state.local = { localConsent: 'withdrawn' };
+  await button(page, 'Refresh').click();
+  await expect(page.getByText(/patient withdrew consent/)).toBeVisible();
+  await button(page, 'Clinical note').click();
+  await expect(review).toHaveCount(0);
+  await expect(page.getByText('Live transcript')).toHaveCount(0);
+  await expect(notes).toHaveValue('Keep this private');
+  expect(state.writes).toEqual([]);
+});
+
 test('stale edits retain the local text and prevent publication', async ({ page, context }) => {
   const state = await mock(context);
   state.phase = 'in_progress';
   state.stale = true;
   await page.goto('/clinician?view=waiting');
   await page.getByLabel('Internal notes').fill('Local draft');
+  await button(page, 'For patient').click();
   await page.getByLabel('Consultation summary').fill('Demo');
   await button(page, 'Save draft').click();
   await expect(page.getByText(/changed elsewhere/)).toBeVisible();
   await expect(button(page, 'Complete consultation')).toBeDisabled();
+  await button(page, 'Clinical note').click();
   await expect(page.getByLabel('Internal notes')).toHaveValue('Local draft');
   expect(state.writes).toEqual(['notes']);
 });
@@ -519,6 +591,8 @@ test('in-person voice clusters stay anonymous in the transcript and SOAP evidenc
   });
   const staff = await context.newPage();
   await staff.goto('/clinician?view=waiting');
+  await expect(button(staff, 'Video focus')).toHaveCount(0);
+  await button(staff, 'Chart focus').click();
   await expect(staff.getByText('Room mic · 1-S2')).toBeVisible();
   await expect(staff.getByText('Room mic · 1-S1')).toBeVisible();
   await button(staff, 'Create SOAP draft').click();
@@ -753,6 +827,13 @@ test('provider notes show the notice, voice labels and original evidence without
   await expect(review).toHaveValue(/Subjective.*No fever reported.*Objective.*Not documented/s);
   await clinician.getByText('Check SOAP sources').click();
   await expect(clinician.getByText(/1-S2 — I have no fever/)).toBeVisible();
+  await button(clinician, 'Find Subjective in draft').click();
+  expect(
+    await review.evaluate((el) => el.value.slice(el.selectionStart, el.selectionEnd)),
+  ).toBe('No fever reported.');
+  await review.fill('Manually amended');
+  await expect(button(clinician, 'Find Subjective in draft')).toHaveCount(0);
+  await expect(clinician.getByText(/original wording only/)).toBeVisible();
   await expect(clinician.getByLabel('Internal notes', { exact: true })).toHaveValue('');
   await expect(page.getByText('Live transcript')).toHaveCount(0);
   state.local = { providerConsent: 'withdrawn' };
@@ -936,6 +1017,7 @@ test('both portals follow one visit and protect unsaved notes', async ({
   await staff.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
   await expect(notes).toHaveValue('Synthetic note');
   await expect(button(staff, 'Complete consultation')).toBeDisabled();
+  await button(staff, 'For patient').click();
   await staff.getByLabel('Consultation summary').fill('Shared with River');
   await staff
     .getByLabel('Follow-up instructions', { exact: false })
@@ -947,6 +1029,7 @@ test('both portals follow one visit and protect unsaved notes', async ({
   await button(staff, 'Approve').click();
   await button(staff, 'Confirm approval').click();
   await expect(staff.getByText('Prescription request approved')).toBeVisible();
+  await button(staff, 'Clinical note').click();
   await expect(notes).toHaveValue('Synthetic note');
   await expect(staff.getByText('Draft saved')).toBeVisible();
   await inspect(staff, info, 'waiting-active');

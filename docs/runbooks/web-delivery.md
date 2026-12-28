@@ -30,10 +30,17 @@ Switch to a calendar tab during a booking review or while editing a range, then 
 1. Open `/patient` and `/clinician?view=waiting` at North clinic. In the local lab or PR preview book **Dr Mia Chen** and sign in as `doctor` on the clinician tab. Use synthetic details only. In Dev use a slot published by that clinician.
 2. Choose **Check in**. Any scheduled visit works for this exercise, including a future one. Check that **Leave waiting room** keeps the appointment. Check in again. The **Waiting room** link in each workspace restores the current room.
 3. The clinician sees assigned arrivals in appointment order. Choose **Call patient** and switch tabs. Expect the patient to see the call within one refresh. **Release call** clears an unattended arrival so someone else can be called. The patient can check in again.
-4. Choose **Start consultation**, enter fictional internal notes and a patient summary, then **Save draft**. Reload to verify the saved chart. Unsaved edits are local to this page. Use one editor per visit. **Complete consultation** closes the chart and creates one simulated invoice. Confirm the patient's open room reports completion.
+4. Choose **Start consultation**, enter fictional internal notes under **Clinical note**, switch to **For patient** for the summary, then choose **Save draft**. Reload to verify the saved chart. Unsaved edits are local to this page. Use one editor per visit. **Complete consultation** closes the chart and creates one simulated invoice. Confirm the patient's open room reports completion.
 5. Repeat with two patients or two clinician tabs. A second call must fail while another is active. Reschedule a called appointment before starting. The earlier check-in must disappear without showing a completed visit.
 
-Visible room tabs read PostgreSQL through the API every five seconds. **Refresh** requests an immediate read. If a response is lost, check the current state before retrying. Closing a tab does not withdraw a check-in. There is no automatic timeout, video or background notification.
+Visible room tabs poll the API every five seconds, more often during transcription. **Refresh** requests an immediate read. If a response is lost, check the current state before retrying. Closing a tab does not withdraw a check-in. Video requires an explicit join. Check-in has no automatic timeout or background notification.
+
+### Clinical workspace
+
+1. Start a video consultation in **Split view**. Follow the [two-browser exercise](video.md) to join. Start an internal note, choose a template and check the submitted **Intake**. Change to **Video focus** and use **Open notes**. Verify both calls stay connected and the private text survives. Layout changes do not save work. Leaving the page can lose unsaved text.
+2. With patient permission, check the latest speech. **View all** expands the available temporary window, not a permanent transcript. In **Chart focus** compare the draft and speech side by side on a wide screen. On phones the editor comes first. For in-person visits the two available layouts keep the same room microphone. No video controls are offered.
+3. Preview uses local speech. Review excerpts or fill the worksheet manually. With a provider draft, expand the original sources. **Find in draft** only selects a unique original passage in an unchanged draft. After editing, compare against the original wording. Test withdrawal while viewing a different panel. Unadded speech and suggestions should disappear. Reviewed text already added to internal notes should stay.
+4. Save a draft, resolve any pending prescription and open **Complete consultation**. Confirm the patient preview includes the summary and optional follow-up but excludes private text. End video separately if needed. Ending video clears temporary speech and suggestions without completing the appointment.
 
 ### Stripe Sandbox
 
