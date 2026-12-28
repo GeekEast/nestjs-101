@@ -1,0 +1,36 @@
+# Apply before the server. The normal server bootstrap would create a permissive project.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: default
+  namespace: argocd
+spec:
+  sourceRepos: []
+  destinations: []
+  clusterResourceWhitelist: []
+  namespaceResourceBlacklist:
+    - { group: '*', kind: '*' }
+---
+# Only these fields belong to the dashboard. Keep the Core settings intact.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: argocd-cm
+  namespace: argocd
+data:
+  admin.enabled: 'false'
+  users.anonymous.enabled: 'false'
+  exec.enabled: 'false'
+  accounts.viewer: login
+  users.session.duration: 1h
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: argocd-rbac-cm
+  namespace: argocd
+data:
+  policy.default: ''
+  policy.csv: |-
+    p, viewer, applications, get, careflow-*/*, allow
+    p, viewer, projects, get, careflow-*, allow

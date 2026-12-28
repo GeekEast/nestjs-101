@@ -12,26 +12,35 @@ const endpoints = {
   'careflow-web': [web, ['Patient', '/patient']],
   'careflow-api': [...api, ['API readiness', '/health/ready']],
   grafana: [grafana],
+  'argocd-server': [['Argo CD', '/applications', '/healthz?full=true']],
 };
 
 export function directory(read) {
-  const routes = parseAllDocuments(read('infra/tailscale/ingress/services.yaml')).map((doc) => {
-    if (doc.errors.length) throw doc.errors[0];
-    const { kind, metadata, spec } = doc.toJS();
-    const service = spec.defaultBackend.service.name;
-    const host = spec.tls[0].hosts[0];
-    assert.equal(kind, 'Ingress');
-    assert.equal(spec.ingressClassName, 'tailscale');
-    assert.match(host, /^careflow-dev-[a-z0-9-]+$/);
-    assert.ok(Object.hasOwn(endpoints, service), 'Register links for ' + service);
-    return {
-      name: metadata.name,
-      host,
-      service,
-      links:
-        host === 'careflow-dev-clinician' ? [['Clinician', '/clinician']] : endpoints[service],
-    };
-  });
+  const routes = [
+    'infra/tailscale/ingress/services.yaml',
+    'infra/argocd-dashboard/ingress.yaml',
+  ].flatMap((file) =>
+    parseAllDocuments(read(file)).map((doc) => {
+      if (doc.errors.length) throw doc.errors[0];
+      const { kind, metadata, spec } = doc.toJS();
+      const service = spec.defaultBackend.service.name;
+      const host = spec.tls[0].hosts[0];
+      assert.equal(kind, 'Ingress');
+      assert.equal(spec.ingressClassName, 'tailscale');
+      assert.match(host, /^careflow-dev-[a-z0-9-]+$/);
+      assert.ok(Object.hasOwn(endpoints, service), 'Register links for ' + service);
+      return {
+        name: metadata.name,
+        namespace: metadata.namespace ?? 'careflow',
+        host,
+        service,
+        links:
+          host === 'careflow-dev-clinician'
+            ? [['Clinician', '/clinician']]
+            : endpoints[service],
+      };
+    }),
+  );
   assert.deepEqual(
     routes.map((r) => r.service).sort(),
     [...Object.keys(endpoints), 'careflow-web'].sort(),
@@ -67,7 +76,7 @@ export function environments({ read }) {
     '',
     '## Dev over Tailscale',
     '',
-    'Connect your enrolled device. Use the discovered HTTPS names with their full DNS suffix. [Ingress source](../../infra/tailscale/ingress/services.yaml) · [Enrollment](../runbooks/tailscale.md)',
+    'Connect your enrolled device. Use the discovered HTTPS names with their full DNS suffix. [App ingress](../../infra/tailscale/ingress/services.yaml) · [Argo CD dashboard](../runbooks/argocd-dashboard.md) · [Enrollment](../runbooks/tailscale.md)',
     '',
     '| Service | Private host label | Path |',
     '|---|---|---|',

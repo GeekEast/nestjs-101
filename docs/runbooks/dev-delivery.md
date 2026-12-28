@@ -30,6 +30,8 @@ terraform -chdir=infra/environments/dev output -json sandbox | pnpm exec node sc
 
 Argo CD Core has no public UI. The ApplicationSet waits for the first promotion. The Git generator reads only the release file on main. Its Application uses the pinned chart revision and digest. The controller can repair drift. Pruning is off. A missing file is never a rollback strategy.
 
+For a read-only resource tree and sync history, enroll the [private Argo CD dashboard](argocd-dashboard.md) separately. Remove its Ingress before uninstalling the Tailscale operator.
+
 ## Promote and recover
 
 Web has a [separate promotion and rollback procedure](web-delivery.md). Preserve its release record when promoting the backend.

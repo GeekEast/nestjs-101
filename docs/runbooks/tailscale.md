@@ -2,6 +2,8 @@
 
 Keep [port-forward](operations.md#investigate-delivery) available while enrolling. The standard routes are `careflow-dev-web` and `careflow-dev-clinician` to `careflow-web:8080`, `careflow-dev-api` to `careflow-api:3100` and `careflow-dev-grafana` to `grafana:3000`. No Funnel, subnet routes, exit node, database or Kubernetes API proxy. Only the [separate media opt-in](media.md#private-transport) needs additional security group rules and a dedicated ICE grant.
 
+The [Argo CD dashboard](argocd-dashboard.md) uses the same private grant and a separate proxy. Bootstrap its Ingress in `argocd` under operator control. Remove that route separately before uninstalling the operator.
+
 ## Tailnet prerequisites
 
 Use a private device signed in to the intended tailnet. Confirm MagicDNS and HTTPS certificates with its administrator. The hostnames and tailnet DNS suffix will appear in public certificate transparency logs. Use only synthetic data.

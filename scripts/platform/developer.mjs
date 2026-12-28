@@ -4,7 +4,7 @@ import { parseEnv, promisify, parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
 import { directory } from './directory.mjs';
 
-function kubectlEnvironment() {
+export function kubectlEnvironment() {
   const file = '.local/discovery.env';
   if (process.env.CI || !existsSync(file)) return process.env;
   const values = parseEnv(readFileSync(file, 'utf8'));
@@ -68,7 +68,7 @@ async function localLinks(config, report, call) {
   }
 }
 
-const kube = (call, ctx, kind) =>
+const kube = (call, ctx, kind, namespace = 'careflow') =>
   json(
     call,
     'kubectl',
@@ -76,7 +76,7 @@ const kube = (call, ctx, kind) =>
     ctx,
     '--request-timeout=8s',
     '-n',
-    'careflow',
+    namespace,
     'get',
     kind,
     '-o',
@@ -94,21 +94,31 @@ async function devLinks(config, report, call, context) {
   } catch {
     report.warnings.push('Tailscale status unavailable. Check the local client.');
   }
-  let items = [];
+  const ingresses = new Map();
   try {
     const ctx = await sandboxContext(call, context);
-    const response = await kube(call, ctx, 'ingress');
-    if (!Array.isArray(response.items)) throw Error();
-    items = response.items;
     // Reuse the verified context for the workload check without printing the ARN.
     Object.defineProperty(report, 'context', { value: ctx });
+    await Promise.all(
+      [...new Set(config.routes.map((r) => r.namespace))].map(async (ns) => {
+        try {
+          const { items } = await kube(call, ctx, 'ingress', ns);
+          if (!Array.isArray(items)) throw Error();
+          ingresses.set(ns, items);
+        } catch {
+          report.warnings.push('Dev Ingress unavailable in ' + ns + '. Check sandbox access.');
+        }
+      }),
+    );
   } catch {
     report.warnings.push('Dev Ingress unavailable. Check the sandbox kubeconfig and sign-in.');
   }
   for (const route of config.routes) {
-    const item = items.find(
-      (i) => i.metadata?.name === route.name && i.spec?.ingressClassName === 'tailscale',
-    );
+    const item = ingresses
+      .get(route.namespace)
+      ?.find(
+        (i) => i.metadata?.name === route.name && i.spec?.ingressClassName === 'tailscale',
+      );
     const matches = (name) =>
       typeof name === 'string' &&
       name.startsWith(route.host + '.') &&

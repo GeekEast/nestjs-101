@@ -7,8 +7,8 @@ import { discover, diagnose } from './developer.mjs';
 const read = (f) => readFileSync(f, 'utf8');
 const config = directory(read);
 const fqdn = (name) => name + '.example.ts.net';
-const ingress = config.routes.map(({ host }) => ({
-  metadata: { name: host },
+const ingress = config.routes.map(({ host, namespace }) => ({
+  metadata: { name: host, namespace },
   spec: { ingressClassName: 'tailscale' },
   status: { loadBalancer: { ingress: [{ hostname: fqdn(host) }] } },
 }));
@@ -17,7 +17,10 @@ const mock = (tool, args) => {
   if (tool === 'kubectl') {
     if (args.includes('current-context'))
       return 'arn:aws:eks:ap-southeast-2:123456789012:cluster/careflow-sandbox';
-    if (args.includes('ingress')) return JSON.stringify({ items: ingress });
+    if (args.includes('ingress'))
+      return JSON.stringify({
+        items: ingress.filter((i) => args.includes(i.metadata.namespace)),
+      });
     return JSON.stringify({ items: [] });
   }
   throw Error('PRIVATE_FAILURE');
@@ -32,6 +35,10 @@ test('partial discovery works without Kubernetes, Docker or GitHub access and hi
 });
 test('only declared Dev ingresses are used and unhealthy or missing deployments fail diagnosis', async () => {
   const result = await discover(config, 'dev', mock);
+  const dashboard = result.links.find((l) => l.name === 'Argo CD');
+  const origin = 'https://' + fqdn('careflow-dev-argocd');
+  assert.equal(dashboard.url, origin + '/applications');
+  assert.equal(dashboard.probe, origin + '/healthz?full=true');
   assert.ok(
     result.links.some((l) => l.url === 'https://' + fqdn('careflow-dev-api') + '/docs'),
   );
@@ -90,7 +97,18 @@ test('unknown Kubernetes contexts are never queried and matching peers can still
   assert.deepEqual(calls.at(-1), ['kubectl', 'config', 'current-context']);
   assert.equal(r.links.length, 2);
   assert.equal(r.links[0].source, 'tailscale');
-  assert.equal(r.missing.length, 3);
+  assert.equal(r.missing.length, 4);
+});
+
+test('the Argo namespace can fail independently without losing Grafana or accepting a lookalike', async () => {
+  const result = await discover(config, 'dev', (tool, args) => {
+    if (args.includes('argocd')) throw Error('PRIVATE_FAILURE');
+    if (args.includes('ingress')) return JSON.stringify({ items: ingress });
+    return mock(tool, args);
+  });
+  assert.deepEqual(result.missing, ['careflow-dev-argocd']);
+  assert.ok(result.links.some((l) => l.name === 'Grafana'));
+  assert.doesNotMatch(JSON.stringify(result), /PRIVATE_FAILURE/);
 });
 
 test('reject off-tailnet addresses, redirects and timeout responses', async () => {
