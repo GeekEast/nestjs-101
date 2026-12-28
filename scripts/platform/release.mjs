@@ -5,8 +5,11 @@ import { stringify } from 'yaml';
 const { repository, queue, region } = JSON.parse(readFileSync(0, 'utf8'));
 const [targetRevision, digest] = process.argv.slice(2);
 const web = targetRevision === '--gitops' && digest === '--web' && process.argv.length === 4;
+const workflows =
+  targetRevision === '--gitops' && digest === '--workflows' && process.argv.length === 4;
 const operations =
-  targetRevision === '--gitops' && digest === '--operations' && process.argv.length === 4;
+  workflows ||
+  (targetRevision === '--gitops' && digest === '--operations' && process.argv.length === 4);
 const gitops =
   web || operations || (targetRevision === '--gitops' && process.argv.length === 3);
 if (
@@ -40,6 +43,7 @@ const spec = {
         image: repository + '@' + (gitops ? '{{ .digest }}' : digest),
         ...(web ? {} : { region, queueURL: queue }),
         local: false,
+        ...(workflows ? { devWorkflows: true } : {}),
         ...(operations ? { devTelemetry: true, syncedSecrets: true } : {}),
       },
     },

@@ -181,6 +181,65 @@
           "expr": "sum(activity_projection_lag_seconds_sum)/sum(activity_projection_lag_seconds_count)"
         }
       ]
+    },
+    {
+      "id": 9,
+      "title": "Workflow delivery backlog",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prom"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 28,
+        "w": 12,
+        "h": 7
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max(notification_handoff_pending)",
+          "legendFormat": "notification handoff pending"
+        },
+        {
+          "refId": "B",
+          "expr": "max(notification_email_pending)",
+          "legendFormat": "notification email pending"
+        },
+        {
+          "refId": "C",
+          "expr": "max(notification_email_uncertain)",
+          "legendFormat": "notification email uncertain"
+        },
+        {
+          "refId": "D",
+          "expr": "max(stripe_sandbox_due)",
+          "legendFormat": "stripe sandbox due"
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "title": "Oldest Temporal handoff (seconds)",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prom"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 28,
+        "w": 12,
+        "h": 7
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max(notification_handoff_age_seconds)",
+          "legendFormat": "notification handoff age seconds"
+        }
+      ]
     }
   ]
 }

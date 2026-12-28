@@ -1,3 +1,4 @@
+import { DurableWorkflows } from './notifications/dev';
 import { NotificationController } from './notifications/controller';
 import { DynamicModule, Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
@@ -65,6 +66,7 @@ class SchedulingModule {}
   providers: [
     Catalogue,
     CheckoutService,
+    DurableWorkflows,
     SimulatedPayment,
     SandboxGateway,
     IntakeService,

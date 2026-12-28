@@ -11,6 +11,8 @@ Register the [root location](../../catalog-info.yaml) to discover these descript
 | [resource:careflow-postgres](../../infra/catalog/resources.yaml) | database | group:careflow-maintainers | careflow | — |
 | [resource:careflow-sqs](../../infra/catalog/resources.yaml) | queue | group:careflow-maintainers | careflow | — |
 | [resource:careflow-secrets](../../infra/catalog/resources.yaml) | secret-store | group:careflow-maintainers | careflow | — |
+| [resource:careflow-temporal](../../infra/catalog/resources.yaml) | workflow | group:careflow-maintainers | careflow | — |
+| [resource:careflow-mailpit](../../infra/catalog/resources.yaml) | email-capture | group:careflow-maintainers | careflow | — |
 | [component:careflow-api](../../apps/api/catalog-info.yaml) | service | group:careflow-maintainers | careflow | experimental |
 | [api:careflow-rest](../../apps/api/catalog-info.yaml) | openapi | group:careflow-maintainers | careflow | experimental |
 | [component:careflow-web](../../apps/web/catalog-info.yaml) | website | group:careflow-maintainers | careflow | experimental |

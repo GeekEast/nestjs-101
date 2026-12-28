@@ -35,6 +35,15 @@ test('partial discovery works without Kubernetes, Docker or GitHub access and hi
 });
 test('only declared Dev ingresses are used and unhealthy or missing deployments fail diagnosis', async () => {
   const result = await discover(config, 'dev', mock);
+  for (const [name, path] of [
+    ['Temporal', '/namespaces/default/workflows'],
+    ['Mailpit', '/'],
+  ]) {
+    const label = 'careflow-dev-' + name.toLowerCase();
+    assert(
+      result.links.some((l) => l.name === name && l.url === 'https://' + fqdn(label) + path),
+    );
+  }
   const dashboard = result.links.find((l) => l.name === 'Argo CD');
   const origin = 'https://' + fqdn('careflow-dev-argocd');
   assert.equal(dashboard.url, origin + '/applications');

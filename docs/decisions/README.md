@@ -58,3 +58,4 @@ Keep accepted history. Record a replacement in a new [decision](template.md) and
 | 0050 | [Prefer Temporal and self-hosted infrastructure for durable workflows](0050-temporal-notifications.md) | Proposed |
 | 0051 | [Run cloud checks in parallel and reuse the Linux image targets](0051-parallel-preflight.md) | Accepted |
 | 0052 | [Notify ApplicationSet through a private Dev queue](0052-dev-refresh.md) | Accepted |
+| 0053 | [Persist Dev orchestration and reconcile existing Stripe Sandbox sessions](0053-persistent-workflows.md) | Proposed |

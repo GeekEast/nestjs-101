@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { Worker } from '@temporalio/worker';
 import { TestWorkflowEnvironment } from '@temporalio/testing';
-import { signal } from '../src/notifications/worker';
+import { ensureReconciliation, signal } from '../src/notifications/worker';
 import { offsets, type Change, type Notice, type Plan } from '../src/notifications/timing';
 import { mailpit, envelope } from '../src/notifications/mailpit';
 
@@ -88,3 +88,44 @@ test('real Mailpit can resolve an ambiguous acknowledgement by receipt tag', asy
   await mailpit.send(envelope(id, randomUUID(), 'booked', new Date()));
   assert.equal(await mailpit.found(id), true);
 });
+
+test(
+  '[BIL-006] duplicate startup shares a durable sweep, retries failure and resumes after worker loss',
+  { timeout: 65000 },
+  async (t) => {
+    const env = await TestWorkflowEnvironment.createTimeSkipping();
+    t.after(() => env.teardown());
+    const taskQueue = 'billing-' + randomUUID();
+    let calls = 0;
+    const create = () =>
+      Worker.create({
+        taskQueue,
+        maxCachedWorkflows: 0,
+        connection: env.nativeConnection,
+        workflowsPath: require.resolve('../src/notifications/workflow'),
+        activities: {
+          reconcile: async () => {
+            if (++calls === 1) throw Error('Synthetic scan outage');
+          },
+        },
+      });
+    const [a, b] = await Promise.all([
+      ensureReconciliation(env.client, taskQueue),
+      ensureReconciliation(env.client, taskQueue),
+    ]);
+    assert.equal((await a.describe()).runId, (await b.describe()).runId);
+    const until = async (min: number) => {
+      for (let i = 0; i < 50 && calls < min; i++) {
+        await env.sleep(1000);
+        await delay(50);
+      }
+      assert(calls >= min);
+    };
+    await (await create()).runUntil(() => until(2));
+    const n = calls;
+    await env.sleep(1000);
+    assert.equal(calls, n);
+    await (await create()).runUntil(() => until(n + 1));
+    await a.terminate('Synthetic exercise complete');
+  },
+);

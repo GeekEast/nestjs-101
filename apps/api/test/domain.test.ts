@@ -135,6 +135,17 @@ test('private Stripe billing requires a restricted test credential and an HTTPS 
     PATIENT_ORIGIN: 'https://patient.example.org',
   };
   assert.equal(settings('cloud', env).stripe?.polling, true);
+  assert.equal(settings('cloud', env).durable, false);
+  const persistent = {
+    ...env,
+    CAREFLOW_NOTIFICATIONS: 'dev',
+    DATABASE_URL: 'postgres://careflow_api@db.ap-southeast-2.rds.amazonaws.com/careflow',
+  };
+  assert(settings('cloud', persistent).durable);
+  assert(settings('cloud', persistent).notifications);
+  assert.throws(() => settings('care', persistent));
+  assert.throws(() => settings('cloud', { ...persistent, PREVIEW_ROLE: 'api' }));
+  assert.throws(() => settings('cloud', { ...env, CAREFLOW_NOTIFICATIONS: 'dev' }));
   for (const mode of [undefined, 'dual-sandbox']) {
     assert.deepEqual(
       settings('cloud', { ...env, BILLING_MODE: mode }).stripe,

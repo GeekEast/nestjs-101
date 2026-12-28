@@ -9,7 +9,7 @@ const guidance =
 const source =
   /^(?:(?:apps|packages)\/[\w-]+\/(?:src|test)\/[\w./-]+\.ts|test\/[\w.-]+\.ts|scripts\/context\/[\w.-]+\.mjs|\.github\/workflows\/[\w.-]+\.yml|(?:[\w/-]+\/)?package\.json|compose\.yaml|pnpm-workspace\.yaml|AGENTS\.md|CONTRIBUTING\.md)$/;
 const catalogSource =
-  /^(?:(?:(?:apps|packages)\/[\w-]+\/)?catalog-info\.yaml|infra\/(?:catalog\/[\w-]+|argocd-dashboard\/ingress|tailscale\/ingress\/services|observe\/compose)\.yaml|scripts\/platform\/(?:developer|directory)\.mjs)$/;
+  /^(?:(?:(?:apps|packages)\/[\w-]+\/)?catalog-info\.yaml|infra\/(?:catalog\/[\w-]+|(?:argocd-dashboard|workflows)\/ingress|tailscale\/ingress\/services|observe\/compose)\.yaml|scripts\/platform\/(?:developer|directory)\.mjs)$/;
 export const eligible = (file) =>
   !generated.test(file) &&
   (file === 'scripts/context.mjs' ||

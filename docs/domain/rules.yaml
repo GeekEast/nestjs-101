@@ -99,6 +99,10 @@ BIL-005:
   rule: The API selects one payment provider per environment. Stripe rejects patient and staff simulation even before reservation. Private reconciliation can read an existing session but never starts checkout or pays by simulation.
   source: apps/api/src/care/checkout.ts
   anchor: async reconcileDue()
+BIL-006:
+  rule: In persistent Dev a single Temporal clock coordinates Stripe Sandbox scans across API replicas. Each scan leases existing pending sessions and retries cannot settle an invoice twice.
+  source: apps/api/src/notifications/worker.ts
+  anchor: "workflowId: 'careflow-stripe-sandbox-v1'"
 EVT-001:
   rule: A stream starts at version 1, increments by one and retains clinic, appointment, patient and practitioner identity.
   source: apps/api/src/appointments/domain.ts

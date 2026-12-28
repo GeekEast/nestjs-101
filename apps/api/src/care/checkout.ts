@@ -44,6 +44,10 @@ export class SandboxGateway {
     return !!this.client;
   }
 
+  get orchestrated() {
+    return this.config.durable;
+  }
+
   get polling() {
     return this.config.stripe?.polling === true;
   }
@@ -107,7 +111,7 @@ export class CheckoutService implements OnApplicationBootstrap, OnModuleDestroy 
   private running?: Promise<void>;
 
   onApplicationBootstrap() {
-    if (!this.gateway.polling) return;
+    if (!this.gateway.polling || this.gateway.orchestrated) return;
     this.timer = setInterval(() => {
       if (this.running) return;
       this.running = this.reconcileDue()
@@ -146,6 +150,8 @@ export class CheckoutService implements OnApplicationBootstrap, OnModuleDestroy 
     await Promise.all(
       due.map(async (row) => {
         try {
+          if (!row.session.startsWith('cs_test_') || !row.attempt)
+            throw Error('Invalid reservation');
           const session = await this.gateway.checkout(row, row.clinic);
           if (session.id !== row.session || session.client_reference_id !== row.attempt)
             throw new Error('Mismatched checkout');

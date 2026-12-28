@@ -12,6 +12,8 @@ const endpoints = {
   'careflow-web': [web, ['Patient', '/patient']],
   'careflow-api': [...api, ['API readiness', '/health/ready']],
   grafana: [grafana],
+  'careflow-temporal-ui': [['Temporal', '/namespaces/default/workflows', '/']],
+  'careflow-mailpit': [['Mailpit', '/', '/readyz']],
   'argocd-server': [['Argo CD', '/applications', '/healthz?full=true']],
 };
 
@@ -19,6 +21,7 @@ export function directory(read) {
   const routes = [
     'infra/tailscale/ingress/services.yaml',
     'infra/argocd-dashboard/ingress.yaml',
+    'infra/workflows/ingress.yaml',
   ].flatMap((file) =>
     parseAllDocuments(read(file)).map((doc) => {
       if (doc.errors.length) throw doc.errors[0];

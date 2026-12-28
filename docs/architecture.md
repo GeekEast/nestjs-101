@@ -170,3 +170,18 @@ flowchart LR
 ```
 
 The independent relay recovers a lost acknowledgement by lease expiry. Scheduling never waits for either destination. The reservation transaction locks the appointment before accepting an effect. Reminders for an old version, a started visit or an expired window are suppressed. The clinic and patient scope each receipt. [ADR 0050](decisions/0050-temporal-notifications.md) and [failure exercises](runbooks/notifications.md) cover replay and ambiguous external outcomes.
+
+### Optional private workflow platform
+
+```mermaid
+flowchart LR
+  API[Nest API replicas] -->|mutual TLS| GW[Private workflow gateway]
+  GW --> Server[Temporal Server]
+  Server -->|TLS| SQL[(History and visibility databases)]
+  GW --> Mail[Mailpit capture]
+  API -->|one scheduled Activity| DB[(Claim pending invoices)]
+  API -->|retrieve existing sessions| Test[Stripe Sandbox]
+  Ops[Tailscale operator access] --> UI[Temporal UI and Mailpit reader]
+```
+
+The API runs the worker with its existing identity. Booking eligibility and settlement remain SQL decisions. A [separate activation](runbooks/durable-workflows.md) selects the persistent server and replaces the legacy API interval. Local and Preview continue to use their isolated services.

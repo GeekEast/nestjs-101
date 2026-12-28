@@ -126,6 +126,9 @@ async function devLinks(config, report, call, context) {
     const assigned = item?.status?.loadBalancer?.ingress?.map((i) => i.hostname).find(matches);
     const host = assigned ?? peers.find(matches);
     if (!host) {
+      // The workflow platform is bootstrapped separately. Keep plain Dev discovery usable.
+      if (!item && ['careflow-temporal-ui', 'careflow-mailpit'].includes(route.service))
+        continue;
       report.warnings.push('No private address for ' + route.host);
       report.missing.push(route.host);
       continue;

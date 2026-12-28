@@ -9,3 +9,6 @@ devSpeech: true
 apiReplicas: 2
 relayReplicas: 1
 workerReplicas: 1
+
+# Enable only after the private workflow platform has passed its probes.
+devWorkflows: false
