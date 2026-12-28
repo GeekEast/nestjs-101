@@ -25,6 +25,12 @@ The [duration split](../../apps/api/test/evals/duration.ts) expands one syntheti
 
 These narrow lexical checks can miss a novel contradiction or reject a correct paraphrase. Exact citations can penalise extra context. The 240-turn fixture tests the retained window, not eviction or speech recognition. Clinical review remains necessary. A passing control run says nothing about model accuracy.
 
+## Reviewing prompt changes
+
+- For an explicit correction, check that the draft uses the corrected value and cites its evidence. A real dose change over time and an unresolved discrepancy must remain distinguishable. The prompt guides this decision. The schema cannot enforce it.
+- On a shared microphone, check each role-dependent statement against the words in that turn. A repeated voice label cannot carry a clinical role into the next turn. Check both the draft and its citations. This conservative rule may omit useful follow-up details.
+- Compare pass counts and new failure codes per case using the same model, inputs, grader and repeat count. Keep an earlier run as the baseline. Cases used to tune instructions, including the dose correction and shared cluster cases, now serve as regression tests. Use fresh cases to assess generalisation.
+
 ## Run locally
 
 After the normal frozen pnpm install, run from the repository root.
