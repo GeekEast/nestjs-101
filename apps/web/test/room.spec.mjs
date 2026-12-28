@@ -142,8 +142,10 @@ async function mock(context) {
       expect(req.postDataJSON()).toEqual({
         arrivalId: 'latest',
         templateId: state.requestedTemplate ?? 'soap-v1',
+        ...(state.review ? { review: state.review } : {}),
       });
       if (state.draftOffline) return send({}, 503);
+      if (state.revisedDraft) return send(state.revisedDraft);
       return send({
         content: state.requestedTemplate ? 'Progress: No fever reported.' : undefined,
         title: state.requestedTemplate ? 'Follow-up' : 'SOAP',
@@ -839,6 +841,152 @@ test('provider notes show the notice, voice labels and original evidence without
   state.local = { providerConsent: 'withdrawn' };
   await expect(review).toHaveCount(0);
   expect(state.writes).toEqual(['note-drafts', 'note-drafts']);
+});
+
+test('review corrections, exclude a statement and verify evidence before revising a draft', async ({
+  page,
+  context,
+}, info) => {
+  const state = await mock(context);
+  state.phase = 'in_progress';
+  state.local = {
+    roomNotice: 'room-oak-astra-v1',
+    roomConsent: 'granted',
+    roomMic: 'open',
+    scribeStatus: 'listening',
+    transcriptOffset: 0,
+    noteTemplates: [{ id: 'soap-v1', title: 'SOAP' }],
+    roomTurns: [
+      { speaker: 'room', text: 'I take 60 mg.', voice: '1-S1' },
+      { speaker: 'room', text: 'Testing the microphone.', voice: '1-S2' },
+    ],
+  };
+  await page.goto('/clinician?view=waiting');
+  await button(page, 'Review transcript').click();
+  await button(page, 'Edit statement 1').click();
+  await page.getByLabel('Speaker for statement 1').selectOption('patient');
+  const field = page.getByLabel('Statement 1', { exact: true });
+  await field.fill('');
+  await expect(button(page, 'Create SOAP draft')).toBeDisabled();
+  await field.fill('I take 16 mg.');
+  await button(page, 'Exclude statement 2').click();
+  await expect(page.getByText('1 of 2 included')).toBeVisible();
+  await inspect(page, info, 'speech-corrections');
+  state.review = {
+    start: 0,
+    count: 2,
+    changes: [
+      { index: 0, role: 'patient', text: 'I take 16 mg.' },
+      { index: 1, exclude: true },
+    ],
+  };
+  state.revisedDraft = {
+    title: 'SOAP',
+    sections: [
+      {
+        heading: 'Subjective',
+        text: 'Takes 60 mg.',
+        sources: [],
+        roomSources: [
+          {
+            ...state.local.roomTurns[0],
+            originalText: 'I take 60 mg.',
+            text: 'I take 16 mg.',
+            reviewedRole: 'patient',
+          },
+        ],
+      },
+    ],
+  };
+  await button(page, 'Create SOAP draft').click();
+  await expect(page.getByText(/Check the dose and units/)).toBeVisible();
+  const review = page.getByLabel('Review draft');
+  await review.focus();
+  await review.press('Control+End');
+  await expect(page.getByText('Subjective · Section evidence')).toBeVisible();
+  await expect(page.locator('.passage')).toContainText('Captured · I take 60 mg.');
+  await expect(page.locator('.passage')).toContainText('Patient (reviewed)');
+  await inspect(page, info, 'speech-evidence');
+  await button(page, 'Revise transcript').click();
+  await expect(page.getByText('Excluded from draft')).toBeVisible();
+  state.revisedDraft.sections[0].text = 'Takes 16 mg.';
+  await button(page, 'Regenerate draft').click();
+  await expect(review).toHaveValue(/Takes 16 mg/);
+  await expect(page.getByText(/Check the dose and units/)).toHaveCount(0);
+  await review.fill('Edited by the clinician.');
+  await expect(page.locator('.passage')).toHaveCount(0);
+  await expect(page.getByLabel('Internal notes', { exact: true })).toHaveValue('');
+  state.local = { roomConsent: 'withdrawn', roomNotice: 'room-oak-astra-v1' };
+  await expect(review).toHaveCount(0, { timeout: 9000 });
+  expect(state.writes).toEqual(['note-drafts', 'note-drafts']);
+});
+
+test('mobile transcript review uses finished speech and rejects an expired window', async ({
+  page,
+  context,
+}, info) => {
+  const state = await mock(context);
+  state.phase = 'in_progress';
+  state.local = {
+    localConsent: 'granted',
+    scribeStatus: 'listening',
+    transcriptOffset: 5,
+    turns: [
+      { speaker: 'patient', text: 'Pain today.' },
+      { speaker: 'practitioner', text: 'Test only.' },
+    ],
+    partial: [{ speaker: 'patient', text: 'Unfinished' }],
+  };
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto('/clinician?view=waiting');
+  await button(page, 'Review transcript').click();
+  await expect(page.getByText(/5 earlier statements/)).toBeVisible();
+  await button(page, 'Edit statement 6').click();
+  await page.getByLabel('Speaker for statement 6').selectOption('practitioner');
+  await page.getByLabel('Statement 6', { exact: true }).fill('Review today.');
+  await button(page, 'Exclude statement 7').click();
+  await inspect(page, info, 'speech-mobile');
+  await button(page, 'Create draft').click();
+  await expect(page.getByLabel('Review draft')).toHaveValue(/Clinician.*Review today/s);
+  await expect(page.getByLabel('Review draft')).not.toHaveValue(/Unfinished|Test only/);
+  await button(page, 'Discard draft').click();
+  await button(page, 'Restore statement 7').click();
+  state.local.turns.push({ speaker: 'patient', text: 'New statement.' });
+  await button(page, 'Include latest').click({ timeout: 9500 });
+  await expect(page.getByText('3 of 3 included')).toBeVisible();
+  state.local.transcriptOffset = 6;
+  state.local.turns.shift();
+  await expect(page.getByText(/selected speech is no longer/)).toBeVisible({ timeout: 9500 });
+  await expect(button(page, 'Prepare revised worksheet')).toBeDisabled();
+  await button(page, 'Reset review').click();
+  await expect(button(page, 'Create draft')).toBeEnabled();
+  expect(state.writes).toEqual([]);
+});
+
+test('a long visit can resume after the last reviewed range without copying the first draft', async ({
+  page,
+  context,
+}) => {
+  const state = await mock(context);
+  state.phase = 'in_progress';
+  state.local = {
+    localConsent: 'granted',
+    scribeStatus: 'listening',
+    transcriptOffset: 0,
+    turns: [{ speaker: 'patient', text: 'First statement.' }],
+  };
+  await page.goto('/clinician?view=waiting');
+  await button(page, 'Create draft').click();
+  state.local.turns.push({ speaker: 'patient', text: 'Second statement.' });
+  await button(page, 'Add to internal notes').click();
+  await button(page, 'Review new speech (1)').click({ timeout: 9000 });
+  await button(page, 'Create draft').click();
+  await expect(page.getByLabel('Review draft')).toHaveValue(/Second statement/);
+  await expect(page.getByLabel('Review draft')).not.toHaveValue(/First statement/);
+  await expect(page.getByLabel('Internal notes', { exact: true })).toHaveValue(
+    /First statement/,
+  );
+  expect(state.writes).toEqual([]);
 });
 
 test('review only finalized speech and recheck consent before appending to private notes', async ({

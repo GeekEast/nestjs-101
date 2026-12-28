@@ -900,6 +900,7 @@ export interface components {
     DraftRequest: {
       /** Format: uuid */
       arrivalId: string;
+      review?: components['schemas']['TranscriptReview'];
       /** @example soap-v1 */
       templateId: string;
     };
@@ -1170,11 +1171,16 @@ export interface components {
       scribeStatus?: 'starting' | 'listening' | 'unavailable';
       /** Format: date-time */
       startsAt: string;
+      /** @description Number of older final statements outside the available clinician window. */
+      transcriptOffset?: number;
       turns?: components['schemas']['TranscriptTurn'][];
       /** @enum {string} */
       video?: 'ready' | 'open' | 'ended';
     };
     RoomTurn: {
+      originalText?: string;
+      /** @enum {string} */
+      reviewedRole?: 'patient' | 'practitioner';
       /** @enum {string} */
       speaker: 'room';
       text: string;
@@ -1282,12 +1288,29 @@ export interface components {
       serviceId: string;
       serviceName: string;
     };
+    TranscriptReview: {
+      changes: components['schemas']['TurnCorrection'][];
+      count: number;
+      /** @description Absolute zero-based position of the first selected final in this arrival. */
+      start: number;
+    };
     TranscriptTurn: {
+      originalText?: string;
+      /** @enum {string} */
+      reviewedRole?: 'patient' | 'practitioner';
       /** @enum {string} */
       speaker: 'patient' | 'practitioner';
       text: string;
       /** @description Temporary voice label within one microphone publication. Not an identity. */
       voice?: string;
+    };
+    TurnCorrection: {
+      exclude?: boolean;
+      /** @description Zero-based index within the selected range. */
+      index: number;
+      /** @enum {string} */
+      role?: 'patient' | 'practitioner';
+      text?: string;
     };
     VideoCredentials: {
       serverUrl: string;

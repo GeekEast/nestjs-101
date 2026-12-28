@@ -30,6 +30,7 @@ In review, link the rule, failure case and evidence. If the implementation chang
 | Risk | Smallest useful check | Command |
 |---|---|---|
 | Domain transitions, credential configuration, DTO validation | Node tests with literal fixtures and controlled clocks | `pnpm test` |
+| Clinical drafts omit facts, add unsupported details or cite unrelated speech | [Synthetic note controls and optional Promptfoo comparison](clinical-note-evals.md) | `pnpm test` |
 | Assignment, constraints, rollback and concurrent writes | Two Nest application instances and a real PostgreSQL database | `pnpm test:db` |
 | Concurrent bookings and withdrawal | [TLA+ scheduling model](../../formal/scheduling/README.md) with each uniqueness constraint and publication check disabled in turn | `pnpm model:check` |
 | Crash windows and duplicate delivery | [TLA+ delivery model](../../formal/delivery/README.md) with safety, recovery and counterexample checks | `pnpm model:check delivery` |

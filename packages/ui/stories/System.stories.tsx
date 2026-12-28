@@ -803,6 +803,44 @@ export const VisitConsent: Story = {
   ),
 };
 
+export const TranscriptReview: Story = {
+  render: () => (
+    <Page title="Transcript review">
+      <Card>
+        <h2 className="cf-heading">Review finished speech</h2>
+        <Badge>2 of 3 included</Badge>
+        <p>Correct only what was said. The live transcript stays unchanged.</p>
+        <SelectField label="Speaker for statement 1" defaultValue="patient">
+          <option value="">Keep original attribution</option>
+          <option value="patient">Patient</option>
+          <option value="practitioner">Clinician</option>
+        </SelectField>
+        <TextField
+          label="Statement 1"
+          defaultValue="I take 16 mg."
+          hint="Captured · I take 60 mg."
+        />
+        <p>Statement 2 · Excluded from draft</p>
+        <Button variant="ghost">Restore</Button>
+        <p>Statement 3 · Clinician · Review on Monday.</p>
+        <Button variant="secondary">Regenerate draft</Button>
+      </Card>
+      <Card>
+        <h2 className="cf-heading">Section evidence</h2>
+        <Alert tone="warning">
+          Check the dose and units. The same numeric dose was not found in the linked speech.
+        </Alert>
+        <p>Patient (reviewed) · Room mic · I take 16 mg.</p>
+        <p>Captured · I take 60 mg.</p>
+      </Card>
+      <Alert tone="warning">
+        The selected speech is no longer available. Review the current transcript before
+        drafting.
+      </Alert>
+    </Page>
+  ),
+};
+
 export const ClinicalWorkspace: Story = {
   render: () => <WorkspaceExample />,
 };
