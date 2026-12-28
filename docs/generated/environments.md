@@ -6,7 +6,7 @@ Run **`pnpm dev:links`** for current URLs or **`pnpm dev:doctor`** to check Dev.
 
 ## Dev over Tailscale
 
-Connect your enrolled device. Use the discovered HTTPS names with their full DNS suffix. [Ingress source](../../infra/tailscale/ingress/services.yaml) · [Enrollment](../runbooks/tailscale.md)
+Connect your enrolled device. Use the discovered HTTPS names with their full DNS suffix. [App ingress](../../infra/tailscale/ingress/services.yaml) · [Argo CD dashboard](../runbooks/argocd-dashboard.md) · [Enrollment](../runbooks/tailscale.md)
 
 | Service | Private host label | Path |
 |---|---|---|
@@ -17,6 +17,7 @@ Connect your enrolled device. Use the discovered HTTPS names with their full DNS
 | OpenAPI | `careflow-dev-api` | `/docs-json` |
 | API readiness | `careflow-dev-api` | `/health/ready` |
 | Grafana | `careflow-dev-grafana` | `/d/careflow` |
+| Argo CD | `careflow-dev-argocd` | `/applications` |
 
 ## Local
 

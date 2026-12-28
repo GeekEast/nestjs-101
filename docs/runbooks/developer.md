@@ -11,6 +11,7 @@ Start at the [environment directory](../generated/environments.md). It works wit
 | Verify a promotion | `pnpm dev:release` | Compare both GitHub main release pins with Argo CD, workload templates and running image IDs |
 | Read structured events | `pnpm dev:logs api` | Selected fields from the last 15 minutes, up to 50 lines per pod. Also accepts `worker` and `relay` |
 | Find available links | `pnpm dev:links` | Local, Dev and published previews, grouped by source |
+| Inspect GitOps | `pnpm dev:links --env dev` then `pnpm exec node scripts/platform/argocd-viewer.mjs copy` | [Read-only Argo CD](argocd-dashboard.md) with the enrolled Windows profile |
 | Find local ports | `pnpm dev:links --env local` | Web and API configuration plus running observation labs |
 | Get machine-readable Dev links | `pnpm --silent dev:links --env dev --json` | A JSON object with links, warnings and unresolved host labels |
 | Check a PR | `pnpm dev:links --env preview` | Both portals, Web and Swagger for active, published preview heads |

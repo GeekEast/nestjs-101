@@ -15,6 +15,16 @@ export function install({ kube }) {
   const manifest = cli(process.execPath, 'scripts/platform/argo-core.mjs');
   kube(['create', 'namespace', 'argocd']);
   kube(['apply', '--server-side', '-n', 'argocd', '-f', '-'], manifest);
+  // Include the Core CRDs in validation without installing Dev credentials or an ingress.
+  kube(['wait', '--for=condition=Established', 'crd/appprojects.argoproj.io', '--timeout=60s']);
+  kube([
+    'apply',
+    '--server-side',
+    '--dry-run=server',
+    '--field-manager=careflow-dashboard',
+    '-f',
+    'infra/argocd-dashboard',
+  ]);
 }
 
 // Expose only synthetic chart revisions and promotion records to the temporary server.

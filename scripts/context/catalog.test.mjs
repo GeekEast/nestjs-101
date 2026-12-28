@@ -19,6 +19,7 @@ test('the directory covers shipping workspaces and the REST relationship', () =>
   assert.match(graph, /careflow-postgres/);
   assert.ok(eligible('apps/web/catalog-info.yaml'));
   assert.ok(eligible('infra/tailscale/ingress/services.yaml'));
+  assert.ok(eligible('infra/argocd-dashboard/ingress.yaml'));
   assert.ok(!eligible('docs/generated/environments.md'));
 });
 test('reject omitted workspaces, duplicates, invalid owners and dangling references', () => {

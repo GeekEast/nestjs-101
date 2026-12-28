@@ -40,6 +40,8 @@ Start with [architecture principles](architecture-principles.md), [API design](a
 
 ## Build and release boundaries
 
+- Keep the [Dev Argo CD dashboard](../decisions/0046-private-argocd-dashboard.md) read-only. Bootstrap its identity and ingress separately under operator control. Keep release changes in Git and never grant a workload project deployment rights in the controller namespace.
+
 - Declare direct dependencies in each manifest. Keep internal dependencies, TypeScript project references and the [allowed graph](../../scripts/workspaces.mjs) aligned. Import only package entry points. Introduce a shared UI or configuration package only for real consumers.
 - Define explicit source inputs, pinned toolchains, frozen dependencies and separate output directories. Keep local credentials, environment files and host build output out of container contexts. Run compilation offline after fetching dependencies. Keep build targets independent of publishing credentials. These boundaries do not establish full reproducibility.
 - Keep pnpm as the release build while Bazel targets are introduced. Add a `BUILD.bazel` beside the code and follow [the Bazel guide](bazel.md). Prove output parity before any consumer switches. A cache hit is not deployment evidence. See [ADR 0025](../decisions/0025-bazel-foundation.md).

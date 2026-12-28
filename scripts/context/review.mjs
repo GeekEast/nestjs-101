@@ -12,7 +12,7 @@ const prompts = [
     'Check docs/engineering/design-system.md. Exercise affected stories, keyboard behaviour and mobile layouts. Review visual changes before updating snapshots.',
   ],
   [
-    /catalog-info\.yaml$|^infra\/(catalog|tailscale\/ingress|observe\/compose)|^scripts\/platform\/(directory|developer)\.mjs|^apps\/[^/]+\/package\.json/,
+    /catalog-info\.yaml$|^infra\/(catalog|argocd-dashboard\/ingress|tailscale\/ingress|observe\/compose)|^scripts\/platform\/(directory|developer)\.mjs|^apps\/[^/]+\/package\.json/,
     'Developer directory',
     'Review ownership, runtime edges and access paths. Run pnpm context:sync. Keep live addresses out of generated pages.',
   ],
