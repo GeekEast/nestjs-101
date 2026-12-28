@@ -3845,17 +3845,6 @@
         "operationId": "SupportController_day",
         "parameters": [
           {
-            "name": "x-careflow-portal",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "enum": [
-                "support"
-              ]
-            }
-          },
-          {
             "name": "date",
             "required": true,
             "in": "query",
@@ -3880,13 +3869,11 @@
           {
             "in": "header",
             "name": "x-careflow-portal",
-            "required": false,
-            "description": "Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid.",
+            "required": true,
+            "description": "Support session only.",
             "schema": {
               "type": "string",
               "enum": [
-                "patient",
-                "clinician",
                 "support"
               ]
             }
@@ -3919,17 +3906,6 @@
         "operationId": "SupportController_patients",
         "parameters": [
           {
-            "name": "x-careflow-portal",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "enum": [
-                "support"
-              ]
-            }
-          },
-          {
             "in": "header",
             "name": "x-clinic",
             "required": false,
@@ -3945,13 +3921,11 @@
           {
             "in": "header",
             "name": "x-careflow-portal",
-            "required": false,
-            "description": "Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid.",
+            "required": true,
+            "description": "Support session only.",
             "schema": {
               "type": "string",
               "enum": [
-                "patient",
-                "clinician",
                 "support"
               ]
             }
@@ -3997,17 +3971,6 @@
         "operationId": "SupportController_patient",
         "parameters": [
           {
-            "name": "x-careflow-portal",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "enum": [
-                "support"
-              ]
-            }
-          },
-          {
             "name": "id",
             "required": true,
             "in": "path",
@@ -4031,13 +3994,11 @@
           {
             "in": "header",
             "name": "x-careflow-portal",
-            "required": false,
-            "description": "Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid.",
+            "required": true,
+            "description": "Support session only.",
             "schema": {
               "type": "string",
               "enum": [
-                "patient",
-                "clinician",
                 "support"
               ]
             }
@@ -4070,17 +4031,6 @@
         "operationId": "SupportController_billing",
         "parameters": [
           {
-            "name": "x-careflow-portal",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "enum": [
-                "support"
-              ]
-            }
-          },
-          {
             "in": "header",
             "name": "x-clinic",
             "required": false,
@@ -4096,13 +4046,11 @@
           {
             "in": "header",
             "name": "x-careflow-portal",
-            "required": false,
-            "description": "Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid.",
+            "required": true,
+            "description": "Support session only.",
             "schema": {
               "type": "string",
               "enum": [
-                "patient",
-                "clinician",
                 "support"
               ]
             }
@@ -4138,17 +4086,6 @@
         "operationId": "SupportController_activity",
         "parameters": [
           {
-            "name": "x-careflow-portal",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "enum": [
-                "support"
-              ]
-            }
-          },
-          {
             "in": "header",
             "name": "x-clinic",
             "required": false,
@@ -4164,13 +4101,11 @@
           {
             "in": "header",
             "name": "x-careflow-portal",
-            "required": false,
-            "description": "Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid.",
+            "required": true,
+            "description": "Support session only.",
             "schema": {
               "type": "string",
               "enum": [
-                "patient",
-                "clinician",
                 "support"
               ]
             }
@@ -4206,17 +4141,6 @@
         "operationId": "SupportController_book",
         "parameters": [
           {
-            "name": "x-careflow-portal",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "enum": [
-                "support"
-              ]
-            }
-          },
-          {
             "in": "header",
             "name": "x-clinic",
             "required": false,
@@ -4232,13 +4156,11 @@
           {
             "in": "header",
             "name": "x-careflow-portal",
-            "required": false,
-            "description": "Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid.",
+            "required": true,
+            "description": "Support session only.",
             "schema": {
               "type": "string",
               "enum": [
-                "patient",
-                "clinician",
                 "support"
               ]
             }
@@ -4274,17 +4196,6 @@
         "operationId": "SupportController_move",
         "parameters": [
           {
-            "name": "x-careflow-portal",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "enum": [
-                "support"
-              ]
-            }
-          },
-          {
             "name": "id",
             "required": true,
             "in": "path",
@@ -4308,13 +4219,11 @@
           {
             "in": "header",
             "name": "x-careflow-portal",
-            "required": false,
-            "description": "Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid.",
+            "required": true,
+            "description": "Support session only.",
             "schema": {
               "type": "string",
               "enum": [
-                "patient",
-                "clinician",
                 "support"
               ]
             }
@@ -4350,17 +4259,6 @@
         "operationId": "SupportController_cancel",
         "parameters": [
           {
-            "name": "x-careflow-portal",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "enum": [
-                "support"
-              ]
-            }
-          },
-          {
             "name": "id",
             "required": true,
             "in": "path",
@@ -4384,13 +4282,11 @@
           {
             "in": "header",
             "name": "x-careflow-portal",
-            "required": false,
-            "description": "Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid.",
+            "required": true,
+            "description": "Support session only.",
             "schema": {
               "type": "string",
               "enum": [
-                "patient",
-                "clinician",
                 "support"
               ]
             }
@@ -4426,17 +4322,6 @@
         "operationId": "SupportController_arrive",
         "parameters": [
           {
-            "name": "x-careflow-portal",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "enum": [
-                "support"
-              ]
-            }
-          },
-          {
             "name": "id",
             "required": true,
             "in": "path",
@@ -4460,13 +4345,11 @@
           {
             "in": "header",
             "name": "x-careflow-portal",
-            "required": false,
-            "description": "Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid.",
+            "required": true,
+            "description": "Support session only.",
             "schema": {
               "type": "string",
               "enum": [
-                "patient",
-                "clinician",
                 "support"
               ]
             }
@@ -4502,17 +4385,6 @@
         "operationId": "SupportController_requestReview",
         "parameters": [
           {
-            "name": "x-careflow-portal",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "enum": [
-                "support"
-              ]
-            }
-          },
-          {
             "name": "id",
             "required": true,
             "in": "path",
@@ -4536,13 +4408,11 @@
           {
             "in": "header",
             "name": "x-careflow-portal",
-            "required": false,
-            "description": "Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid.",
+            "required": true,
+            "description": "Support session only.",
             "schema": {
               "type": "string",
               "enum": [
-                "patient",
-                "clinician",
                 "support"
               ]
             }
@@ -4578,17 +4448,6 @@
         "operationId": "SupportController_resolve",
         "parameters": [
           {
-            "name": "x-careflow-portal",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "enum": [
-                "support"
-              ]
-            }
-          },
-          {
             "name": "id",
             "required": true,
             "in": "path",
@@ -4612,13 +4471,11 @@
           {
             "in": "header",
             "name": "x-careflow-portal",
-            "required": false,
-            "description": "Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid.",
+            "required": true,
+            "description": "Support session only.",
             "schema": {
               "type": "string",
               "enum": [
-                "patient",
-                "clinician",
                 "support"
               ]
             }
@@ -4644,17 +4501,6 @@
         "operationId": "SupportController_refund",
         "parameters": [
           {
-            "name": "x-careflow-portal",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "enum": [
-                "support"
-              ]
-            }
-          },
-          {
             "name": "id",
             "required": true,
             "in": "path",
@@ -4678,13 +4524,11 @@
           {
             "in": "header",
             "name": "x-careflow-portal",
-            "required": false,
-            "description": "Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid.",
+            "required": true,
+            "description": "Support session only.",
             "schema": {
               "type": "string",
               "enum": [
-                "patient",
-                "clinician",
                 "support"
               ]
             }
@@ -4720,17 +4564,6 @@
         "operationId": "SupportController_retry",
         "parameters": [
           {
-            "name": "x-careflow-portal",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "enum": [
-                "support"
-              ]
-            }
-          },
-          {
             "name": "id",
             "required": true,
             "in": "path",
@@ -4754,13 +4587,11 @@
           {
             "in": "header",
             "name": "x-careflow-portal",
-            "required": false,
-            "description": "Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid.",
+            "required": true,
+            "description": "Support session only.",
             "schema": {
               "type": "string",
               "enum": [
-                "patient",
-                "clinician",
                 "support"
               ]
             }

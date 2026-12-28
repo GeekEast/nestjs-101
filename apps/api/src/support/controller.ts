@@ -9,13 +9,7 @@ import {
   HttpCode,
 } from '@nestjs/common';
 import { CommandBus } from '@nestjs/cqrs';
-import {
-  ApiOkResponse,
-  ApiNoContentResponse,
-  ApiTags,
-  ApiCookieAuth,
-  ApiHeader,
-} from '@nestjs/swagger';
+import { ApiOkResponse, ApiNoContentResponse, ApiTags, ApiCookieAuth } from '@nestjs/swagger';
 import { DataSource } from 'typeorm';
 import { Current, Needs, Roles, SupportOnly } from '../access/access';
 import type { Actor } from '../appointments/domain';
@@ -41,7 +35,6 @@ import {
 
 @ApiTags('Support')
 @ApiCookieAuth('supportCookie')
-@ApiHeader({ name: 'x-careflow-portal', required: true, enum: ['support'] })
 @SupportOnly()
 @Controller('support')
 export class SupportController {
