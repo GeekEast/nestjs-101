@@ -46,6 +46,7 @@ for (const local of [true, false]) {
     if (name === 'temporal') {
       assert.equal(c.args[c.args.indexOf('--ip') + 1], '127.0.0.1');
       assert(c.args.includes('--headless'));
+      assert.deepEqual(c.env, [{ name: 'TEMPORAL_ADDRESS', value: '127.0.0.1:7233' }]);
     } else {
       const env = Object.fromEntries(c.env.map((e) => [e.name, e.value]));
       assert.equal(env.MP_UI_BIND_ADDR, '127.0.0.1:8025');

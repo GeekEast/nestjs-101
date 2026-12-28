@@ -113,6 +113,8 @@ spec:
           restartPolicy: Always
           {{- include "preview.container" . | nindent 10 }}
           image: temporalio/temporal:1.11.0@sha256:6a61f3ebaed5f315cec908d140fc2837d2f81ff8bacd006cbbcb9ad7285ed1fa
+          env:
+            - {name: TEMPORAL_ADDRESS, value: "127.0.0.1:7233"}
           args: [server, start-dev, --ip, "127.0.0.1", --headless, --db-filename, /tmp/temporal.db]
           resources: {requests: {cpu: 100m, memory: 192Mi}, limits: {cpu: 1, memory: 512Mi}}
           volumeMounts:
