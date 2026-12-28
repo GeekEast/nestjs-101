@@ -4,7 +4,17 @@ metadata: {name: careflow-temporal-db}
 spec:
   refreshInterval: 15m
   secretStoreRef: {name: careflow, kind: SecretStore}
-  target: {name: careflow-temporal-db, creationPolicy: Owner, deletionPolicy: Retain}
+  target:
+    name: careflow-temporal-db
+    creationPolicy: Owner
+    deletionPolicy: Retain
+    template:
+      engineVersion: v2
+      # Keep the individual SQL keys for the schema init container.
+      mergePolicy: Merge
+      data:
+        development.yaml: |
+{{ .Files.Get "server.yaml" | indent 10 }}
   data:
     {{- range list "SQL_HOST" "SQL_PASSWORD" }}
     - secretKey: {{ . }}

@@ -90,6 +90,40 @@ test(
   },
 );
 test(
+  'only Temporal reads the rendered database config and only schema needs SQL environment keys',
+  { skip: !hasHelm },
+  () => {
+    const docs = render('workflows');
+    const resource = (kind) => docs.find((d) => d.kind === kind);
+    const target = resource('ExternalSecret').spec.target;
+    assert.deepEqual(Object.keys(resource('ConfigMap').data), ['nginx.conf']);
+    assert.equal(target.template.mergePolicy, 'Merge');
+    assert.match(
+      target.template.data['development.yaml'],
+      /password: {{ \.SQL_PASSWORD \| toJson }}/,
+    );
+    const pod = resource('Deployment').spec.template.spec;
+    const db = pod.volumes.find((v) => v.secret?.secretName === target.name);
+    assert.deepEqual(db.secret.items, [{ key: 'development.yaml', path: 'development.yaml' }]);
+    for (const c of [...pod.initContainers, ...pod.containers]) {
+      const mounts = (c.volumeMounts ?? []).filter((v) => v.name === db.name);
+      assert.deepEqual(
+        mounts,
+        c.name === 'temporal'
+          ? [{ name: db.name, mountPath: '/etc/temporal/config', readOnly: true }]
+          : [],
+      );
+      const keys = (c.env ?? [])
+        .map((e) => e.valueFrom?.secretKeyRef)
+        .filter((k) => k?.name === target.name);
+      assert.deepEqual(
+        keys.map((k) => k.key),
+        c.name === 'schema' ? ['SQL_HOST', 'SQL_PASSWORD'] : [],
+      );
+    }
+  },
+);
+test(
   'workflow traffic stays internal and only the two named tailnet proxies can inspect it',
   { skip: !hasHelm },
   () => {

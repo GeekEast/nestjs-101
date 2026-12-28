@@ -1,5 +1,5 @@
 import { execFileSync, spawn } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID, randomBytes } from 'node:crypto';
@@ -69,7 +69,7 @@ function certificate(host, usage, prefix) {
 }
 const secret = (name, stringData) =>
   apply({ apiVersion: 'v1', kind: 'Secret', metadata: { name }, stringData });
-function database() {
+function database(external) {
   writeFileSync(join(dir, 'lab-pass'), randomUUID(), { mode: 0o600 });
   ssl(
     'req',
@@ -90,8 +90,18 @@ function database() {
   secret('postgres-tls', certificate('db', 'serverAuth', 'db'));
   secret('careflow-temporal-server', certificate('careflow-temporal', 'serverAuth', 'gateway'));
   certificate('careflow-api', 'clientAuth', 'tls');
-  const user = 'careflow-temporal-db';
-  secret(user, { SQL_HOST: 'db', SQL_PASSWORD: randomBytes(24).toString('hex') });
+  // Render the ExternalSecret's Go template with Helm and disposable values on stdin.
+  const target = external.spec.target;
+  const sql = { SQL_HOST: 'db', SQL_PASSWORD: randomBytes(24).toString('hex') };
+  const chart = join(dir, 'lab');
+  mkdirSync(join(chart, 'templates'), { recursive: true });
+  writeFileSync(join(chart, 'Chart.yaml'), 'apiVersion: v2\nname: lab\nversion: 0.1.0\n');
+  writeFileSync(
+    join(chart, 'templates', 'server.yaml'),
+    '{{ with .Values }}\n' + target.template.data['development.yaml'] + '\n{{ end }}',
+  );
+  const server = run('helm', ['template', 'lab', chart, '-f', '-'], JSON.stringify(sql));
+  secret(target.name, { ...sql, 'development.yaml': server });
   apply({
     apiVersion: 'v1',
     kind: 'ConfigMap',
@@ -132,8 +142,11 @@ function database() {
             '-c',
             'ssl_key_file=/tls/tls.key',
           ],
-          envFrom: [{ secretRef: { name: user } }],
           env: [
+            {
+              name: 'SQL_PASSWORD',
+              valueFrom: { secretKeyRef: { name: target.name, key: 'SQL_PASSWORD' } },
+            },
             { name: 'POSTGRES_PASSWORD', value: read('lab-pass') },
             { name: 'PGDATA', value: '/var/lib/postgresql/data/data' },
           ],
@@ -156,10 +169,7 @@ function database() {
     },
   });
 }
-function platform() {
-  const docs = parseAllDocuments(run('helm', ['template', 'lab', 'infra/workflows'])).map((d) =>
-    d.toJS(),
-  );
+function platform(docs) {
   for (const d of docs)
     if (['ConfigMap', 'Service', 'Deployment', 'NetworkPolicy'].includes(d?.kind)) apply(d);
 }
@@ -215,9 +225,12 @@ try {
     '--wait',
     '120s',
   ]);
-  database();
+  const docs = parseAllDocuments(run('helm', ['template', 'lab', 'infra/workflows'])).map((d) =>
+    d.toJS(),
+  );
+  database(docs.find((d) => d.kind === 'ExternalSecret'));
   kube(['wait', '--for=condition=Ready', 'pod/postgres', '--timeout=120s']);
-  platform();
+  platform(docs);
   ready();
   const id = await check('before');
   console.log('Verified mTLS, capture, read-only mail access and singleton scheduling.');

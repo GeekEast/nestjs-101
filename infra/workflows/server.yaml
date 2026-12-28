@@ -1,4 +1,3 @@
-# enable-template
 log: {stdout: true, level: warn}
 persistence:
   numHistoryShards: 4
@@ -9,10 +8,10 @@ persistence:
       sql: &database
         pluginName: postgres12
         databaseName: careflow_history
-        connectAddr: {{ printf "%s:5432" (env "SQL_HOST") | quote }}
+        connectAddr: {{ printf "%s:5432" .SQL_HOST | toJson }}
         connectProtocol: tcp
         user: careflow_temporal
-        password: {{ env "SQL_PASSWORD" | quote }}
+        password: {{ .SQL_PASSWORD | toJson }}
         maxConns: 3
         maxIdleConns: 1
         maxConnLifetime: 30m
@@ -20,7 +19,7 @@ persistence:
           enabled: true
           caFile: /trust/global-bundle.pem
           enableHostVerification: true
-          serverName: {{ env "SQL_HOST" | quote }}
+          serverName: {{ .SQL_HOST | toJson }}
     visibility:
       sql:
         <<: *database
