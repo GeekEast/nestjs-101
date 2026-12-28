@@ -20,7 +20,7 @@ ts_project(
     srcs = glob([
         "src/**/*.ts",
         "test/**/*.ts",
-    ]),
+    ], allow_empty = True),
     composite = True,
     declaration = True,
     declaration_map = True,
@@ -52,5 +52,5 @@ ts_project(
         ] + (["openapi.json"] if "openapi" in file else []),
         entry_point = "dist/" + file.removesuffix(".ts") + ".js",
     )
-    for file in glob(["test/**/*.test.ts"])
+    for file in glob(["test/**/*.test.ts"], allow_empty = True)
 ]

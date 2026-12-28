@@ -125,12 +125,16 @@ test('successful dispatches, unrelated actors, forks and other revisions cannot 
 test('only single-record PRs use the focused pull request checks. Infrastructure still needs approval', () => {
   const workflow = (name) => parse(readFileSync('.github/workflows/' + name + '.yml', 'utf8'));
   const pins = [targets.api.file, targets.web.file];
-  for (const name of ['verify', 'cloud'])
+  for (const name of ['verify', 'cloud', 'bazel'])
     assert.deepEqual(workflow(name).on.pull_request['paths-ignore'], pins);
   const checks = workflow('dev-promotion');
   assert.deepEqual(Object.keys(checks.on), ['pull_request']);
   assert.deepEqual(checks.permissions, { contents: 'read' });
-  assert.deepEqual(checks.jobs.validate.strategy.matrix.check, ['verify', 'offline']);
+  assert.deepEqual(checks.jobs.validate.strategy.matrix.check, [
+    'verify',
+    'offline',
+    'bazel-gate',
+  ]);
   assert.deepEqual(checks.on.pull_request.paths, pins);
   assert.equal(checks.jobs.validate.if, 'github.event.pull_request.changed_files == 1');
   assert.match(checks.jobs.validate.name, /changed_files == 1 && matrix.check/);

@@ -16,6 +16,14 @@ on:
   push:
     branches: [main]
     paths:
+      - 'BUILD.bazel'
+      - 'MODULE.bazel'
+      - 'MODULE.bazel.lock'
+      - 'REPO.bazel'
+      - '.bazelrc'
+      - '.bazelversion'
+      - 'scripts/bazel/install.sh'
+      - 'scripts/bazel/image.mjs'
       - 'apps/api/**'
       - 'packages/contracts/**'
       - '!apps/api/catalog-info.yaml'
@@ -46,7 +54,7 @@ jobs:
       id-token: write
     env:
       IMAGE_PREFIX: ${{ inputs.web && 'web-' || '' }}
-      DOCKERFILE: ${{ inputs.web && 'apps/web/Dockerfile' || 'Dockerfile' }}
+      IMAGE_TARGET: ${{ inputs.web && '//:web_image' || '//:api_image' }}
       AWS_REGION: ap-southeast-2
       REPOSITORY: ${{ secrets.CAREFLOW_ACCOUNT_ID }}.dkr.ecr.ap-southeast-2.amazonaws.com/careflow-sandbox
     steps:
@@ -61,9 +69,22 @@ jobs:
           mask-aws-account-id: true
       - id: lookup
         run: node scripts/platform/publish.mjs
+      - name: Install the verified launcher
+        if: steps.lookup.outputs.exists == 'false'
+        run: |
+          bash scripts/bazel/install.sh "$RUNNER_TEMP/bin"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: Restore Bazel actions from main
+        if: steps.lookup.outputs.exists == 'false'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/careflow-bazel
+          key: careflow-actions-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.bazelversion', 'MODULE.bazel', 'MODULE.bazel.lock', 'pnpm-lock.yaml') }}-${{ github.sha }}
+          restore-keys: |
+            careflow-actions-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.bazelversion', 'MODULE.bazel', 'MODULE.bazel.lock', 'pnpm-lock.yaml') }}-
       - name: Build once from the reviewed commit
         if: steps.lookup.outputs.exists == 'false'
-        run: docker build --platform linux/amd64 -f "$DOCKERFILE" -t "$REPOSITORY:$IMAGE_PREFIX$GITHUB_SHA" .
+        run: bazelisk run --config=ci "$IMAGE_TARGET" -- "$REPOSITORY:$IMAGE_PREFIX$GITHUB_SHA"
       - id: pushed
         name: Publish immutable tag and report digest
         if: steps.lookup.outputs.exists == 'false'
@@ -119,7 +140,7 @@ jobs:
           title: "chore(dev): promote ${{ inputs.web && 'web' || 'api' }} ${{ github.sha }}"
           body: |
             Compare the revision and digest with [the build](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}).
-            Dev auto-promotion requires the published digest, a single release file and both required checks.
+            Dev auto-promotion requires the published digest, a single release file and all three required checks.
       - name: Validate and merge the exact promotion
         if: steps.proposal.outputs.pull-request-number != ''
         env:

@@ -51,7 +51,7 @@ For medical records, run `pnpm test:db` against disposable schemas. [Record test
 
 ### Checks selected in CI
 
-Four expensive checks run only when the changed files can affect them: the browser tests, the kind rehearsal with its image checks, the Terraform mock plans and the Bazel jobs. Everything else runs on every PR. [ADR 0026](../decisions/0026-selective-checks.md) records why.
+Require `verify`, `offline` and `bazel-gate`. The last check aggregates planning, the PR graph audit and selected Linux and Windows jobs. Single-record promotions have their own validated checks. Four expensive checks run only when the changed files can affect them: the browser tests, the kind rehearsal with its image checks, the Terraform mock plans and the Bazel jobs. Everything else runs on every PR. [ADR 0026](../decisions/0026-selective-checks.md) records why.
 
 - Read **Selected checks** in the job summary of `verify`, `offline` or `select`. It names each decision and the files behind it.
 - The rules live in [`scripts/ci/plan.mjs`](../../scripts/ci/plan.mjs). A file without a rule runs every check. Add a rule only when a check that always runs covers the file, or when you can name the checks it needs. Add the case to [the tests](../../scripts/platform/selection.test.mjs).

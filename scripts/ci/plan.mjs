@@ -7,7 +7,7 @@ export const checks = {
   browser: 'Component gallery and browser tests',
   cluster: 'kind preview rehearsal and image checks',
   terraform: 'Terraform mock plans',
-  bazel: 'Bazel build, offline rerun and pnpm comparison',
+  bazel: 'Bazel build, image packaging and offline rerun',
 };
 const all = Object.keys(checks);
 
@@ -19,11 +19,12 @@ export const rules = [
   // The integration suite, the models and the proofs run on every change. The test manifest has
   // no rule, because the API image installs from it.
   [/^test\/.*\.ts$|^formal\//, []],
+  [/^scripts\/bazel\/(image\.mjs|install\.sh)$/, ['cluster', 'bazel']],
   [/^scripts\/bazel\//, ['bazel']],
   [/^infra\//, ['cluster', 'terraform']],
-  // The pnpm comparison in the Bazel jobs imports from here too.
+  // The optional pnpm comparison imports the Web asset contract from here too.
   [/^scripts\/platform\//, ['cluster', 'terraform', 'bazel']],
-  [/^(Dockerfile|\.dockerignore)$/, ['cluster']],
+  [/^(Dockerfile|\.dockerignore)$/, ['cluster', 'bazel']],
   // Browser specifications and the gallery are tested in a browser and stay out of both images.
   [/^playwright\.config\.mjs$|^apps\/web\/test\//, ['browser']],
   [/^packages\/ui\/(stories|\.storybook)\//, ['browser', 'bazel']],

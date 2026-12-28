@@ -17,3 +17,15 @@
 !packages/ui/package.json
 !packages/ui/tsconfig.json
 !packages/ui/src/**
+!.bazelrc
+!.bazelversion
+!BUILD.bazel
+!MODULE.bazel
+!MODULE.bazel.lock
+!REPO.bazel
+!scripts/bazel/install.sh
+!scripts/bazel/image.mjs
+!apps/web/BUILD.bazel
+!apps/web/vite.bazel.mjs
+!packages/ui/BUILD.bazel
+!packages/api-client/BUILD.bazel
