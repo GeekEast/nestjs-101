@@ -7,7 +7,7 @@ services:
     volumes: ["./prometheus.yaml:/etc/prometheus/prometheus.yml:ro"]
   tempo:
     profiles: [observe]
-    image: grafana/tempo:2.10.3@sha256:cac9de2ac9f6da8efca5b64b690a7cb8c786a0c49cac7b4517dd1b0089a6c703
+    image: grafana/tempo:2.10.11@sha256:e9b87299373f864bcab2ec24e7c65a02569128587f7db375fd2f6d7a0cd2a745
     command: ["-config.file=/etc/tempo.yaml"]
     ports: ["127.0.0.1::3200"]
     volumes: ["./tempo.yaml:/etc/tempo.yaml:ro"]
