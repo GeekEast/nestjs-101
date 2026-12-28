@@ -6,7 +6,7 @@ const candidate = process.env.CAREFLOW_EVAL_MODEL;
 const faults = process.env.CAREFLOW_EVAL_FAULTS === 'yes';
 if (live && faults) throw Error('Choose either live evaluation or offline controls');
 const split = process.env.CAREFLOW_EVAL_SPLIT ?? 'development';
-if (split !== 'development' && split !== 'holdout') throw Error('Unknown evaluation split');
+if (!golden.some((s) => s.split === split)) throw Error('Unknown evaluation split');
 if (live && !process.env.CAREFLOW_EVAL_KEY) throw Error('Missing evaluation key');
 const baseline = noteRequest(soap, []).model;
 if (live && candidate && (!/^[a-zA-Z0-9._-]{1,80}$/.test(candidate) || candidate === baseline))

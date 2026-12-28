@@ -4,9 +4,9 @@ Use this when changing [note instructions, templates or validation](../../apps/a
 
 ## What is measured
 
-The [golden set](../../apps/api/test/evals/golden.ts) contains 24 development and 8 held-out synthetic encounters. All dialogue, examples and annotations were written for this lab. [ACI-Bench](https://github.com/wyim/aci-bench) is a useful conversation-to-note benchmark (CC BY 4.0). We did not import its records. CareFlow needs per-field evidence, shared microphones, custom templates and deliberate counterexamples. The public holdout is a tuning convention, not a secret test set.
+The [golden set](../../apps/api/test/evals/golden.ts) contains 24 development cases, 8 holdout cases and 3 matched duration variants. All dialogue, examples and annotations were written for this lab. [ACI-Bench](https://github.com/wyim/aci-bench) is a useful conversation-to-note benchmark (CC BY 4.0). We did not import its records. CareFlow needs per-field evidence, shared microphones, custom templates and deliberate counterexamples. The public holdout is a tuning convention, not a secret test set.
 
-Each scenario declares a template, numbered turns, required facts with acceptable expressions, exact supporting turn sets, forbidden patterns and a deliberately bad field. Unlisted fields must have empty text and no sources. The example text is one possible passing answer. Only the application request built by `noteRequest` goes to the model. Case IDs, controls, checks and expected citations stay local.
+Each scenario declares a template, numbered turns, required facts with acceptable expressions, mandatory turn sets with optional, explicitly listed context, forbidden patterns and a deliberately bad field. Unlisted fields must have empty text and no sources. The example text is one possible passing answer. Only the application request built by `noteRequest` goes to the model. Case IDs, controls, checks and expected citations stay local.
 
 The [grader](../../apps/api/test/evals/grader.ts) checks the response shape and calls the application's `reviewDraft`. A case passes only with zero violations. Inspect each failure even if the overall pass rate rises.
 
@@ -16,8 +16,12 @@ The [grader](../../apps/api/test/evals/grader.ts) checks the response shape and 
 | `missing:field:n` | The nth required expression in that field, starting at 1 |
 | `forbidden:field:n` | The nth forbidden expression anywhere in the draft |
 | `unsupported:field` | The model filled a field that should stay empty |
-| `evidence:field` | Missing, unrelated or extra turns. Order and duplicates do not change the evidence set. |
+| `evidence:field` | Missing required turns or citations outside the allowed set. Order and duplicates do not change the evidence set. |
 | Provider error | Check the request or model availability. Treat the run as incomplete. |
+
+Calibration uses both accepting and rejecting examples. The wrist case allows an explicit denial of pain on the unaffected side. The rash case permits the intervening duration question but still requires both patient turns. Superseded doses and unverified speaker attribution remain strict. Review both failure types before changing a rule. Freeze the grader before paid runs and compare old and new rules on the same output when measuring their effect.
+
+The [duration split](../../apps/api/test/evals/duration.ts) expands one synthetic encounter with work, sleep and social history. It targets roughly 100 spoken words per minute including pauses. The 10, 20 and 30 minute labels are length estimates. Each variant asks for the same early symptom, corrected dose, late follow-up and abstention on new prescriptions. These related cases test context length and cost, not three independent patients or full SOAP coverage.
 
 These narrow lexical checks can miss a novel contradiction or reject a correct paraphrase. Exact citations can penalise extra context. The 240-turn fixture tests the retained window, not eviction or speech recognition. Clinical review remains necessary. A passing control run says nothing about model accuracy.
 
@@ -29,7 +33,7 @@ After the normal frozen pnpm install, run from the repository root.
 pnpm test
 ```
 
-This builds the API and runs both splits, tests the real template renderer, verifies each negative control fails for the intended reason, and exercises the HTTP adapter with a mocked transport. No model, Promptfoo installation, database or credentials are required.
+This builds the API and runs all three splits, tests the real template renderer, verifies each negative control fails for the intended reason, and exercises the HTTP adapter with a mocked transport. No model, Promptfoo installation, database or credentials are required.
 
 For a side-by-side report use the optional [Promptfoo CLI](https://www.promptfoo.dev/docs/usage/command-line/). The first run downloads a pinned CLI with npx outside the release dependencies. Run from a clean shell without application credentials. PowerShell example:
 
@@ -45,8 +49,9 @@ pnpm --filter @careflow/api exec npx --yes promptfoo@0.128.0 eval -c dist/test/e
 
 - Default offline run expects all reference examples to pass. Set `CAREFLOW_EVAL_FAULTS=yes` and rerun the last command to add a second column. Every deliberate error should fail and the CLI should exit nonzero. Clear this option afterwards.
 - Set `CAREFLOW_EVAL_SPLIT=holdout` for the final comparison after freezing the prompt. Avoid iterating on these cases. Add fresh independent examples if the holdout informs tuning.
+- Set `CAREFLOW_EVAL_SPLIT=duration` to isolate the longer handovers. Use `--repeat 5 --no-cache` on each split for a five-trial comparison. Report cases passing five, zero or some trials separately. Count provider failures separately from clinical flags. Score stability measures pass/fail agreement, not identical wording.
 - For authorised paid evaluation only, inject a dedicated `CAREFLOW_EVAL_KEY` through the local process environment and set `CAREFLOW_EVAL_LIVE=yes`. An optional `CAREFLOW_EVAL_MODEL` adds a second model alongside the application model. Use a trusted local CLI installation. Never set these variables on public PRs. Clear them after use.
-- Rerun the last command with `--repeat 3 -j 1` to check variability. Budget for cases x models x repetitions, including long inputs. Record revision, split, model IDs, repetitions, per-case failures and provider errors. Compare prompt revisions on identical cases and model settings. The [provider](../../apps/api/test/evals/provider.ts) returns only diagnostic codes to Promptfoo. Do not publish raw drafts, prompts or keys.
+- Rerun the last command with `--repeat 3 -j 1` to check variability. Budget for cases x models x repetitions, including long inputs. Record revision, split, model IDs, repetitions, per-case failures and provider errors. Compare prompt revisions on identical cases and model settings. Account for cache reads and writes at their respective [rates](https://developers.openai.com/api/docs/guides/prompt-caching) within total input. Disabling the CLI cache does not disable server-side prompt caching. The [provider](../../apps/api/test/evals/provider.ts) returns only diagnostic codes to Promptfoo. Do not publish raw drafts, prompts or keys.
 
 ## Review a regression
 

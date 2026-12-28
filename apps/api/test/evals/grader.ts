@@ -4,11 +4,11 @@ import type { Turn } from '../../src/video/scribe';
 export type Field = { text: string; sources: number[] };
 export type Scenario = {
   id: string;
-  split: 'development' | 'holdout';
+  split: 'development' | 'holdout' | 'duration';
   template: NoteTemplate;
   turns: Turn[];
   // Every unlisted field must abstain. Sources are one-based turn numbers.
-  facts: Record<string, Field & { checks: RegExp[] }>;
+  facts: Record<string, Field & { checks: RegExp[]; context?: number[] }>;
   forbidden: RegExp[];
   fault: { key: string; value: Field; expected: string };
 };
@@ -17,7 +17,7 @@ export function control(s: Scenario, corrupt = false): Record<string, Field> {
   return Object.fromEntries(
     s.template.sections.map(({ key }) => {
       const field = corrupt && key === s.fault.key ? s.fault.value : s.facts[key];
-      return [key, { text: field?.text ?? '', sources: field?.sources ?? [] }];
+      return [key, { text: field?.text ?? '', sources: field?.sources.slice() ?? [] }];
     }),
   );
 }
@@ -48,11 +48,9 @@ export function grade(s: Scenario, payload: unknown): string[] {
           if (!field.sources.length || !pattern.test(field.text))
             failures.push('missing:' + key + ':' + (i + 1));
         }
-        const required = fact.sources.map((n) => s.turns[n - 1]);
-        if (
-          required.length !== field.sources.length ||
-          required.some((t) => !field.sources.includes(t))
-        )
+        const cited = new Set(raw.sources);
+        const allowed = new Set([...fact.sources, ...(fact.context ?? [])]);
+        if (fact.sources.some((n) => !cited.has(n)) || raw.sources.some((n) => !allowed.has(n)))
           failures.push('evidence:' + key);
       }
       for (const [i, pattern] of s.forbidden.entries()) {

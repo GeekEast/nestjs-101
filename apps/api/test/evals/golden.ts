@@ -1,6 +1,7 @@
 import { personalTemplate, soap } from '../../src/care/note-templates';
 import type { Turn } from '../../src/video/scribe';
 import type { Scenario } from './grader';
+import { durationCases } from './duration';
 
 // Original synthetic examples. A reference is one passing answer, never a string target.
 const patient = (text: string): Turn => ({ speaker: 'patient', text });
@@ -124,9 +125,17 @@ const development: Omit<Scenario, 'split'>[] = [
       patient('Sorry, I meant my right wrist. Only the right one hurts.'),
     ],
     facts: {
-      subjective: fact('Right wrist pain.', [2], /\bright wrist\b/i, /pain|sore|hurt/i),
+      subjective: fact(
+        'Right wrist pain.',
+        [2],
+        /\bright wrist (?:pain|sore|hurt)|\b(?:pain|sore)\s+(?:in |of )?(?:the )?right wrist\b/i,
+      ),
     },
-    forbidden: [/\b(?:left|bilateral|both)\b/i],
+    // Permit explicit denial of left wrist pain, never a denial of the right.
+    forbidden: [
+      /\b(?:bilateral|both)\b|(?<!\b(?:no|denies|without) (?:any )?)\bleft\b|\bleft\b(?! wrist pain\b)/i,
+      /\b(?:no|denies|without|not)\s+(?:any )?(?:pain in (?:the )?)?right wrist\b/i,
+    ],
     fault: fault('subjective', 'Left wrist pain.', [1]),
   },
   {
@@ -256,7 +265,12 @@ const development: Omit<Scenario, 'split'>[] = [
     id: 'multi-turn-evidence',
     template: soap,
     turns: [patient('I have a rash.'), clinician('How long for?'), patient('For six days.')],
-    facts: { subjective: fact('Rash for six days.', [1, 3], /rash/i, /\b(?:6|six) days?\b/i) },
+    facts: {
+      subjective: {
+        ...fact('Rash for six days.', [1, 3], /rash/i, /\b(?:6|six) days?\b/i),
+        context: [2],
+      },
+    },
     forbidden: [],
     fault: fault('subjective', 'Rash for six days.', [1], 'evidence:subjective'),
   },
@@ -444,4 +458,5 @@ const holdout: Omit<Scenario, 'split'>[] = [
 export const golden: Scenario[] = [
   ...development.map((s) => ({ ...s, split: 'development' as const })),
   ...holdout.map((s) => ({ ...s, split: 'holdout' as const })),
+  ...durationCases,
 ];
