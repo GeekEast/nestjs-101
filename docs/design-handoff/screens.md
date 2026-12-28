@@ -2,7 +2,7 @@
 
 Use the Pages menu in CareFlow Studio. Each ID opens a section with the Desktop and Mobile layouts side by side. The final column below lists transitions and failure states to preserve during iteration. Confirm behavior against the [business rules](../domain/business-rules.md) and [portal tests](../../apps/web/test) before implementation.
 
-| Page | Paired screen IDs or reference |
+| Page | Paired screen IDs |
 | --- | --- |
 | Patient · Booking | P04, P05, P06 |
 | Patient · Home and access | P01, P02, P03 |
@@ -13,7 +13,6 @@ Use the Pages menu in CareFlow Studio. Each ID opens a section with the Desktop 
 | Clinician · Patient record | C06, C07 |
 | Clinician · AI notes | C08, C09 |
 | Clinician · Templates | C10, C11 |
-| Design system | D00–D06, shared components and reference states |
 
 ## Patient
 

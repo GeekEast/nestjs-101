@@ -1,6 +1,6 @@
 # CareFlow Design Handoff Kit
 
-Open **CareFlow Studio**, a single private Claude Design artifact. Choose a journey in Pages. Each section pairs Desktop on the left with Mobile on the right. Both boards carry the same ID. Use one conversation to change both widths of the React application. The Design system page contains the component reference, examples and visual foundations.
+Open **CareFlow Studio**, a single private Claude Design artifact. Choose a journey in Pages. Each section pairs Desktop on the left with Mobile on the right. Both boards carry the same ID. Use one conversation to change both widths of the React application. The attached native **CareFlow Design System** supplies components and tokens.
 
 For example, find P04 on Patient · Booking. Ask Claude to duplicate the pair, make the selected time easier to see at both widths and keep the fee and clinician visible. Review both copies before approving them. Pairing is a working convention. Dragging a layer or changing text on one board only edits that board.
 
@@ -21,11 +21,13 @@ For example, find P04 on Patient · Booking. Ask Claude to duplicate the pair, m
 4. Import both widths into one private Design artifact. Give each file a unique name and place both boards for an ID in the same section on the same page. Keep labels, controls and containers separately editable. Compare every board with its PNG, especially dense schedules, dialogs and the narrow workspace. Design layers freeze a visual state. Authentication, focus trapping, scrolling and network responses still need real browser tests.
 5. Store exports and private links outside tracked files. Use `.local/handoff/` for working copies. Share only the approved selection with engineering. On a later refresh compare the prior SHA with the new source, recapture changed states at both widths and keep the designer's working boards intact.
 
-## Keep the library available in the same artifact
+## Use the native design system
 
-Install a versioned copy of the library's tokens, styles, component bundle and prop definitions. Put live component examples, editable visual references and the synced library view on the Design system page. The synced library is a code-owned source. Designers can stay in Studio for day-to-day work. Existing screen layers preserve their captured appearance and do not automatically inherit later library updates.
+Use [Claude Code design sync](https://code.claude.com/docs/en/artifacts#sync-a-design-system-from-your-repository) to publish the reviewed UI package to one private Design System artifact. Keep the sync target in the private handoff workspace so future syncs update the same library without committing its link to the public repository. Attach that library to Studio. Keep the component catalogue in the native system and product journeys in Studio.
 
-After an approved library update, refresh the installed copy and compare affected pairs against the new Web revision. Check the source version and board hashes before importing. If a designer has changed a board, preserve it and reconcile differences on a new copy.
+In Studio, name the component, state and screen pair in the request. For example, try a new `ChoiceGroup` arrangement on copies of both P04 boards. Start with layout, then review keyboard interaction and unavailable choices. See [Claude Design guidance](https://support.claude.com/en/articles/14604416-get-started-with-claude-design).
+
+The synced library is read-only. For an approved shared change, update the component and stories in `packages/ui`, verify the change and run `/design-sync` against the same target. Refresh the installed version in Studio and compare affected pairs against the new Web revision. Captured layers do not automatically inherit library updates. Check the source version and board hashes before importing. Preserve any designer edits and reconcile differences on a new copy.
 
 ## Iterate safely
 

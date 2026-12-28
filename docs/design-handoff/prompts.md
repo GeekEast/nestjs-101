@@ -4,7 +4,7 @@ Start a single conversation in the private Design artifact. Name the journey and
 
 ## Start an iteration
 
-> Work in this CareFlow Studio artifact. For each screen ID I mention, find its Desktop and Mobile pair in the same section. Duplicate both boards together, keep the original pair and label the copies with one iteration name. Apply the requested change to both copies unless I explicitly limit the scope. Use the Design system page for components and tokens. Preserve clinical meaning, permissions, clinic scope and synthetic data. Show the result at both widths, describe intentional differences and flag unsupported behavior. Do not update production code, publish or replace the originals.
+> Work in this CareFlow Studio artifact. For each screen ID I mention, find its Desktop and Mobile pair in the same section. Duplicate both boards together, keep the original pair and label the copies with one iteration name. Apply the requested change to both copies unless I explicitly limit the scope. Reuse components and tokens from the attached CareFlow Design System. Preserve clinical meaning, permissions, clinic scope and synthetic data. Show the result at both widths, describe intentional differences and flag unsupported behavior. Do not update production code, publish or replace the originals.
 
 ## Example for booking
 
@@ -12,7 +12,7 @@ Start a single conversation in the private Design artifact. Name the journey and
 
 ## Example for a shared control
 
-> On the Design system page, try a clearer selected-time control on a copy. Apply it to both P04 boards and show the existing, selected and unavailable states. Preserve focus indication and provide a cue in addition to colour. Tell me which components or tokens would change. Leave the code-owned library untouched.
+> Duplicate the P04 Desktop and Mobile pair. Use the CareFlow ChoiceGroup component on both copies to make the selected time clearer. Show the default, selected and unavailable states. Preserve focus indication and provide a cue in addition to colour. Tell me which components or tokens would change. Leave the code-owned library untouched.
 
 ## Review before returning to engineering
 

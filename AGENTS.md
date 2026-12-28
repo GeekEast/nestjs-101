@@ -6,7 +6,7 @@ Use this file as the shared project instructions for Codex and Claude Code. Revi
 
 ## Before editing
 
-- For Claude Design and Codex, use the [Design Handoff Kit](docs/design-handoff/README.md). Keep the design system and paired Desktop and Mobile boards in one private artifact. Address both widths together unless the request explicitly targets one. Preserve the baseline and implement only approved changes.
+- For Claude Design and Codex, use the [Design Handoff Kit](docs/design-handoff/README.md). Pair Desktop and Mobile in one private Studio and use the attached native CareFlow Design System. Address both widths together unless the request explicitly targets one. Preserve the baseline and implement only approved changes.
 - Read [CONTRIBUTING](CONTRIBUTING.md) and the [conventions](docs/engineering/conventions.md). Check [the baseline](docs/engineering/baseline.md) before interpreting a limitation as an intended production requirement.
 - For workflow changes consult the [glossary](docs/domain/glossary.md), [ontology](docs/domain/ontology.md), [ownership map](docs/domain/bounded-contexts.md) and [business rules](docs/domain/business-rules.md). Verify behavior in the owning source and tests.
 - For changes to contracts, persistence or deployment read the relevant [ADR](docs/decisions/README.md) and [failure boundaries](docs/architecture.md).
