@@ -1,9 +1,33 @@
-import type { ReactNode } from 'react';
-export function PatientHeading({ title, children }: { title: string; children?: ReactNode }) {
+import type { ReactNode, Ref } from 'react';
+import { ArrowLeft } from 'lucide-react';
+import type { Clinic } from './identity';
+
+export function PatientTools({ clinic, children }: { clinic: Clinic; children?: ReactNode }) {
+  return (
+    <div className="patient-tools">
+      <a
+        className="room-link"
+        aria-label="Back to My visits"
+        href={'/patient?clinic=' + clinic + '&view=visits'}
+      >
+        <ArrowLeft size={16} aria-hidden /> My visits
+      </a>
+      {children}
+    </div>
+  );
+}
+
+type HeadingProps = {
+  title: string;
+  children?: ReactNode;
+  headingRef?: Ref<HTMLHeadingElement>;
+};
+
+export function PatientHeading({ title, children, headingRef }: HeadingProps) {
   return (
     <div className="patient-intro">
       <div>
-        <h1 className="cf-title" id="patient-heading">
+        <h1 className="cf-title" id="patient-heading" tabIndex={-1} ref={headingRef}>
           {title}
         </h1>
         {children}

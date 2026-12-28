@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Button, Dialog, Skeleton } from '@careflow/ui';
 import {
-  ArrowLeft,
   Bell,
   CalendarCheck,
   CalendarClock,
@@ -14,7 +13,7 @@ import {
 } from 'lucide-react';
 import { createApiClient, type components } from '@careflow/api-client';
 import type { Session } from './identity';
-import { PatientHeading } from './patient-heading';
+import { PatientHeading, PatientTools } from './patient-heading';
 import './notifications.css';
 
 const api = createApiClient('patient');
@@ -235,16 +234,12 @@ export function Notifications(props: Props) {
       <PatientHeading title="Notifications">
         <p>Sydney time</p>
       </PatientHeading>
-      <div className="notice-top">
-        <a className="room-link" href={'/patient?clinic=' + member.clinic + '&view=visits'}>
-          <ArrowLeft size={16} aria-hidden /> My visits
-        </a>
-
+      <PatientTools clinic={member.clinic}>
         <Button variant="ghost" disabled={busy || checking} onClick={() => void refresh()}>
           <RefreshCw size={16} aria-hidden />
           Refresh
         </Button>
-      </div>
+      </PatientTools>
       {failed && <Alert tone="warning">Could not refresh notifications. Try again.</Alert>}
       {error && <Alert tone="warning">{error}</Alert>}
       <div role="status" className="notice-status">

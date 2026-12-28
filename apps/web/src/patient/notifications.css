@@ -1,5 +1,4 @@
 .notice-actions span,
-.notice-top,
 .notice-actions,
 .notice-tools,
 .notice-centre nav,
@@ -8,22 +7,11 @@
   align-items: center;
   gap: 8px;
 }
-.portal main.notice-centre {
-  display: block;
-  width: var(--page);
-  min-height: 0;
-  padding-block: 0 64px;
-  overflow-wrap: anywhere;
-}
-.notice-top,
 .notice-tools,
 .notice-actions,
 .notice-centre nav {
   justify-content: space-between;
   flex-wrap: wrap;
-}
-.notice-top {
-  margin: 0 0 8px;
 }
 
 .notice-layout {
@@ -180,9 +168,6 @@
 }
 .notice-options input:checked:before {
   left: 19px;
-}
-.patient-workspace .notice-options button {
-  border-radius: 2em;
 }
 @media (max-width: 800px) {
   .notice-layout {

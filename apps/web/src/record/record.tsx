@@ -1,15 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createApiClient, type components } from '@careflow/api-client';
 import { Alert, Button, Dialog, Skeleton } from '@careflow/ui';
-import {
-  ArrowLeft,
-  BookOpen,
-  Maximize2,
-  Minimize2,
-  RefreshCw,
-  ShieldAlert,
-} from 'lucide-react';
+import { BookOpen, Maximize2, Minimize2, RefreshCw, ShieldAlert } from 'lucide-react';
 import { clinics, currentPortal, type Session } from '../patient/identity';
+import { PatientHeading, PatientTools } from '../patient/patient-heading';
 import { Summary, SharingSettings, allergyLabel, type Overview } from './overview';
 import { Timeline, type Entry } from './timeline';
 import { EntryForm, type FormState } from './entry-form';
@@ -208,7 +202,12 @@ export function MedicalRecord({ member, checking, recheck, visit }: Props) {
               <RefreshCw size={16} aria-hidden />
             </Button>
             {visit && (
-              <Button variant="ghost" disabled={busy} onClick={() => setFull((v) => !v)}>
+              <Button
+                className="cf-panel-toggle"
+                variant="ghost"
+                disabled={busy}
+                onClick={() => setFull((v) => !v)}
+              >
                 {full ? (
                   <Minimize2 size={16} aria-hidden />
                 ) : (
@@ -272,19 +271,12 @@ export function MedicalRecord({ member, checking, recheck, visit }: Props) {
   if (!visit)
     return (
       <main className="mr-health" inert={checking}>
-        <a className="room-link" href={'/patient?clinic=' + clinic}>
-          <ArrowLeft size={16} aria-hidden />
-          My appointments
-        </a>
-        <header>
-          <div>
-            <h1 className="cf-title">My health</h1>
-            <p>
-              {member.name} · {clinics[clinic]}
-            </p>
-          </div>
-          {bar}
-        </header>
+        <PatientHeading title="My health">
+          <p>
+            {member.name} · {clinics[clinic]}
+          </p>
+        </PatientHeading>
+        <PatientTools clinic={clinic}>{bar}</PatientTools>
         {body}
       </main>
     );
