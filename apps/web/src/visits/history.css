@@ -103,20 +103,9 @@
   white-space: pre-wrap;
   line-height: 1.6;
 }
-.internal-text,
-.shared-draft {
+.internal-text {
   padding-top: 22px;
   border-top: 1px solid var(--color-border);
-}
-.shared-draft {
-  margin: 24px 0;
-}
-.shared-draft label {
-  display: block;
-  margin-top: 16px;
-}
-.shared-draft p {
-  font-size: 0.94rem;
 }
 .history-detail .room-link {
   justify-self: start;

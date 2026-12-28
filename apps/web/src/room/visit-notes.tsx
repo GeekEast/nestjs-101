@@ -1,5 +1,6 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, type RefObject } from 'react';
 import type { components } from '@careflow/api-client';
+import { AudioLines, Link2 } from 'lucide-react';
 import { Badge, Button, SelectField } from '@careflow/ui';
 
 type Entry = components['schemas']['RoomEntry'];
@@ -42,6 +43,135 @@ function highlights(turns: Turn[], speaker: Turn['speaker']) {
         ...selected.map((i) => '• ' + lines[i]),
       ].join('\n')
     : '';
+}
+
+function speech(entry: Entry) {
+  if (
+    (entry.roomConsent ?? entry.providerConsent ?? entry.localConsent) !== 'granted' ||
+    entry.scribeStatus !== 'listening'
+  )
+    return;
+  return entry.roomTurns ?? entry.turns;
+}
+
+export function LiveTranscript({ entry, compact }: { entry: Entry; compact: boolean }) {
+  const [expanded, setExpanded] = useState(false);
+  const turns = speech(entry);
+  const list = useRef<HTMLOListElement>(null);
+  // Follow speech only in the condensed view. Leave a reader's place alone in the full list.
+  useEffect(() => {
+    const el = list.current;
+    if (el && !expanded && el !== document.activeElement) el.scrollTop = el.scrollHeight;
+  }, [turns, entry.partial, entry.roomPartial, compact, expanded]);
+  if (!turns) return null;
+  const cloud = !!entry.providerConsent || entry.roomNotice === 'room-oak-astra-v1';
+  const partial = entry.roomPartial ?? entry.partial ?? [];
+  const limit = compact ? 1 : 6;
+  const current = expanded ? turns : turns.slice(-limit);
+  return (
+    <div className="clinical-transcript">
+      <div className="clinical-row">
+        <h2>
+          <AudioLines aria-hidden size={21} />
+          Live transcript
+        </h2>
+        {turns.length > limit && (
+          <Button
+            variant="ghost"
+            aria-expanded={expanded}
+            onClick={() => setExpanded(!expanded)}
+          >
+            {expanded ? 'Show less' : 'View all'}
+          </Button>
+        )}
+      </div>
+      {current.length + partial.length === 0 ? (
+        <p>Waiting for speech…</p>
+      ) : (
+        <ol ref={list} aria-label="Latest speech" tabIndex={0}>
+          {[...current, ...partial].map((turn, i) => (
+            <li key={i} data-speaker={turn.speaker}>
+              <strong>{label(turn, cloud)}</strong> {turn.text}
+              {i >= current.length ? '…' : ''}
+            </li>
+          ))}
+        </ol>
+      )}
+      <p>
+        {cloud
+          ? 'Voice numbers are local to each microphone connection. They do not identify people.'
+          : entry.roomNotice
+            ? 'One room microphone. Local transcription cannot distinguish speakers.'
+            : 'Labels follow the microphone.'}{' '}
+        Check who spoke, names, numbers and medical terms.
+      </p>
+    </div>
+  );
+}
+
+function draftText(draft: Draft) {
+  return draft.content ?? draft.sections.map((s) => s.heading + '\n' + s.text).join('\n\n');
+}
+
+function OriginalSources({
+  draft,
+  review,
+  editor,
+}: {
+  draft: Draft;
+  review: string;
+  editor: RefObject<HTMLTextAreaElement | null>;
+}) {
+  const edited = draftText(draft) !== review;
+  return (
+    <details className="clinical-sources">
+      <summary>Check {draft.title} sources</summary>
+      <p>
+        {edited
+          ? 'The draft has changed. These excerpts support the original wording only.'
+          : 'Compare the original draft with the words captured during the visit.'}
+      </p>
+      {draft.sections.map((section, index) => {
+        const sources = section.roomSources ?? section.sources;
+        const offset = review.indexOf(section.text);
+        const unique =
+          !!section.text && offset >= 0 && offset === review.lastIndexOf(section.text);
+        return (
+          <div key={index}>
+            <div className="clinical-row">
+              <strong>{section.heading}</strong>
+              {!edited && unique && sources.length > 0 && (
+                <Button
+                  variant="ghost"
+                  aria-label={'Find ' + section.heading + ' in draft'}
+                  onClick={() => {
+                    const area = editor.current;
+                    area?.focus();
+                    area?.setSelectionRange(offset, offset + section.text.length);
+                  }}
+                >
+                  <Link2 aria-hidden size={16} />
+                  Find in draft
+                </Button>
+              )}
+            </div>
+            {edited && <p>{section.text}</p>}
+            {!sources.length ? (
+              <p>No supporting speech.</p>
+            ) : (
+              <ul aria-label={section.heading + ' excerpts'} tabIndex={0}>
+                {sources.map((source, i) => (
+                  <li key={i}>
+                    {label(source, true)} — {source.text}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        );
+      })}
+    </details>
+  );
 }
 
 type Format = NonNullable<Entry['noteTemplates']>[number];
@@ -143,6 +273,7 @@ export function VisitNotes({
   remaining: number;
   append: (text: string) => Promise<boolean>;
 }) {
+  const editor = useRef<HTMLTextAreaElement>(null);
   const [review, setReview] = useState<string>();
   const [added, setAdded] = useState(false);
   const [evidence, setEvidence] = useState<Draft>();
@@ -176,14 +307,8 @@ export function VisitNotes({
       </div>
     ) : null;
   const personal = template && template.id !== 'soap-v1';
-  const turns = entry.roomTurns ?? entry.turns;
-  if (
-    (entry.roomConsent ?? entry.providerConsent ?? entry.localConsent) !== 'granted' ||
-    entry.scribeStatus !== 'listening' ||
-    !turns
-  )
-    return picker;
-  const current = [...turns.slice(-6), ...(entry.roomPartial ?? entry.partial ?? [])];
+  const turns = speech(entry);
+  if (!turns) return picker;
   const prepare = async () => {
     setAdded(false);
     if (cloud) {
@@ -199,9 +324,7 @@ export function VisitNotes({
         );
         if (controller.signal.aborted) return;
         setEvidence(draft);
-        setReview(
-          draft.content ?? draft.sections.map((s) => s.heading + '\n' + s.text).join('\n\n'),
-        );
+        setReview(draftText(draft));
       } catch {
         if (!controller.signal.aborted) setFailed(true);
       } finally {
@@ -236,39 +359,20 @@ export function VisitNotes({
     <>
       {picker}
       <section aria-label="AI notes workspace" className="scribe-workspace">
-        <div className="room-actions">
-          <h3>Live transcript</h3>
-          <Badge>{cloud ? 'Speechmatics AU' : 'English'}</Badge>
-        </div>
-        <p>
-          {cloud
-            ? 'Voice numbers are local to each microphone connection. They do not identify people.'
-            : shared
-              ? 'One room microphone. Local transcription cannot distinguish speakers.'
-              : 'Labels follow the microphone.'}{' '}
-          Check who spoke, names, numbers and medical terms.
-        </p>
-        {!current.length ? (
-          <p>Waiting for speech…</p>
-        ) : (
-          <ol aria-label="Latest speech">
-            {current.map((turn, i) => (
-              <li key={i}>
-                <strong>{label(turn, cloud)}</strong> {turn.text}
-                {i >= Math.min(turns.length, 6) ? '…' : ''}
-              </li>
-            ))}
-          </ol>
+        {review === undefined && (
+          <>
+            <Badge>{cloud ? 'Speechmatics AU' : 'Local English'}</Badge>
+            <p>
+              {cloud && template?.fields === 0 && !review
+                ? 'This manual template has no AI instructions. Choose another template for a generated draft.'
+                : cloud
+                  ? `Drafting sends up to 240 recent speech segments${personal ? ' and template instructions' : ''} to OpenAI. Review the result before ending ${shared ? 'AI notes' : 'video'}.`
+                  : shared || personal
+                    ? 'Use selected speech to fill out your worksheet. Check who said each statement and remove the excerpts before saving.'
+                    : 'Drafts select up to three finished statements per microphone from the last 240. Review before ending video.'}
+            </p>
+          </>
         )}
-        <p>
-          {cloud && template?.fields === 0 && !review
-            ? 'This manual template has no AI instructions. Choose another template for a generated draft.'
-            : cloud
-              ? `Drafting sends up to 240 recent speech segments${personal ? ' and template instructions' : ''} to OpenAI. Review the result before ending ${shared ? 'AI notes' : 'video'}.`
-              : shared || personal
-                ? 'Use selected speech to fill out your worksheet. Check who said each statement and remove the excerpts before saving.'
-                : 'Drafts select up to three finished statements per microphone from the last 240. Review before ending video.'}
-        </p>
         {failed && (
           <p role="alert">
             Draft unavailable. Check consent and retry in 15 seconds, or write notes manually.
@@ -292,31 +396,7 @@ export function VisitNotes({
           )
         ) : (
           <>
-            {evidence && (
-              <details>
-                <summary>Check {evidence.title} sources</summary>
-                <p>
-                  These excerpts refer to the original draft. Verify them against the
-                  consultation.
-                </p>
-                {evidence.sections.map((section) => (
-                  <div key={section.heading}>
-                    <strong>{section.heading}</strong>
-                    {!(section.roomSources ?? section.sources).length ? (
-                      <p>No supporting speech.</p>
-                    ) : (
-                      <ul>
-                        {(section.roomSources ?? section.sources).map((s, i) => (
-                          <li key={i}>
-                            {label(s, true)} — {s.text}
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </div>
-                ))}
-              </details>
-            )}
+            {evidence && <OriginalSources draft={evidence} review={review} editor={editor} />}
             <label htmlFor="review-notes">Review draft</label>
             <p id="review-hint">
               Correct errors and remove irrelevant statements. Only reviewed text goes into your
@@ -324,6 +404,7 @@ export function VisitNotes({
             </p>
             <textarea
               id="review-notes"
+              ref={editor}
               aria-describedby="review-hint"
               readOnly={disabled}
               value={review}

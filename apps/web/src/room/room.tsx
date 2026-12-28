@@ -10,6 +10,7 @@ import { RoomMicrophone } from '../video/room-microphone';
 import { VideoVisit } from '../video/video-visit';
 import { VisitNotes } from './visit-notes';
 import './room.css';
+import { ClinicalWorkspace } from './clinical-workspace';
 
 type Entry = components['schemas']['RoomEntry'];
 type ReviewAction = 'request' | 'approved' | 'declined';
@@ -122,6 +123,38 @@ function ScribeConsent({
       ? 'You withdrew consent. Your visit continues as usual.'
       : 'The patient withdrew consent. Continue with manual notes.',
   };
+  const privacy = (
+    <>
+      {(entry.providerConsent || entry.roomNotice === 'room-oak-astra-v1') &&
+      (state === 'unrequested' || state === 'requested' || state === 'granted') ? (
+        <>
+          <p>
+            With your permission, Speechmatics in Australia receives audio from{' '}
+            {shared ? 'the room microphone' : 'both microphones'} to transcribe speech and
+            distinguish voices. Use fictional details only.
+          </p>
+          <p>
+            When the clinician requests a draft, OpenAI receives the transcript. Processing may
+            take place outside Australia. OpenAI may keep safety logs for up to 30 days.
+          </p>
+          <p>Withdrawal stops further sharing. It cannot recall information already sent.</p>
+        </>
+      ) : state === 'requested' || state === 'unrequested' ? (
+        <p>
+          {shared
+            ? 'The private server transcribes English locally. It cannot separate voices. A clinician can review excerpts in a SOAP worksheet.'
+            : 'With permission, an automated listener joins this video call and transcribes both microphones in English on the private server. Use fictional details only.'}
+        </p>
+      ) : null}
+      {(state === 'requested' || state === 'granted') && (
+        <p>
+          Only the clinician can view the transcript in CareFlow. CareFlow does not save audio.
+          Withdrawal or {shared ? 'ending AI notes' : 'video end'} clears the transcript and
+          draft. Reviewed text already added to the chart can remain. The choice is logged.
+        </p>
+      )}
+    </>
+  );
   return (
     <div aria-live="polite" aria-atomic="true">
       {!(patient && state === 'unrequested') && (
@@ -161,37 +194,13 @@ function ScribeConsent({
                     Use fictional details only.
                   </p>
                 )}
-              {(entry.providerConsent || entry.roomNotice === 'room-oak-astra-v1') &&
-              (state === 'unrequested' || state === 'requested' || state === 'granted') ? (
-                <>
-                  <p>
-                    With your permission, Speechmatics in Australia receives audio from{' '}
-                    {shared ? 'the room microphone' : 'both microphones'} to transcribe speech
-                    and distinguish voices. Use fictional details only.
-                  </p>
-                  <p>
-                    When the clinician requests a draft, OpenAI receives the transcript.
-                    Processing may take place outside Australia. OpenAI may keep safety logs for
-                    up to 30 days.
-                  </p>
-                  <p>
-                    Withdrawal stops further sharing. It cannot recall information already sent.
-                  </p>
-                </>
-              ) : state === 'requested' || state === 'unrequested' ? (
-                <p>
-                  {shared
-                    ? 'The private server transcribes English locally. It cannot separate voices. A clinician can review excerpts in a SOAP worksheet.'
-                    : 'With permission, an automated listener joins this video call and transcribes both microphones in English on the private server. Use fictional details only.'}
-                </p>
-              ) : null}
-              {(state === 'requested' || state === 'granted') && (
-                <p>
-                  Only the clinician can view the transcript in CareFlow. CareFlow does not save
-                  audio. Withdrawal or {shared ? 'ending AI notes' : 'video end'} clears the
-                  transcript and draft. Reviewed text already added to the chart can remain. The
-                  choice is logged.
-                </p>
+              {!patient && state === 'granted' ? (
+                <details>
+                  <summary>Consent and privacy</summary>
+                  {privacy}
+                </details>
+              ) : (
+                privacy
               )}
               {state === 'granted' && entry.scribeStatus === 'unavailable' && (
                 <p>Transcription is off. Continue with manual notes.</p>
@@ -568,6 +577,7 @@ export function WaitingRoom({
 
   const current = rows?.[0];
   const active = current?.phase === 'waiting' ? undefined : current;
+  const workspace = !patient && active?.phase === 'in_progress';
   const waiting = rows?.filter((e) => e.phase === 'waiting') ?? [];
   const disabled = busy || reading || failed;
   const dirty =
@@ -601,21 +611,35 @@ export function WaitingRoom({
     );
   }
   return (
-    <main className="consultation-room" aria-hidden={checking} inert={checking}>
+    <main
+      className={workspace ? 'consultation-room has-workspace' : 'consultation-room'}
+      aria-hidden={checking}
+      inert={checking}
+    >
       <div className="room-heading room-navigation">
         <a className="room-link" href={roomUrl(false)}>
           <ArrowLeft size={16} aria-hidden />
           {patient ? 'My appointments' : 'My schedule'}
         </a>
         {!finished && <HistoryLink />}
+        {workspace && (
+          <Button variant="ghost" onClick={refresh} disabled={busy || reading}>
+            <RefreshCw size={16} aria-hidden />
+            Refresh
+          </Button>
+        )}
       </div>
-      <div className="room-heading">
-        <h1 className="cf-title">Waiting room</h1>
-        <Button variant="ghost" onClick={refresh} disabled={busy || reading}>
-          <RefreshCw size={16} aria-hidden /> Refresh
-        </Button>
-      </div>
-      <p>Updates every 5 seconds · Sydney time</p>
+      {!workspace && (
+        <>
+          <div className="room-heading">
+            <h1 className="cf-title">Waiting room</h1>
+            <Button variant="ghost" onClick={refresh} disabled={busy || reading}>
+              <RefreshCw size={16} aria-hidden /> Refresh
+            </Button>
+          </div>
+          <p>Updates every 5 seconds · Sydney time</p>
+        </>
+      )}
       {failed && (
         <Alert tone="danger">
           Could not refresh. Information may be out of date. Actions will resume when
@@ -705,30 +729,78 @@ export function WaitingRoom({
       )}
       {rows && !patient && (
         <>
-          {active && (
+          {active?.phase === 'called' && (
             <section className="room-active" key={active.arrivalId}>
               <h2 className="cf-heading" aria-live="polite">
-                {active.phase === 'called'
-                  ? active.location
-                    ? 'Meet the patient at reception'
-                    : 'Patient called'
-                  : 'Consultation in progress'}
+                {active.location ? 'Meet the patient at reception' : 'Patient called'}
               </h2>
               <Details entry={active} />
-              {active.phase === 'in_progress' &&
-                active.video &&
-                (active.video === 'ended' ? (
-                  <p>Video ended. Finish your notes below.</p>
-                ) : (
-                  <VideoVisit
-                    key={active.arrivalId}
-                    entry={active}
-                    member={member}
-                    recheck={recheck}
-                    refresh={refresh}
-                  />
-                ))}
-              {active.phase === 'in_progress' && (
+              <RoomIntake
+                key={active.intakeRevision}
+                entry={active}
+                member={member}
+                recheck={recheck}
+              />
+              <div className="room-actions">
+                <Button disabled={disabled} onClick={() => void act('start', active)}>
+                  Start consultation
+                </Button>
+                {leave(active)}
+              </div>
+            </section>
+          )}
+          {active?.phase === 'in_progress' && draft?.arrivalId === active.arrivalId && (
+            <ClinicalWorkspace
+              key={active.arrivalId}
+              entry={active}
+              identity={
+                <div className="clinical-identity">
+                  <h1 className="cf-title">{active.name}</h1>
+                  <div>
+                    <strong>
+                      {active.location
+                        ? 'In person · ' + active.location.name
+                        : active.video
+                          ? 'Video consultation'
+                          : 'Consultation in progress'}
+                    </strong>
+                    {active.location && <span>{active.location.address}</span>}
+                    <time dateTime={active.startsAt}>
+                      {slot.format(new Date(active.startsAt))} · Sydney
+                    </time>
+                    <span>Checked in at {clock.format(new Date(active.arrivedAt))}</span>
+                  </div>
+                </div>
+              }
+              media={
+                <>
+                  {active.video &&
+                    (active.video === 'ended' ? (
+                      <p>Video ended. Finish your notes below.</p>
+                    ) : (
+                      <VideoVisit
+                        key={active.arrivalId}
+                        entry={active}
+                        member={member}
+                        recheck={recheck}
+                        refresh={refresh}
+                      />
+                    ))}
+                  {!failed &&
+                    active.roomConsent === 'granted' &&
+                    active.roomNotice &&
+                    active.roomMic !== 'ended' &&
+                    active.scribeStatus !== 'unavailable' && (
+                      <RoomMicrophone
+                        key={active.arrivalId + active.roomNotice}
+                        entry={active}
+                        member={member}
+                        refresh={refresh}
+                      />
+                    )}
+                </>
+              }
+              consent={
                 <ScribeConsent
                   entry={active}
                   patient={false}
@@ -736,195 +808,147 @@ export function WaitingRoom({
                   failed={failed}
                   submit={(action) => void act(action, active)}
                 />
-              )}
-              {!failed &&
-                active.roomConsent === 'granted' &&
-                active.roomNotice &&
-                active.roomMic !== 'ended' &&
-                active.scribeStatus !== 'unavailable' && (
-                  <RoomMicrophone
-                    key={active.arrivalId + active.roomNotice}
+              }
+              tools={
+                !failed &&
+                !checking && (
+                  <VisitNotes
+                    key={[
+                      active.arrivalId,
+                      active.roomNotice,
+                      active.roomConsent,
+                      active.providerConsent,
+                      active.localConsent,
+                      active.scribeStatus,
+                    ].join('/')}
+                    templateId={draft.templateId}
+                    select={(templateId) => setDraft({ ...draft, templateId })}
+                    notes={draft.notes}
+                    insert={(notes) => setDraft({ ...draft, notes })}
                     entry={active}
-                    member={member}
-                    refresh={refresh}
-                  />
-                )}
-              {!failed && !checking && draft && draft.arrivalId === active.arrivalId && (
-                <VisitNotes
-                  key={[
-                    active.arrivalId,
-                    active.roomConsent,
-                    active.providerConsent,
-                    active.localConsent,
-                    active.scribeStatus,
-                  ].join('/')}
-                  templateId={draft.templateId}
-                  select={(templateId) => setDraft({ ...draft, templateId })}
-                  notes={draft.notes}
-                  insert={(notes) => setDraft({ ...draft, notes })}
-                  entry={active}
-                  generate={async (templateId, signal) => {
-                    const result = await api.POST('/appointments/{id}/note-drafts', {
-                      params: { header, path: { id: active.id } },
-                      signal,
-                      body: { arrivalId: active.arrivalId, templateId },
-                    });
-                    if (!result.data) throw new Error('Draft unavailable');
-                    return result.data;
-                  }}
-                  disabled={disabled}
-                  remaining={20000 - draft.notes.length - (draft.notes ? 2 : 0)}
-                  append={async (text) => {
-                    if (submitting.current || disabled) return false;
-                    submitting.current = true;
-                    setBusy(true);
-                    try {
-                      const { data } = await api.GET('/consultation-room', {
-                        params: { header },
-                        signal: AbortSignal.timeout(10000),
+                    generate={async (templateId, signal) => {
+                      const result = await api.POST('/appointments/{id}/note-drafts', {
+                        params: { header, path: { id: active.id } },
+                        signal,
+                        body: { arrivalId: active.arrivalId, templateId },
                       });
-                      if (
-                        !data?.some(
-                          (row) =>
-                            row.id === active.id &&
-                            row.arrivalId === active.arrivalId &&
-                            (active.roomNotice
-                              ? row.roomNotice === active.roomNotice && row.roomConsent
-                              : active.providerConsent
-                                ? row.providerConsent
-                                : row.localConsent) === 'granted' &&
-                            row.scribeStatus === 'listening' &&
-                            (row.roomTurns ?? row.turns),
+                      if (!result.data) throw new Error('Draft unavailable');
+                      return result.data;
+                    }}
+                    disabled={disabled}
+                    remaining={20000 - draft.notes.length - (draft.notes ? 2 : 0)}
+                    append={async (text) => {
+                      if (submitting.current || disabled) return false;
+                      submitting.current = true;
+                      setBusy(true);
+                      try {
+                        const { data } = await api.GET('/consultation-room', {
+                          params: { header },
+                          signal: AbortSignal.timeout(10000),
+                        });
+                        if (
+                          !data?.some(
+                            (row) =>
+                              row.id === active.id &&
+                              row.arrivalId === active.arrivalId &&
+                              (active.roomNotice
+                                ? row.roomNotice === active.roomNotice && row.roomConsent
+                                : active.providerConsent
+                                  ? row.providerConsent
+                                  : row.localConsent) === 'granted' &&
+                              row.scribeStatus === 'listening' &&
+                              (row.roomTurns ?? row.turns),
+                          )
                         )
-                      )
+                          return false;
+                        setDraft((current) =>
+                          current?.arrivalId === active.arrivalId &&
+                          current.notes === draft.notes
+                            ? {
+                                ...current,
+                                notes: [current.notes, text].filter(Boolean).join('\n\n'),
+                              }
+                            : current,
+                        );
+                        return true;
+                      } catch {
+                        setFailed(true);
                         return false;
-                      setDraft((current) =>
-                        current?.arrivalId === active.arrivalId && current.notes === draft.notes
-                          ? {
-                              ...current,
-                              notes: [current.notes, text].filter(Boolean).join('\n\n'),
-                            }
-                          : current,
-                      );
-                      return true;
-                    } catch {
-                      setFailed(true);
-                      return false;
-                    } finally {
-                      submitting.current = false;
-                      setBusy(false);
-                      refresh();
-                    }
-                  }}
-                />
-              )}
-              <RoomIntake
-                key={active.intakeRevision}
-                entry={active}
-                member={member}
-                recheck={recheck}
-              />
-              {active.phase === 'called' ? (
-                <div className="room-actions">
-                  <Button disabled={disabled} onClick={() => void act('start', active)}>
-                    Start consultation
-                  </Button>
-                  {leave(active)}
-                </div>
-              ) : (
-                draft?.arrivalId === active.arrivalId && (
-                  <>
-                    <PrescriptionReview
-                      entry={active}
-                      patient={false}
-                      disabled={disabled}
-                      submit={(action) => void act(action, active)}
-                    />
-                    <label htmlFor="room-notes">Internal notes</label>
-                    <p id="notes-hint">
-                      Only you can read these notes. Use fictional details only.
-                    </p>
-                    <textarea
-                      id="room-notes"
-                      aria-describedby="notes-hint"
-                      maxLength={20000}
-                      rows={4}
-                      value={draft.notes}
-                      disabled={busy}
-                      onChange={(e) => setDraft({ ...draft, notes: e.target.value })}
-                    />
-                    <div className="shared-draft">
-                      <h3 className="cf-heading">For the patient</h3>
-                      <p>
-                        Shared when you complete the consultation. Use fictional details only.
-                      </p>
-                      <label htmlFor="room-summary">Consultation summary</label>
-                      <textarea
-                        id="room-summary"
-                        rows={4}
-                        maxLength={2000}
-                        value={draft.summary}
-                        disabled={busy}
-                        onChange={(e) => setDraft({ ...draft, summary: e.target.value })}
-                      />
-                      <label htmlFor="room-follow">Follow-up instructions (optional)</label>
-                      <textarea
-                        id="room-follow"
-                        rows={2}
-                        maxLength={1000}
-                        value={draft.followUp}
-                        disabled={busy}
-                        onChange={(e) => setDraft({ ...draft, followUp: e.target.value })}
-                      />
-                    </div>
-                    <div className="room-actions">
-                      <Button
-                        variant={saved ? 'secondary' : 'primary'}
-                        disabled={disabled || saved || !draft.notes.trim()}
-                        onClick={() => void act('notes', active)}
-                      >
-                        Save draft
-                      </Button>
-                      <Dialog
-                        key={active.prescription}
-                        trigger={
-                          <Button
-                            disabled={
-                              disabled ||
-                              !saved ||
-                              !draft.summary.trim() ||
-                              active.prescription === 'pending'
-                            }
-                          >
-                            Complete consultation
-                          </Button>
-                        }
-                        title="Patient preview"
-                        description="Check what the patient will see in visit history. Completing locks this visit and creates a simulated invoice."
-                        confirm="Yes, complete consultation"
-                        cancel="Keep editing"
-                        onConfirm={() => void act('complete', active)}
-                      >
-                        <Details entry={active} />
-                        <SharedText summary={draft.summary} followUp={draft.followUp} />
-                        <PrescriptionOutcome status={active.prescription} />
-                      </Dialog>
-                      <span role="status">
-                        {saved
-                          ? draft.summary.trim()
-                            ? active.prescription === 'pending'
-                              ? 'Decide the prescription request to complete'
-                              : 'Draft saved'
-                            : 'Summary required to complete'
-                          : dirty
-                            ? 'Unsaved changes'
-                            : 'Notes required'}
-                      </span>
-                    </div>
-                  </>
+                      } finally {
+                        submitting.current = false;
+                        setBusy(false);
+                        refresh();
+                      }
+                    }}
+                  />
                 )
-              )}
-            </section>
+              }
+              intake={
+                <RoomIntake
+                  key={active.intakeRevision}
+                  entry={active}
+                  member={member}
+                  recheck={recheck}
+                />
+              }
+              prescription={
+                <PrescriptionReview
+                  entry={active}
+                  patient={false}
+                  disabled={disabled}
+                  submit={(action) => void act(action, active)}
+                />
+              }
+              draft={draft}
+              edit={(fields) => setDraft({ ...draft, ...fields })}
+              editingDisabled={busy}
+              status={
+                saved
+                  ? draft.summary.trim()
+                    ? active.prescription === 'pending'
+                      ? 'Decide the prescription request to complete'
+                      : 'Draft saved'
+                    : 'Summary required to complete'
+                  : dirty
+                    ? 'Unsaved changes'
+                    : 'Notes required'
+              }
+              actions={
+                <>
+                  <Button
+                    variant={saved ? 'secondary' : 'primary'}
+                    disabled={disabled || saved || !draft.notes.trim()}
+                    onClick={() => void act('notes', active)}
+                  >
+                    Save draft
+                  </Button>
+                  <Dialog
+                    key={active.prescription}
+                    trigger={
+                      <Button
+                        disabled={
+                          disabled ||
+                          !saved ||
+                          !draft.summary.trim() ||
+                          active.prescription === 'pending'
+                        }
+                      >
+                        Complete consultation
+                      </Button>
+                    }
+                    title="Patient preview"
+                    description="Check what the patient will see in visit history. Completing locks the visit, clears temporary drafts and creates a simulated invoice."
+                    confirm="Yes, complete consultation"
+                    cancel="Keep editing"
+                    onConfirm={() => void act('complete', active)}
+                  >
+                    <Details entry={active} />
+                    <SharedText summary={draft.summary} followUp={draft.followUp} />
+                    <PrescriptionOutcome status={active.prescription} />
+                  </Dialog>
+                </>
+              }
+            />
           )}
           <section className="room-queue">
             <h2 className="cf-heading" aria-live="polite">

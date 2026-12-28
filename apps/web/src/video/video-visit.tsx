@@ -356,7 +356,7 @@ export function VideoVisit({
               </Button>
             }
             title="End video for both of you?"
-            description="You cannot reopen this video. The consultation stays open so you can finish your notes."
+            description="Ending video clears the transcript and any AI draft you have not added to your notes. You cannot reopen video. The consultation stays open."
             confirm="End for everyone"
             cancel="Go back"
             onConfirm={() => void end()}

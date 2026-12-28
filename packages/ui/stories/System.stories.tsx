@@ -803,6 +803,86 @@ export const VisitConsent: Story = {
   ),
 };
 
+export const ClinicalWorkspace: Story = {
+  render: () => <WorkspaceExample />,
+};
+
+function WorkspaceExample() {
+  const [mode, setMode] = useState('Split view');
+  const [panel, setPanel] = useState('Clinical note');
+  const [notes, setNotes] = useState('Sleep improved since the last visit.');
+  const [summary, setSummary] = useState('');
+  const [granted, setGranted] = useState(true);
+  return (
+    <Page title="Clinical workspace">
+      <div className="story-modes" role="group" aria-label="Workspace layout">
+        {['Split view', 'Video focus', 'Chart focus'].map((name) => (
+          <Toggle key={name} pressed={mode === name} onClick={() => setMode(name)}>
+            {name}
+          </Toggle>
+        ))}
+      </div>
+      <div className="story-clinical" data-mode={mode}>
+        <div>
+          <h2 className="cf-heading">River Demo</h2>
+          <p>Video consultation · 10:30 am Sydney</p>
+          <Badge tone={granted ? 'success' : 'neutral'}>
+            {granted ? 'Consent given' : 'Manual notes'}
+          </Badge>
+          <p>Sample visit. No devices connected.</p>
+          {mode === 'Video focus' && (
+            <Button onClick={() => setMode('Split view')}>Open notes</Button>
+          )}
+        </div>
+        {mode !== 'Video focus' && (
+          <Card>
+            <div className="story-modes" role="group" aria-label="Visit documents">
+              {['Clinical note', 'For patient', 'Intake'].map((name) => (
+                <Button
+                  key={name}
+                  variant={panel === name ? 'primary' : 'ghost'}
+                  aria-pressed={panel === name}
+                  onClick={() => setPanel(name)}
+                >
+                  {name}
+                </Button>
+              ))}
+            </div>
+            {panel === 'Clinical note' ? (
+              <TextField
+                label="Internal notes"
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                hint="Only you can read these notes."
+              />
+            ) : panel === 'For patient' ? (
+              <TextField
+                label="Consultation summary"
+                value={summary}
+                onChange={(e) => setSummary(e.target.value)}
+                hint="Shared on completion."
+              />
+            ) : (
+              <p>Reason for visit · Sleep review</p>
+            )}
+          </Card>
+        )}
+        {granted ? (
+          <div>
+            <h2 className="cf-heading">Live transcript</h2>
+            <p>Patient · I sleep about six hours now.</p>
+          </div>
+        ) : (
+          <Alert tone="warning">Consent withdrawn. Continue with manual notes.</Alert>
+        )}
+      </div>
+      <Button variant="secondary" onClick={() => setGranted(!granted)}>
+        {granted ? 'Simulate withdrawal' : 'Reset example'}
+      </Button>
+    </Page>
+  );
+}
+
 export const VideoConsultation: Story = {
   render: () => <VideoStates />,
 };

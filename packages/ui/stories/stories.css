@@ -45,3 +45,29 @@
   border-radius: var(--radius-field);
   margin-bottom: 0.5rem;
 }
+.story-modes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-block: 12px;
+}
+.story-clinical {
+  display: grid;
+  gap: 20px;
+  align-items: start;
+  margin-block: 20px;
+}
+.story-clinical p {
+  margin-block: 12px;
+}
+@media (min-width: 860px) {
+  .story-clinical[data-mode='Split view'] {
+    grid-template-columns: 2fr 3fr;
+  }
+  .story-clinical[data-mode='Split view'] > :nth-child(2) {
+    grid-area: 1 / 2 / 3;
+  }
+  .story-clinical[data-mode='Chart focus'] {
+    grid-template-columns: 1fr 2fr 1fr;
+  }
+}

@@ -153,6 +153,7 @@ export async function exercise(env, onsite = false) {
       await d.page
         .getByLabel('Internal notes', { exact: true })
         .fill('Synthetic manual review');
+      await d.click('For patient');
       await d.page
         .getByLabel('Consultation summary', { exact: true })
         .fill('Synthetic summary');
@@ -195,6 +196,12 @@ export async function exercise(env, onsite = false) {
       }
     }
     await verifyMedia();
+    const remote = await d.page.locator('video[aria-label="Remote camera"]').elementHandle();
+    for (const layout of ['Video focus', 'Chart focus', 'Split view']) {
+      await d.click(layout);
+      assert(await remote.evaluate((node) => node.isConnected && node.videoWidth > 0));
+      await verifyMedia();
+    }
     console.log(
       'Two isolated portals received decoded video and non-silent audio via LiveKit.',
     );
