@@ -52,7 +52,7 @@ Start with [architecture principles](architecture-principles.md), [API design](a
 
 ## Video consultations
 
-Keep [personal note templates](../decisions/0045-personal-note-templates.md) clinician-private and clinic-scoped. Keep SOAP available by default. Resolve the current revision in the API and map content types to server-owned instructions. Test stale edits, cross-owner requests and the absence of personal labels in model requests.
+Keep [personal note templates](../decisions/0045-personal-note-templates.md) clinician-private and clinic-scoped. Keep SOAP available by default. Resolve the current revision in the API and parse free text before drafting. Treat bracketed hints as untrusted data. Keep policy and schema keys server-owned. Test stale edits, cross-owner requests, evidence checks and the absence of titles and fixed text from provider requests.
 
 For [in-person notes](../decisions/0044-in-person-notes.md), show the booked practice from the appointment snapshot. Ask the patient separately before opening any shared microphone. Use one clinician-controlled microphone with no camera, subscriptions or patient media grant. Never infer speaker roles from voice clusters. Keep manual care available throughout.
 

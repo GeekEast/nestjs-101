@@ -54,50 +54,92 @@
 }
 .template-form {
   display: grid;
-  grid-template-columns: minmax(0, 2.25fr) minmax(240px, 1fr);
-  gap: 22px 40px;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 20px 32px;
   align-items: start;
 }
-.template-form fieldset,
-.template-form li > * {
+.template-form fieldset {
   min-width: 0;
 }
-.template-form fieldset h2 {
-  margin-top: 28px;
-}
-.template-form ol {
-  list-style: none;
-  padding: 0;
-  margin: 12px 0 18px;
-}
-.template-form fieldset li {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) auto;
-  align-items: end;
-  gap: 12px;
-  border-bottom: 1px solid var(--color-border);
-  padding: 16px 0;
-}
-.template-order {
+.template-caption {
   display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+  font-weight: 600;
+}
+.template-caption small {
+  font-size: 0.875rem;
+  font-weight: 400;
+}
+.template-form fieldset .template-caption {
+  margin-top: 22px;
+}
+.template-input {
+  border: 1px solid var(--color-control);
+  border-radius: var(--radius-field);
+  background: var(--color-surface);
+}
+.template-input [role='group'] {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 4px;
+  border-bottom: 1px solid var(--color-border);
+}
+.template-input button:last-child {
+  margin-left: auto;
+  font-size: 0.9rem;
+  padding-inline: 10px;
+}
+.template-input textarea {
+  display: block;
+  width: 100%;
+  padding: 14px 18px;
+  background: transparent;
+  resize: vertical;
+  line-height: 1.55;
+  min-height: 200px;
+  border-radius: 0 0 var(--radius-field) var(--radius-field);
+}
+.template-form #template-guide {
+  font-size: 0.9rem;
+  margin-top: 10px;
 }
 .template-form aside {
+  min-width: 0;
+}
+.template-paper {
+  padding: 24px 26px;
   background: var(--color-surface);
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-panel);
-  padding: 24px;
-  box-shadow: var(--shadow-panel);
+  border-radius: var(--radius-field);
+  min-height: 310px;
+  white-space: pre-wrap;
+  line-height: 1.6;
 }
-.template-form aside li {
-  padding-block: 12px;
-  border-bottom: 1px solid var(--color-border);
+.template-paper h3.cf-heading {
+  font-size: 1.3rem;
+  margin-bottom: 6px;
 }
-.template-form aside strong,
-.template-form aside small {
-  display: block;
+.template-paper ul {
+  list-style: disc;
+  padding-left: 20px;
 }
-.template-form aside p {
-  font-size: 0.875rem;
+.template-paper mark {
+  background: var(--color-tint);
+  color: var(--color-primary);
+  border-radius: 4px;
+  padding-inline: 3px;
+  box-decoration-break: clone;
+}
+.template-outline {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 12rem;
+  overflow: auto;
 }
 .template-save {
   display: grid;
@@ -110,17 +152,15 @@
 .template-picker .room-actions {
   margin-top: 12px;
 }
-@media (max-width: 940px) {
+@media (max-width: 800px) {
   .template-form {
     grid-template-columns: minmax(0, 1fr);
   }
 }
 @media (max-width: 600px) {
-  .template-form fieldset li {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .template-order {
-    justify-self: end;
+  .template-paper {
+    min-height: 0;
+    padding: 16px;
   }
   .template-row .room-actions {
     gap: 4px;

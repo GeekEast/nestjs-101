@@ -6,10 +6,23 @@ Use synthetic participants and test media only. No hosted project or public ingr
 
 ### Personal note formats
 
-1. Open **Note templates** from the clinician schedule. Use **Copy SOAP** or **New template**. Give it a fictional name, change the headings, reorder the sections and save. Sign in as the other clinician to verify isolation.
-2. Open a consultation. Expand **Insert note headings** for manual writing. With consent and final speech, choose a format in the transcript workspace. Each new visit starts with SOAP.
-3. In Preview, check the selected excerpts and ordered headings. With external providers, check the generated sections and sources. Edit before adding to internal notes. Saving the chart is separate.
+1. Open **Note templates** from the clinician schedule. Use **Copy SOAP** or **New template**. Give it a fictional name, paste the sample below and check the live preview. Save and reopen it. Sign in as the other clinician to verify isolation.
+2. Open a consultation. Expand **Insert note template** for manual writing. With consent and final speech, choose a format in the transcript workspace. Each new visit starts with SOAP.
+3. In Preview, check the selected excerpts and blanks. With external providers, check each filled field against its sources. Edit before adding to internal notes. Saving the chart is separate.
 4. Edit or delete a personal template in another window. A stale selection must not generate with an unexpected format. Existing notes remain unchanged.
+
+```md
+# Progress
+
+[Describe changes since the last visit.]
+
+# Next steps
+
+- **Review**: [When was follow-up agreed?]
+- Questions for next time
+```
+
+The preview highlights optional instructions. Use one pair of brackets per instruction on a single line. Each of up to 16 instructions can contain 1 to 300 characters. Keep the document within 2,000 characters. Leave out all brackets for a manual format. With provider consent only the bracket contents and the final transcript go to OpenAI. Verify fixed text as well as generated content. The chart uses plain text and does not interpret Markdown.
 
 ### Shared microphone
 

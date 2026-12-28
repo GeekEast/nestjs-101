@@ -28,7 +28,7 @@ import {
 import { IsIn, IsInt, IsUUID, Matches, Min } from 'class-validator';
 import { NoteWriter } from './note-writer';
 import { PersonalTemplates } from './personal-templates';
-import { systemTemplates } from './note-templates';
+import { fillTemplate, personalTemplate, systemTemplates } from './note-templates';
 import { CareLocation } from '../catalogue';
 import {
   Scribe,
@@ -99,11 +99,13 @@ class DraftSection {
   @ApiProperty({ type: [TranscriptTurn] }) sources!: TranscriptTurn[];
 }
 class NoteDraft {
+  @ApiPropertyOptional() content?: string;
   @ApiProperty() title!: string;
   @ApiProperty({ type: [DraftSection] }) sections!: DraftSection[];
 }
 class TemplateOption {
-  @ApiPropertyOptional({ type: [String] }) headings?: string[];
+  @ApiPropertyOptional() outline?: string;
+  @ApiPropertyOptional() fields?: number;
   @ApiProperty() id!: string;
   @ApiProperty() title!: string;
 }
@@ -220,18 +222,14 @@ export class ConsultationRoom {
       actor.role === 'practitioner' &&
       actor.claims.includes('consult') &&
       rows.some((row) => row.phase === 'in_progress')
-        ? [
-            ...systemTemplates.map((t) => ({
+        ? [...systemTemplates, ...(await this.templates.list(actor)).map(personalTemplate)].map(
+            (t) => ({
               id: t.id,
               title: t.title,
-              headings: t.sections.map((s) => s.heading),
-            })),
-            ...(await this.templates.list(actor)).map((t) => ({
-              id: t.id,
-              title: t.title,
-              headings: t.sections.map((s) => s.heading),
-            })),
-          ]
+              outline: fillTemplate(t),
+              fields: t.sections.length,
+            }),
+          )
         : undefined;
     return rows.map(
       ({
@@ -351,6 +349,8 @@ export class ConsultationRoom {
     )
       throw new ForbiddenException();
     const template = await this.templates.resolve(actor, body.templateId);
+    if (!template.sections.length)
+      throw new ConflictException('Select a template with AI instructions');
     const params = [actor.clinic, id, actor.id, body.arrivalId];
     const scope = `a.clinic=$1 AND a.id=$2 AND a."doctorId"=$3 AND a.arrival_id=$4
       AND a.scribe_provider_v1='granted' AND a.video_started_at IS NOT NULL AND ${openWindow}`;
@@ -388,6 +388,7 @@ export class ConsultationRoom {
         throw new ConflictException('Speech session closed');
       return {
         title: template.title,
+        ...(template.literals ? { content: fillTemplate(template, sections) } : {}),
         sections:
           speech.turns[0].speaker === 'room'
             ? sections.map((section) => ({

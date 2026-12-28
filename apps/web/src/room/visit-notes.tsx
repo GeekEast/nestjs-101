@@ -70,7 +70,7 @@ function useFormat(entry: Entry, disabled: boolean) {
             </option>
           ))}
         </SelectField>
-        {selected?.headings && <p>{selected.headings.join(' · ')}</p>}
+        {selected?.outline && <p className="template-outline">{selected.outline}</p>}
       </div>
     ) : null;
   return { selected, picker, stale };
@@ -88,24 +88,24 @@ export function ManualOutline({
   insert: (value: string) => void;
 }) {
   const { selected, picker } = useFormat(entry, disabled);
-  const headings = selected?.headings?.join('\n\n');
-  const next = [notes, headings].filter(Boolean).join('\n\n');
+  const outline = selected?.outline;
+  const next = [notes, outline].filter(Boolean).join('\n\n');
   return (
     <details className="template-picker">
-      <summary>Insert note headings</summary>
+      <summary>Insert note template</summary>
       {picker}
-      <p>Add headings to your private draft without using AI.</p>
-      {next.length > 2000 && <p role="alert">Not enough space for these headings.</p>}
+      <p>Add the template without AI. Fill any blanks before saving.</p>
+      {next.length > 2000 && <p role="alert">Not enough space for this template.</p>}
       <div className="room-actions">
         <Button
           variant="secondary"
-          disabled={disabled || !headings || next.length > 2000}
+          disabled={disabled || !outline || next.length > 2000}
           onClick={() => {
             insert(next);
             document.getElementById('room-notes')?.focus();
           }}
         >
-          Insert {selected?.title} headings
+          Insert {selected?.title}
         </Button>
       </div>
     </details>
@@ -159,7 +159,9 @@ export function VisitNotes({
         );
         if (controller.signal.aborted) return;
         setEvidence(draft);
-        setReview(draft.sections.map((s) => s.heading + '\n' + s.text).join('\n\n'));
+        setReview(
+          draft.content ?? draft.sections.map((s) => s.heading + '\n' + s.text).join('\n\n'),
+        );
       } catch {
         if (!controller.signal.aborted) setFailed(true);
       } finally {
@@ -168,11 +170,11 @@ export function VisitNotes({
       }
       return;
     }
-    if (personal && template.headings) {
+    if (personal && template.outline) {
       const speech = shared
         ? [highlights(turns, 'room')]
         : [highlights(turns, 'patient'), highlights(turns, 'practitioner')];
-      setReview([...speech.filter(Boolean), ...template.headings].join('\n\n'));
+      setReview([...speech.filter(Boolean), template.outline].join('\n\n'));
       return;
     }
     if (shared) {
@@ -218,11 +220,13 @@ export function VisitNotes({
       )}
       {review === undefined && picker}
       <p>
-        {cloud
-          ? `The ${evidence?.title ?? template?.title ?? 'note'} template sends up to 240 recent, finished speech segments to OpenAI. Review before ending ${shared ? 'AI notes' : 'video'}.`
-          : shared || personal
-            ? 'Use selected speech to fill out your worksheet. Check who said each statement and remove the excerpts before saving.'
-            : 'Drafts select up to three finished statements per microphone from the last 240. Review before ending video.'}
+        {cloud && template?.fields === 0 && !review
+          ? 'This manual template has no AI instructions. Choose another template for a generated draft.'
+          : cloud
+            ? `Drafting sends up to 240 recent speech segments${personal ? ' and bracketed instructions' : ''} to OpenAI. Review the result before ending ${shared ? 'AI notes' : 'video'}.`
+            : shared || personal
+              ? 'Use selected speech to fill out your worksheet. Check who said each statement and remove the excerpts before saving.'
+              : 'Drafts select up to three finished statements per microphone from the last 240. Review before ending video.'}
       </p>
       {failed && (
         <p role="alert">
@@ -230,19 +234,21 @@ export function VisitNotes({
         </p>
       )}
       {review === undefined ? (
-        <Button
-          disabled={disabled || pending || stale || !turns.length || (cloud && !template)}
-          variant="secondary"
-          onClick={() => void prepare()}
-        >
-          {pending
-            ? 'Preparing draft…'
-            : cloud
-              ? `Create ${template?.title ?? 'note'} draft`
-              : shared || personal
-                ? `Prepare ${template?.title ?? 'SOAP'} worksheet`
-                : 'Create draft'}
-        </Button>
+        cloud && template?.fields === 0 ? null : (
+          <Button
+            disabled={disabled || pending || stale || !turns.length || (cloud && !template)}
+            variant="secondary"
+            onClick={() => void prepare()}
+          >
+            {pending
+              ? 'Preparing draft…'
+              : cloud
+                ? `Create ${template?.title ?? 'note'} draft`
+                : shared || personal
+                  ? `Prepare ${template?.title ?? 'SOAP'} worksheet`
+                  : 'Create draft'}
+          </Button>
+        )
       ) : (
         <>
           {evidence && (

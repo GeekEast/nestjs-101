@@ -4417,11 +4417,11 @@
       "TemplateOption": {
         "type": "object",
         "properties": {
-          "headings": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
+          "outline": {
+            "type": "string"
+          },
+          "fields": {
+            "type": "number"
           },
           "id": {
             "type": "string"
@@ -4702,6 +4702,9 @@
       "NoteDraft": {
         "type": "object",
         "properties": {
+          "content": {
+            "type": "string"
+          },
           "title": {
             "type": "string"
           },
@@ -4741,32 +4744,6 @@
           "arrivalId"
         ]
       },
-      "TemplateSection": {
-        "type": "object",
-        "properties": {
-          "kind": {
-            "type": "string",
-            "enum": [
-              "subjective",
-              "objective",
-              "assessment",
-              "plan",
-              "history",
-              "medications",
-              "allergies",
-              "followUp"
-            ]
-          },
-          "heading": {
-            "type": "string",
-            "maxLength": 48
-          }
-        },
-        "required": [
-          "kind",
-          "heading"
-        ]
-      },
       "PersonalTemplate": {
         "type": "object",
         "properties": {
@@ -4774,13 +4751,10 @@
             "type": "string",
             "maxLength": 60
           },
-          "sections": {
-            "minItems": 1,
-            "maxItems": 8,
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/TemplateSection"
-            }
+          "body": {
+            "type": "string",
+            "maxLength": 2000,
+            "description": "Reusable text with optional [drafting hints]."
           },
           "id": {
             "type": "string",
@@ -4794,7 +4768,7 @@
         },
         "required": [
           "title",
-          "sections",
+          "body",
           "id",
           "revision"
         ]
@@ -4806,18 +4780,15 @@
             "type": "string",
             "maxLength": 60
           },
-          "sections": {
-            "minItems": 1,
-            "maxItems": 8,
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/TemplateSection"
-            }
+          "body": {
+            "type": "string",
+            "maxLength": 2000,
+            "description": "Reusable text with optional [drafting hints]."
           }
         },
         "required": [
           "title",
-          "sections"
+          "body"
         ]
       },
       "VideoTicket": {

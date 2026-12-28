@@ -4,7 +4,7 @@ The [decision](../decisions/0021-design-system.md) combines warm patient brandin
 
 ## Try it locally
 
-Review [note templates](http://127.0.0.1:6006/?path=/story/careflow-system--note-templates) at phone and desktop widths. Keep section order visible, preserve keyboard controls and distinguish the system default from a clinician's personal formats.
+Review [note templates](http://127.0.0.1:6006/?path=/story/careflow-system--note-templates) at phone and desktop widths. Test text selection, bracketed instructions, the live preview and keyboard controls and distinguish the system default from a clinician's personal formats.
 
 1. Run `pnpm install --frozen-lockfile` at the repository root.
 2. Run `pnpm storybook` and open [Foundations](http://127.0.0.1:6006/?path=/story/careflow-system--foundations). Try button variants and field errors in Controls. Inspect keyboard focus and run the Accessibility panel.

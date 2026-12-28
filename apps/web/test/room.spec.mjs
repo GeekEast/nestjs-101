@@ -120,6 +120,7 @@ async function mock(context) {
       });
       if (state.draftOffline) return send({}, 503);
       return send({
+        content: state.requestedTemplate ? 'Progress: No fever reported.' : undefined,
         title: state.requestedTemplate ? 'Follow-up' : 'SOAP',
         sections: [
           {
@@ -502,7 +503,29 @@ test('in-person voice clusters stay anonymous in the transcript and SOAP evidenc
   await expect(staff.getByLabel('Internal notes', { exact: true })).toHaveValue('');
 });
 
-test('a clinician copies SOAP, orders private sections and recovers safely from stale edits', async ({
+test('template toolbar wraps selected text and a manual format needs no AI', async ({
+  page,
+  context,
+}) => {
+  const state = await mock(context);
+  await page.goto('/clinician?view=templates');
+  await button(page, 'New template').click();
+  await page.getByLabel('Template name').fill('Review');
+  const body = page.getByLabel('Template text', { exact: true });
+  await body.fill('Discuss progress');
+  await body.selectText();
+  await button(page, 'AI instruction').click();
+  await expect(body).toHaveValue('[Discuss progress]');
+  await body.fill('Agreed actions');
+  await body.selectText();
+  await button(page, 'Bold').click();
+  await expect(body).toHaveValue('**Agreed actions**');
+  await expect(page.getByText('Manual only')).toBeVisible();
+  await button(page, 'Save template').click();
+  await expect(page.getByText('Review saved.')).toBeVisible();
+  expect(state.templates[0].body).toBe('**Agreed actions**');
+});
+test('a clinician copies SOAP, previews free text and recovers safely from stale edits', async ({
   page,
   context,
 }) => {
@@ -511,24 +534,29 @@ test('a clinician copies SOAP, orders private sections and recovers safely from 
   await page.goto('/clinician?view=templates');
   await button(page, 'Copy SOAP').click();
   await page.getByLabel('Template name').fill('Follow-up');
-  await button(page, 'Remove section 2').click();
-  await button(page, 'Remove section 2').click();
-  await button(page, 'Move section 2 up').click();
-  await page.getByLabel('Heading 1').fill('Next steps');
-  await expect(page.getByRole('complementary', { name: 'Note outline' })).toContainText(
-    'Next steps',
-  );
+  const body = page.getByLabel('Template text', { exact: true });
+  await expect(body).toHaveValue(/# Subjective\n\[.+\][\s\S]+# Plan/);
+  await body.fill('Review [missing');
+  await button(page, 'Save template').click();
+  await expect(page.getByRole('alert')).toContainText('brackets');
+  expect(state.templates).toBeUndefined();
+  const text = '# Progress\n**Today**: [Describe changes]\n- Next visit\n<img src=x>';
+  await body.fill(text);
+  const preview = page.getByRole('complementary', { name: 'Live preview' });
+  await expect(preview.getByRole('heading', { name: 'Progress' })).toBeVisible();
+  await expect(preview.locator('strong')).toHaveText('Today');
+  await expect(preview.locator('mark')).toHaveText('Describe changes');
+  await expect(preview.getByRole('listitem')).toHaveText('Next visit');
+  await expect(preview.locator('img')).toHaveCount(0);
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
   ).toBeTruthy();
   await button(page, 'Save template').click();
   await expect(page.getByText('Follow-up saved.')).toBeVisible();
-  expect(state.templates[0].sections).toEqual([
-    { kind: 'plan', heading: 'Next steps' },
-    { kind: 'subjective', heading: 'Subjective' },
-  ]);
+  expect(state.templates[0].body).toBe(text);
   await page.reload();
   await button(page, 'Edit').click();
+  await expect(body).toHaveValue(text);
   state.stale = true;
   await button(page, 'Save template').click();
   await expect(page.getByText(/changed or was deleted/)).toBeVisible();
@@ -548,20 +576,21 @@ test('personal outlines support manual care, local worksheets and provider selec
     {
       id: 'soap-v1',
       title: 'SOAP',
-      headings: ['Subjective', 'Objective', 'Assessment', 'Plan'],
+      outline: 'Subjective\n\nObjective\n\nAssessment\n\nPlan',
     },
-    { id: 'version', title: 'Follow-up', headings: ['History', 'Next steps'] },
+    { id: 'version', title: 'Follow-up', outline: 'History: ____\n\nNext steps', fields: 1 },
+    { id: 'manual', title: 'Checklist', outline: 'Review today', fields: 0 },
   ];
   state.local = { noteTemplates };
   await page.goto('/clinician?view=waiting');
-  await page.getByText('Insert note headings').click();
+  await page.getByText('Insert note template').click();
   const picker = page.getByLabel('Note template', { exact: true });
   await expect(picker).toHaveValue('soap-v1');
   await page.getByLabel('Internal notes', { exact: true }).fill('Keep this');
   await picker.selectOption('version');
-  await button(page, 'Insert Follow-up headings').click();
+  await button(page, 'Insert Follow-up').click();
   await expect(page.getByLabel('Internal notes', { exact: true })).toHaveValue(
-    'Keep this\n\nHistory\n\nNext steps',
+    'Keep this\n\nHistory: ____\n\nNext steps',
   );
   state.local = {
     noteTemplates,
@@ -575,14 +604,18 @@ test('personal outlines support manual care, local worksheets and provider selec
   await picker.selectOption('version');
   await button(page, 'Prepare Follow-up worksheet').click();
   await expect(page.getByLabel('Review draft')).toHaveValue(
-    /Synthetic statement\.\n\nHistory\n\nNext steps/,
+    /Synthetic statement\.\n\nHistory: ____\n\nNext steps/,
   );
   state.local.roomNotice = 'room-oak-astra-v1';
   state.requestedTemplate = 'version';
   await page.reload();
   await expect(picker).toHaveValue('soap-v1');
+  await picker.selectOption('manual');
+  await expect(button(page, 'Create Checklist draft')).toHaveCount(0);
+  await expect(page.getByText(/manual template/i)).toBeVisible();
   await picker.selectOption('version');
   await button(page, 'Create Follow-up draft').click();
+  await expect(page.getByLabel('Review draft')).toHaveValue('Progress: No fever reported.');
   await expect(page.getByText('Check Follow-up sources')).toBeVisible();
   await expect(page.getByLabel('Internal notes', { exact: true })).toHaveValue('');
 });

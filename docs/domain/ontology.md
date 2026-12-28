@@ -33,7 +33,7 @@ erDiagram
 - An active video visit can open one short-lived media room. Completion closes media access. Media events never advance the appointment version.
 - An in-person arrival uses the booked practice. A separate patient grant can permit one clinician-controlled room microphone. A shared microphone identifies a source, never a clinical role.
 - An AI notes request belongs to the visit. A patient can decline or grant once and can withdraw a grant. Reconnecting to video preserves the choice. No choice carries over to another visit.
-- A personal template revision belongs to one clinician within a clinic. Replacing or deleting the format leaves saved chart text unchanged.
+- A personal template revision belongs to one clinician within a clinic. Fixed text is separate from optional AI fields. Replacing or deleting the format leaves saved chart text unchanged.
 - An arrival tracks attendance on an existing appointment. A call reserves one clinician until release, withdrawal, a move, cancellation or completion. Neither check-in nor call changes the booking version. The assigned clinician starts the called visit.
 - Intake belongs to one appointment and survives a move. A patient draft stays private. Submission replaces shared answers without changing the patient profile. Starting the consultation freezes the submitted answers. No submission means no intake in visit history.
 - The environment selects one payment provider for pending invoices. A change of provider preserves the original method for settled invoices. Only the current Stripe attempt is retained on an invoice. An expired unpaid session releases it. A paid session stays bound to the invoice. Browser navigation has no authority over settlement.

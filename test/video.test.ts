@@ -214,10 +214,7 @@ test('[CLN-006] template revisions belong to one clinician and cannot replace SO
   const path = '/note-templates';
   const data = {
     title: 'Follow-up',
-    sections: [
-      { kind: 'plan', heading: 'Next steps' },
-      { kind: 'subjective', heading: 'Progress' },
-    ],
+    body: '# Next steps\n[Describe the plan]\n\n**Progress**: [Summarise changes]\n- Review',
   };
   const create = (body: unknown) =>
     http
@@ -229,11 +226,12 @@ test('[CLN-006] template revisions belong to one clinician and cannot replace SO
   for (const bad of [
     { title: ' SOAP ' },
     { title: ' ' },
+    { body: ' ' },
+    { body: '[missing' },
+    { body: '[[nested]]' },
+    { body: '[slot]'.repeat(17) },
+    { body: 'x'.repeat(2001) },
     { sections: [] },
-    { sections: [...data.sections, data.sections[0]] },
-    { sections: [{ kind: 'plan', heading: 'a', instruction: 'text' }] },
-    { sections: [{ kind: 'arbitrary', heading: 'x' }] },
-    { sections: [{ kind: 'plan', heading: 'a\nb' }] },
   ]) {
     await create({ ...data, ...bad }).expect(400);
   }
@@ -251,6 +249,9 @@ test('[CLN-006] template revisions belong to one clinician and cannot replace SO
     (await list(d)).noteTemplates.map((v: { id: string }) => v.id),
     ['soap-v1', first.id],
   );
+  const option = (await list(d)).noteTemplates[1];
+  assert.equal(option.outline, 'Next steps\n____\n\nProgress: ____\n- Review');
+  assert.doesNotMatch(JSON.stringify(option), /Describe the plan/);
   const draft = (templateId: string) =>
     http
       .post(base + '/note-drafts')
@@ -284,13 +285,20 @@ test('[CLN-006] template revisions belong to one clinician and cannot replace SO
     calls++;
     assert.deepEqual(
       template.sections.map((s) => s.key),
-      ['plan', 'subjective'],
+      ['slot1', 'slot2'],
     );
-    return [{ heading: template.sections[0].heading, text: 'Test', sources: turns }];
+    return template.sections.map(({ heading }) => ({ heading, text: 'Test', sources: turns }));
   };
+  const manual = (await create({ title: 'Manual', body: '- Checklist' }).expect(201)).body;
+  await draft(manual.id).expect(409);
+  await http
+    .delete(path + '/' + manual.id)
+    .set(d.headers)
+    .expect(204);
+  assert.equal(calls, 0);
   await draft(first.id).expect(409);
   const generated = await draft(current.id).expect(200);
-  assert.equal(generated.body.sections[0].heading, 'Next steps');
+  assert.equal(generated.body.content, 'Next steps\nTest\n\nProgress: Test\n- Review');
   assert.equal(generated.body.sections[0].roomSources[0].voice, '1-S1');
   assert.equal(calls, 1);
   // Delete the definition while the writer is in flight. Its result must be withheld.

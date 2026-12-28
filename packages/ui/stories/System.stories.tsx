@@ -31,11 +31,20 @@ export const NoteTemplates: Story = {
       </Card>
       <Card>
         <TextField label="Template name" defaultValue="Follow-up visit" />
-        <SelectField label="Content 1" defaultValue="subjective">
-          <option value="subjective">Subjective</option>
-          <option value="plan">Plan</option>
-        </SelectField>
-        <TextField label="Heading 1" defaultValue="Progress" />
+        <label htmlFor="note-source">Template text</label>
+        <textarea
+          id="note-source"
+          rows={5}
+          defaultValue={'# Progress\n[Describe changes]\n- **Review**: [Next steps]'}
+        />
+        <h3 className="cf-heading">Live preview</h3>
+        <strong>Progress</strong>
+        <mark>Describe changes</mark>
+        <ul>
+          <li>
+            <strong>Review</strong>: <mark>Next steps</mark>
+          </li>
+        </ul>
         <Button>Save template</Button>
       </Card>
       <Alert tone="warning">This template changed. Choose a current version.</Alert>

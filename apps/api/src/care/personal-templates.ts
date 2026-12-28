@@ -23,41 +23,25 @@ import {
   ApiProperty,
   ApiTags,
 } from '@nestjs/swagger';
-import { Type } from 'class-transformer';
-import {
-  ArrayMaxSize,
-  ArrayMinSize,
-  IsArray,
-  IsIn,
-  IsObject,
-  IsString,
-  Matches,
-  MaxLength,
-  ValidateNested,
-} from 'class-validator';
+import { IsString, Matches, MaxLength } from 'class-validator';
 import { randomUUID } from 'node:crypto';
 import { DataSource, QueryFailedError } from 'typeorm';
 import { Current, Needs, Roles, portalRole, SessionRequest } from '../access/access';
 import type { Actor } from '../appointments/domain';
 import { audit } from '../db/audit';
-import { personalTemplate, sectionKinds, type SectionKind, soap } from './note-templates';
+import { personalTemplate, soap } from './note-templates';
 
 const label = /^[\p{L}\p{N}\p{M} .,'’&()/+:-]+$/u;
 
-class TemplateSection {
-  @ApiProperty({ enum: [...sectionKinds] }) @IsIn(sectionKinds) kind!: SectionKind;
-  @ApiProperty({ maxLength: 48 }) @IsString() @MaxLength(48) @Matches(label) heading!: string;
-}
 class TemplateDefinition {
   @ApiProperty({ maxLength: 60 }) @IsString() @MaxLength(60) @Matches(label) title!: string;
-  @ApiProperty({ type: [TemplateSection], minItems: 1, maxItems: 8 })
-  @IsArray()
-  @ArrayMinSize(1)
-  @ArrayMaxSize(8)
-  @IsObject({ each: true })
-  @ValidateNested({ each: true })
-  @Type(() => TemplateSection)
-  sections!: TemplateSection[];
+  @ApiProperty({
+    maxLength: 2000,
+    description: 'Reusable text with optional [drafting hints].',
+  })
+  @IsString()
+  @MaxLength(2000)
+  body!: string;
 }
 class PersonalTemplate extends TemplateDefinition {
   @ApiProperty({
@@ -68,7 +52,7 @@ class PersonalTemplate extends TemplateDefinition {
   @ApiProperty({ type: 'integer', minimum: 1 }) revision!: number;
 }
 
-const fields = 'version_id AS id, revision, title, sections';
+const fields = 'version_id AS id, revision, title, body';
 function normalize(value: string) {
   const text = value.trim().replace(/ +/g, ' ');
   if (!/[\p{L}\p{N}]/u.test(text)) throw new BadRequestException('Enter a label');
@@ -94,16 +78,13 @@ export class PersonalTemplates {
   }
   async save(actor: Actor, body: TemplateDefinition, id?: string): Promise<PersonalTemplate> {
     const title = normalize(body.title);
-    const sections = body.sections.map(({ kind, heading }) => ({
-      kind,
-      heading: normalize(heading),
-    }));
-    if (
-      title.toLowerCase() === 'soap' ||
-      new Set(sections.map((s) => s.kind)).size !== sections.length ||
-      new Set(sections.map((s) => s.heading.toLowerCase())).size !== sections.length
-    )
-      throw new BadRequestException('Use a personal name and distinct note sections');
+    const source = body.body.replace(/\r\n?/g, '\n').trim();
+    if (title.toLowerCase() === 'soap') throw new BadRequestException('Use a personal name');
+    try {
+      personalTemplate({ id: '', title, body: source });
+    } catch {
+      throw new BadRequestException('Check your template and bracketed instructions');
+    }
     try {
       return await this.db.transaction(async (tx) => {
         const values = [
@@ -111,14 +92,14 @@ export class PersonalTemplates {
           actor.id,
           randomUUID(),
           title,
-          JSON.stringify(sections),
+          source,
           id ?? randomUUID(),
         ];
         const [row] = await tx.query(
           `WITH saved AS (${
             id
-              ? 'UPDATE note_templates SET version_id=$3,title=$4,sections=$5,revision=revision+1 WHERE clinic=$1 AND owner_id=$2 AND version_id=$6'
-              : 'INSERT INTO note_templates(clinic,owner_id,version_id,title,sections,template_id,revision) VALUES ($1,$2,$3,$4,$5,$6,1)'
+              ? 'UPDATE note_templates SET version_id=$3,title=$4,body=$5,revision=revision+1 WHERE clinic=$1 AND owner_id=$2 AND version_id=$6'
+              : 'INSERT INTO note_templates(clinic,owner_id,version_id,title,body,template_id,revision) VALUES ($1,$2,$3,$4,$5,$6,1)'
           }
  RETURNING template_id,${fields}) SELECT * FROM saved`,
           values,

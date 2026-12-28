@@ -929,6 +929,7 @@ export interface components {
       slotId: string;
     };
     NoteDraft: {
+      content?: string;
       sections: components['schemas']['DraftSection'][];
       title: string;
     };
@@ -987,13 +988,14 @@ export interface components {
       channel: 'card' | 'medicare';
     };
     PersonalTemplate: {
+      /** @description Reusable text with optional [drafting hints]. */
+      body: string;
       /**
        * Format: uuid
        * @description Opaque revision identifier. Replaced on every edit.
        */
       id: string;
       revision: number;
-      sections: components['schemas']['TemplateSection'][];
       title: string;
     };
     PracticeView: {
@@ -1172,26 +1174,15 @@ export interface components {
       symptoms: string;
     };
     TemplateDefinition: {
-      sections: components['schemas']['TemplateSection'][];
+      /** @description Reusable text with optional [drafting hints]. */
+      body: string;
       title: string;
     };
     TemplateOption: {
-      headings?: string[];
+      fields?: number;
       id: string;
+      outline?: string;
       title: string;
-    };
-    TemplateSection: {
-      heading: string;
-      /** @enum {string} */
-      kind:
-        | 'subjective'
-        | 'objective'
-        | 'assessment'
-        | 'plan'
-        | 'history'
-        | 'medications'
-        | 'allergies'
-        | 'followUp';
     };
     TermsView: {
       cents: number;
