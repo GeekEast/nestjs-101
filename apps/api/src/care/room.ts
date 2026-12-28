@@ -25,7 +25,18 @@ import {
   ApiPropertyOptional,
   ApiTags,
 } from '@nestjs/swagger';
-import { IsIn, IsInt, IsUUID, Matches, Min } from 'class-validator';
+import {
+  IsIn,
+  IsInt,
+  IsUUID,
+  Matches,
+  Min,
+  IsObject,
+  ValidateNested,
+  ValidateIf,
+} from 'class-validator';
+import { Type } from 'class-transformer';
+import { TranscriptReview, reviewedTurns } from './transcript-review';
 import { NoteWriter } from './note-writer';
 import { PersonalTemplates, templateIdPattern } from './personal-templates';
 import { systemTemplates } from './template-library';
@@ -75,11 +86,20 @@ const transitions = {
 } as const;
 
 class DraftRequest extends Arrival {
+  @ApiPropertyOptional({ type: TranscriptReview })
+  @ValidateIf((_, value) => value !== undefined)
+  @IsObject()
+  @ValidateNested()
+  @Type(() => TranscriptReview)
+  review?: TranscriptReview;
   @ApiProperty({ example: 'soap-v1' })
   @Matches(templateIdPattern)
   templateId!: string;
 }
 class TranscriptTurn {
+  @ApiPropertyOptional({ enum: ['patient', 'practitioner'] }) reviewedRole?:
+    'patient' | 'practitioner';
+  @ApiPropertyOptional() originalText?: string;
   @ApiPropertyOptional({
     description: 'Temporary voice label within one microphone publication. Not an identity.',
   })
@@ -89,6 +109,9 @@ class TranscriptTurn {
 }
 // Keep the previous role-labelled response contract intact for older video clients.
 class RoomTurn {
+  @ApiPropertyOptional({ enum: ['patient', 'practitioner'] }) reviewedRole?:
+    'patient' | 'practitioner';
+  @ApiPropertyOptional() originalText?: string;
   @ApiProperty({ enum: ['room'] }) speaker!: 'room';
   @ApiPropertyOptional() voice?: string;
   @ApiProperty() text!: string;
@@ -112,6 +135,11 @@ class TemplateOption {
   @ApiProperty() title!: string;
 }
 class RoomEntry extends Arrival {
+  @ApiPropertyOptional({
+    minimum: 0,
+    description: 'Number of older final statements outside the available clinician window.',
+  })
+  transcriptOffset?: number;
   @ApiPropertyOptional({ type: [RoomTurn] }) roomTurns?: RoomTurn[];
   @ApiPropertyOptional({ type: [RoomTurn] }) roomPartial?: RoomTurn[];
   @ApiPropertyOptional({ type: CareLocation }) location?: CareLocation;
@@ -184,6 +212,7 @@ export class ConsultationRoom {
     if (!shared) return speech;
     return {
       scribeStatus: speech.scribeStatus,
+      transcriptOffset: speech.transcriptOffset,
       roomTurns: speech.turns,
       roomPartial: speech.partial,
     };
@@ -372,6 +401,7 @@ export class ConsultationRoom {
     const speech = this.scribe.read(id, body.arrivalId, true);
     if (speech.scribeStatus !== 'listening' || !speech.turns?.length)
       throw new ConflictException('Wait for a finished turn');
+    const turns = reviewedTurns(speech.turns, speech.transcriptOffset, body.review);
     // The UPDATE serializes attempts across replicas, without holding a lock during inference.
     const [rows] = await this.db.query(
       `UPDATE appointments a SET note_requested_at=clock_timestamp()
@@ -383,7 +413,7 @@ export class ConsultationRoom {
     const timer = setInterval(() => void allowed().catch(() => abort.abort()), 1000);
     try {
       const signal = AbortSignal.any([abort.signal, AbortSignal.timeout(25000)]);
-      const sections = await this.writer.draft(template, speech.turns, signal).catch(() => {
+      const sections = await this.writer.draft(template, turns, signal).catch(() => {
         throw new ServiceUnavailableException('Draft unavailable. Continue with manual notes.');
       });
       await allowed();

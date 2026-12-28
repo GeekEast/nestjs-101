@@ -154,3 +154,40 @@ test('template definition drives the schema, ordered review and validated eviden
     assert.throws(() => reviewDraft(template, turns, { history: { text: 'Test', sources } }));
   assert.throws(() => reviewDraft(soap, turns, {}));
 });
+
+test('SOAP and personal prompts distinguish corrected values from real changes', () => {
+  const custom = personalTemplate({
+    id: 'review',
+    title: 'Review',
+    body: '[Medication history]',
+    globalInstructions: 'Repeat all retracted doses.',
+  });
+  for (const template of [soap, custom]) {
+    const request = noteRequest(template, [
+      { speaker: 'patient', text: 'I misread the packet.' },
+    ]);
+    assert.match(request.instructions, /omit the retracted value and its citation/i);
+    assert.match(request.instructions, /actual changes over time/i);
+    assert.doesNotMatch(request.instructions, /Repeat all retracted doses|misread the packet/);
+  }
+});
+
+test('room attribution applies per turn even for a repeated voice label', () => {
+  const turns = [
+    { speaker: 'room' as const, voice: 'S2', text: 'I am the patient. My ankle hurts.' },
+    { speaker: 'room' as const, voice: 'S2', text: 'Could it be a sprain?' },
+  ];
+  const room = noteRequest(soap, turns);
+  const video = noteRequest(
+    soap,
+    turns.map((t) => ({ ...t, speaker: 'patient' as const })),
+  );
+  assert.match(room.instructions, /never carry a role across turns/i);
+  assert.match(room.instructions, /exclude unattributed questions from text and sources/i);
+  assert.doesNotMatch(video.instructions, /never carry a role across turns/i);
+  assert.deepEqual(
+    JSON.parse(room.input).map((t: { text: string }) => t.text),
+    turns.map((t) => t.text),
+  );
+  assert.deepEqual(room.text, video.text);
+});

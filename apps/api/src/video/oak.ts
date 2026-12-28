@@ -53,12 +53,26 @@ export class Boundary {
   }
 }
 
+// Both live capture and synthetic replay use this exact recognition profile.
+export const oakEndpoint = 'wss://au.rt.speechmatics.com/v2';
+export const oakStart = JSON.stringify({
+  message: 'StartRecognition',
+  audio_format: { type: 'raw', encoding: 'pcm_s16le', sample_rate: 16000 },
+  transcription_config: {
+    language: 'multi',
+    model: 'oak-1',
+    diarization: 'speaker',
+    speaker_diarization_config: { speaker_sensitivity: 0.82 },
+    enable_partials: true,
+  },
+});
+
 export function oakStream(
   key: string,
   receive: (parts: Segment[], final: boolean) => void,
   fail: () => void,
 ) {
-  const socket = new WebSocket('wss://au.rt.speechmatics.com/v2', {
+  const socket = new WebSocket(oakEndpoint, {
     headers: { Authorization: 'Bearer ' + key },
     handshakeTimeout: 8000,
     maxPayload: 1024 * 1024,
@@ -94,21 +108,7 @@ export function oakStream(
     if (boundary.next(new Int16Array(data.buffer, data.byteOffset, data.length / 2)))
       socket.send(JSON.stringify({ message: 'ForceEndOfUtterance' }));
   }
-  socket.on('open', () =>
-    socket.send(
-      JSON.stringify({
-        message: 'StartRecognition',
-        audio_format: { type: 'raw', encoding: 'pcm_s16le', sample_rate: 16000 },
-        transcription_config: {
-          language: 'multi',
-          model: 'oak-1',
-          diarization: 'speaker',
-          speaker_diarization_config: { speaker_sensitivity: 0.82 },
-          enable_partials: true,
-        },
-      }),
-    ),
-  );
+  socket.on('open', () => socket.send(oakStart));
   socket.on('error', abort).on('close', abort);
   socket.on('message', (raw) => {
     if (closed) return;

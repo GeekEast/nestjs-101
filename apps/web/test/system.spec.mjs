@@ -35,6 +35,7 @@ for (const example of [
   'upcoming-visit',
   'waiting-room',
   'clinical-workspace',
+  'transcript-review',
   'medical-record',
   'visit-history',
   'visit-preparation',

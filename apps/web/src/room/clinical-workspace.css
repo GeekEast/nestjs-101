@@ -32,6 +32,52 @@
   gap: 10px;
   min-width: 0;
 }
+.turn-review,
+.passage {
+  margin-block: 12px;
+  padding: 12px;
+  background: var(--color-paper);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-panel);
+  overflow-wrap: anywhere;
+}
+.turn-review ol {
+  max-height: 48dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding-inline-end: 6px;
+}
+.turn-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.turn-actions button {
+  padding-inline: 7px;
+  min-height: 44px;
+}
+.turn-review li:focus-within {
+  border-color: var(--color-primary);
+}
+.turn-review textarea {
+  width: 100%;
+  min-height: 5rem;
+}
+.clinical .captured {
+  display: block;
+  color: var(--color-muted);
+  margin-top: 6px;
+}
+.portal .clinical .speech-alert {
+  padding: 10px 12px;
+  color: var(--color-warning);
+  background: var(--color-warning-soft);
+  border-radius: var(--radius-compact);
+}
+.passage p {
+  margin-block: 6px;
+}
 .clinical-header,
 .clinical-row,
 .clinical-bar {

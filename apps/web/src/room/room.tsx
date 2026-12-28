@@ -840,11 +840,11 @@ export function WaitingRoom({
                     notes={draft.notes}
                     insert={(notes) => setDraft({ ...draft, notes })}
                     entry={active}
-                    generate={async (templateId, signal) => {
+                    generate={async (templateId, signal, review) => {
                       const result = await api.POST('/appointments/{id}/note-drafts', {
                         params: { header, path: { id: active.id } },
                         signal,
-                        body: { arrivalId: active.arrivalId, templateId },
+                        body: { arrivalId: active.arrivalId, templateId, review },
                       });
                       if (!result.data) throw new Error('Draft unavailable');
                       return result.data;

@@ -70,6 +70,13 @@ Roll out the API before Web. Older Web clients can ignore the added endpoints. W
 
 This simulation never issues a prescription. There is no medication, dose or pharmacy workflow. If another tab acted first, check the latest state before taking any further action.
 
+#### Review speech and verify evidence
+
+1. During a synthetic consultation, obtain the correct grant, then open **Review transcript** after two statements finish. Change a word and set the speaker for one statement. Exclude and restore another. Check that the live microphone labels and captured wording stay intact. New speech must wait for **Include latest**.
+2. Prepare a local worksheet on Preview. With a provider fixture, create a draft and put the cursor inside a unique section. Check the linked excerpts against the captured words. Edit the draft. Inline links must disappear while the source list retains the original wording. Check **Revise transcript** and regenerate after the server cooldown. Never send provider credentials to Preview.
+3. **Add to internal notes** only after reviewing. Confirm the separate patient summary is unchanged. When another statement arrives, **Review new speech** starts after the last added range. Save the private notes explicitly. The cursor is local to this session and does not guarantee every statement was included.
+4. In the Web tests, check the rolling-window warning and expired review. Withdrawing consent must remove the review and draft, including when another panel is open. Never copy raw speech into an issue or log.
+
 ## Patient medical record
 
 1. Create a synthetic patient in North clinic. Open **My health** from appointments. Expect an unreviewed allergy status. Sign into the clinician portal separately and start an assigned consultation.

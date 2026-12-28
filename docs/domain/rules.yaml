@@ -136,7 +136,7 @@ VID-003:
   source: apps/api/src/care/room.ts
   anchor: choice.notice !==
 VID-004:
-  rule: Only the assigned clinician can request a template draft from final speech under current provider consent. Reject stale arrivals and withhold drafts after withdrawal.
+  rule: Only the assigned clinician can request a template draft from final speech under current provider consent. Bind corrections to the selected final range. Reject stale arrivals and expired ranges and withhold drafts after withdrawal.
   source: apps/api/src/care/room.ts
   anchor: note_requested_at=clock_timestamp()
 VID-005:

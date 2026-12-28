@@ -448,6 +448,7 @@ test('[VID-004] external drafting checks fresh consent, actor, evidence and with
   assert.equal(starts, 1);
   const turns = [{ speaker: 'patient' as const, voice: '1-S1', text: 'Fictional symptom' }];
   await peer.send(arrival.arrivalId, {
+    transcriptOffset: 4,
     status: 'listening',
     turns,
     partial: { patient: 'unfinished' },
@@ -467,6 +468,27 @@ test('[VID-004] external drafting checks fresh consent, actor, evidence and with
   await draft(d, { arrivalId: randomUUID() }).expect(409);
   await draft(d, { templateId: 'foreign' }).expect(400);
   await draft(d, { turns }).expect(400);
+  assert.equal((await room(d)).transcriptOffset, 4);
+  assert.equal((await room(p)).transcriptOffset, undefined);
+  const review = {
+    start: 4,
+    count: 1,
+    changes: [{ index: 0, text: 'Corrected symptom', role: 'patient' }],
+  };
+  await draft(p, { review }).expect(403);
+  await draft(other, { review }).expect(409);
+  for (const invalid of [
+    null,
+    [],
+    { ...review, count: 241 },
+    { ...review, changes: [null] },
+    { ...review, changes: [{ index: 0, voice: '1-S2' }] },
+    { ...review, changes: [{ index: 0, role: 'other' }] },
+    { ...review, changes: [{ index: 0, text: 'x'.repeat(1025) }] },
+    { ...review, changes: [{ index: 0, exclude: true }] },
+  ])
+    await draft(d, { review: invalid }).expect(400);
+  await draft(d, { review: { ...review, start: 3 } }).expect(409);
   assert.equal(calls, 0);
   const res = await draft(d)
     .expect('Cache-Control', /no-store/)
@@ -476,11 +498,26 @@ test('[VID-004] external drafting checks fresh consent, actor, evidence and with
   await draft(d).expect(409);
   assert.equal(calls, 1);
   await db.query('UPDATE appointments SET note_requested_at=NULL');
+  writer.draft = async (template, items) => {
+    assert.deepEqual(items, [
+      {
+        ...turns[0],
+        originalText: turns[0].text,
+        text: 'Corrected symptom',
+        reviewedRole: 'patient',
+      },
+    ]);
+    return [{ heading: template.sections[0].heading, text: 'Reviewed', sources: items }];
+  };
+  const revised = await draft(d, { review }).expect(200);
+  assert.equal(revised.body.sections[0].sources[0].originalText, turns[0].text);
+  assert.deepEqual((await room(d)).turns, turns);
+  await db.query('UPDATE appointments SET note_requested_at=NULL');
   writer.draft = async () => {
     await consent(p, 'withdraw', notice).expect(204);
     return [];
   };
-  await draft(d).expect(409);
+  await draft(d, { review }).expect(409);
   assert.equal((await room(d)).turns, undefined);
   await draft(d).expect(409);
 });
