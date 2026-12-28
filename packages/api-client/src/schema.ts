@@ -576,6 +576,70 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/medical-record': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['RecordController_overview'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/medical-record/join': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['RecordController_join'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/medical-record/sharing': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['RecordController_share'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/medical-record/timeline': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['RecordController_timeline'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/note-templates': {
     parameters: {
       query?: never;
@@ -1004,6 +1068,10 @@ export interface components {
       id: 'north' | 'south';
       name: string;
     };
+    OtherClinic: {
+      /** @enum {string} */
+      clinic: 'north' | 'south';
+    };
     PatientInput: {
       allergies?: Record<string, never>;
       /** @example p_alex */
@@ -1097,6 +1165,40 @@ export interface components {
        * @example 2035-02-01T22:00:00Z
        */
       startsAt: string;
+    };
+    RecordChange: {
+      /** Format: uuid */
+      appointmentId: string;
+      author: string;
+      detail: string;
+      /** Format: uuid */
+      entryId: string;
+      followUp?: string;
+      /** @enum {string} */
+      kind: 'visit' | 'allergy' | 'medication' | 'condition' | 'review';
+      label: string;
+      mode?: string;
+      reason?: string;
+      /** Format: date-time */
+      recordedAt: string;
+      revision: number;
+      severity?: string;
+      source?: string;
+      status: string;
+      verification?: string;
+    };
+    RecordOverview: {
+      allergyRevision: number;
+      /** @enum {string} */
+      allergyStatus: 'unknown' | 'none-known' | 'recorded';
+      /** @enum {string} */
+      clinic: 'north' | 'south';
+      items: components['schemas']['RecordChange'][];
+      linked?: boolean;
+      recent: components['schemas']['RecordChange'][];
+      shared: components['schemas']['SharedRecordItem'][];
+      sharing?: boolean;
+      sharingRevision?: number;
     };
     RegisteredPatient: {
       /** @enum {string} */
@@ -1226,6 +1328,21 @@ export interface components {
       /** @enum {string} */
       role: 'patient' | 'practitioner' | 'receptionist' | 'admin';
     };
+    SharedRecordItem: {
+      detail: string;
+      /** @enum {string} */
+      kind: 'allergy' | 'condition' | 'medication';
+      label: string;
+      /** Format: date-time */
+      recordedAt: string;
+      severity?: string;
+    };
+    Sharing: {
+      /** @enum {string} */
+      clinic: 'north' | 'south';
+      enabled: boolean;
+      expectedRevision: number;
+    };
     SlotInput: {
       /** Format: uuid */
       doctorId: string;
@@ -1281,6 +1398,10 @@ export interface components {
       optionId: string;
       serviceId: string;
       serviceName: string;
+    };
+    TimelinePage: {
+      items: components['schemas']['RecordChange'][];
+      more: boolean;
     };
     TranscriptTurn: {
       /** @enum {string} */
@@ -2434,6 +2555,111 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+    };
+  };
+  RecordController_overview: {
+    parameters: {
+      query?: {
+        appointmentId?: string;
+      };
+      header?: {
+        /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
+        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-clinic'?: 'north' | 'south';
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['RecordOverview'];
+        };
+      };
+    };
+  };
+  RecordController_join: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
+        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-clinic'?: 'north' | 'south';
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['OtherClinic'];
+      };
+    };
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  RecordController_share: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
+        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-clinic'?: 'north' | 'south';
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['Sharing'];
+      };
+    };
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  RecordController_timeline: {
+    parameters: {
+      query?: {
+        appointmentId?: string;
+        clinician?: string;
+        days?: number;
+        entryId?: string;
+        kind?: 'visit' | 'allergy' | 'medication' | 'condition' | 'review';
+        offset?: number;
+      };
+      header?: {
+        /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
+        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-clinic'?: 'north' | 'south';
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TimelinePage'];
+        };
       };
     };
   };

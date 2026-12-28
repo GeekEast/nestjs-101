@@ -135,6 +135,17 @@ export class Identity implements OnApplicationBootstrap {
       .where('m.clinic = :clinic AND m.handle = :handle', { clinic, handle })
       .getOne();
     if (!member) throw new UnauthorizedException();
+    // A patient joining another clinic keeps one credential on the original membership.
+    // Require an explicit link. Matching handles at different clinics never confer access.
+    if (member.role === 'patient' && !member.password) {
+      const [owner]: { password: string }[] = await this.db.query(
+        `SELECT m.password FROM medical_records r JOIN members m ON m.id=r.account_id
+           WHERE r.clinic=$1 AND r.patient_id=$2 AND m.handle=$3 AND m.role='patient'`,
+        [clinic, member.id, handle],
+      );
+      if (!owner?.password) throw new UnauthorizedException();
+      member.password = owner.password;
+    }
     if (member.password) {
       const value = await encode(password, member.password.split(':')[0]);
       if (!timingSafeEqual(Buffer.from(value), Buffer.from(member.password)))

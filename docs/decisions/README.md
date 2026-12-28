@@ -52,3 +52,4 @@ Keep accepted history. Record a replacement in a new [decision](template.md) and
 | 0044 | [Use a consent-bound shared microphone for in-person visits](0044-in-person-notes.md) | Accepted |
 | 0045 | [Keep note formats private to the clinician and resolve revisions on the server](0045-personal-note-templates.md) | Accepted |
 | 0046 | [View Dev reconciliation through a private read-only Argo CD server](0046-private-argocd-dashboard.md) | Accepted |
+| 0047 | [Link patient memberships and scope the longitudinal record to a clinic](0047-medical-records.md) | Proposed |
