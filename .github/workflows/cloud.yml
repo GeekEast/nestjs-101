@@ -93,6 +93,12 @@ jobs:
           key: careflow-actions-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.bazelversion', 'MODULE.bazel', 'MODULE.bazel.lock', 'pnpm-lock.yaml') }}-${{ github.sha }}
           restore-keys: |
             careflow-actions-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.bazelversion', 'MODULE.bazel', 'MODULE.bazel.lock', 'pnpm-lock.yaml') }}-
+      - name: Restore pinned Bazel downloads
+        if: steps.plan.outputs.cluster != 'false'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/careflow-downloads/content_addressable
+          key: careflow-downloads-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.bazelversion', 'MODULE.bazel', 'MODULE.bazel.lock', 'pnpm-lock.yaml') }}
       - name: Install verified cluster tools
         if: steps.plan.outputs.cluster != 'false'
         working-directory: ${{ runner.temp }}
@@ -117,8 +123,8 @@ jobs:
         run: |
           bash scripts/bazel/install.sh "$RUNNER_TEMP/bin"
           export PATH="$RUNNER_TEMP/bin:$PATH"
-          bazelisk run --config=ci //:api_image -- careflow:preflight
-          bazelisk run --config=ci //:web_image -- careflow-web:preflight
+          bash scripts/bazel/release.sh //:api_image careflow:preflight
+          bash scripts/bazel/release.sh //:web_image careflow-web:preflight
           bazelisk shutdown
           node scripts/platform/kind.mjs preview --built
       - name: Retain a credential-free preview report

@@ -12,6 +12,7 @@ on:
       - '.bazelversion'
       - 'scripts/bazel/install.sh'
       - 'scripts/bazel/image.mjs'
+      - 'scripts/bazel/release.sh'
       - 'apps/web/**'
       - 'packages/api-client/**'
       - 'packages/ui/**'

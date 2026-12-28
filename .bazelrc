@@ -11,6 +11,8 @@ build --symlink_prefix=.bazel/
 
 # CI must use the committed resolution.
 common:ci --lockfile_mode=error
+# Archive only content-addressed downloads, never the extracted repository trees.
+common:ci --repository_cache=~/.cache/careflow-downloads
 
 # Personal settings stay out of Git.
 try-import %workspace%/user.bazelrc
