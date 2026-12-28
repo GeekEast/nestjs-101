@@ -5,7 +5,7 @@ import { speechMetrics, scoreSpeechDraft } from './speech-metrics';
 import { grade } from './grader';
 import NoteProvider from './provider';
 
-function counts(value: unknown) {
+export function counts(value: unknown) {
   const usage = value as {
     input_tokens: number;
     output_tokens: number;

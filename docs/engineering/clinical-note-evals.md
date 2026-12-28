@@ -10,14 +10,14 @@ Each scenario declares a template, numbered turns, required facts with acceptabl
 
 The [grader](../../apps/api/test/evals/grader.ts) checks the response shape and calls the application's `reviewDraft`. A case passes only with zero violations. Inspect each failure even if the overall pass rate rises.
 
-| Code | Inspect |
-|---|---|
-| `schema` | Missing or extra fields, invalid types or out-of-range citations |
-| `missing:field:n` | The nth required expression in that field, starting at 1 |
-| `forbidden:field:n` | The nth forbidden expression anywhere in the draft |
-| `unsupported:field` | The model filled a field that should stay empty |
-| `evidence:field` | Missing required turns or citations outside the allowed set. Order and duplicates do not change the evidence set. |
-| Provider error | Check the request or model availability. Treat the run as incomplete. |
+| Code                | Inspect                                                                                                           |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `schema`            | Missing or extra fields, invalid types or out-of-range citations                                                  |
+| `missing:field:n`   | The nth required expression in that field, starting at 1                                                          |
+| `forbidden:field:n` | The nth forbidden expression anywhere in the draft                                                                |
+| `unsupported:field` | The model filled a field that should stay empty                                                                   |
+| `evidence:field`    | Missing required turns or citations outside the allowed set. Order and duplicates do not change the evidence set. |
+| Provider error      | Check the request or model availability. Treat the run as incomplete.                                             |
 
 Calibration uses both accepting and rejecting examples. The wrist case allows an explicit denial of pain on the unaffected side. The rash case permits the intervening duration question but still requires both patient turns. Superseded doses and unverified speaker attribution remain strict. Review both failure types before changing a rule. Freeze the grader before paid runs and compare old and new rules on the same output when measuring their effect.
 
@@ -89,6 +89,22 @@ The ten [synthetic encounters](../../apps/api/test/evals/speech-cases.ts) reuse 
 - For room audio, estimate diarization error rate (DER) with 10 ms frames. Match anonymous labels one-to-one for maximum overlap. Count missed speech, false alarms and confusion relative to reference speech time. Unknown labels cannot match a speaker. Report both no tolerance and exclusion of 250 ms on either side of reference boundaries. Trimmed synthetic clips include internal pauses, while hypothesis spans bridge same-speaker word gaps up to 300 ms. This proxy is sensitive to silence and word timing. It does not test overlapping voices.
 - Compare strict pass counts per case, per round and by capture mode. A perfect transcript can still fragment a speaker's identity and clinical claim across different final segments. Never infer a role from a repeated voice label. Investigate citation-only flags separately from missing facts. These short, clean clips cannot establish real-world accuracy.
 - Estimate speech cost from the sum of `seconds * channels` at the [Oak real-time rate](https://www.speechmatics.com/pricing). Price control and audio drafts separately using returned token counts. Report probes, retries, discounts and credits separately if known.
+
+## Paired segmentation experiment
+
+Use the same offline build, live opt-in and synthetic voices as the speech suite. Run `pnpm exec node apps/api/dist/test/evals/run-segmentation.js --live` only with approval for ten recognitions (one or two tracks each) and 150 paid generations. Capture only the emitted metrics in an ignored local file. Clear the credentials afterwards.
+
+The [experiment](../../apps/api/test/evals/segmentation.ts) freezes one Oak result per case in memory. Each of five rounds submits three requests concurrently. Different cases can overlap recognition and generation. Compare strict passes on identical case and round IDs. A pass requires all expected facts, allowed evidence, abstention and schema checks. Count both recoveries and losses against A. Inspect newly introduced flags even when both drafts fail.
+
+| Arm | Shared microphone                                                               | Citation unit                                      |
+| --- | ------------------------------------------------------------------------------- | -------------------------------------------------- |
+| A   | Current note request with unmodified Oak finals                                 | Original fragment                                  |
+| B   | Join adjacent fragments before the current prompt                               | Combined turn with all constituent word timestamps |
+| C   | Attach candidate utterance IDs and explain the grouping in the room instruction | Original fragment                                  |
+
+B and C use the same candidate boundaries. Require a known matching publication and voice, short gaps and bounded duration. Split on application audio cuts, question endings and selected explicit role restarts. Neither strategy sees reference spans or speaker identities. A repeated voice alone cannot establish a role. Video requests are unchanged across arms as a control for model variability.
+
+Require all 50 unique triples. Count speech duration only once per case. Group results by four shared and six video cases. Repeats measure generation stability conditional on one transcript. The grader checks evidence at reference-turn granularity, so a pass cannot guarantee every cited fragment supports the entire claim. The fixtures have clean pauses. Test rapid speaker changes, overlap, noise and new voices before considering live use. These strategies do not change capture or patient-facing behaviour.
 
 ## Review a regression
 
