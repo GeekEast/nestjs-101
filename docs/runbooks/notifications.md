@@ -1,6 +1,6 @@
 # Appointment notifications
 
-Use a synthetic patient and a local database. Leave the feature disabled in shared Dev. This slice covers P0-23A through F. Persistent deployment and payment orchestration are separate decisions.
+Use a synthetic patient and a local database. Leave the feature disabled in shared Dev. This slice covers P0-23A through F. [Rehearse persistent hosting and Sandbox recovery](durable-workflows.md) separately before any Dev cutover.
 
 ## Run locally
 

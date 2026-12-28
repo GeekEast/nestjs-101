@@ -1,4 +1,11 @@
-import { condition, defineSignal, proxyActivities, setHandler } from '@temporalio/workflow';
+import {
+  continueAsNew,
+  sleep,
+  condition,
+  defineSignal,
+  proxyActivities,
+  setHandler,
+} from '@temporalio/workflow';
 import { offsets, type Change, type Notice } from './timing';
 import type { activities } from './activities';
 
@@ -61,4 +68,18 @@ export async function appointmentNotifications(key: Omit<Change, 'version'>) {
       await emit(kind);
     }
   }
+}
+
+// One shared clock drives bounded SQL claims, including sessions that predate the cutover.
+// Roll the history after about an hour instead of retaining a timer event forever.
+export async function sandboxReconciliation(): Promise<void> {
+  const { reconcile } = proxyActivities<{ reconcile(): Promise<void> }>({
+    startToCloseTimeout: '15s',
+    retry: { initialInterval: '2s', maximumInterval: '30s' },
+  });
+  for (let batch = 0; batch < 360; batch++) {
+    await reconcile();
+    await sleep('10s');
+  }
+  await continueAsNew<typeof sandboxReconciliation>();
 }

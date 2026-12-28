@@ -18,6 +18,8 @@ Connect your enrolled device. Use the discovered HTTPS names with their full DNS
 | API readiness | `careflow-dev-api` | `/health/ready` |
 | Grafana | `careflow-dev-grafana` | `/d/careflow` |
 | Argo CD | `careflow-dev-argocd` | `/applications` |
+| Temporal | `careflow-dev-temporal` | `/namespaces/default/workflows` |
+| Mailpit | `careflow-dev-mailpit` | `/` |
 
 ## Local
 

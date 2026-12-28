@@ -1,0 +1,52 @@
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata: {name: careflow-temporal-db}
+spec:
+  refreshInterval: 15m
+  secretStoreRef: {name: careflow, kind: SecretStore}
+  target: {name: careflow-temporal-db, creationPolicy: Owner, deletionPolicy: Retain}
+  data:
+    {{- range list "SQL_HOST" "SQL_PASSWORD" }}
+    - secretKey: {{ . }}
+      remoteRef: {key: /careflow/dev/temporal, property: {{ . }}}
+    {{- end }}
+---
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata: {name: careflow-temporal-bootstrap}
+spec: {selfSigned: {}}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata: {name: careflow-temporal-ca}
+spec:
+  isCA: true
+  commonName: careflow-temporal-ca
+  secretName: careflow-temporal-ca
+  issuerRef: {name: careflow-temporal-bootstrap}
+  duration: 43800h
+  privateKey: {algorithm: ECDSA, size: 256}
+---
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata: {name: careflow-temporal}
+spec: {ca: {secretName: careflow-temporal-ca}}
+{{- range $role := list "server" "client" }}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata: {name: careflow-temporal-{{ $role }}}
+spec:
+  secretName: careflow-temporal-{{ $role }}
+  issuerRef: {name: careflow-temporal}
+  duration: 2160h
+  renewBefore: 504h
+  privateKey: {algorithm: ECDSA, size: 256, rotationPolicy: Always}
+  {{- if eq $role "server" }}
+  dnsNames: [careflow-temporal, careflow-temporal.careflow.svc]
+  usages: [digital signature, server auth]
+  {{- else }}
+  commonName: careflow-api
+  usages: [digital signature, client auth]
+  {{- end }}
+{{- end }}

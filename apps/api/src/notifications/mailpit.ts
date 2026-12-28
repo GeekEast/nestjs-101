@@ -1,3 +1,4 @@
+import { request, type RequestOptions } from 'node:https';
 import type { Notice } from './timing';
 
 const titles: Record<Notice, string> = {
@@ -7,7 +8,6 @@ const titles: Record<Notice, string> = {
   day: 'Appointment reminder',
   soon: 'Your appointment is coming up',
 };
-const base = 'http://127.0.0.1:8025/api/v1';
 const tag = (id: string) => 'cf-' + id;
 
 export function envelope(id: string, patient: string, kind: Notice, startsAt: Date) {
@@ -30,25 +30,57 @@ export function envelope(id: string, patient: string, kind: Notice, startsAt: Da
   };
 }
 
-export const mailpit = {
-  async found(id: string) {
-    const response = await fetch(base + '/search?query=tag%3A' + tag(id), {
-      signal: AbortSignal.timeout(2500),
-      redirect: 'error',
-    });
-    if (!response.ok) throw Error('Capture lookup unavailable');
-    const { messages } = (await response.json()) as { messages: { Tags?: string[] }[] };
-    return messages.some((m) => m.Tags?.includes(tag(id)));
-  },
-  async send(message: ReturnType<typeof envelope>) {
-    const result = await fetch(base + '/send', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(message),
-      signal: AbortSignal.timeout(3500),
-      redirect: 'error',
-    });
-    if (!result.ok || !((await result.json()) as { ID?: string }).ID)
-      throw Error('Unconfirmed capture');
-  },
-};
+type Transport = (path: string, body?: string) => Promise<Response>;
+
+export function privateMailpit(options: RequestOptions) {
+  return delivery(
+    (path, body) =>
+      new Promise((resolve, reject) => {
+        const req = request(
+          {
+            ...options,
+            path: '/api/v1' + path,
+            method: body ? 'POST' : 'GET',
+            headers: { 'Content-Type': 'application/json' },
+            signal: AbortSignal.timeout(3500),
+          },
+          (res) => {
+            const parts: Buffer[] = [];
+            res.on('data', (chunk: Buffer) => parts.push(chunk));
+            res.on('error', reject);
+            res.on('end', () =>
+              resolve(new Response(Buffer.concat(parts), { status: res.statusCode })),
+            );
+          },
+        );
+        req.on('error', reject);
+        req.end(body);
+      }),
+  );
+}
+
+export const mailpit = delivery((path, body) =>
+  fetch('http://127.0.0.1:8025/api/v1' + path, {
+    method: body ? 'POST' : 'GET',
+    headers: { 'Content-Type': 'application/json' },
+    body,
+    signal: AbortSignal.timeout(3500),
+    redirect: 'error',
+  }),
+);
+
+function delivery(send: Transport) {
+  return {
+    async found(id: string) {
+      const response = await send('/search?query=tag%3A' + tag(id));
+      if (!response.ok) throw Error('Capture lookup unavailable');
+      const { messages } = (await response.json()) as { messages: { Tags?: string[] }[] };
+      return messages.some((m) => m.Tags?.includes(tag(id)));
+    },
+    async send(message: ReturnType<typeof envelope>) {
+      const result = await send('/send', JSON.stringify(message));
+      if (!result.ok || !((await result.json()) as { ID?: string }).ID)
+        throw Error('Unconfirmed capture');
+    },
+  };
+}

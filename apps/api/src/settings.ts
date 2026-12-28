@@ -23,6 +23,15 @@ export function settings(
   const jwtSecret = value('JWT_SECRET', secure);
   if (secure && jwtSecret.length < 32) throw new Error('JWT_SECRET too short');
   const database = value('DATABASE_URL');
+  const durable = env.CAREFLOW_NOTIFICATIONS === 'dev';
+  if (
+    durable &&
+    (lab !== 'cloud' ||
+      env.PREVIEW_ROLE ||
+      env.PREVIEW_HOST ||
+      !new URL(database).hostname.endsWith('.ap-southeast-2.rds.amazonaws.com'))
+  )
+    throw new Error('Persistent workflows require the private Dev database');
   // Existing private Dev secrets use the old name. It no longer enables simulation.
   const billingMode =
     lab === 'cloud' && env.BILLING_MODE === 'dual-sandbox'
@@ -126,10 +135,12 @@ export function settings(
     care,
     timeline,
     database,
+    durable,
     notifications:
-      care &&
-      env.CAREFLOW_NOTIFICATIONS === 'local' &&
-      ['127.0.0.1', 'localhost'].includes(new URL(database).hostname),
+      durable ||
+      (care &&
+        env.CAREFLOW_NOTIFICATIONS === 'local' &&
+        ['127.0.0.1', 'localhost'].includes(new URL(database).hostname)),
     video: media,
     speechPeers,
     providers:

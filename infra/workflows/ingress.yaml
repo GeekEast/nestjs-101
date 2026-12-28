@@ -1,0 +1,17 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata: {name: careflow-dev-temporal}
+spec:
+  ingressClassName: tailscale
+  tls: [{hosts: [careflow-dev-temporal]}]
+  defaultBackend:
+    service: {name: careflow-temporal-ui, port: {number: 8080}}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata: {name: careflow-dev-mailpit}
+spec:
+  ingressClassName: tailscale
+  tls: [{hosts: [careflow-dev-mailpit]}]
+  defaultBackend:
+    service: {name: careflow-mailpit, port: {number: 8081}}

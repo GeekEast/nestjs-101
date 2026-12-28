@@ -1,0 +1,50 @@
+# enable-template
+log: {stdout: true, level: warn}
+persistence:
+  numHistoryShards: 4
+  defaultStore: history
+  visibilityStore: visibility
+  datastores:
+    history:
+      sql: &database
+        pluginName: postgres12
+        databaseName: careflow_history
+        connectAddr: {{ printf "%s:5432" (env "SQL_HOST") | quote }}
+        connectProtocol: tcp
+        user: careflow_temporal
+        password: {{ env "SQL_PASSWORD" | quote }}
+        maxConns: 3
+        maxIdleConns: 1
+        maxConnLifetime: 30m
+        tls:
+          enabled: true
+          caFile: /trust/global-bundle.pem
+          enableHostVerification: true
+          serverName: {{ env "SQL_HOST" | quote }}
+    visibility:
+      sql:
+        <<: *database
+        databaseName: careflow_visibility
+global:
+  membership: {maxJoinDuration: 30s, broadcastAddress: 127.0.0.1}
+services:
+  frontend:
+    rpc: {grpcPort: 7233, membershipPort: 6933, bindOnIP: 127.0.0.1}
+  history:
+    rpc: {grpcPort: 7234, membershipPort: 6934, bindOnIP: 127.0.0.1}
+  matching:
+    rpc: {grpcPort: 7235, membershipPort: 6935, bindOnIP: 127.0.0.1}
+  worker:
+    rpc: {grpcPort: 7239, membershipPort: 6939, bindOnIP: 127.0.0.1}
+clusterMetadata:
+  enableGlobalNamespace: false
+  failoverVersionIncrement: 10
+  masterClusterName: active
+  currentClusterName: active
+  clusterInformation:
+    active:
+      enabled: true
+      initialFailoverVersion: 1
+      rpcName: frontend
+      rpcAddress: "127.0.0.1:7233"
+publicClient: {hostPort: "127.0.0.1:7233"}

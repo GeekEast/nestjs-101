@@ -13,10 +13,13 @@ securityContext:
 resources:
   requests:
     cpu: 100m
-    memory: 192Mi
+    memory: {{ if .workflows }}384Mi{{ else }}192Mi{{ end }}
   limits:
-    memory: 512Mi
+    memory: {{ if .workflows }}896Mi{{ else }}512Mi{{ end }}
 volumeMounts:
+  {{- if .workflows }}
+  - {name: workflows, mountPath: /workflow-tls, readOnly: true}
+  {{- end }}
   - name: trust
     mountPath: /trust
     readOnly: true
@@ -28,6 +31,9 @@ terminationGracePeriodSeconds: 40
 nodeSelector:
   kubernetes.io/arch: amd64
 volumes:
+  {{- if .workflows }}
+  - {name: workflows, secret: {secretName: careflow-temporal-client}}
+  {{- end }}
   - name: trust
     {{- if .mediaTrust }}
     projected:

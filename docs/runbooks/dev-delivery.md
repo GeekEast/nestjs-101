@@ -38,7 +38,7 @@ Web has a [separate promotion and rollback procedure](web-delivery.md). Preserve
 
 If private ingress is enrolled, [remove the Tailscale routes](tailscale.md#revoke-and-remove) while the controller and cluster are still available.
 
-For clusters enrolled in [Dev operations](operations.md), preserve the `--operations` switch when re-rendering the ApplicationSet. Include the operations controller and separate state in the manual teardown sequence.
+For clusters enrolled in [Dev operations](operations.md), preserve the `--operations` switch when re-rendering the ApplicationSet. After a separately approved [persistent workflow cutover](durable-workflows.md), preserve `--workflows` instead. It includes all operations settings. Include the operations controller and separate state in the manual teardown sequence.
 
 Merge reviewed application changes to main to publish automatically. Check migrations and compatibility with the currently running peer before merging. For a first release or a retry dispatch [Publish CareFlow image](../../.github/workflows/publish-cloud.yml) or [Publish CareFlow Web](../../.github/workflows/publish-web.yml) on the latest main.
 
