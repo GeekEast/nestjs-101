@@ -197,7 +197,12 @@ test('workflows skip a selected check only on an explicit false', () => {
 
   const cloud = read('cloud');
   assert.deepEqual(cloud.on.push.branches, ['main']);
-  const offline = cloud.jobs.offline;
+  const offline = cloud.jobs.cluster;
+  assert.equal(offline.needs, undefined);
+  assert.equal(cloud.jobs.terraform.needs, undefined);
+  assert.deepEqual(cloud.jobs.offline.needs, ['cluster', 'terraform']);
+  assert.equal(cloud.jobs.offline.if, 'always()');
+  assert.equal(offline.outputs.rehearsal, '${{ steps.preview.outcome }}');
   assert.equal(offline.steps[0].with['fetch-depth'], 2);
   const steps = planned(offline);
   // The secret scan is never selected and its failure fails the required job.
@@ -206,11 +211,16 @@ test('workflows skip a selected check only on an explicit false', () => {
   );
   assert.deepEqual(Object.keys(scan), ['name', 'run']);
   assert.equal(
-    steps.find((s) => s.name?.startsWith('Validate AWS plans')).if,
+    planned(cloud.jobs.terraform).find((s) => s.name?.startsWith('Validate AWS plans')).if,
     gate('terraform'),
   );
-  for (const run of ['pnpm cloud:preview', 'pnpm cloud:security'])
-    assert.equal(steps.find((s) => s.run === run).if, gate('cluster'));
+  const preview = steps.find((s) => s.id === 'preview');
+  assert.equal(preview.if, gate('cluster'));
+  assert.match(preview.run, /api_image[\s\S]*web_image[\s\S]*kind.mjs preview --built/);
+  const scanImage = steps.find((s) => s.run === 'node scripts/platform/security.mjs');
+  assert.equal(scanImage.if, gate('cluster'));
+  assert.ok(steps.indexOf(scanImage) > steps.indexOf(preview));
+  assert.ok(!steps.some((s) => s.run?.includes('pnpm cloud:security')));
   for (const step of steps.filter((s) => s.if?.includes('steps.plan')))
     assert.ok(step.if.endsWith("!= 'false'"), step.if);
 

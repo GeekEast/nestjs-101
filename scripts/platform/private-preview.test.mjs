@@ -49,21 +49,31 @@ test('only the current owner PR with an explicit opt-in on the source repository
 });
 test('only a rehearsal that succeeded in the triggering run attempt allows publishing', () => {
   const cloud = parse(readFileSync('.github/workflows/cloud.yml', 'utf8'));
-  const name = cloud.jobs.offline.steps.find((s) => s.id === 'preview').name;
+  const name = cloud.jobs.cluster.steps.find((s) => s.id === 'preview').name;
   const attempt = (conclusion, job = 'success') => ({
     jobs: [
       {
-        name: 'offline',
+        name: 'cluster',
         conclusion: job,
         steps: [
           { name: 'Select the checks this change needs', conclusion: 'success' },
           { name, conclusion },
         ],
       },
+      { name: 'offline', conclusion: 'success' },
+      { name: 'terraform', conclusion: 'success' },
     ],
   });
   const rehearsed = (input) => run('rehearsed', input);
   assert.equal(rehearsed(attempt('success')), 'rehearsed');
+  for (const name of ['offline', 'cluster', 'terraform']) {
+    const { jobs } = attempt('success');
+    const selected = jobs.find((j) => j.name === name);
+    assert.equal(rehearsed({ jobs: jobs.filter((j) => j !== selected) }), '');
+    assert.equal(rehearsed({ jobs: [...jobs, selected] }), '');
+    selected.conclusion = 'failure';
+    assert.equal(rehearsed({ jobs }), '');
+  }
   // A documentation change passes the required job without the rehearsal.
   assert.equal(rehearsed(attempt('skipped')), '');
   assert.equal(rehearsed(attempt('failure', 'failure')), '');
@@ -81,7 +91,7 @@ test('only a rehearsal that succeeded in the triggering run attempt allows publi
   // An API error or a missing step list is not evidence.
   for (const input of [
     { message: 'Not Found' },
-    { jobs: [{ name: 'offline', conclusion: 'success' }] },
+    { jobs: [{ name: 'cluster', conclusion: 'success' }] },
   ])
     assert.throws(() =>
       execFileSync(process.execPath, ['scripts/platform/rehearsed.mjs'], {

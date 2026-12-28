@@ -56,6 +56,9 @@ test('only trusted pushes save Bazel actions and publishers only restore them', 
   assert.equal(save.with.path, restore.with.path);
   assert.deepEqual(find(publish, 'restore')[0].with, restore.with);
   assert.deepEqual(find(publish, 'save'), []);
+  const { cluster } = workflow('cloud').jobs;
+  assert.deepEqual(find(cluster, 'restore')[0].with, restore.with);
+  assert.deepEqual(find(cluster, 'save'), []);
   assert.match(
     save.if,
     /^github.event_name == 'push' && github.ref == 'refs\/heads\/main' && steps.actions-cache.outputs.cache-hit != 'true'$/,
@@ -106,7 +109,17 @@ test('both release workflows and Preview fingerprints include every shared Bazel
     assert.ok(!includes('user.bazelrc'));
     assert.ok(!includes('.local/secrets'));
     const docker = read(file);
-    assert.ok(docker.includes('bazelisk --batch build --config=ci //:' + component + '_layer'));
+    assert.ok(
+      docker.includes(
+        'bazelisk --batch build --config=ci --repository_cache=/downloads //:' +
+          component +
+          '_layer',
+      ),
+    );
+    assert.match(docker, /id=careflow-bazel-downloads-v1,target=\/downloads,sharing=locked/);
+    assert.ok(docker.indexOf('COPY .bazelversion') < docker.indexOf('RUN bazelisk --version'));
+    assert.ok(docker.indexOf('RUN bazelisk --version') < docker.indexOf('COPY . .'));
+    assert.doesNotMatch(docker, /type=cache[^\n]*(?:careflow-bazel,|\.cache|output_base)/);
     assert.ok(docker.includes('from=artifacts'));
     assert.doesNotMatch(docker, /pnpm .*build/);
   }
@@ -117,3 +130,33 @@ test('both release workflows and Preview fingerprints include every shared Bazel
   );
   assert.ok(!publish.steps.some((s) => s.run?.includes('docker build')));
 });
+
+test(
+  'offline gate fails closed on missing or contradictory rehearsal evidence',
+  { skip: process.platform === 'win32' },
+  () => {
+    const { offline } = workflow('cloud').jobs;
+    const run = (overrides) =>
+      spawnSync('bash', ['-e', '-c', offline.steps[0].run], {
+        env: {
+          CLUSTER: 'success',
+          TERRAFORM: 'success',
+          SELECTED: 'true',
+          REHEARSAL: 'success',
+          ...overrides,
+        },
+      }).status;
+    assert.equal(run({}), 0);
+    assert.equal(run({ SELECTED: 'false', REHEARSAL: 'skipped' }), 0);
+    for (const invalid of [
+      { TERRAFORM: 'failure' },
+      { TERRAFORM: 'cancelled' },
+      { CLUSTER: 'skipped' },
+      { REHEARSAL: 'skipped' },
+      { REHEARSAL: 'failure' },
+      { SELECTED: 'false' },
+      { SELECTED: '' },
+    ])
+      assert.notEqual(run(invalid), 0);
+  },
+);

@@ -2,8 +2,13 @@ FROM node:24.24.0-bookworm@sha256:94e2ee3f505eff24c7ce2b866a6df9285f9652c42c9bee
 WORKDIR /src
 COPY scripts/bazel/install.sh /tmp/install.sh
 RUN bash /tmp/install.sh /usr/local/bin
+# The two isolated builds on a fresh runner share only the versioned launcher layer
+# and downloaded repositories. Never mount the output tree or the action cache.
+COPY .bazelversion ./
+RUN bazelisk --version
 COPY . .
-RUN bazelisk --batch build --config=ci //:api_layer
+RUN --mount=type=cache,id=careflow-bazel-downloads-v1,target=/downloads,sharing=locked \
+    bazelisk --batch build --config=ci --repository_cache=/downloads //:api_layer
 
 # Plain Docker and kind build the same target. bazel run supplies this stage directly.
 FROM scratch AS artifacts

@@ -56,3 +56,5 @@ Keep accepted history. Record a replacement in a new [decision](template.md) and
 | 0048 | [Link patient memberships and scope the longitudinal record to a clinic](0048-medical-records.md) | Proposed |
 | 0049 | [Build the API and Web release layers with Bazel](0049-bazel-release.md) | Accepted |
 | 0050 | [Prefer Temporal and self-hosted infrastructure for durable workflows](0050-temporal-notifications.md) | Proposed |
+| 0051 | [Run cloud checks in parallel and reuse the Linux image targets](0051-parallel-preflight.md) | Accepted |
+| 0052 | [Notify ApplicationSet through a private Dev queue](0052-dev-refresh.md) | Accepted |
