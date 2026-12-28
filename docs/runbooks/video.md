@@ -6,23 +6,27 @@ Use synthetic participants and test media only. No hosted project or public ingr
 
 ### Personal note formats
 
-1. Open **Note templates** from the clinician schedule. Use **Copy SOAP** or **New template**. Give it a fictional name, paste the sample below and check the live preview. Save and reopen it. Sign in as the other clinician to verify isolation.
-2. Open a consultation. Expand **Insert note template** for manual writing. With consent and final speech, choose a format in the transcript workspace. Each new visit starts with SOAP.
-3. In Preview, check the selected excerpts and blanks. With external providers, check each filled field against its sources. Edit before adding to internal notes. Saving the chart is separate.
-4. Edit or delete a personal template in another window. A stale selection must not generate with an unexpected format. Existing notes remain unchanged.
+1. Open **Note templates** from the clinician schedule. Copy **Follow-up consultation** and give the copy a fictional name. Check **Structure**, then open **Example note**. Run **Test with sample session** on **Sleep follow-up**. Check the bullet and review date against **Sample transcript**.
+2. Switch to **Brief visit · missing details** and test again. Expect missing evidence and a blank review date. Change **Missing information** to omit unsupported fields and retest. Empty headings disappear. The explicit blank stays. Samples use keyword matching with fixed fictional speech, never a chart or external model.
+3. Save and reopen the format. Verify the other clinician cannot see it. In a consultation, expand **Insert note template** for manual writing. Each visit defaults to SOAP. All five system formats also work without copying.
+4. With consent and final speech, choose a format in the transcript workspace. In Preview check the excerpts and blanks. With external providers check each filled field against its sources. Verify fixed text too. Edit before adding to internal notes. Saving the chart is separate.
+5. Edit or delete a personal template in another window. A stale selection must not generate with an unexpected format. Existing notes remain unchanged.
 
 ```md
 # Progress
 
-[Describe changes since the last visit.]
+[Changes since the last visit]
+Medicines: [Current medications] (Omit)
 
 # Next steps
 
-- **Review**: [When was follow-up agreed?]
-- Questions for next time
+[Agreed actions] (How: Use bullets.)
+[Agreed review timing] (Blank)
 ```
 
-The preview highlights optional instructions. Use one pair of brackets per instruction on a single line. Each of up to 16 instructions can contain 1 to 300 characters. Keep the document within 2,000 characters. Leave out all brackets for a manual format. With provider consent only the bracket contents and the final transcript go to OpenAI. Verify fixed text as well as generated content. The chart uses plain text and does not interpret Markdown.
+Write fixed prose freely. For each optional field, put the information requested in brackets. On the same line add an optional `(How: ...)` for style, then an optional `(Omit)`, `(Blank)` or `(Not documented)` for missing evidence. Use **Global instructions** for shared style. Leave out brackets for a manual format. Manual insertion leaves blanks for every field.
+
+Use at most 64 fields, 1,000 characters per request, style or global instruction and 20,000 per template or internal note. With consent, OpenAI receives field requests, writing preferences and the final transcript. The title and fixed prose stay out of that request. The chart stores plain text.
 
 ### Shared microphone
 

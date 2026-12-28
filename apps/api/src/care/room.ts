@@ -28,7 +28,8 @@ import {
 import { IsIn, IsInt, IsUUID, Matches, Min } from 'class-validator';
 import { NoteWriter } from './note-writer';
 import { PersonalTemplates } from './personal-templates';
-import { fillTemplate, personalTemplate, systemTemplates } from './note-templates';
+import { systemTemplates } from './template-library';
+import { fillTemplate, personalTemplate } from './note-templates';
 import { CareLocation } from '../catalogue';
 import {
   Scribe,
@@ -75,7 +76,9 @@ const transitions = {
 
 class DraftRequest extends Arrival {
   @ApiProperty({ example: 'soap-v1' })
-  @Matches(/^(?:soap-v1|[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/)
+  @Matches(
+    /^(?:(?:soap|general|follow-up|mental-health|psychology)-v1|[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/,
+  )
   templateId!: string;
 }
 class TranscriptTurn {
@@ -106,6 +109,7 @@ class NoteDraft {
 class TemplateOption {
   @ApiPropertyOptional() outline?: string;
   @ApiPropertyOptional() fields?: number;
+  @ApiPropertyOptional() system?: boolean;
   @ApiProperty() id!: string;
   @ApiProperty() title!: string;
 }
@@ -228,6 +232,7 @@ export class ConsultationRoom {
               title: t.title,
               outline: fillTemplate(t),
               fields: t.sections.length,
+              system: systemTemplates.includes(t),
             }),
           )
         : undefined;
@@ -388,7 +393,7 @@ export class ConsultationRoom {
         throw new ConflictException('Speech session closed');
       return {
         title: template.title,
-        ...(template.literals ? { content: fillTemplate(template, sections) } : {}),
+        ...(template.layout ? { content: fillTemplate(template, sections) } : {}),
         sections:
           speech.turns[0].speaker === 'room'
             ? sections.map((section) => ({

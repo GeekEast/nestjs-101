@@ -51,6 +51,23 @@ async function mock(context) {
       return send({ ...member, expiresAt: new Date(Date.now() + 900000).toISOString() });
     if (url.pathname.startsWith('/api/note-templates')) {
       expect(who).toBe('clinician');
+      if (path === 'library')
+        return send([
+          { title: 'SOAP', id: 'soap-v1', body: '# Subjective\n[Symptoms]\n# Plan\n[Actions]' },
+          {
+            title: 'Follow-up consultation',
+            id: 'follow-up-v1',
+            body: '# Progress\n[Sleep] (How: Use bullets.)\n# Next visit\n[Review] (Omit)',
+          },
+        ]);
+      if (path === 'sample') {
+        state.sample = req.postDataJSON();
+        return send({
+          content: 'Progress\n- Sleep improved.',
+          transcript: ['Sleep improved.'],
+          missingCount: 1,
+        });
+      }
       if (req.method() === 'GET') return send(state.templates ?? []);
       if (req.method() === 'DELETE') {
         state.templates = [];
@@ -503,6 +520,44 @@ test('in-person voice clusters stay anonymous in the transcript and SOAP evidenc
   await expect(staff.getByLabel('Internal notes', { exact: true })).toHaveValue('');
 });
 
+test('copy a starter and test unsaved settings without changing a chart', async ({
+  page,
+  context,
+}) => {
+  const state = await mock(context);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/clinician?view=templates');
+  await button(page, 'Copy Follow-up consultation').click();
+  const body = page.getByLabel('Template text', { exact: true });
+  await expect(body).toHaveValue(/Use bullets/);
+  await page.getByLabel('Global instructions').fill('Use brief sentences.');
+  await page.getByLabel('Missing information').selectOption('omit');
+  await button(page, 'Example note').click();
+  await page.getByLabel('Sample session').selectOption('brief');
+  await button(page, 'Test with sample session').click();
+  await expect(page.getByText(/1 field without evidence/)).toBeVisible();
+  await expect(page.getByText(/Progress\s+- Sleep improved/)).toBeVisible();
+  expect(state.sample).toMatchObject({
+    missing: 'omit',
+    globalInstructions: 'Use brief sentences.',
+    session: 'brief',
+  });
+  expect(state.templates).toBeUndefined();
+  expect(state.writes).toEqual([]);
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+  ).toBeTruthy();
+  await body.fill('[Mood] (How:');
+  await expect(page.getByText(/1 field without evidence/)).toHaveCount(0);
+  await button(page, 'Save template').click();
+  await expect(page.getByRole('alert')).toContainText('How:');
+  await body.fill('[Mood] (How: One sentence.)');
+  await button(page, 'Save template').click();
+  await expect(page.getByText(/consultation saved/)).toBeVisible();
+  await button(page, 'Edit').click();
+  await expect(page.getByLabel('Global instructions')).toHaveValue('Use brief sentences.');
+  await expect(page.getByLabel('Missing information')).toHaveValue('omit');
+});
 test('template toolbar wraps selected text and a manual format needs no AI', async ({
   page,
   context,
@@ -678,7 +733,7 @@ test('review only finalized speech and recheck consent before appending to priva
   const review = page.getByLabel('Review draft');
   await expect(review).toHaveValue(/Patient.*not today.*Clinician.*tomorrow then/s);
   await expect(review).not.toHaveValue(/unfinished/);
-  await review.fill('a'.repeat(2000));
+  await review.fill('a'.repeat(20000));
   await expect(button(page, 'Add to internal notes')).toBeDisabled();
   await review.fill('Corrected');
   await button(page, 'Add to internal notes').click();

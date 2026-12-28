@@ -67,6 +67,7 @@ function useFormat(entry: Entry, disabled: boolean) {
           {list.map((t) => (
             <option key={t.id} value={t.id}>
               {t.title}
+              {t.system ? ' · System' : ''}
             </option>
           ))}
         </SelectField>
@@ -95,11 +96,11 @@ export function ManualOutline({
       <summary>Insert note template</summary>
       {picker}
       <p>Add the template without AI. Fill any blanks before saving.</p>
-      {next.length > 2000 && <p role="alert">Not enough space for this template.</p>}
+      {next.length > 20000 && <p role="alert">Not enough space for this template.</p>}
       <div className="room-actions">
         <Button
           variant="secondary"
-          disabled={disabled || !outline || next.length > 2000}
+          disabled={disabled || !outline || next.length > 20000}
           onClick={() => {
             insert(next);
             document.getElementById('room-notes')?.focus();
@@ -223,7 +224,7 @@ export function VisitNotes({
         {cloud && template?.fields === 0 && !review
           ? 'This manual template has no AI instructions. Choose another template for a generated draft.'
           : cloud
-            ? `Drafting sends up to 240 recent speech segments${personal ? ' and bracketed instructions' : ''} to OpenAI. Review the result before ending ${shared ? 'AI notes' : 'video'}.`
+            ? `Drafting sends up to 240 recent speech segments${personal ? ' and template instructions' : ''} to OpenAI. Review the result before ending ${shared ? 'AI notes' : 'video'}.`
             : shared || personal
               ? 'Use selected speech to fill out your worksheet. Check who said each statement and remove the excerpts before saving.'
               : 'Drafts select up to three finished statements per microphone from the last 240. Review before ending video.'}

@@ -8,17 +8,21 @@ Status · Accepted
 
 ## Decision
 
-Keep SOAP first and read-only. Clinicians can copy SOAP or paste a free-text document. Scope names and definitions to the clinician and clinic. Reserve the name SOAP. Store the editable source as text. A template can contain headings, lists, bold text and optional single-line instructions in square brackets. The editor renders this subset as text nodes, never active HTML. The chart remains plain text. Match its 2,000 character limit, allow at most 16 instructions with 300 characters each and reject empty, nested or unbalanced brackets.
+Keep SOAP as the read-only default. Offer general, follow-up, mental health and psychology formats for direct use or copying. A personal copy belongs to one clinician at one clinic. Reserve the name SOAP. Store the editable source as free text. The editor renders headings, lists, bold text and fields as text nodes, never active HTML. The chart remains plain text.
+
+Allow 20,000 characters in a template or internal note. Keep the patient summary at 2,000. A field uses `[what to extract] (How: style) (Blank)`. The two suffixes are optional. Naming the style suffix preserves ordinary parentheses in prose. Limit each of up to 64 single-line fields, each style and the overall instructions to 1,000 characters. Reject empty or nested field requests. The server applies the missing evidence policy after validation. Default to "Not documented", insert a blank or omit unsupported lines and empty headings. A field can override the default. Never drop a supported value from a mixed line.
 
 Store one current definition per template. A successful edit replaces its public UUID and increments the revision. Updates and deletes match the current UUID, clinic and owner in one statement. An obsolete write cannot overwrite a concurrent edit. Audit the stable internal ID in the same transaction. There is no booking event or patient data in the definition.
 
-For generation, resolve the selected revision before the provider call and check it again before returning a result. Parse the source on the server. Generate numbered schema keys and place only bracket contents alongside the transcript as untrusted input. Keep the policy, source checks and system SOAP instructions server-owned. Neither the title nor fixed prose goes to the model. Replace each field once, in order, with a reviewed draft candidate or "Not documented" when evidence is missing. Keep evidence for each field separate from clinician-authored fixed text. Source numbers establish traceability but cannot prove factual accuracy. Check both generated and fixed text before saving.
+For generation, resolve the selected revision before the provider call and check it again before returning a result. Parse the source on the server. Generate numbered schema keys and send field requests and writing preferences alongside the transcript as untrusted input. Cap variable input at 96,000 UTF-8 bytes and output at 8,000 tokens for editable layouts or 2,400 for SOAP. Keep the policy, source checks and system SOAP instructions server-owned. Neither the title nor fixed prose goes to the model. Replace each field once, in order, with a reviewed draft candidate or its missing evidence fallback. Keep evidence for each field separate from clinician-authored fixed text. Source numbers establish traceability but cannot prove factual accuracy. Check both generated and fixed text before saving.
 
 Preserve consent and withdrawal for video and [in-person care](0044-in-person-notes.md). The private Preview uses local speech excerpts and blanks. Manual insertion uses blanks without speech or consent. A template without instructions needs no generation request. The API refuses such requests before reserving a provider attempt.
 
+The sample endpoint accepts a format and a scenario identifier. It matches keywords against fixed fictional turns and uses the same evidence checks and layout renderer. It cannot accept chart data as a transcript, save a note or invoke a provider. It tests structure and missing information. It cannot predict clinical quality or arbitrary writing styles.
+
 ## Consequences
 
-Install the additive table and API grants before deploying the API, then release the editor. Older clients still use SOAP. Roll back Web and API first and retain the table. Dropping it loses personal formats. No backfill is needed.
+Install the additive table and API grants before deploying the API, then release the editor. Older clients still use SOAP. Roll back Web and API first and retain the table and instruction columns. Check for longer notes and incompatible formats before restoring older limits. Dropping it loses personal formats. No backfill is needed.
 
 Editing or deleting a format never rewrites chart text. There is no revision browser or clinic-wide sharing. If a stale selection fails, refresh the list and choose the current version. Manual care stays available.
 

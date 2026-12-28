@@ -229,12 +229,69 @@ test('[CLN-006] template revisions belong to one clinician and cannot replace SO
     { body: ' ' },
     { body: '[missing' },
     { body: '[[nested]]' },
-    { body: '[slot]'.repeat(17) },
-    { body: 'x'.repeat(2001) },
+    { body: '[slot]'.repeat(65) },
+    { body: 'x'.repeat(20001) },
     { sections: [] },
+    { missing: 'guess' },
+    { globalInstructions: 'x'.repeat(1001) },
+    { body: '[Field] (How: )' },
   ]) {
     await create({ ...data, ...bad }).expect(400);
   }
+  const starters = (
+    await http
+      .get(path + '/library')
+      .set(d.headers)
+      .expect(200)
+  ).body;
+  assert.equal(starters.length, 5);
+  await http
+    .get(path + '/library')
+    .set(p.headers)
+    .expect(403);
+  const trial = {
+    ...data,
+    body: '# Progress\n[Sleep] (How: Use bullets.)\n# Optional\n[Allergies]',
+    globalInstructions: 'Use short sentences.',
+    missing: 'omit',
+    session: 'follow-up',
+  };
+  await http
+    .post(path + '/sample')
+    .set(p.headers)
+    .send(trial)
+    .expect(403);
+  await http
+    .post(path + '/sample')
+    .set(d.headers)
+    .send({ ...trial, transcript: 'raw' })
+    .expect(400);
+  const sample = (
+    await http
+      .post(path + '/sample')
+      .set(d.headers)
+      .send(trial)
+      .expect(200)
+  ).body;
+  assert.match(sample.content, /Progress\n- .*sleep/i);
+  assert.doesNotMatch(sample.content, /Optional|Allergies|How:/);
+  assert.equal(sample.missingCount, 1);
+  assert.deepEqual((await http.get(path).set(d.headers)).body, []);
+  const large = (
+    await create({
+      ...data,
+      title: 'Long',
+      body: '[x]'.repeat(64) + 'z'.repeat(19808),
+      missing: 'blank',
+      globalInstructions: 'Keep it brief.',
+    }).expect(201)
+  ).body;
+  assert.equal(large.globalInstructions, 'Keep it brief.');
+  assert.equal(large.missing, 'blank');
+  await http
+    .delete(path + '/' + large.id)
+    .set(d.headers)
+    .expect(204);
   const first = (await create(data).expect(201)).body;
   await create({ ...data, title: 'FOLLOW-UP' }).expect(409);
   const url = path + '/' + first.id;
@@ -247,9 +304,9 @@ test('[CLN-006] template revisions belong to one clinician and cannot replace SO
   assert.equal((await list(p)).noteTemplates, undefined);
   assert.deepEqual(
     (await list(d)).noteTemplates.map((v: { id: string }) => v.id),
-    ['soap-v1', first.id],
+    ['soap-v1', 'general-v1', 'follow-up-v1', 'mental-health-v1', 'psychology-v1', first.id],
   );
-  const option = (await list(d)).noteTemplates[1];
+  const option = (await list(d)).noteTemplates.at(-1);
   assert.equal(option.outline, 'Next steps\n____\n\nProgress: ____\n- Review');
   assert.doesNotMatch(JSON.stringify(option), /Describe the plan/);
   const draft = (templateId: string) =>
@@ -318,6 +375,16 @@ test('[CLN-006] template revisions belong to one clinician and cannot replace SO
   await draft(current.id).expect(409);
   assert.deepEqual((await http.get(path).set(d.headers)).body, []);
   assert.equal((await list(d)).noteTemplates[0].id, 'soap-v1');
+  await http
+    .post(base + '/notes')
+    .set(d.headers)
+    .send({ notes: 'x'.repeat(20001), expectedRevision: 0 })
+    .expect(400);
+  await http
+    .post(base + '/notes')
+    .set(d.headers)
+    .send({ notes: 'x'.repeat(20000), expectedRevision: 0 })
+    .expect(201);
 });
 
 test('[VID-005] local room decline never opens a microphone', async (t) => {

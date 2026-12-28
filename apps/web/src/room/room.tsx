@@ -763,7 +763,7 @@ export function WaitingRoom({
                       return result.data;
                     }}
                     disabled={disabled}
-                    remaining={2000 - draft.notes.length - (draft.notes ? 2 : 0)}
+                    remaining={20000 - draft.notes.length - (draft.notes ? 2 : 0)}
                     append={async (text) => {
                       if (submitting.current || disabled) return false;
                       submitting.current = true;
@@ -846,7 +846,7 @@ export function WaitingRoom({
                     <textarea
                       id="room-notes"
                       aria-describedby="notes-hint"
-                      maxLength={2000}
+                      maxLength={20000}
                       rows={4}
                       value={draft.notes}
                       disabled={busy}

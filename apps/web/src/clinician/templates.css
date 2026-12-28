@@ -111,7 +111,61 @@
 .template-form aside {
   min-width: 0;
 }
+.template-settings {
+  display: grid;
+  gap: 16px;
+  margin: 22px 0 10px;
+}
+.template-settings + small,
+.template-form aside > small,
+.template-example small {
+  display: block;
+  font-size: 0.9rem;
+  margin-top: 8px;
+}
+.template-switch {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 16px;
+  border-bottom: 1px solid var(--color-border);
+}
+.template-switch button {
+  border-radius: 0;
+  padding-inline: 8px;
+  color: var(--color-muted);
+}
+.template-switch button[aria-pressed='true'] {
+  box-shadow: inset 0 -3px var(--color-primary);
+  color: var(--color-ink);
+}
+.template-example {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.template-example small {
+  margin: 0;
+}
+.template-example summary {
+  cursor: pointer;
+  color: var(--color-primary);
+  font-weight: 600;
+}
+.template-example details p {
+  margin: 10px 0;
+}
+.template-example .template-paper {
+  min-height: 140px;
+}
+.template-library .template-row {
+  padding-block: 16px;
+}
+.template-library .cf-heading {
+  font-size: 1.35rem;
+}
 .template-paper {
+  max-height: 55vh;
+  overflow: auto;
   padding: 24px 26px;
   background: var(--color-surface);
   border: 1px solid var(--color-border);
@@ -151,6 +205,12 @@
 }
 .template-picker .room-actions {
   margin-top: 12px;
+}
+@media (min-width: 801px) {
+  .template-form aside {
+    position: sticky;
+    top: 20px;
+  }
 }
 @media (max-width: 800px) {
   .template-form {

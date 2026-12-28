@@ -60,7 +60,7 @@ CLN-005:
   source: apps/api/src/care/consultations.ts
   anchor: "@Post('prescription')"
 CLN-006:
-  rule: Only the owning clinician in the same clinic can use or change the current personal note template revision. SOAP remains the read-only default. A template never grants access to speech. Personal instructions are data and cannot set provider policy or schema keys.
+  rule: Only the owner in this clinic can use or edit the current personal format. SOAP stays read-only and default. Templates grant no speech access or policy control. Samples use synthetic speech without a chart or provider.
   source: apps/api/src/care/personal-templates.ts
   anchor: Refresh the template selection
 BIL-001:

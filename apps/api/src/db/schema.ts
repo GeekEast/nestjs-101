@@ -490,6 +490,23 @@ export class PersonalTemplates1780000000017 implements MigrationInterface {
   }
 }
 
+export class TemplateInstructions1780000000018 implements MigrationInterface {
+  async up(q: QueryRunner) {
+    await q.query(`ALTER TABLE note_templates
+ DROP CONSTRAINT note_templates_body_check,
+ ADD CONSTRAINT note_templates_body_check CHECK(length(body) BETWEEN 1 AND 20000),
+ ADD COLUMN global_instructions text NOT NULL DEFAULT '' CHECK(length(global_instructions)<=1000),
+ ADD COLUMN missing text NOT NULL DEFAULT 'document' CHECK(missing IN ('document','omit','blank'))`);
+  }
+  async down(q: QueryRunner) {
+    // Refuse a downgrade that would truncate an expanded definition.
+    await q.query(`ALTER TABLE note_templates
+ DROP CONSTRAINT note_templates_body_check,
+ ADD CONSTRAINT note_templates_body_check CHECK(length(body) BETWEEN 1 AND 2000),
+ DROP COLUMN global_instructions, DROP COLUMN missing`);
+  }
+}
+
 export function databaseOptions(url: string) {
   return {
     type: 'postgres' as const,
@@ -514,6 +531,7 @@ export function databaseOptions(url: string) {
       LocalScribe1780000000015,
       ProviderConsent1780000000016,
       PersonalTemplates1780000000017,
+      TemplateInstructions1780000000018,
     ],
     poolSize: 5,
     connectTimeoutMS: 3000,

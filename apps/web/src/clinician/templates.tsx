@@ -1,23 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Bold, Brackets, Heading, List, Plus } from 'lucide-react';
-import { Alert, Badge, Button, Dialog, Skeleton, TextField } from '@careflow/ui';
+import { Alert, Badge, Button, Dialog, SelectField, Skeleton, TextField } from '@careflow/ui';
 import { createApiClient, type components } from '@careflow/api-client';
 import type { Session } from '../patient/identity';
 import './templates.css';
 
 type Saved = components['schemas']['PersonalTemplate'];
 type Definition = components['schemas']['TemplateDefinition'];
-const soap = `# Subjective
-[Summarise reported concerns, history and symptoms.]
-
-# Objective
-[Include only observed findings and measurements.]
-
-# Assessment
-[Include the clinician’s stated assessment. Preserve uncertainty.]
-
-# Plan
-[Summarise agreed next steps and follow-up.]`;
+type Starter = components['schemas']['LibraryTemplate'];
+type Scenario = components['schemas']['SampleRequest']['session'];
+type Example = components['schemas']['SampleResult'];
 const api = createApiClient('clinician');
 const valid = (s: string) =>
   /^[\p{L}\p{M}\p{N} .,'’&()/+:-]+$/u.test(s) && /[\p{L}\p{N}]/u.test(s);
@@ -30,15 +22,22 @@ function validation(body: string) {
       .trim()
   )
     return 'Enter text for your template.';
-  if (body.length > 2000) return 'Shorten your template to 2,000 characters.';
+  if (body.length > 20000) return 'Shorten your template to 20,000 characters.';
   if (/[\p{Cc}\p{Cf}]/u.test(body.replace(/[\n\r\t]/g, '')))
     return 'Remove invisible formatting characters.';
   const hints = body.match(/\[[^[\]\n]*\]/g) ?? [];
   if (/[[\]]/.test(body.replace(/\[[^[\]\n]*\]/g, '')))
     return 'Use matching brackets on one line. Do not nest instructions.';
-  if (hints.length > 16) return 'Use up to 16 AI instructions.';
-  if (hints.some((h) => !h.slice(1, -1).trim() || h.slice(1, -1).trim().length > 300))
-    return 'Put 1 to 300 characters inside each pair of brackets.';
+  if (hints.length > 64) return 'Use up to 64 AI instructions.';
+  if (hints.some((h) => !h.slice(1, -1).trim() || h.slice(1, -1).trim().length > 1000))
+    return 'Put 1 to 1,000 characters inside each pair of brackets.';
+  for (const suffix of body.split(']').slice(1)) {
+    if (/^[ \t]*\(How:/i.test(suffix)) {
+      const value = /^[ \t]*\(How:([^()\n[\]]*)\)/i.exec(suffix)?.[1].trim();
+      if (!value || value.length > 1000)
+        return 'Use (How: …) after a field with up to 1,000 characters and no nested brackets.';
+    }
+  }
 }
 
 // Only React text nodes and a small formatting vocabulary. No HTML or remote resources.
@@ -57,7 +56,7 @@ function inline(text: string) {
     );
   });
 }
-function Preview({ body }: { body: string }) {
+function Structure({ body }: { body: string }) {
   const lines = body.split('\n');
   const blocks = [];
   for (let i = 0; i < lines.length; i++) {
@@ -86,32 +85,127 @@ function Preview({ body }: { body: string }) {
       );
   }
   return (
-    <aside aria-label="Live preview">
-      <div className="template-caption">
-        <h2>Live preview</h2>
-        {!!body.trim() && (
-          <small>{body.includes('[') ? 'Highlighted fields use AI' : 'Manual only'}</small>
-        )}
-      </div>
+    <>
       <div className="template-paper">
         {body.trim() ? blocks : <p>Your note will appear here as you write.</p>}
       </div>
+      <small>{body.includes('[') ? 'Highlighted fields use AI' : 'Manual only'}</small>
+    </>
+  );
+}
+function Preview({
+  definition,
+  clinic,
+  recheck,
+}: {
+  definition: Definition;
+  clinic: Session['clinic'];
+  recheck: () => void;
+}) {
+  const [example, show] = useState(false);
+  const [session, choose] = useState<Scenario>('follow-up');
+  const [pending, setPending] = useState(false);
+  const [result, setResult] = useState<{ key: string; data?: Example; error?: string }>();
+  const key = JSON.stringify([session, definition]);
+  const current = result?.key === key ? result : undefined;
+  const test = async () => {
+    const problem = validation(definition.body);
+    if (problem) return setResult({ key, error: problem });
+    setPending(true);
+    setResult(undefined);
+    try {
+      const { response, data } = await api.POST('/note-templates/sample', {
+        params: { header: { 'x-clinic': clinic } },
+        body: { ...definition, title: 'Sample', session },
+        signal: AbortSignal.timeout(10000),
+      });
+      if ([401, 403].includes(response.status)) return recheck();
+      if (!data) throw Error();
+      setResult({ key, data });
+    } catch {
+      setResult({
+        key,
+        error: 'Could not prepare the example. Check your instructions and try again.',
+      });
+    } finally {
+      setPending(false);
+    }
+  };
+  return (
+    <aside aria-label="Live preview">
+      <div className="template-switch" role="group" aria-label="Preview mode">
+        <Button variant="ghost" aria-pressed={!example} onClick={() => show(false)}>
+          Structure
+        </Button>
+        <Button variant="ghost" aria-pressed={example} onClick={() => show(true)}>
+          Example note
+        </Button>
+      </div>
+      {!example ? (
+        <Structure body={definition.body.slice(0, 20000)} />
+      ) : (
+        <div className="template-example">
+          <SelectField
+            label="Sample session"
+            value={session}
+            onChange={(e) => choose(e.target.value as Scenario)}
+          >
+            <option value="follow-up">Sleep follow-up</option>
+            <option value="brief">Brief visit · missing details</option>
+            <option value="therapy">Psychology session</option>
+          </SelectField>
+          <Button disabled={pending} variant="secondary" onClick={() => void test()}>
+            {pending ? 'Testing…' : 'Test with sample session'}
+          </Button>
+          <small>
+            Uses fictional speech and keyword matching. Tests layout, bullets and missing fields
+            without sending data to AI or saving a note.
+          </small>
+          {current?.error && <Alert tone="danger">{current.error}</Alert>}
+          {current?.data && (
+            <>
+              <div role="status">
+                {current.data.missingCount}{' '}
+                {current.data.missingCount === 1 ? 'field' : 'fields'} without evidence
+              </div>
+              <div className="template-paper">
+                {current.data.content || 'No matching fields to display.'}
+              </div>
+              <details>
+                <summary>Sample transcript</summary>
+                {current.data.transcript.map((text, i) => (
+                  <p key={i}>{text}</p>
+                ))}
+              </details>
+            </>
+          )}
+        </div>
+      )}
     </aside>
   );
 }
 function Editor({
   initial,
+  clinic,
+  recheck,
   busy,
   cancel,
   save,
 }: {
   initial: Definition;
+  clinic: Session['clinic'];
+  recheck: () => void;
   busy: boolean;
   cancel: () => void;
   save: (value: Definition) => void;
 }) {
   const [title, setTitle] = useState(initial.title);
   const [body, setBody] = useState(initial.body);
+  const [globalInstructions, setGlobal] = useState(initial.globalInstructions ?? '');
+  const [missing, setMissing] = useState<NonNullable<Definition['missing']>>(
+    initial.missing ?? 'document',
+  );
+  const definition = { title, body, globalInstructions, missing };
   const [error, setError] = useState('');
   const input = useRef<HTMLTextAreaElement>(null);
   const insert = (prefix: string, placeholder: string, suffix = '') => {
@@ -139,7 +233,7 @@ function Editor({
           return setError(problem);
         }
         setError('');
-        save({ title, body });
+        save(definition);
       }}
     >
       <fieldset disabled={busy}>
@@ -157,7 +251,7 @@ function Editor({
         />
         <div className="template-caption">
           <label htmlFor="template-body">Template text</label>
-          <small>{body.length.toLocaleString('en-AU')} / 2,000</small>
+          <small>{body.length.toLocaleString('en-AU')} / 20,000</small>
         </div>
         <div className="template-input">
           <div role="group" aria-label="Format text">
@@ -210,11 +304,33 @@ function Editor({
           />
         </div>
         <p id="template-guide">
-          Put AI instructions in [brackets]. Only those instructions go to OpenAI with consented
-          speech. Other text stays in the note.
+          Write [what to capture] followed by (How: Use bullets.) for style. Use (Omit), (Blank)
+          or (Not documented) after a field to override the default.
         </p>
+        <div className="template-settings">
+          <SelectField
+            label="Missing information"
+            value={missing}
+            onChange={(e) => setMissing(e.target.value as typeof missing)}
+          >
+            <option value="document">Not documented</option>
+            <option value="omit">Omit empty lines and sections</option>
+            <option value="blank">Leave blank</option>
+          </SelectField>
+          <TextField
+            label="Global instructions"
+            value={globalInstructions}
+            onChange={(e) => setGlobal(e.target.value)}
+            maxLength={1000}
+            placeholder="e.g. Use short sentences throughout."
+          />
+        </div>
+        <small>
+          With consent, OpenAI receives the transcript, field requests and writing instructions.
+          Review fixed text before saving a note.
+        </small>
       </fieldset>
-      <Preview body={body.slice(0, 2000)} />
+      <Preview definition={definition} clinic={clinic} recheck={recheck} />
       <div className="template-save">
         {error && <Alert tone="danger">{error}</Alert>}
         <div className="room-actions">
@@ -239,6 +355,7 @@ export function Templates({
   checking: boolean;
   recheck: () => void;
 }) {
+  const [starters, setStarters] = useState<Starter[]>([]);
   const [items, setItems] = useState<Saved[]>();
   const [editor, setEditor] = useState<{ original?: Saved; value: Definition }>();
   const [busy, setBusy] = useState(false);
@@ -250,16 +367,21 @@ export function Templates({
   useEffect(() => {
     if (checking) return;
     const ctrl = new AbortController();
-    api
-      .GET('/note-templates', {
-        params: { header: { 'x-clinic': member.clinic } },
-        signal: AbortSignal.any([ctrl.signal, AbortSignal.timeout(10000)]),
-      })
-      .then(({ response, data }) => {
+    const request = {
+      params: { header: { 'x-clinic': member.clinic } },
+      signal: AbortSignal.any([ctrl.signal, AbortSignal.timeout(10000)]),
+    };
+    Promise.all([
+      api.GET('/note-templates', request),
+      api.GET('/note-templates/library', request),
+    ])
+      .then(([personal, system]) => {
         if (ctrl.signal.aborted) return;
-        if ([401, 403].includes(response.status)) return recheck();
-        if (!data) throw Error();
-        setItems(data);
+        if ([personal, system].some((r) => [401, 403].includes(r.response.status)))
+          return recheck();
+        if (!personal.data || !system.data) throw Error();
+        setStarters(system.data);
+        setItems(personal.data);
       })
       .catch(() => {
         if (!ctrl.signal.aborted) setError('Could not load your templates. Try again.');
@@ -354,26 +476,44 @@ export function Templates({
       {editor ? (
         <Editor
           initial={editor.value}
+          clinic={member.clinic}
+          recheck={recheck}
           busy={busy}
           cancel={() => change()}
           save={(value) => void write(editor.original, value)}
         />
       ) : (
         <>
-          <div className="template-row">
-            <div>
-              <h2 className="cf-heading">
-                SOAP <Badge>System default</Badge>
-              </h2>
-              <p>Subjective · Objective · Assessment · Plan</p>
-            </div>
-            <Button
-              variant="secondary"
-              disabled={busy || !items}
-              onClick={() => change({ value: { title: '', body: soap } })}
-            >
-              Copy SOAP
-            </Button>
+          <div className="template-library">
+            {starters.map((t) => (
+              <div className="template-row" key={t.id}>
+                <div>
+                  <h2 className="cf-heading">
+                    {t.title}
+                    {t.id === 'soap-v1' && <Badge>System default</Badge>}
+                  </h2>
+                  <p>
+                    {t.body
+                      .split('\n')
+                      .filter((l) => l.startsWith('# '))
+                      .map((l) => l.slice(2))
+                      .join(' · ')}
+                  </p>
+                </div>
+                <Button
+                  variant="secondary"
+                  aria-label={'Copy ' + t.title}
+                  disabled={busy}
+                  onClick={() =>
+                    change({
+                      value: { title: t.id === 'soap-v1' ? '' : t.title, body: t.body },
+                    })
+                  }
+                >
+                  {t.id === 'soap-v1' ? 'Copy SOAP' : 'Copy'}
+                </Button>
+              </div>
+            ))}
           </div>
           <h2 className="cf-heading">My templates</h2>
           {!items ? (

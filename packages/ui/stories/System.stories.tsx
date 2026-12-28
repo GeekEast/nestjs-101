@@ -37,7 +37,13 @@ export const NoteTemplates: Story = {
           rows={5}
           defaultValue={'# Progress\n[Describe changes]\n- **Review**: [Next steps]'}
         />
-        <h3 className="cf-heading">Live preview</h3>
+        <TextField label="Global instructions" defaultValue="Keep sentences brief." />
+        <SelectField label="Missing information">
+          <option>Not documented</option>
+          <option>Leave blank</option>
+          <option>Omit empty lines and sections</option>
+        </SelectField>
+        <h3 className="cf-heading">Structure</h3>
         <strong>Progress</strong>
         <mark>Describe changes</mark>
         <ul>
@@ -46,6 +52,13 @@ export const NoteTemplates: Story = {
           </li>
         </ul>
         <Button>Save template</Button>
+      </Card>
+      <Card>
+        <h3 className="cf-heading">Example note</h3>
+        <Badge>Synthetic session</Badge>
+        <p>Progress</p>
+        <p>Sleep has improved from four to six hours.</p>
+        <Button variant="secondary">Test with sample session</Button>
       </Card>
       <Alert tone="warning">This template changed. Choose a current version.</Alert>
     </Page>

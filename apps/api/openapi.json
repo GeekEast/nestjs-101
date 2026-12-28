@@ -2700,6 +2700,125 @@
         ]
       }
     },
+    "/note-templates/library": {
+      "get": {
+        "operationId": "TemplatesController_system",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-clinic",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "north",
+                "south"
+              ],
+              "default": "north"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-careflow-portal",
+            "required": false,
+            "description": "Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "patient",
+                "clinician"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LibraryTemplate"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "Note templates"
+        ]
+      }
+    },
+    "/note-templates/sample": {
+      "post": {
+        "operationId": "TemplatesController_sample",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-clinic",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "north",
+                "south"
+              ],
+              "default": "north"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-careflow-portal",
+            "required": false,
+            "description": "Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "patient",
+                "clinician"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SampleRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SampleResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "Note templates"
+        ]
+      }
+    },
     "/note-templates": {
       "get": {
         "operationId": "TemplatesController_list",
@@ -4423,6 +4542,9 @@
           "fields": {
             "type": "number"
           },
+          "system": {
+            "type": "boolean"
+          },
           "id": {
             "type": "string"
           },
@@ -4744,6 +4866,101 @@
           "arrivalId"
         ]
       },
+      "LibraryTemplate": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 60
+          },
+          "body": {
+            "type": "string",
+            "maxLength": 20000,
+            "description": "Reusable text with optional [drafting hints]."
+          },
+          "globalInstructions": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "missing": {
+            "type": "string",
+            "enum": [
+              "document",
+              "omit",
+              "blank"
+            ]
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "body",
+          "id"
+        ]
+      },
+      "SampleRequest": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 60
+          },
+          "body": {
+            "type": "string",
+            "maxLength": 20000,
+            "description": "Reusable text with optional [drafting hints]."
+          },
+          "globalInstructions": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "missing": {
+            "type": "string",
+            "enum": [
+              "document",
+              "omit",
+              "blank"
+            ]
+          },
+          "session": {
+            "type": "string",
+            "enum": [
+              "follow-up",
+              "brief",
+              "therapy"
+            ]
+          }
+        },
+        "required": [
+          "title",
+          "body",
+          "session"
+        ]
+      },
+      "SampleResult": {
+        "type": "object",
+        "properties": {
+          "content": {
+            "type": "string"
+          },
+          "transcript": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "missingCount": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "content",
+          "transcript",
+          "missingCount"
+        ]
+      },
       "PersonalTemplate": {
         "type": "object",
         "properties": {
@@ -4753,8 +4970,20 @@
           },
           "body": {
             "type": "string",
-            "maxLength": 2000,
+            "maxLength": 20000,
             "description": "Reusable text with optional [drafting hints]."
+          },
+          "globalInstructions": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "missing": {
+            "type": "string",
+            "enum": [
+              "document",
+              "omit",
+              "blank"
+            ]
           },
           "id": {
             "type": "string",
@@ -4782,8 +5011,20 @@
           },
           "body": {
             "type": "string",
-            "maxLength": 2000,
+            "maxLength": 20000,
             "description": "Reusable text with optional [drafting hints]."
+          },
+          "globalInstructions": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "missing": {
+            "type": "string",
+            "enum": [
+              "document",
+              "omit",
+              "blank"
+            ]
           }
         },
         "required": [
