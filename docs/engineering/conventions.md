@@ -26,6 +26,7 @@ Start with [architecture principles](architecture-principles.md), [API design](a
 
 ## Working across agents
 
+- Use the [Design Handoff Kit](../design-handoff/README.md) for Claude Design and Codex collaboration. Pair Desktop and Mobile by screen ID and source revision. Iterate on copies in private canvases with synthetic content. Codex implements approved differences in the existing Web application. Treat exports as reference material and verify behavior, accessibility and responsive layout in the product. Keep local exports and private links out of Git.
 - Keep [AGENTS.md](../../AGENTS.md) as the single project instruction source. Codex and Claude Code share the [context runner](../../scripts/agent-hooks/run.mjs). Keep agent-specific registration in each client's manifest. Never grant tool permissions, embed personal paths or commit local consent there.
 - Start a fresh session from the repository root. Use a separate branch and worktree for concurrent work. Hand off the branch, revision, uncommitted changes, checks and remaining decisions. Recheck the diff before acting on another agent's report.
 - Run the same verification even when hooks are disabled. For visible changes the current agent owns the [PR demo](../runbooks/pr-demos.md) through verified playback. Codex uses Capture and Claude Code uses Agent Screenplay. Report unavailable tools and agree on any [handoff](../runbooks/pr-demos.md#handoff-between-agents). A handoff or a recording grants no merge permission.
