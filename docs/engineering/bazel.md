@@ -44,7 +44,11 @@ bazelisk run --config=ci //:web_image -- careflow-web:trial
 
 Each target passes only its tar via the named `artifacts` build context. The API uses pnpm to install and lay out production dependencies, including native modules. It does not run the pnpm compiler. BuildKit packages the final image locally. Registry login and promotion remain separate.
 
-On Windows with Linux containers or in the unprivileged Preview builder, use `docker build -t careflow:trial .` and `docker build -f apps/web/Dockerfile -t careflow-web:trial .`. Without the named context each Dockerfile builds the same `//:api_layer` or `//:web_layer` in its own compiler stage. Only allowlisted inputs are sent. The compiler needs network access for its first fetch. Offline CI covers compilation after fetching, not a cold image build.
+On Windows with Linux containers or in the unprivileged Preview builder, use `docker build -t careflow:trial .` and `docker build -f apps/web/Dockerfile -t careflow-web:trial .`. A BuildKit layer shared by both compiler stages downloads the pinned Bazel binary before the source copy. On the same builder the second stage can reuse repository downloads. Keep the action cache, output tree and credentials outside that mount. A hosted private Preview starts on an isolated runner with no shared GitHub cache.
+
+Without the named context each Dockerfile builds the same `//:api_layer` or `//:web_layer` in its own compiler stage. Only allowlisted inputs are sent. The compiler needs network access for its first fetch. Offline CI covers compilation after fetching, not a cold image build.
+
+The disposable Linux kind check builds both release targets with one Bazel server, then shuts it down before starting the cluster. Only that job passes `--built` to the preview harness. The normal local command still builds both images. The kind job can read the protected main cache and cannot save it.
 
 GitHub Actions restores the disk cache by OS, architecture and locked inputs. A new commit can reuse the latest matching archive. Only main pushes save successful builds. Inspect the restore log and Bazel action hit counts separately. To troubleshoot an invalid archive, change the cache namespace in both workflows and rebuild. A cache miss changes build time only. No remote executor is configured.
 
