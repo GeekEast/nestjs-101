@@ -1,6 +1,7 @@
 import { noteRequest } from '../../src/care/note-templates';
 import { golden } from './golden';
 import { control, grade } from './grader';
+import { observe, probes } from './metamorphic';
 
 // Promptfoo receives only case IDs and diagnostic codes, never the draft or the transcript.
 class NoteProvider {
@@ -13,10 +14,15 @@ class NoteProvider {
   }
 
   async callApi(id: string) {
-    const s = golden.find((s) => s.id === id);
+    const probe = probes.find((s) => s.id === id);
+    const s = probe ?? golden.find((s) => s.id === id);
     if (!s) return { error: 'Unknown synthetic scenario' };
     const request = noteRequest(s.template, s.turns);
-    const score = (draft: unknown) => ({ output: grade(s, draft).join(', ') || 'PASS' });
+    const score = (draft: unknown) => {
+      if (!probe) return { output: grade(s, draft).join(', ') || 'PASS' };
+      const observation = observe(probe, draft);
+      return { output: observation.failures.join(', ') || 'PASS', observation };
+    };
     if (this.mode === 'control') return score(control(s));
     if (this.mode === 'fault') return score(control(s, true));
 

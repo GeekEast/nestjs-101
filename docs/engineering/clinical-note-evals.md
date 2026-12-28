@@ -59,6 +59,19 @@ pnpm --filter @careflow/api exec npx --yes promptfoo@0.128.0 eval -c dist/test/e
 - For authorised paid evaluation only, inject a dedicated `CAREFLOW_EVAL_KEY` through the local process environment and set `CAREFLOW_EVAL_LIVE=yes`. An optional `CAREFLOW_EVAL_MODEL` adds a second model alongside the application model. Use a trusted local CLI installation. Never set these variables on public PRs. Clear them after use.
 - Rerun the last command with `--repeat 3 -j 1` to check variability. Budget for cases x models x repetitions, including long inputs. Record revision, split, model IDs, repetitions, per-case failures and provider errors. Compare prompt revisions on identical cases and model settings. Account for cache reads and writes at their respective [rates](https://developers.openai.com/api/docs/guides/prompt-caching) within total input. Disabling the CLI cache does not disable server-side prompt caching. The [provider](../../apps/api/test/evals/provider.ts) returns only diagnostic codes to Promptfoo. Do not publish raw drafts, prompts or keys.
 
+## Metamorphic testing
+
+The [paired suite](../../apps/api/test/evals/metamorphic.ts) uses eight separate synthetic encounters outside the original golden set. Each has five versions. Two use independently written equivalent phrasing and everyday speech. The others insert administrative noise or move an independent turn to the front. Reordering preserves the sequence of a mistake and its correction. The provider sees only the selected transcript and the normal application instructions.
+
+After building the API, run one offline round from the root with `pnpm exec node apps/api/dist/test/evals/run-metamorphic.js`. With the authorised live variables above, appending `--live` runs five rounds of 40 paid calls with three concurrent workers. The runner emits JSON lines. Keep results local. A provider error aborts the run. Check completeness before comparing.
+
+- Each round reuses each original once for four comparisons. Five rounds yield 200 generations and 160 correlated pairs. Count unique families separately.
+- Both sides must pass their fact checks and cite the correct turns for a clean pair. A variant-only failure is a robustness signal. Original-only failures and pairs with both sides failing remain separate. A round with flags still returns results for review.
+- Evidence numbers map back to original turn positions. Zero denotes the inserted noise. For example, after inserting a turn before a dose correction, citations 2 in the original and 3 in the variant point to the same statement.
+- `factsChanged` compares non-citation check failures. `evidenceChanged` compares normalised per-field citations. A schema failure makes both comparisons unavailable. Equivalent signatures cannot rule out other semantic changes or identical mistakes. Model variability can produce a difference even when wording has no effect.
+
+Freeze the cases and prompt before evaluation. Once a failure informs tuning, retain the pair as a regression check and add fresh independent encounters to measure generalisation.
+
 ## Review a regression
 
 For `wrong-citation`, the symptom is correct but the control cites the audio check. Expect `evidence:subjective`. For `template-missing`, invented medication history is a failure even if the final document renders correctly. Review the transcript, expected field and bad example together. When a gap is confirmed, add an original synthetic case with a failing control before changing the prompt. Never copy real speech or clinical records.
