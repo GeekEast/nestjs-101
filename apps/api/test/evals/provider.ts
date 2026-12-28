@@ -26,12 +26,19 @@ class NoteProvider {
     if (this.mode === 'control') return score(control(s));
     if (this.mode === 'fault') return score(control(s, true));
 
-    const key = process.env.CAREFLOW_EVAL_KEY;
-    if (process.env.CAREFLOW_EVAL_LIVE !== 'yes' || !key)
-      return { error: 'Live evaluation disabled' };
     if (this.mode === 'candidate' && process.env.CAREFLOW_EVAL_MODEL)
       request.model = process.env.CAREFLOW_EVAL_MODEL;
     else if (this.mode !== 'baseline') return { error: 'Invalid provider mode' };
+    return NoteProvider.submit(request, score);
+  }
+
+  static async submit<T>(
+    request: ReturnType<typeof noteRequest>,
+    score: (payload: unknown, usage: unknown) => T,
+  ) {
+    const key = process.env.CAREFLOW_EVAL_KEY;
+    if (process.env.CAREFLOW_EVAL_LIVE !== 'yes' || !key)
+      return { error: 'Live evaluation disabled' };
 
     try {
       const response = await fetch('https://api.openai.com/v1/responses', {
@@ -44,6 +51,7 @@ class NoteProvider {
       if (!response.ok) return { error: 'Provider HTTP ' + response.status };
       const body = (await response.json()) as {
         status: string;
+        usage?: unknown;
         output: { type: string; content?: { type: string; text: string }[] }[];
       };
       const content = body.output.find((o) => o.type === 'message')?.content;
@@ -53,7 +61,7 @@ class NoteProvider {
         content[0].type !== 'output_text'
       )
         return { error: 'Incomplete draft' };
-      return score(JSON.parse(content[0].text));
+      return score(JSON.parse(content[0].text), body.usage);
     } catch {
       return { error: 'Request failed or invalid response' };
     }

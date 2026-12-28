@@ -72,6 +72,24 @@ After building the API, run one offline round from the root with `pnpm exec node
 
 Freeze the cases and prompt before evaluation. Once a failure informs tuning, retain the pair as a regression check and add fresh independent encounters to measure generalisation.
 
+## Speech-to-note evaluation
+
+The [runner](../../apps/api/test/evals/run-speech.ts) exercises real AU Oak recognition and the application note prompt without opening a microphone, reading a chart or starting LiveKit. It covers the PCM-to-draft boundary. Use the video integration suite for consent, transport and storage. Never supply real recordings or transcripts.
+
+1. Run `pnpm test` for offline scoring, alignment and synthetic controls. For live replay use Windows PowerShell with the Hazel and Zira desktop voices available to System.Speech.
+2. For an authorised paid run only, set the same live evaluation variables as above plus `CAREFLOW_EVAL_SPEECH` for Speechmatics. Run `pnpm exec node apps/api/dist/test/evals/run-speech.js --live`. Clear credentials afterwards. Keep this off public CI.
+3. Expect 50 JSON lines on stdout with unique case and round IDs and a pooled summary on stderr. Check completeness before comparing scores. Each case uses one or two real-time speech sockets and two Responses calls. A quota rejection before audio starts can retry twice. Other failures stop the run. Keep only summary data and error codes.
+
+The ten [synthetic encounters](../../apps/api/test/evals/speech-cases.ts) reuse eight original metamorphic inputs and add two medication reviews. Four share one room microphone. Video cases use one track per participating microphone with concurrent silence on the inactive track. The two voices switch roles across cases. Audio is synthesised once per run in memory. Five rounds replay the same clips with one second between utterances. The WebSocket uses the application profile, 16 kHz mono PCM, 20 ms frames, the same utterance boundary and final segments. Replay is accelerated up to 4x and flushes at end of stream. Runtime is not live consultation latency.
+
+### Interpreting results
+
+- Compare the reference text control to the raw final segments for each trial. Both use the same template, model and [checks](../../apps/api/test/evals/speech-metrics.ts). The audio path gets no reference text, timing or speaker identities. Only after inference, map each cited segment back to reference utterances by word midpoint, allowing 200 ms timing drift. A citation with no matching utterance is a failure. This mapping checks utterance-level support, not individual words.
+- Word error rate (WER) divides total edit distance by total reference words, summed per track. Both versions standardise case and punctuation. The normalised version also accepts selected spoken numbers, units and abbreviations. Term and dose recall count listed targets present anywhere in the normalised transcript. A retracted dose must still be transcribed. The final note must exclude it. Recall cannot detect every extra term or attribution error.
+- For room audio, estimate diarization error rate (DER) with 10 ms frames. Match anonymous labels one-to-one for maximum overlap. Count missed speech, false alarms and confusion relative to reference speech time. Unknown labels cannot match a speaker. Report both no tolerance and exclusion of 250 ms on either side of reference boundaries. Trimmed synthetic clips include internal pauses, while hypothesis spans bridge same-speaker word gaps up to 300 ms. This proxy is sensitive to silence and word timing. It does not test overlapping voices.
+- Compare strict pass counts per case, per round and by capture mode. A perfect transcript can still fragment a speaker's identity and clinical claim across different final segments. Never infer a role from a repeated voice label. Investigate citation-only flags separately from missing facts. These short, clean clips cannot establish real-world accuracy.
+- Estimate speech cost from the sum of `seconds * channels` at the [Oak real-time rate](https://www.speechmatics.com/pricing). Price control and audio drafts separately using returned token counts. Report probes, retries, discounts and credits separately if known.
+
 ## Review a regression
 
 For `wrong-citation`, the symptom is correct but the control cites the audio check. Expect `evidence:subjective`. For `template-missing`, invented medication history is a failure even if the final document renders correctly. Review the transcript, expected field and bad example together. When a gap is confirmed, add an original synthetic case with a failing control before changing the prompt. Never copy real speech or clinical records.
