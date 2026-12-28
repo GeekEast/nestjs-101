@@ -43,7 +43,7 @@ export function PatientWorkspace({
         ? 'book'
         : undefined,
   );
-  const here = children ? (view === 'history' ? 'visits' : view) : panel;
+  const here = children ? (view === 'history' || view === 'waiting' ? 'visits' : view) : panel;
   const feedOn = !!member.notifications && view !== 'notifications';
   const { feed, refresh, failed } = useFeed(
     { member, checking: checking || !feedOn, recheck },

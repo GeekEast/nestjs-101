@@ -1,5 +1,6 @@
 import { VisitTerms } from '../booking';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { PatientHeading, PatientTools } from '../patient/patient-heading';
 import { createApiClient, type components } from '@careflow/api-client';
 import { Alert, Button, Skeleton } from '@careflow/ui';
 import { ArrowLeft, ArrowRight, ChevronDown } from 'lucide-react';
@@ -181,6 +182,7 @@ export function useRecentVisits(
   return { rows, error, setError, setRetry, setResult };
 }
 export function VisitHistory({ member, checking, recheck }: Access & { checking: boolean }) {
+  const title = useRef<HTMLHeadingElement>(null);
   const [page, setPage] = useState(0);
   const [selected, setSelected] = useState<string>();
   const patient = member.role === 'patient';
@@ -192,7 +194,7 @@ export function VisitHistory({ member, checking, recheck }: Access & { checking:
     setSelected(undefined);
     setResult(undefined);
     setPage(next);
-    document.querySelector<HTMLElement>('#history-title')?.focus();
+    title.current?.focus();
   }
   if (checking)
     return (
@@ -202,16 +204,29 @@ export function VisitHistory({ member, checking, recheck }: Access & { checking:
     );
   return (
     <main className="visit-history">
-      <div className="room-heading">
-        <a className="room-link" href={location.pathname + '?clinic=' + member.clinic}>
-          <ArrowLeft size={16} aria-hidden />
-          {patient ? 'My appointments' : 'My schedule'}
-        </a>
-      </div>
-      <h1 className="cf-title" id="history-title" tabIndex={-1}>
-        Visit history
-      </h1>
-      <p className="visit-meta">Completed consultations · Most recent first · Sydney time</p>
+      {patient ? (
+        <>
+          <PatientHeading title="Visit history" headingRef={title}>
+            <p>Completed consultations · Most recent first · Sydney time</p>
+          </PatientHeading>
+          <PatientTools clinic={member.clinic} />
+        </>
+      ) : (
+        <>
+          <div className="room-heading">
+            <a className="room-link" href={location.pathname + '?clinic=' + member.clinic}>
+              <ArrowLeft size={16} aria-hidden />
+              My schedule
+            </a>
+          </div>
+          <h1 className="cf-title" ref={title} tabIndex={-1}>
+            Visit history
+          </h1>
+          <p className="visit-meta">
+            Completed consultations · Most recent first · Sydney time
+          </p>
+        </>
+      )}
       {error ? (
         <>
           <Alert tone="danger">We could not load your visit history.</Alert>

@@ -34,7 +34,11 @@ function RecordExample() {
           trigger={<Button variant="secondary">Patient record</Button>}
         >
           <div className="grid gap-4 py-4">
-            <Button variant="secondary" onClick={() => setExpanded((v) => !v)}>
+            <Button
+              className="cf-panel-toggle"
+              variant="secondary"
+              onClick={() => setExpanded((v) => !v)}
+            >
               {expanded ? 'Side panel' : 'Full record'}
             </Button>
             <h3 className="cf-heading">Latex</h3>
