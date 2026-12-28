@@ -52,7 +52,7 @@ spec:
         - {name: pg, emptyDir: {sizeLimit: 512Mi}}
         - {name: socket, emptyDir: {}}
         - {name: emulator, emptyDir: {sizeLimit: 64Mi}}
-        {{- range list "api" "migrate" "worker" "relay" "sqs" "db" }}
+        {{- range list "api" "migrate" "worker" "relay" "sqs" "db" "temporal" "mailpit" }}
         - {name: tmp-{{ . }}, emptyDir: {sizeLimit: 128Mi}}
         {{- end }}
       initContainers:
@@ -109,6 +109,39 @@ spec:
             exec: {command: [curl, -fsS, --cacert, /home/emulator/.aws/emulator/9297/ca.pem, "https://127.0.0.1:9297/__admin/health"]}
             periodSeconds: 2
             failureThreshold: 60
+        - name: temporal
+          restartPolicy: Always
+          {{- include "preview.container" . | nindent 10 }}
+          image: temporalio/temporal:1.11.0@sha256:6a61f3ebaed5f315cec908d140fc2837d2f81ff8bacd006cbbcb9ad7285ed1fa
+          env:
+            - {name: TEMPORAL_ADDRESS, value: "127.0.0.1:7233"}
+          args: [server, start-dev, --ip, "127.0.0.1", --headless, --db-filename, /tmp/temporal.db]
+          resources: {requests: {cpu: 100m, memory: 192Mi}, limits: {cpu: 1, memory: 512Mi}}
+          volumeMounts:
+            - {name: tmp-temporal, mountPath: /tmp}
+          startupProbe:
+            exec: {command: [temporal, operator, cluster, health]}
+            periodSeconds: 3
+            timeoutSeconds: 5
+            failureThreshold: 40
+        - name: mailpit
+          restartPolicy: Always
+          {{- include "preview.container" . | nindent 10 }}
+          image: axllent/mailpit:v1.35.1@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721
+          env:
+            - {name: MP_UI_BIND_ADDR, value: "127.0.0.1:8025"}
+            - {name: MP_SMTP_BIND_ADDR, value: "127.0.0.1:1025"}
+            - {name: MP_DISABLE_VERSION_CHECK, value: "true"}
+            - {name: MP_DATABASE, value: /tmp/mailpit.db}
+            - {name: MP_MAX_MESSAGES, value: "200"}
+          resources: {requests: {cpu: 25m, memory: 32Mi}, limits: {cpu: 250m, memory: 128Mi}}
+          volumeMounts:
+            - {name: tmp-mailpit, mountPath: /tmp}
+          startupProbe:
+            exec: {command: [/mailpit, readyz, --listen, "127.0.0.1:8025"]}
+            periodSeconds: 2
+            timeoutSeconds: 3
+            failureThreshold: 30
         - name: migrate
           {{- include "preview.node" (dict "role" "migrate" "image" $image) | nindent 10 }}
           command: [sh, -ec]

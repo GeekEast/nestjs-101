@@ -36,6 +36,24 @@ for (const local of [true, false]) {
       .filter((e) => e.valueFrom?.secretKeyRef)
       .map((e) => [c.name, e.name, e.valueFrom.secretKeyRef]);
   });
+  for (const name of ['temporal', 'mailpit']) {
+    const c = pod.initContainers.find((item) => item.name === name);
+    assert.equal(c.restartPolicy, 'Always');
+    assert.match(c.image, /@sha256:[0-9a-f]{64}$/);
+    assert.deepEqual(c.volumeMounts, [{ name: 'tmp-' + name, mountPath: '/tmp' }]);
+    assert.equal(c.ports, undefined);
+    assert(c.startupProbe.exec);
+    if (name === 'temporal') {
+      assert.equal(c.args[c.args.indexOf('--ip') + 1], '127.0.0.1');
+      assert(c.args.includes('--headless'));
+      assert.deepEqual(c.env, [{ name: 'TEMPORAL_ADDRESS', value: '127.0.0.1:7233' }]);
+    } else {
+      const env = Object.fromEntries(c.env.map((e) => [e.name, e.value]));
+      assert.equal(env.MP_UI_BIND_ADDR, '127.0.0.1:8025');
+      assert.equal(env.MP_SMTP_BIND_ADDR, '127.0.0.1:1025');
+      assert(!Object.keys(env).some((key) => /RELAY|FORWARD/.test(key)));
+    }
+  }
   const media = pod.initContainers.find((c) => c.name === 'livekit');
   assert.equal(!!media, !local);
   if (media) {
