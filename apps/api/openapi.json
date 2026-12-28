@@ -3721,6 +3721,108 @@
         ]
       }
     },
+    "/medical-record/entries": {
+      "post": {
+        "operationId": "RecordController_edit",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-clinic",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "north",
+                "south"
+              ],
+              "default": "north"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-careflow-portal",
+            "required": false,
+            "description": "Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "patient",
+                "clinician"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EditRecord"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Medical records"
+        ]
+      }
+    },
+    "/medical-record/allergy-review": {
+      "post": {
+        "operationId": "RecordController_review",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-clinic",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "north",
+                "south"
+              ],
+              "default": "north"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-careflow-portal",
+            "required": false,
+            "description": "Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "patient",
+                "clinician"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AllergyReview"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Medical records"
+        ]
+      }
+    },
     "/medical-record/join": {
       "post": {
         "operationId": "RecordController_join",
@@ -5766,6 +5868,112 @@
         "required": [
           "items",
           "more"
+        ]
+      },
+      "EditRecord": {
+        "type": "object",
+        "properties": {
+          "appointmentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expectedRevision": {
+            "type": "integer"
+          },
+          "entryId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "allergy",
+              "condition",
+              "medication"
+            ]
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "detail": {
+            "type": "string",
+            "maxLength": 400
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "patient",
+              "clinician"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "inactive",
+              "resolved",
+              "stopped",
+              "entered-in-error"
+            ]
+          },
+          "verification": {
+            "type": "string",
+            "enum": [
+              "reported",
+              "provisional",
+              "confirmed",
+              "refuted"
+            ]
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "unknown",
+              "mild",
+              "moderate",
+              "severe"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "appointmentId",
+          "expectedRevision",
+          "entryId",
+          "kind",
+          "label",
+          "detail",
+          "source",
+          "status",
+          "verification"
+        ]
+      },
+      "AllergyReview": {
+        "type": "object",
+        "properties": {
+          "appointmentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expectedRevision": {
+            "type": "integer"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "unknown",
+              "none-known"
+            ]
+          }
+        },
+        "required": [
+          "appointmentId",
+          "expectedRevision",
+          "status"
         ]
       },
       "OtherClinic": {

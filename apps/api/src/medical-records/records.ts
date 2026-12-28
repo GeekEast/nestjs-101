@@ -1,3 +1,4 @@
+import type { AllergyReview, EditRecord } from './models';
 import {
   BadRequestException,
   ConflictException,
@@ -148,4 +149,109 @@ export class MedicalRecords {
       );
     });
   }
+  async edit(actor: Actor, input: EditRecord) {
+    validateEntry(input);
+    return this.db.transaction(async (tx) => {
+      const s = await this.scope(tx, actor, input.appointmentId);
+      await this.membership(tx, s, true);
+      const {
+        appointmentId,
+        entryId,
+        expectedRevision,
+        kind,
+        label,
+        detail,
+        source,
+        verification,
+        status,
+        severity,
+        reason,
+      } = input;
+      const previous = (await latest(tx, s)).find(
+        (row) => row.entryId === entryId.toLowerCase(),
+      );
+      if (
+        entryId.toLowerCase() === s.patient ||
+        (previous?.revision ?? 0) !== expectedRevision ||
+        (previous && previous.kind !== kind) ||
+        previous?.status === 'entered-in-error'
+      )
+        throw new ConflictException();
+      const data = {
+        label: label.trim(),
+        detail: detail.trim(),
+        source,
+        verification,
+        status,
+        severity,
+        reason: reason?.trim(),
+      };
+      await tx.query(append, [
+        s.clinic,
+        s.patient,
+        entryId,
+        expectedRevision + 1,
+        actor.id,
+        appointmentId,
+        kind,
+        data,
+      ]);
+      if (kind === 'allergy') {
+        const active = (await latest(tx, s)).some(
+          (e) => e.kind === 'allergy' && e.status === 'active',
+        );
+        await tx.query(
+          'UPDATE medical_records SET allergy_revision=allergy_revision+1,allergy_status=$3 WHERE clinic=$1 AND patient_id=$2',
+          [s.clinic, s.patient, active ? 'recorded' : 'unknown'],
+        );
+      }
+      await audit(tx, actor, 'record.revise', entryId);
+    });
+  }
+
+  async review(actor: Actor, input: AllergyReview) {
+    return this.db.transaction(async (tx) => {
+      const s = await this.scope(tx, actor, input.appointmentId);
+      const member = await this.membership(tx, s, true);
+      if (
+        member.allergyRevision !== input.expectedRevision ||
+        member.allergyStatus === 'recorded'
+      )
+        throw new ConflictException();
+      await tx.query(
+        'UPDATE medical_records SET allergy_revision=allergy_revision+1,allergy_status=$3 WHERE clinic=$1 AND patient_id=$2',
+        [s.clinic, s.patient, input.status],
+      );
+      await tx.query(append, [
+        s.clinic,
+        s.patient,
+        s.patient,
+        input.expectedRevision + 1,
+        actor.id,
+        input.appointmentId,
+        'review',
+        { label: 'Allergy review', detail: '', status: input.status },
+      ]);
+      await audit(tx, actor, 'record.review', s.patient);
+    });
+  }
+}
+
+const append = `INSERT INTO medical_record_revisions(clinic,patient_id,entry_id,revision,author_id,appointment_id,kind,detail)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8)`;
+
+function validateEntry(input: EditRecord) {
+  const { kind, verification, status, severity, detail, reason, expectedRevision } = input;
+  if (
+    (expectedRevision > 0 && !reason?.trim()) ||
+    (expectedRevision === 0 && status === 'entered-in-error') ||
+    (kind === 'allergy' ? !severity || !detail.trim() : severity !== undefined) ||
+    (kind === 'medication' && !detail.trim()) ||
+    (status === 'stopped' && kind !== 'medication') ||
+    (status === 'inactive' && kind === 'medication') ||
+    (status === 'resolved' && kind !== 'condition') ||
+    (verification === 'refuted' && status === 'active') ||
+    (verification === 'provisional' && kind !== 'condition')
+  )
+    throw new BadRequestException('Check the category, state and correction reason.');
 }

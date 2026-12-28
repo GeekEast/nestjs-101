@@ -89,3 +89,39 @@ export class RecordOverview {
   @Optional() sharing?: boolean;
   @Optional({ type: 'integer' }) sharingRevision?: number;
 }
+class RecordWrite {
+  @Field({ format: 'uuid' }) @IsUUID() appointmentId!: string;
+  @Field({ type: 'integer' }) @IsInt() @Min(0) @Max(2147483646) expectedRevision!: number;
+}
+
+export class AllergyReview extends RecordWrite {
+  @Field({ enum: ['unknown', 'none-known'] }) @IsIn(['unknown', 'none-known']) status!:
+    'unknown' | 'none-known';
+}
+
+export class EditRecord extends RecordWrite {
+  @Field({ format: 'uuid' }) @IsUUID('4') entryId!: string;
+  @Field({ enum: ['allergy', 'condition', 'medication'] })
+  @IsIn(['allergy', 'condition', 'medication'])
+  kind!: 'allergy' | 'condition' | 'medication';
+  @Field({ maxLength: 120 }) @IsString() @Length(1, 120) @Matches(/\S/) label!: string;
+  @Field({ maxLength: 400 }) @IsString() @Length(0, 400) detail!: string;
+  @Field({ enum: ['patient', 'clinician'] }) @IsIn(['patient', 'clinician']) source!:
+    'patient' | 'clinician';
+  @Field({ enum: ['active', 'inactive', 'resolved', 'stopped', 'entered-in-error'] })
+  @IsIn(['active', 'inactive', 'resolved', 'stopped', 'entered-in-error'])
+  status!: 'active' | 'inactive' | 'resolved' | 'stopped' | 'entered-in-error';
+  @Field({ enum: ['reported', 'provisional', 'confirmed', 'refuted'] })
+  @IsIn(['reported', 'provisional', 'confirmed', 'refuted'])
+  verification!: 'reported' | 'provisional' | 'confirmed' | 'refuted';
+  @Optional({ enum: ['unknown', 'mild', 'moderate', 'severe'] })
+  @optional()
+  @IsIn(['unknown', 'mild', 'moderate', 'severe'])
+  severity?: 'unknown' | 'mild' | 'moderate' | 'severe';
+  @Optional({ maxLength: 200 })
+  @optional()
+  @IsString()
+  @Length(1, 200)
+  @Matches(/\S/)
+  reason?: string;
+}
