@@ -162,11 +162,13 @@
     padding: 18px 0 24px;
     font-size: 0.8125rem;
   }
-  & .lead {
+  & .lead,
+  & .patientpage .patient-intro {
+    padding: 0;
     min-height: 76px;
     margin-bottom: 24px;
   }
-  & .lead .cf-title {
+  & :is(.lead, .patient-intro) .cf-title {
     font-size: clamp(2rem, 3.5vw, 2.65rem);
     line-height: 1.15;
     letter-spacing: -0.035em;
@@ -175,7 +177,7 @@
     content: '.';
     color: var(--color-accent);
   }
-  & .lead p {
+  & :is(.lead, .patient-intro) p {
     font-size: 0.875rem;
     margin-top: 7px;
   }
@@ -188,15 +190,6 @@
     background: var(--color-success-soft);
     border-radius: var(--radius-field);
     justify-content: space-between;
-  }
-  & .tools {
-    float: right;
-    position: relative;
-    margin: 16px 0 0 8px;
-  }
-  & .tools button {
-    padding: 0;
-    width: 44px;
   }
   & .split,
   & .edit {
@@ -445,12 +438,13 @@
     margin-top: 14px;
     border-top: 1px solid var(--color-border);
   }
-  & .patientpage .patient-intro {
-    min-height: 105px;
-    margin-bottom: 12px;
+  & :is(.lead, .patient-intro) > div {
+    align-self: flex-start;
+    padding-top: 0;
   }
-  & .patient-intro .harbour {
+  & .patient-intro svg.harbour {
     width: 44%;
+    max-height: 76px;
   }
   & .record {
     padding: clamp(18px, 2.5vw, 34px);
@@ -687,9 +681,6 @@
     & .patientcols {
       grid-template-columns: 260px minmax(0, 1fr);
     }
-    & .tools {
-      margin-left: 2px;
-    }
     & .sort svg {
       display: none;
     }
@@ -697,8 +688,14 @@
 }
 @media (max-width: 940px) {
   .support {
+    & .identity {
+      gap: 8px;
+    }
+    & .clinic {
+      padding-left: 8px;
+      font-size: 0.75rem;
+    }
     & .widecopy,
-    & .clinic,
     & .gridrow .docname,
     & .gridrow .kind {
       display: none;
@@ -719,7 +716,7 @@
     & .tabs button span {
       padding-inline: 4px;
     }
-    & .lead .cf-title {
+    & :is(.lead, .patient-intro) .cf-title {
       font-size: 2rem;
     }
     & .topin {
@@ -739,7 +736,7 @@
     }
   }
 }
-@media (max-width: 790px) {
+@media (max-width: 800px) {
   .support {
     --edge: calc(100% - 32px);
     & .topin {
@@ -747,11 +744,6 @@
     }
     & .identity {
       gap: 10px;
-    }
-    & .clinic {
-      display: block;
-      font-size: 0.75rem;
-      padding-left: 10px;
     }
     & .identity > span:first-child {
       font-size: 23px;
@@ -771,8 +763,7 @@
     & .patientpage:not(.push) .inspect,
     & .split.push > .listzone,
     & .patientpage.push .listzone,
-    & .patientpage.push > .patient-intro,
-    & main:has(.push) .tools {
+    & .patientpage.push > .patient-intro {
       display: none;
     }
     & main {
@@ -815,28 +806,23 @@
     & :focus-visible {
       scroll-margin-block: 74px;
     }
-    & .lead {
+    & .lead,
+    & .patientpage .patient-intro {
       align-items: start;
       gap: 6px;
       min-height: 0;
       margin-bottom: 20px;
     }
-    & .lead .cf-title {
+    & :is(.lead, .patient-intro) .cf-title {
       font-size: clamp(1.62rem, 7.4vw, 2rem);
     }
-    & .lead p {
+    & :is(.lead, .patient-intro) p {
       font-size: 0.78rem;
     }
     & .lead button {
       padding-inline: 12px;
       gap: 5px;
       font-size: 0.86rem;
-    }
-    & .tools {
-      margin-top: 0;
-    }
-    & .tools button {
-      width: 44px;
     }
     & .split,
     & .edit {
@@ -894,16 +880,9 @@
       padding: 4px 6px;
       font-size: 0.72rem;
     }
-    & .patientpage .patient-intro {
-      padding: 0;
-      min-height: 74px;
-      margin-bottom: 12px;
-    }
-    & .patientpage .harbour {
-      display: none;
-    }
-    & .patient-intro p {
-      font-size: 0.75rem;
+    & .patient-intro svg.harbour {
+      top: 0;
+      max-height: 32px;
     }
     & .details,
     & .record,
@@ -982,10 +961,22 @@
     }
   }
 }
+@media (max-width: 485px) {
+  .support {
+    & .identity {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 0;
+    }
+    & .clinic {
+      border-left: 0;
+      padding-left: 29px;
+    }
+  }
+}
 @media (max-width: 375px) {
   .support {
     --edge: calc(100% - 24px);
-    & .clinic,
     & .tabs button span,
     & .booking-options [role='radio'] svg,
     & .record > .between .face {
@@ -1003,7 +994,7 @@
     & .lead button {
       padding-inline: 9px;
     }
-    & .lead .cf-title {
+    & :is(.lead, .patient-intro) .cf-title {
       font-size: 1.49rem;
     }
     & .record,

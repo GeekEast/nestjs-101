@@ -121,6 +121,15 @@ export default function Support({ member, checking, recheck, signOut }: Props) {
               <Button
                 size="icon"
                 variant="ghost"
+                aria-label="Refresh workspace"
+                disabled={checking || busy || !!task || !!visit}
+                onClick={refresh}
+              >
+                <RefreshCcw size={16} />
+              </Button>
+              <Button
+                size="icon"
+                variant="ghost"
                 aria-label="Sign out"
                 disabled={busy}
                 onClick={() => void signOut()}
@@ -145,11 +154,6 @@ export default function Support({ member, checking, recheck, signOut }: Props) {
             </div>
           )}
           <div hidden={!!task || !!visit} inert={checking || !!task || !!visit}>
-            <div className="tools">
-              <Button variant="ghost" onClick={refresh} aria-label="Refresh workspace">
-                <RefreshCcw size={16} />
-              </Button>
-            </div>
             {page === 'Today' ? (
               <Queue key={localDay()} calendar={() => navigate('Schedule')} />
             ) : page === 'Schedule' ? (

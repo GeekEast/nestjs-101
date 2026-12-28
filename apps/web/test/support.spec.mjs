@@ -33,7 +33,14 @@ async function open(page, role = 'receptionist') {
         expiresAt: new Date(Date.now() + 900000).toISOString(),
       });
     if (path === '/api/support/day')
-      return json({ visits: [visit], openings: [], catalogue: { services: [] } });
+      return json({
+        visits: [visit],
+        doctors: [visit.doctor],
+        openings: [],
+        catalogue: { services: [] },
+      });
+    if (path === '/api/support/patients/search' || path === '/api/support/activity')
+      return json([]);
     if (path === '/api/support/visits/a1/cancel') {
       expect(req.postDataJSON()).toEqual({ expectedVersion: 2, reason: 'Patient request' });
       visit.arrived = true;
@@ -52,6 +59,37 @@ async function open(page, role = 'receptionist') {
   await page.goto('/support');
   await expect(page.getByRole('heading', { name: 'Today’s queue' })).toBeVisible();
 }
+test('Support keeps the clinic and heading in place across workspace layouts', async ({
+  page,
+}) => {
+  await open(page);
+  await page.evaluate(() => document.fonts.ready);
+  const nav = page.getByRole('navigation', { name: 'Support navigation' });
+  for (const width of [320, 390, 800, 801, 820, 821, 1366]) {
+    await page.setViewportSize({ width, height: 844 });
+    await expect(nav).toHaveCount(1);
+    await expect(page.locator('.clinic')).toHaveText('North clinic');
+    await expect(page.locator('.clinic')).toBeVisible();
+    const bar = await nav.boundingBox();
+    expect(width <= 800 ? bar.y + bar.height : bar.y).toBeCloseTo(width <= 800 ? 844 : 0, 0);
+    let top;
+    for (const name of ['Today', 'Schedule', 'Patients', 'Billing', 'Activity']) {
+      await nav.getByRole('button', { name, exact: true }).click();
+      const title = await page.getByRole('heading', { level: 1 }).boundingBox();
+      top ??= title.y;
+      expect(title.y, name + ' at ' + width).toBeCloseTo(top, 0);
+      expect(title.height).toBeLessThan(54);
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+      ).toBeLessThanOrEqual(width);
+      if (name === 'Today') {
+        const queue = await page.locator('.listzone').boundingBox();
+        expect(queue.width).toBeGreaterThanOrEqual(width <= 800 ? width - 32 : 380);
+      }
+    }
+  }
+});
+
 for (const width of [1366, 390]) {
   test('Support protects a new arrival on stale cancellation at ' + width, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });
