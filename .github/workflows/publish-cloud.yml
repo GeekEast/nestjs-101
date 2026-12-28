@@ -24,6 +24,7 @@ on:
       - '.bazelversion'
       - 'scripts/bazel/install.sh'
       - 'scripts/bazel/image.mjs'
+      - 'scripts/bazel/release.sh'
       - 'apps/api/**'
       - 'packages/contracts/**'
       - '!apps/api/catalog-info.yaml'
@@ -82,9 +83,15 @@ jobs:
           key: careflow-actions-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.bazelversion', 'MODULE.bazel', 'MODULE.bazel.lock', 'pnpm-lock.yaml') }}-${{ github.sha }}
           restore-keys: |
             careflow-actions-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.bazelversion', 'MODULE.bazel', 'MODULE.bazel.lock', 'pnpm-lock.yaml') }}-
+      - name: Restore pinned Bazel downloads
+        if: steps.lookup.outputs.exists == 'false'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/careflow-downloads/content_addressable
+          key: careflow-downloads-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.bazelversion', 'MODULE.bazel', 'MODULE.bazel.lock', 'pnpm-lock.yaml') }}
       - name: Build once from the reviewed commit
         if: steps.lookup.outputs.exists == 'false'
-        run: bazelisk run --config=ci "$IMAGE_TARGET" -- "$REPOSITORY:$IMAGE_PREFIX$GITHUB_SHA"
+        run: bash scripts/bazel/release.sh "$IMAGE_TARGET" "$REPOSITORY:$IMAGE_PREFIX$GITHUB_SHA"
       - id: pushed
         name: Publish immutable tag and report digest
         if: steps.lookup.outputs.exists == 'false'

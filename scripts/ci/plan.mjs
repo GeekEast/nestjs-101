@@ -19,7 +19,7 @@ export const rules = [
   // The integration suite, the models and the proofs run on every change. The test manifest has
   // no rule, because the API image installs from it.
   [/^test\/.*\.ts$|^formal\//, []],
-  [/^scripts\/bazel\/(image\.mjs|install\.sh)$/, ['cluster', 'bazel']],
+  [/^scripts\/bazel\/(image\.mjs|install\.sh|release\.sh|timing\.mjs)$/, ['cluster', 'bazel']],
   [/^scripts\/bazel\//, ['bazel']],
   [/^infra\//, ['cluster', 'terraform']],
   // The optional pnpm comparison imports the Web asset contract from here too.

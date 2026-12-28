@@ -21,13 +21,15 @@ FROM base AS speech
 COPY apps/api/src/video/model.ts ./model.mts
 RUN node model.mts /models
 
-FROM base AS build
+FROM base AS dependencies
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/api/package.json apps/api/
 COPY packages/contracts/package.json packages/contracts/
 COPY test/package.json test/
 RUN npm install -g --ignore-scripts "$(node -p 'require("./package.json").packageManager')" \
     && pnpm install --frozen-lockfile --filter @careflow/api...
+
+FROM dependencies AS build
 COPY --from=artifacts /layer.tar /tmp/layer.tar
 RUN tar -xf /tmp/layer.tar \
     && pnpm --filter @careflow/api --prod deploy /runtime \
