@@ -4,20 +4,24 @@ import { AudioLines, Link2 } from 'lucide-react';
 import { Badge, Button, SelectField } from '@careflow/ui';
 
 type Entry = components['schemas']['RoomEntry'];
-type Turn = components['schemas']['TranscriptTurn'] | components['schemas']['RoomTurn'];
+import {
+  TranscriptReview,
+  selection,
+  speakerName,
+  label,
+  type Turn,
+  type RangeReview,
+} from './transcript-review';
 type Draft = components['schemas']['NoteDraft'];
-
-function label(turn: Turn, provider: boolean) {
-  const name = speakerName[turn.speaker];
-  if (!provider) return name;
-  return name + ' mic' + (turn.voice ? ' · ' + turn.voice : '');
-}
-const speakerName = { room: 'Room', patient: 'Patient', practitioner: 'Clinician' };
 
 // Extract complete utterances with TextRank. Keep the original words and order,
 // including negations. A recognizer error still needs clinician correction.
 function highlights(turns: Turn[], speaker: Turn['speaker']) {
-  const lines = [...new Set(turns.filter((t) => t.speaker === speaker).map((t) => t.text))];
+  const lines = [
+    ...new Set(
+      turns.filter((t) => (t.reviewedRole ?? t.speaker) === speaker).map((t) => t.text),
+    ),
+  ];
   const words = lines.map((text) => new Set(text.match(/[a-z']+/gi)));
   const graph = words.map((a, i) =>
     words.map((b, j) =>
@@ -85,6 +89,14 @@ export function LiveTranscript({ entry, compact }: { entry: Entry; compact: bool
           </Button>
         )}
       </div>
+      {(!!entry.transcriptOffset || turns.length >= 200) && (
+        <p className="speech-alert" role="status">
+          {entry.transcriptOffset
+            ? entry.transcriptOffset + ' earlier statements have left the live transcript.'
+            : 'Approaching the 240-statement limit.'}{' '}
+          Review and add important details to private notes as you go.
+        </p>
+      )}
       {current.length + partial.length === 0 ? (
         <p>Waiting for speech…</p>
       ) : (
@@ -111,6 +123,70 @@ export function LiveTranscript({ entry, compact }: { entry: Entry; compact: bool
 
 function draftText(draft: Draft) {
   return draft.content ?? draft.sections.map((s) => s.heading + '\n' + s.text).join('\n\n');
+}
+
+type Section = Draft['sections'][number];
+function evidenceHint(section: Section) {
+  const sources = section.roomSources ?? section.sources;
+  if (!sources.length) return 'No linked speech. Check this section manually.';
+  const doses = (text: string) =>
+    [...text.toLowerCase().matchAll(/\b\d+(?:\.\d+)?\s*(?:mg|mcg|ml|g|units?)\b/g)].map((m) =>
+      m[0].replace(/\s/g, ''),
+    );
+  const spoken = doses(sources.map((t) => t.text).join(' '));
+  if (doses(section.text).some((dose) => !spoken.includes(dose)))
+    return 'Check the dose and units. The same numeric dose was not found in the linked speech.';
+  const roles = new Set(sources.map((t) => t.reviewedRole).filter(Boolean));
+  if (roles.size > 1) return 'Multiple reviewed speakers. Check who said each statement.';
+  return '';
+}
+
+function PassageEvidence({ draft, review, at }: { draft: Draft; review: string; at?: number }) {
+  if (draftText(draft) !== review) return null;
+  const matches =
+    at === undefined
+      ? []
+      : draft.sections.filter((s) => {
+          const start = review.indexOf(s.text);
+          return (
+            s.text &&
+            start >= 0 &&
+            start === review.lastIndexOf(s.text) &&
+            start <= at &&
+            at <= start + s.text.length
+          );
+        });
+  const hit = matches.length === 1 ? matches[0] : undefined;
+  const warnings = draft.sections.filter(
+    (s) => evidenceHint(s) && (s.roomSources ?? s.sources).length,
+  );
+  return (
+    <div className="passage" aria-live="polite">
+      {warnings.map((s, i) => (
+        <p key={i} className="speech-alert">
+          {s.heading} · {evidenceHint(s)}
+        </p>
+      ))}
+      {hit ? (
+        <>
+          <strong>{hit.heading} · Section evidence</strong>
+          {!(hit.roomSources ?? hit.sources).length && <p>{evidenceHint(hit)}</p>}
+          {(hit.roomSources ?? hit.sources).map((t, i) => (
+            <p key={i}>
+              <strong>{label(t, true)}</strong>
+              {t.text}
+              {t.originalText && <span className="captured">Captured · {t.originalText}</span>}
+            </p>
+          ))}
+        </>
+      ) : (
+        <p>
+          Place the cursor in a unique draft passage to see its section’s sources. For repeated
+          wording, use the source list above.
+        </p>
+      )}
+    </div>
+  );
 }
 
 function OriginalSources({
@@ -156,6 +232,9 @@ function OriginalSources({
               )}
             </div>
             {edited && <p>{section.text}</p>}
+            {edited && sources.length > 0 && evidenceHint(section) && (
+              <p className="speech-alert">{evidenceHint(section)}</p>
+            )}
             {!sources.length ? (
               <p>No supporting speech.</p>
             ) : (
@@ -163,6 +242,9 @@ function OriginalSources({
                 {sources.map((source, i) => (
                   <li key={i}>
                     {label(source, true)} — {source.text}
+                    {source.originalText && (
+                      <p className="captured">Captured · {source.originalText}</p>
+                    )}
                   </li>
                 ))}
               </ul>
@@ -267,7 +349,7 @@ export function VisitNotes({
 }: ManualProps & {
   templateId: string;
   select: (id: string) => void;
-  generate: (templateId: string, signal: AbortSignal) => Promise<Draft>;
+  generate: (templateId: string, signal: AbortSignal, review?: RangeReview) => Promise<Draft>;
   entry: Entry;
   disabled: boolean;
   remaining: number;
@@ -275,6 +357,10 @@ export function VisitNotes({
 }) {
   const editor = useRef<HTMLTextAreaElement>(null);
   const [review, setReview] = useState<string>();
+  const [range, setRange] = useState<RangeReview>();
+  const [nextStart, setNextStart] = useState<number>();
+  const [focusAt, setFocusAt] = useState<number>();
+  const [repeat, setRepeat] = useState(false);
   const [added, setAdded] = useState(false);
   const [evidence, setEvidence] = useState<Draft>();
   const [pending, setPending] = useState(false);
@@ -307,9 +393,26 @@ export function VisitNotes({
       </div>
     ) : null;
   const personal = template && template.id !== 'soap-v1';
-  const turns = speech(entry);
-  if (!turns) return picker;
+  const raw = speech(entry);
+  if (!raw) return picker;
+  const turns = selection(raw, entry.transcriptOffset, range);
+  const offset = entry.transcriptOffset;
+  const unseen =
+    nextStart !== undefined && offset !== undefined
+      ? offset + raw.length - Math.max(nextStart, offset)
+      : 0;
+  const invalid = !turns.length || turns.some((t) => !t.text.trim());
+  const localText = () =>
+    [highlights(turns, 'room'), highlights(turns, 'patient'), highlights(turns, 'practitioner')]
+      .filter(Boolean)
+      .join('\n\n');
   const prepare = async () => {
+    if (invalid) return;
+    const snapshot =
+      range ??
+      (offset === undefined ? undefined : { start: offset, count: raw.length, changes: [] });
+    setRange(snapshot);
+    setFocusAt(undefined);
     setAdded(false);
     if (cloud) {
       if (currentRequest.current || !template) return;
@@ -321,6 +424,7 @@ export function VisitNotes({
         const draft = await generate(
           template.id,
           AbortSignal.any([controller.signal, AbortSignal.timeout(30000)]),
+          snapshot,
         );
         if (controller.signal.aborted) return;
         setEvidence(draft);
@@ -334,25 +438,14 @@ export function VisitNotes({
       return;
     }
     if (personal && template.outline) {
-      const speech = shared
-        ? [highlights(turns, 'room')]
-        : [highlights(turns, 'patient'), highlights(turns, 'practitioner')];
-      setReview([...speech.filter(Boolean), template.outline].join('\n\n'));
+      setReview([localText(), template.outline].join('\n\n'));
       return;
     }
     if (shared) {
-      setReview(
-        [highlights(turns, 'room'), 'Subjective', 'Objective', 'Assessment', 'Plan'].join(
-          '\n\n',
-        ),
-      );
+      setReview([localText(), 'Subjective', 'Objective', 'Assessment', 'Plan'].join('\n\n'));
       return;
     }
-    setReview(
-      [highlights(turns, 'patient'), highlights(turns, 'practitioner')]
-        .filter(Boolean)
-        .join('\n\n'),
-    );
+    setReview(localText());
     setAdded(false);
   };
   return (
@@ -362,6 +455,28 @@ export function VisitNotes({
         {review === undefined && (
           <>
             <Badge>{cloud ? 'Speechmatics AU' : 'Local English'}</Badge>
+            {!range && unseen > 0 && nextStart !== undefined && offset !== undefined && (
+              <Button
+                variant="secondary"
+                disabled={disabled || pending}
+                onClick={() =>
+                  setRange({ start: Math.max(nextStart, offset), count: unseen, changes: [] })
+                }
+              >
+                Review new speech ({unseen})
+              </Button>
+            )}
+            <TranscriptReview
+              turns={raw}
+              offset={entry.transcriptOffset}
+              range={range}
+              update={(next) => {
+                setRange(next);
+                setFailed(false);
+              }}
+              cloud={cloud}
+              disabled={disabled || pending}
+            />
             <p>
               {cloud && template?.fields === 0 && !review
                 ? 'This manual template has no AI instructions. Choose another template for a generated draft.'
@@ -381,17 +496,21 @@ export function VisitNotes({
         {review === undefined ? (
           cloud && template?.fields === 0 ? null : (
             <Button
-              disabled={disabled || pending || stale || !turns.length || (cloud && !template)}
+              disabled={disabled || pending || stale || invalid || (cloud && !template)}
               variant="secondary"
               onClick={() => void prepare()}
             >
               {pending
                 ? 'Preparing draft…'
-                : cloud
-                  ? `Create ${template?.title ?? 'note'} draft`
-                  : shared || personal
-                    ? `Prepare ${template?.title ?? 'SOAP'} worksheet`
-                    : 'Create draft'}
+                : repeat && range
+                  ? cloud
+                    ? 'Regenerate draft'
+                    : 'Prepare revised worksheet'
+                  : cloud
+                    ? `Create ${template?.title ?? 'note'} draft`
+                    : shared || personal
+                      ? `Prepare ${template?.title ?? 'SOAP'} worksheet`
+                      : 'Create draft'}
             </Button>
           )
         ) : (
@@ -409,8 +528,11 @@ export function VisitNotes({
               readOnly={disabled}
               value={review}
               rows={cloud ? 14 : 7}
+              onSelect={(event) => setFocusAt(event.currentTarget.selectionStart)}
+              onClick={(event) => setFocusAt(event.currentTarget.selectionStart)}
               onChange={(e) => setReview(e.target.value)}
             />
+            {evidence && <PassageEvidence draft={evidence} review={review} at={focusAt} />}
             {review.trim().length > remaining && (
               <p role="alert">
                 Shorten the draft to fit your internal notes ({Math.max(remaining, 0)}{' '}
@@ -421,16 +543,47 @@ export function VisitNotes({
               <Button
                 disabled={disabled || !review.trim() || review.trim().length > remaining}
                 onClick={async () => {
-                  setAdded(await append(review.trim()));
+                  if (!(await append(review.trim()))) {
+                    setFailed(true);
+                    return;
+                  }
+                  setNextStart(range ? range.start + range.count : undefined);
+                  setAdded(true);
+                  setRange(undefined);
+                  setRepeat(false);
                   setReview(undefined);
                   setEvidence(undefined);
                 }}
               >
                 Add to internal notes
               </Button>
+              {entry.transcriptOffset !== undefined && (
+                <Button
+                  variant="secondary"
+                  disabled={disabled}
+                  onClick={() => {
+                    setRange(
+                      range ?? {
+                        start: entry.transcriptOffset!,
+                        count: raw.length,
+                        changes: [],
+                      },
+                    );
+                    setRepeat(true);
+                    setReview(undefined);
+                    setEvidence(undefined);
+                    setFailed(false);
+                  }}
+                >
+                  {evidence && draftText(evidence) === review
+                    ? 'Revise transcript'
+                    : 'Discard draft and revise transcript'}
+                </Button>
+              )}
               <Button
                 variant="secondary"
                 onClick={() => {
+                  setRepeat(true);
                   setReview(undefined);
                   setEvidence(undefined);
                 }}

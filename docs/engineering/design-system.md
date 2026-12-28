@@ -32,6 +32,8 @@ Both portals use the warm paper surface, plum actions and display headings. Use 
 
 ## Verification
 
+Check the [transcript review states](http://127.0.0.1:6006/?path=/story/careflow-system--transcript-review). Keep the captured words and clinician correction distinguishable on narrow screens. Exclusion must be reversible and keyboard accessible. Treat a dose mismatch as a request for review. A matching number does not establish clinical correctness.
+
 Review [patient billing](http://127.0.0.1:6006/?path=/story/careflow-system--patient-billing) at phone width. Show visit time, clinician and full amount before confirmation. Label simulation clearly and keep card fields outside CareFlow. In the [Stripe Sandbox story](http://127.0.0.1:6006/?path=/story/careflow-system--stripe-sandbox), distinguish starting checkout from checking an existing attempt. Use one **Pay now** action. Ask for confirmation with the exact AUD amount. Never ask patients to choose a test provider. Distinguish a failed read from an empty list. Test dismissing the dialog with Escape and verify the paid and refunded states have no payment action.
 
 Practice search uses a picker dialog. Keep its search field anchored while suggestions change. Choosing a result updates the calendar and closes the dialog. Escape keeps the current practice. A failed location lookup must leave manual search available.

@@ -7,7 +7,20 @@ import { SETTINGS, type Settings } from '../settings';
 import { SpeechLink, type Speech } from './speech-link';
 
 export type Speaker = 'patient' | 'practitioner' | 'room';
-export type Turn = { speaker: Speaker; text: string; voice?: string };
+export type Turn = {
+  speaker: Speaker;
+  text: string;
+  voice?: string;
+  reviewedRole?: 'patient' | 'practitioner';
+  originalText?: string;
+};
+export function appendFinal(session: Speech, turn: Turn) {
+  session.turns.push(turn);
+  if (session.turns.length > 240) {
+    session.turns.shift();
+    session.transcriptOffset = (session.transcriptOffset ?? 0) + 1;
+  }
+}
 export const statuses = ['starting', 'listening', 'unavailable'] as const;
 export const roomNotices = ['room-local-v1', 'room-oak-astra-v1'] as const;
 export type RoomNotice = (typeof roomNotices)[number];
@@ -80,6 +93,7 @@ export class Scribe implements OnModuleDestroy {
       scribeStatus: session.status,
       ...(clinician
         ? {
+            transcriptOffset: session.transcriptOffset,
             turns: session.turns.slice(),
             partial: Object.entries(session.partial).map(([speaker, text]) => ({
               speaker: speaker as Speaker,
@@ -133,8 +147,8 @@ export class Scribe implements OnModuleDestroy {
             if (this.sessions.get(id) !== session) return;
             if (!active) return halt();
             if (child.connected) child.send('renew');
-            const { status, turns, partial } = session;
-            await this.link?.send(arrival, { status, turns, partial });
+            const { status, turns, partial, transcriptOffset } = session;
+            await this.link?.send(arrival, { status, turns, partial, transcriptOffset });
           } catch {
             halt();
           } finally {
@@ -145,6 +159,7 @@ export class Scribe implements OnModuleDestroy {
           arrival,
           process: child,
           status: 'starting',
+          transcriptOffset: 0,
           timer,
           turns: [],
           partial: {},
@@ -168,8 +183,7 @@ export class Scribe implements OnModuleDestroy {
             return halt();
           if (final) {
             delete session.partial[speaker];
-            if (text) session.turns.push({ speaker, text, ...(voice ? { voice } : {}) });
-            if (session.turns.length > 240) session.turns.shift();
+            if (text) appendFinal(session, { speaker, text, ...(voice ? { voice } : {}) });
           } else session.partial[speaker] = text;
         });
         child.send({

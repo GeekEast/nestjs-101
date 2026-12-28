@@ -9,6 +9,7 @@ import { Client } from 'pg';
 import type { Speaker, Turn, statuses } from './scribe';
 
 export type Speech = {
+  transcriptOffset?: number;
   status: (typeof statuses)[number];
   turns: Turn[];
   partial: Partial<Record<Speaker, string>>;

@@ -68,6 +68,8 @@ Follow [ADR 0040](../decisions/0040-local-speech.md) for synthetic English speec
 
 Require [provider consent](../decisions/0043-template-notes.md) before streaming or drafting externally. Test cross-replica withdrawal during generation. Resolve versioned templates on the server, validate source references and retain explicit clinician review. Never send provider credentials to Preview, Web or a release job.
 
+Keep [transcript corrections](../decisions/0047-transcript-review.md) in the active clinician workspace. Bind edits to final statements and the original arrival. Preserve the microphone and captured text for comparison. Restart an expired review explicitly. Never infer a clinical role from a cluster, carry a correction to another turn or attach original evidence to edited prose.
+
 - For the private Dev experiment, separate the external signalling path from authenticated internal HTTPS room management. Project the public leaf only to the API and keep media credentials out of Git, Terraform, Preview and Web. Follow the [activation and rollback procedure](../runbooks/media.md#livekit-activation). Verify decoded frames and audio energy in both directions before reporting a call as working.
 
 - Keep the [Dev media pool](../decisions/0038-media-pool.md) isolated from business workloads. Require an explicit activation review, one private endpoint per media server and a verified drain before upgrades. Run the [media checks](../runbooks/media.md) when changing either chart, operator wiring or transport policy.

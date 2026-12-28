@@ -4622,6 +4622,16 @@
       "RoomTurn": {
         "type": "object",
         "properties": {
+          "reviewedRole": {
+            "type": "string",
+            "enum": [
+              "patient",
+              "practitioner"
+            ]
+          },
+          "originalText": {
+            "type": "string"
+          },
           "speaker": {
             "type": "string",
             "enum": [
@@ -4667,6 +4677,16 @@
       "TranscriptTurn": {
         "type": "object",
         "properties": {
+          "reviewedRole": {
+            "type": "string",
+            "enum": [
+              "patient",
+              "practitioner"
+            ]
+          },
+          "originalText": {
+            "type": "string"
+          },
           "voice": {
             "type": "string",
             "description": "Temporary voice label within one microphone publication. Not an identity."
@@ -4693,6 +4713,11 @@
           "arrivalId": {
             "type": "string",
             "format": "uuid"
+          },
+          "transcriptOffset": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Number of older final statements outside the available clinician window."
           },
           "roomTurns": {
             "type": "array",
@@ -4886,12 +4911,70 @@
           "notice"
         ]
       },
+      "TurnCorrection": {
+        "type": "object",
+        "properties": {
+          "index": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 239,
+            "description": "Zero-based index within the selected range."
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 1024
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "patient",
+              "practitioner"
+            ]
+          },
+          "exclude": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "index"
+        ]
+      },
+      "TranscriptReview": {
+        "type": "object",
+        "properties": {
+          "start": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Absolute zero-based position of the first selected final in this arrival."
+          },
+          "count": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 240
+          },
+          "changes": {
+            "maxItems": 240,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TurnCorrection"
+            }
+          }
+        },
+        "required": [
+          "start",
+          "count",
+          "changes"
+        ]
+      },
       "DraftRequest": {
         "type": "object",
         "properties": {
           "arrivalId": {
             "type": "string",
             "format": "uuid"
+          },
+          "review": {
+            "$ref": "#/components/schemas/TranscriptReview"
           },
           "templateId": {
             "type": "string",

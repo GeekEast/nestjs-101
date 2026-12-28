@@ -118,6 +118,12 @@ The [counterexamples](../../apps/api/test/evals/vad-cases.ts) add a 120 ms hando
 
 Inspect missing facts, citation failures, prohibited content and groups crossing reference turns separately. Count audio seconds once per actual stream, including both shared replays and every video track. The synthetic pauses and voices cannot establish safety for live use.
 
+## P0-20 findings and release boundary
+
+In the synthetic speech study the grouped 700 ms control passed 5 of 20 original shared-microphone generations. The 1,000 ms and 1,500 ms candidates each passed 15 of 20, 15 of 15 stress cases and 30 of 30 video generations. Semantic grouping passed 10 of 15 stress cases. It missed heel pain on every noisy repetition. All candidates failed the allergy review. The shorter candidate missed the pulse and plan. The longer candidates failed the medication checks. A passing draft does not rule out a cross-turn merge.
+
+These are five generations per frozen transcript. The control was historical. Keep the live boundary unchanged and use [clinician review](../decisions/0047-transcript-review.md) for corrections. Revisit speech tuning with fresh speakers and repeated recognition before relying on any threshold change. The manually reviewed role path has offline request and evidence tests. The earlier model scores do not evaluate that new path.
+
 ## Review a regression
 
 For `wrong-citation`, the symptom is correct but the control cites the audio check. Expect `evidence:subjective`. For `template-missing`, invented medication history is a failure even if the final document renders correctly. Review the transcript, expected field and bad example together. When a gap is confirmed, add an original synthetic case with a failing control before changing the prompt. Never copy real speech or clinical records.
