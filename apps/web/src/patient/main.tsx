@@ -44,3 +44,4 @@ function Patient({
 if (location.pathname === '/')
   createRoot(document.getElementById('root')!).render(<Directory />);
 else mount('patient', Patient, PatientSetup);
+document.documentElement.dataset.previewRehearsal = 'patient-v2';
