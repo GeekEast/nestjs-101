@@ -1,4 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router';
+import { useEffect, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { SessionChanged } from '../booking';
 import { Alert, Button, Dialog, Skeleton } from '@careflow/ui';
 import {
   Bell,
@@ -50,40 +53,24 @@ const visit = new Intl.DateTimeFormat('en-AU', {
 const headers = (member: Session) => ({ 'x-clinic': member.clinic });
 const size = 8;
 
-export function useFeed({ member, checking, recheck }: Props, limit: number, offset: number) {
-  const [feed, setFeed] = useState<Feed>();
-  const [failed, setFailed] = useState(false);
-  const active = useRef<AbortController | undefined>(undefined);
-  const refresh = useCallback(async () => {
-    if (checking) return;
-    active.current?.abort();
-    const request = new AbortController();
-    active.current = request;
-    try {
+export function useFeed({ member, checking }: Props, limit: number, offset: number) {
+  const client = useQueryClient();
+  const { data: feed, isError: failed } = useQuery({
+    queryKey: ['notifications', limit, offset],
+    enabled: !checking,
+    refetchInterval: 15000,
+    queryFn: async ({ signal }) => {
       const { data, response } = await api.GET('/notifications', {
         params: { header: headers(member), query: { limit, offset } },
-        signal: AbortSignal.any([request.signal, AbortSignal.timeout(8000)]),
+        signal: AbortSignal.any([signal, AbortSignal.timeout(8000)]),
       });
-      if (request.signal.aborted) return;
-      if ([401, 403].includes(response.status)) return recheck();
-      if (!data) throw Error();
-      setFeed(data);
-      setFailed(false);
-    } catch {
-      if (!request.signal.aborted) setFailed(true);
-    }
-  }, [checking, member, recheck, limit, offset]);
-  useEffect(() => {
-    setFeed(undefined);
-    void refresh();
-    const timer = setInterval(() => {
-      if (!document.hidden) void refresh();
-    }, 15000);
-    return () => {
-      active.current?.abort();
-      clearInterval(timer);
-    };
-  }, [refresh]);
+      if ([401, 403].includes(response.status)) throw new SessionChanged();
+      if (!response.ok || !data) throw Error('Could not load notifications');
+      return data;
+    },
+  });
+  // Preferences and read receipts also change the header count.
+  const refresh = () => client.invalidateQueries({ queryKey: ['notifications'] });
   return { feed, failed, refresh };
 }
 
@@ -97,15 +84,15 @@ export function NotificationLink({
   current: boolean;
 }) {
   return (
-    <a
+    <Link
       className="patient-bell"
       aria-current={current ? 'page' : undefined}
       aria-label={n ? 'Notifications, ' + n + ' unread' : 'Notifications'}
-      href={'/patient?clinic=' + clinic + '&view=notifications'}
+      to={'/patient?clinic=' + clinic + '&view=notifications'}
     >
       <Bell size={22} aria-hidden />
       {!!n && <b>{n > 99 ? '99+' : n}</b>}
-    </a>
+    </Link>
   );
 }
 

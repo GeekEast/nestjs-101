@@ -55,6 +55,14 @@ Start with [architecture principles](architecture-principles.md), [API design](a
 
 - [Portal sessions](../decisions/0023-portal-sessions.md) use the matching browser client, cookie and notification channel. Test portal sessions together in one profile and prove that signing out of one leaves the others live. Dev fixes the portal by private host. Local and PR routes include [/support](../decisions/0054-support-portal.md) on the same origin. Keep Support reads operational and clinic-scoped. Use existing care commands, version checks and audit for delegated changes.
 
+### Portal navigation
+
+Follow [ADR 0055](../decisions/0055-portal-navigation.md). Use React Router links or navigation inside a portal. Keep ordinary document links at the public directory boundary. ESLint checks portal anchors, hard redirects and manual history writes. Explain any external redirect exception at its call site.
+
+Put shareable destinations in the URL, editing state in the owning component and reusable server reads in the current session's query client. Include every request argument in the query key and pass the cancellation signal to the API client. Invalidate affected reads after successful writes. Keep commands, authorization and booking or payment checks authoritative on the server. Never persist session data or drafts in browser storage.
+
+Exercise slow navigation at desktop and mobile widths, back and forward, direct entry and session changes. See [the browser checks](../runbooks/web-delivery.md#returning-to-a-portal).
+
 ## Video consultations
 
 Keep [personal note templates](../decisions/0045-personal-note-templates.md) clinician-private and clinic-scoped. Use SOAP when there is no saved default. Follow a personal format across edits for the default, but pin a specific revision for manual and AI use during a visit. Resolve the current revision in the API and parse free text before drafting. Treat field requests and writing preferences as untrusted data. Apply missing evidence rules on the server. Rehearse only with fixed synthetic sessions and no provider or chart access. Keep policy and schema keys server-owned. Test stale edits, cross-owner requests, evidence checks and the absence of titles and fixed text from provider requests.

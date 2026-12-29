@@ -1,3 +1,4 @@
+import { useLocation } from 'react-router';
 import { useState, type ReactNode } from 'react';
 import { CalendarDays, CalendarPlus, CreditCard, HeartPulse } from 'lucide-react';
 import type { Session } from './identity';
@@ -29,13 +30,14 @@ export function PatientWorkspace({
   view,
   children,
 }: Props) {
-  const [panel, setPanel] = useState<'visits' | 'book' | undefined>(() =>
+  const route = useLocation();
+  const [initialPanel, setPanel] = useState<'visits' | 'book'>();
+  const panel =
     view === 'visits'
       ? 'visits'
-      : view === 'book' || new URLSearchParams(location.search).has('doctorId')
+      : view === 'book' || new URLSearchParams(route.search).has('doctorId')
         ? 'book'
-        : undefined,
-  );
+        : initialPanel;
   const here = children ? (view === 'history' || view === 'waiting' ? 'visits' : view) : panel;
   const feedOn = !!member.notifications && view !== 'notifications';
   const { feed, refresh, failed } = useFeed(
@@ -69,6 +71,7 @@ export function PatientWorkspace({
       </WorkspaceHeader>
       {children ?? (
         <Appointments
+          key={route.state?.bookingKey ?? route.key}
           patient={member}
           checking={checking}
           recheck={recheck}

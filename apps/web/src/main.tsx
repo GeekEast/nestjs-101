@@ -1,3 +1,4 @@
+import { createBrowserRouter, RouterProvider } from 'react-router';
 import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { operations, type Operation } from '@careflow/api-client';
@@ -137,5 +138,13 @@ if (portal)
       ? 'CareFlow · Clinician workspace'
       : 'CareFlow · Patient portal';
 createRoot(document.getElementById('root')!).render(
-  portal ? <Portal clinician={clinician} support={support} /> : <Directory />,
+  portal ? (
+    <RouterProvider
+      router={createBrowserRouter([
+        { path: route, element: <Portal clinician={clinician} support={support} /> },
+      ])}
+    />
+  ) : (
+    <Directory />
+  ),
 );

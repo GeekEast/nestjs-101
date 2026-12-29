@@ -42,6 +42,8 @@ Show the bell only when the session enables notifications. Only describe reminde
 - The [next appointment](http://127.0.0.1:6006/?path=/story/careflow-system--upcoming-visit) leads with Sydney time, clinician details and the two management actions. Separate new bookings from rescheduling. A clinician row may show an opening from the first page. A missing time in a paged response does not establish that the clinician has no availability.
 - The desktop calendar compares seven days against a shared half-hour axis. The default 9 am to 5 pm window expands to include every returned time. Blank cells have no action. During a Sydney autumn clock change both repeated times have their own labelled rows. On smaller screens keep the date and zone with the time and let the clinician focus on one day.
 
+Keep the brand and account control aligned when moving between wide and narrow pages. Keep the active destination visible during slow reads. Show a neutral [opening state](http://127.0.0.1:6006/?path=/story/careflow-system--portal-opening) until authentication resolves. Session rechecks preserve the navigation frame and reserve the avatar space while concealing protected content. See [ADR 0055](../decisions/0055-portal-navigation.md).
+
 ## Verification
 
 Check the [transcript review states](http://127.0.0.1:6006/?path=/story/careflow-system--transcript-review). Keep the captured words and clinician correction distinguishable on narrow screens. Exclusion must be reversible and keyboard accessible. Treat a dose mismatch as a request for review. A matching number does not establish clinical correctness.

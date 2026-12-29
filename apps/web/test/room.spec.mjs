@@ -746,6 +746,19 @@ test('visit history handles empty pages, older visits and rebooking with the sam
   await expect(page.locator('.chosen-clinician')).toContainText(doctor.name);
 });
 
+test('cancelling portal navigation protects an unsaved chart', async ({ page, context }) => {
+  const state = await mock(context);
+  state.phase = 'in_progress';
+  await page.goto('/clinician?view=waiting');
+  const notes = page.getByLabel('Internal notes');
+  await notes.fill('Unfinished example');
+  page.once('dialog', (dialog) => dialog.dismiss());
+  await page.getByRole('link', { name: 'Visit history', exact: true }).first().click();
+  await expect(notes).toHaveValue('Unfinished example');
+  await expect(page).toHaveURL(/view=waiting/);
+  expect(state.writes).toEqual([]);
+});
+
 test('an expired session clears the active chart and unsaved draft', async ({
   page,
   context,

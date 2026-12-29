@@ -4,17 +4,7 @@ import { ArrowLeft, Check, MapPin } from 'lucide-react';
 import { BookingOptions, fee, SessionChanged, VisitTerms } from '../booking';
 import { PatientList } from './people';
 import { Doctor, Empty, Find, Heading, Person, State, Week } from './shared';
-import {
-  localDay,
-  read,
-  save,
-  stamp,
-  time,
-  useDesk,
-  useRead,
-  type Member,
-  type Task,
-} from './desk';
+import { localDay, save, stamp, time, useDesk, useRead, type Member, type Task } from './desk';
 
 const labels = {
   book: ['Book a visit', 'Confirm booking', 'Visit booked'],
@@ -68,7 +58,7 @@ export function Editor({ task, back, done, busy, setBusy }: Props) {
           ? task.date
           : localDay(),
   );
-  const { data, error } = useRead(read.day, date, choosing);
+  const { data, error } = useRead('day', date, choosing);
   const [slot, selectSlot] = useState(opening?.id ?? '');
   const [preferred, prefer] = useState('');
   const [clinician, setClinician] = useState(opening?.doctorId ?? '');

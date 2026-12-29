@@ -19,7 +19,6 @@ import {
   dateLabel,
   localDay,
   match,
-  read,
   time,
   useDesk,
   useRead,
@@ -43,7 +42,7 @@ function fits(v: Visit, f: Filter) {
 }
 export function Queue({ calendar }: { calendar: () => void }) {
   const today = localDay(),
-    { data, error } = useRead(read.day, today);
+    { data, error } = useRead('day', today);
   const [query, search] = useState(''),
     [alpha, sort] = useState(false),
     [filter, choose] = useState<Filter>('Active');
@@ -275,7 +274,7 @@ function Calendar({
 export function DayBook() {
   const [date, setDate] = useState(localDay()),
     [doctor, choose] = useState('');
-  const { data, error } = useRead(read.day, date);
+  const { data, error } = useRead('day', date);
   return (
     <div className="daybook">
       <Heading title="Day book" sub={dateLabel(date) + ' · Sydney time'}>

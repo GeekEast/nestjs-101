@@ -581,6 +581,15 @@ export const Fields: Story = {
   ),
 };
 
+export const PortalOpening: Story = {
+  render: () => (
+    <main style={{ width: 'min(92%, 28rem)', margin: '12vh auto', display: 'grid', gap: 24 }}>
+      <Brand />
+      <Skeleton label="Checking your session" />
+    </main>
+  ),
+};
+
 export const Feedback: Story = {
   render: () => (
     <Page title="Feedback">

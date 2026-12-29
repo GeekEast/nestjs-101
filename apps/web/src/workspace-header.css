@@ -13,7 +13,7 @@
   align-items: center;
 }
 .workspace-bar {
-  width: var(--page);
+  width: min(1140px, 92%);
   margin-inline: auto;
   min-height: 70px;
   gap: clamp(6px, 1.4vw, 20px);
@@ -109,6 +109,9 @@
   }
 }
 @media (max-width: 800px) {
+  .workspace-bar {
+    width: calc(100% - 28px);
+  }
   .workspace,
   .support {
     --dock: calc(60px + env(safe-area-inset-bottom));
@@ -178,4 +181,32 @@
     font-size: 0.7rem;
     padding-left: 5px;
   }
+}
+.session-opening {
+  width: min(92%, 28rem);
+  margin: 12vh auto;
+  display: grid;
+  gap: 24px;
+}
+.workspace-profile[aria-hidden]::before {
+  content: '';
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--color-tint);
+}
+.session-workspace {
+  display: contents;
+}
+/* Keep the workspace frame and shield portalled dialogs during identity checks. */
+.session-workspace[inert] main,
+body:has(.session-workspace[inert]) > :not(#root) {
+  visibility: hidden;
+}
+.session-progress {
+  position: fixed;
+  inset: 0 0 auto;
+  height: 3px;
+  z-index: 60;
+  background: var(--color-primary);
 }

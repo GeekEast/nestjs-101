@@ -1,3 +1,4 @@
+import { Link } from 'react-router';
 import type { ReactNode, Ref } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import type { Clinic } from './identity';
@@ -5,13 +6,13 @@ import type { Clinic } from './identity';
 export function PatientTools({ clinic, children }: { clinic: Clinic; children?: ReactNode }) {
   return (
     <div className="patient-tools">
-      <a
+      <Link
         className="room-link"
         aria-label="Back to My visits"
-        href={'/patient?clinic=' + clinic + '&view=visits'}
+        to={'/patient?clinic=' + clinic + '&view=visits'}
       >
         <ArrowLeft size={16} aria-hidden /> My visits
-      </a>
+      </Link>
       {children}
     </div>
   );

@@ -18,7 +18,7 @@ import {
   Status,
   Tabs,
 } from './shared';
-import { match, read, stamp, useRead, useDesk, type Member, type Visit } from './desk';
+import { match, stamp, useRead, useDesk, type Member, type Visit } from './desk';
 
 function VisitLine({ v, billing = false }: { v: Visit; billing?: boolean }) {
   const { visit } = useDesk();
@@ -49,7 +49,7 @@ export function PatientList({
   pick: (p: Member) => void;
   active?: string;
 }) {
-  const { data, error } = useRead(read.patients, value, true, 180);
+  const { data, error } = useRead('patients', value, true, 180);
   if (!data) return <State error={error} />;
   return data.length ? (
     <div className="ptrows">
@@ -74,7 +74,7 @@ export function PatientList({
 }
 const patientTabs = ['Visits', 'Messages', 'Billing'] as const;
 function PatientCard({ id }: { id: string }) {
-  const { data, error } = useRead(read.patient, id);
+  const { data, error } = useRead('patient', id);
   const [tab, choose] = useState<(typeof patientTabs)[number]>('Visits');
   if (!data) return <State error={error} />;
   const { patient, visits } = data,
@@ -183,7 +183,7 @@ export function Patients({ initial }: { initial?: Member }) {
 }
 const filters = ['All', 'Review', 'Unpaid', 'Paid', 'Refunded'] as const;
 export function Billing() {
-  const { data, error } = useRead(read.invoices),
+  const { data, error } = useRead('invoices'),
     { visit } = useDesk();
   const [filter, choose] = useState<(typeof filters)[number]>('All'),
     [q, search] = useState('');
@@ -239,7 +239,7 @@ const actions: Record<string, string> = {
   'email.check': 'Email check requested',
 };
 export function Activity() {
-  const { data, error } = useRead(read.activity),
+  const { data, error } = useRead('activity'),
     { patient } = useDesk();
   const [q, search] = useState('');
   const list = data?.filter(

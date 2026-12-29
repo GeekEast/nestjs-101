@@ -14,26 +14,29 @@ export function clinicFromUrl(): Clinic {
   return new URLSearchParams(location.search).get('clinic') === 'south' ? 'south' : 'north';
 }
 
-export function selectClinic(clinic: Clinic) {
-  const view = new URLSearchParams(location.search).get('view');
-  history.replaceState(
-    null,
-    '',
-    location.pathname +
-      '?clinic=' +
-      clinic +
-      (view === 'waiting' ||
-      view === 'history' ||
-      (view === 'templates' && currentPortal === 'clinician') ||
-      ((view === 'book' ||
-        view === 'visits' ||
-        view === 'billing' ||
-        view === 'health' ||
-        view === 'notifications') &&
-        currentPortal === 'patient')
-        ? '&view=' + view
-        : ''),
-  );
+export function clinicPath(clinic: Clinic) {
+  const views = {
+    patient: ['waiting', 'history', 'book', 'visits', 'billing', 'health', 'notifications'],
+    clinician: ['waiting', 'history', 'templates'],
+    support: ['today', 'schedule', 'patients', 'billing', 'activity'],
+  };
+  const query = new URLSearchParams({ clinic });
+  const source = new URLSearchParams(location.search);
+  const view = source.get('view');
+  if (view && views[currentPortal].includes(view)) query.set('view', view);
+  if (clinic === clinicFromUrl()) {
+    const fields =
+      currentPortal === 'patient'
+        ? ['doctorId', 'optionId']
+        : currentPortal === 'clinician'
+          ? ['week']
+          : [];
+    for (const field of fields) {
+      const value = source.get(field);
+      if (value) query.set(field, value);
+    }
+  }
+  return location.pathname + '?' + query.toString();
 }
 
 function options(clinic: Clinic) {
