@@ -88,7 +88,10 @@ export async function restore(clinic: Clinic, signal: AbortSignal): Promise<Acce
     ...request,
     signal: AbortSignal.any([signal, request.signal]),
   });
-  if (response.status === 401)
+  if (
+    response.status === 401 ||
+    (response.ok && data && Date.parse(data.expiresAt) <= Date.now())
+  )
     return {
       state: 'guest',
       oidc: response.headers.get('X-CareFlow-Sign-In') === 'oidc',

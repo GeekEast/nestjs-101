@@ -195,3 +195,7 @@ IAM-009:
   rule: Only an unknown verified patient identity with a valid browser proof can create a new clinic profile. Concurrent enrollment creates at most one patient and never grants staff access.
   source: apps/api/src/db/schema.ts
   anchor: CREATE FUNCTION enroll_patient
+IAM-010:
+  rule: With Google-only patient login enabled, the API pins the Google connection and rejects other patient subjects at callback, enrollment and session restore. Staff keep their existing sign-in.
+  source: apps/api/src/access/oidc.controller.ts
+  anchor: "const googleOnly = portal === 'patient' && options.google;"

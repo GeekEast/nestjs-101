@@ -20,7 +20,7 @@ Start at the [environment directory](../generated/environments.md). It works wit
 
 ## Reusable test accounts
 
-With [hosted login](hosted-login.md) enabled in Dev, choose the intended clinic and **Continue with Auth0** on the corresponding patient or clinician host. Use a provisioned synthetic identity. The password helpers below cannot authenticate a hosted session. Preview keeps its independent credentials.
+With [hosted login](hosted-login.md) enabled in Dev, choose the intended clinic. On the patient host select **Continue with Google** and use a synthetic Google identity. On the clinician host select **Continue with Auth0** and use a provisioned staff identity. The password helpers below cannot authenticate a hosted session. Preview keeps its independent credentials.
 
 For password mode only, choose North clinic. Use `doctor` or `second` on the clinician host. On the patient host register a fictional member once with a unique handle such as `p_river` and keep the test password in your own password manager. Both accounts survive application releases in the same database. Sessions expire separately. Use fresh patient credentials for each preview. Only the synthetic `doctor` may intentionally share a test password across these private labs.
 

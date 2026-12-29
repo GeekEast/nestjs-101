@@ -35,8 +35,7 @@ export function Credentials({
     if (oidc) {
       setBusy(true);
       try {
-        const action = (event.nativeEvent as SubmitEvent).submitter;
-        await startOidc(clinic, action?.getAttribute('value') === 'google');
+        await startOidc(clinic, google);
       } catch {
         show({ form: 'Unable to start sign-in. Try again.' });
         setBusy(false);
@@ -133,13 +132,8 @@ export function Credentials({
               patient profile.
             </p>
           )}
-          {google && (
-            <Button type="submit" value="google" disabled={busy}>
-              Continue with Google
-            </Button>
-          )}
-          <Button type="submit" variant={google ? 'secondary' : 'primary'} disabled={busy}>
-            {busy ? 'Please wait…' : 'Continue with Auth0'}
+          <Button type="submit" disabled={busy}>
+            {busy ? 'Please wait…' : google ? 'Continue with Google' : 'Continue with Auth0'}
           </Button>
         </>
       ) : (
