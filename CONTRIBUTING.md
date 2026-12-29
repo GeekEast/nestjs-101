@@ -23,6 +23,7 @@ For a manual update or recovery from a failed lockfile refresh, follow these ste
 
 | Question | Start here |
 |---|---|
+| What has shipped and what is still proposed? | [Product roadmap](docs/product/roadmap.md) and [decision log](docs/decisions/README.md) |
 | What does a term mean and who owns it? | [Glossary](docs/domain/glossary.md), [ontology](docs/domain/ontology.md) and [contexts](docs/domain/bounded-contexts.md) |
 | What must remain true? | [Business rules and tests](docs/domain/business-rules.md), [events](docs/domain/event-catalog.md) |
 | How should code be structured? | [Team conventions](docs/engineering/conventions.md), [workspace dependencies](docs/generated/workspaces.md) |

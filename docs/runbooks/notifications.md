@@ -1,6 +1,6 @@
 # Appointment notifications
 
-Use a synthetic patient and a local database. Leave the feature disabled in shared Dev. This slice covers P0-23A through F. [Rehearse persistent hosting and Sandbox recovery](durable-workflows.md) separately before any Dev cutover.
+Use a synthetic patient and a local database for P0-23A through F. Keep the disposable Temporal server local to the exercise. Private Dev uses [persistent workflows and Sandbox reconciliation](durable-workflows.md) from P0-23G and H.
 
 ## Run locally
 

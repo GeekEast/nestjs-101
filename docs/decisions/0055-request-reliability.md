@@ -1,6 +1,6 @@
 # Bind appointment retries and hosted sign-in to the original caller
 
-Status · Proposed
+Status · Accepted
 
 ## Context
 

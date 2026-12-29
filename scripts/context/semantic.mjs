@@ -13,6 +13,7 @@ const catalogSource =
 export const eligible = (file) =>
   !generated.test(file) &&
   (file === 'scripts/context.mjs' ||
+    file === 'docs/product/roadmap.md' ||
     source.test(file) ||
     guidance.test(file) ||
     catalogSource.test(file));

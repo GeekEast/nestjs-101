@@ -1,7 +1,13 @@
 import { existsSync, globSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path/posix';
 import { render } from './context/render.mjs';
-import { baseSnapshot, readmeViolations, violations } from './context/policy.mjs';
+import {
+  baseSnapshot,
+  readmeViolations,
+  roadmap,
+  roadmapViolations,
+  violations,
+} from './context/policy.mjs';
 
 const mode = process.argv[2] ?? '--check';
 if (!['--write', '--check', '--policy'].includes(mode))
@@ -20,7 +26,7 @@ function read(file) {
 }
 const outputs = render({ files, read });
 const known = new Set([...files, ...Object.keys(outputs)]);
-const failures = readmeViolations(read('README.md'));
+const failures = [...readmeViolations(read('README.md')), ...roadmapViolations(read(roadmap))];
 if (mode === '--policy')
   failures.push(...violations(baseSnapshot(process.argv[3]), { files, read }));
 for (const file of known) {
