@@ -1,3 +1,4 @@
+import { Link } from 'react-router';
 import { useEffect, useRef, useState } from 'react';
 import { createApiClient, type components } from '@careflow/api-client';
 import { Alert, Badge, Button, Dialog, Skeleton } from '@careflow/ui';
@@ -19,9 +20,9 @@ const visitDate = new Intl.DateTimeFormat('en-AU', {
 
 export function BillingLink() {
   return (
-    <a className="room-link" href={'/patient?clinic=' + clinicFromUrl() + '&view=billing'}>
+    <Link className="room-link" to={'/patient?clinic=' + clinicFromUrl() + '&view=billing'}>
       Billing <ArrowRight size={16} aria-hidden />
-    </a>
+    </Link>
   );
 }
 
@@ -45,7 +46,7 @@ export function Billing({ member, checking, recheck }: Access & { checking: bool
   return (
     <main className="billing">
       {checking ? (
-        <Skeleton label="Checking your session" />
+        <Skeleton label="Loading invoices" />
       ) : (
         <Invoices member={member} recheck={recheck} />
       )}
@@ -129,6 +130,7 @@ function Invoices({ member, recheck }: Access) {
         data?.status === 'open' &&
         data.url?.startsWith('https://checkout.stripe.com/')
       ) {
+        // eslint-disable-next-line careflow/portal-navigation -- Hosted Stripe Checkout leaves this portal.
         window.location.assign(data.url);
         return;
       }

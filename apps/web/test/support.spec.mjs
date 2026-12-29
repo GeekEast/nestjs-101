@@ -85,9 +85,19 @@ test('Support keeps the clinic and heading in place across workspace layouts', a
     }
     expect(width <= 800 ? bar.y + bar.height : bar.y).toBeCloseTo(width <= 800 ? 844 : 0, 0);
     let top;
-    for (const name of ['Today', 'Schedule', 'Patients', 'Billing', 'Activity']) {
-      await nav.getByRole('button', { name, exact: true }).click();
-      const title = await page.getByRole('heading', { level: 1 }).boundingBox();
+    for (const [name, heading] of [
+      ['Today', 'Today’s queue'],
+      ['Schedule', 'Day book'],
+      ['Patients', 'Patients'],
+      ['Billing', 'Billing'],
+      ['Activity', 'Activity'],
+    ]) {
+      const tab = nav.getByRole('button', { name, exact: true });
+      await tab.click();
+      await expect(tab).toHaveAttribute('aria-current', 'page');
+      const destination = page.getByRole('heading', { level: 1 });
+      await expect(destination).toHaveText(heading);
+      const title = await destination.boundingBox();
       top ??= title.y;
       expect(title.y, name + ' at ' + width).toBeCloseTo(top, 0);
       expect(title.height).toBeLessThan(54);

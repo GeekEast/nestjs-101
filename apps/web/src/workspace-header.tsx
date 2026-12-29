@@ -1,3 +1,4 @@
+import { Link } from 'react-router';
 import type { ReactNode } from 'react';
 import { Brand, Button, Dialog } from '@careflow/ui';
 import { LogOut, type LucideIcon } from 'lucide-react';
@@ -40,7 +41,9 @@ export function WorkspaceHeader({ member, checking, busy, signOut, children }: P
         <Brand />
         <span className="workspace-clinic">{clinics[member.clinic]}</span>
         {children}
-        {!checking && (
+        {checking ? (
+          <span className="workspace-profile" aria-hidden />
+        ) : (
           <Dialog
             title={title}
             description={clinics[member.clinic]}
@@ -89,10 +92,10 @@ export function WorkspaceLink({
   short: string;
 }) {
   return (
-    <a href={href} aria-label={title} aria-current={current ? 'page' : undefined}>
+    <Link to={href} aria-label={title} aria-current={current ? 'page' : undefined}>
       <Icon size={20} aria-hidden />
       <span>{title}</span>
       <span>{short}</span>
-    </a>
+    </Link>
   );
 }

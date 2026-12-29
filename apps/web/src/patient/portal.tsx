@@ -1,3 +1,5 @@
+import { useLocation, useNavigate } from 'react-router';
+import { SessionProvider } from '../session-provider';
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Badge, Brand, Button, Card, Skeleton } from '@careflow/ui';
 import { WorkspaceHeader, WorkspaceLink } from '../workspace-header';
@@ -16,10 +18,9 @@ import { Billing } from './billing';
 import { Credentials } from './credentials';
 import {
   currentPortal,
-  clinicFromUrl,
   logout,
   restore,
-  selectClinic,
+  clinicPath,
   type Access,
   type Clinic,
 } from './identity';
@@ -38,13 +39,22 @@ const clinicianLinks = [
   ['templates', 'Note templates', 'Templates', NotebookText],
 ] as const;
 
-export function Portal({
+type PortalProps = { clinician: boolean; support: boolean };
+
+export function Portal(props: PortalProps) {
+  const { search } = useLocation();
+  const params = new URLSearchParams(search);
+  const clinic = params.get('clinic') === 'south' ? 'south' : 'north';
+  return <ClinicPortal key={clinic} {...props} clinic={clinic} view={params.get('view')} />;
+}
+
+function ClinicPortal({
   clinician,
-  support = false,
-}: {
-  clinician: boolean;
-  support?: boolean;
-}) {
+  support,
+  clinic,
+  view,
+}: PortalProps & { clinic: Clinic; view: string | null }) {
+  const navigate = useNavigate();
   const [access, setAccess] = useState<Access>({ state: 'checking' });
   const [checking, setChecking] = useState(false);
   const [ending, setEnding] = useState(false);
@@ -52,22 +62,29 @@ export function Portal({
   const pending = useRef<AbortController | null>(null);
   const channel = useRef<BroadcastChannel | null>(null);
 
-  const check = useCallback(async (notice?: string) => {
-    pending.current?.abort();
-    const ctrl = new AbortController();
-    pending.current = ctrl;
-    setChecking(true);
-    setAccess((prior) => ('session' in prior ? prior : { state: 'checking' }));
-    setFailed(false);
-    try {
-      const next = await restore(clinicFromUrl(), ctrl.signal);
-      if (!ctrl.signal.aborted) setAccess(next.state === 'guest' ? { ...next, notice } : next);
-    } catch {
-      if (!ctrl.signal.aborted) setAccess({ state: 'unavailable' });
-    } finally {
-      if (!ctrl.signal.aborted) setChecking(false);
-    }
-  }, []);
+  const check = useCallback(
+    async (notice?: string) => {
+      pending.current?.abort();
+      const ctrl = new AbortController();
+      pending.current = ctrl;
+      setChecking(true);
+      setAccess((prior) => ('session' in prior ? prior : { state: 'checking' }));
+      setFailed(false);
+      try {
+        const next = await restore(clinic, ctrl.signal);
+        if (!ctrl.signal.aborted)
+          setAccess(next.state === 'guest' ? { ...next, notice } : next);
+      } catch {
+        if (!ctrl.signal.aborted) setAccess({ state: 'unavailable' });
+      } finally {
+        if (pending.current === ctrl) {
+          pending.current = null;
+          setChecking(false);
+        }
+      }
+    },
+    [clinic],
+  );
 
   useEffect(() => {
     void check();
@@ -76,11 +93,12 @@ export function Portal({
       channel.current.onmessage = () => void check('Your session changed in another tab.');
     }
     const onShow = (event: PageTransitionEvent) => {
-      if (event.persisted) void check();
+      if (event.persisted && !pending.current) void check();
     };
     window.addEventListener('pageshow', onShow);
     return () => {
       pending.current?.abort();
+      pending.current = null;
       channel.current?.close();
       window.removeEventListener('pageshow', onShow);
     };
@@ -89,7 +107,7 @@ export function Portal({
   useEffect(() => {
     if (!('session' in access) || ending || failed) return;
     const recheck = () => {
-      if (document.visibilityState === 'visible')
+      if (document.visibilityState === 'visible' && !pending.current)
         void check('Your session has ended. Sign in again.');
     };
     const ms = Date.parse(access.session.expiresAt) - Date.now();
@@ -111,10 +129,11 @@ export function Portal({
     };
   }, [access, check, ending, failed]);
 
-  function signedIn(clinic: Clinic) {
-    selectClinic(clinic);
+  function signedIn(selected: Clinic) {
+    void navigate(clinicPath(selected), { replace: true });
     channel.current?.postMessage('changed');
-    void check('Sign-in could not be confirmed. Check that cookies are enabled.');
+    if (clinic === selected)
+      void check('Sign-in could not be confirmed. Check that cookies are enabled.');
   }
 
   async function signOut() {
@@ -123,7 +142,7 @@ export function Portal({
     setChecking(false);
     pending.current?.abort();
     try {
-      if (!(await logout(clinicFromUrl()))) throw Error('Sign-out not confirmed');
+      if (!(await logout(clinic))) throw Error('Sign-out not confirmed');
       setFailed(false);
       setAccess({ state: 'guest', notice: 'You have signed out.' });
       void check('You have signed out.');
@@ -143,20 +162,27 @@ export function Portal({
   const account = useCallback(() => {
     void check('Your session has ended. Sign in again.');
   }, [check]);
-  if (support && session && access.state === 'support')
+  function workspace(content: React.ReactNode) {
     return (
+      <SessionProvider key={actor} checking={checking} recheck={account}>
+        {content}
+      </SessionProvider>
+    );
+  }
+  if (access.state === 'checking')
+    return (
+      <main className="session-opening">
+        <Brand />
+        <Skeleton label="Checking your session" />
+      </main>
+    );
+  if (support && session && access.state === 'support')
+    return workspace(
       <Suspense fallback={<Skeleton label="Opening support portal" />}>
-        <Support
-          key={actor}
-          member={session}
-          checking={checking}
-          recheck={account}
-          signOut={signOut}
-        />
-      </Suspense>
+        <Support member={session} checking={checking} recheck={account} signOut={signOut} />
+      </Suspense>,
     );
 
-  const view = new URLSearchParams(location.search).get('view');
   const footer = (
     <footer>
       <span>
@@ -181,9 +207,8 @@ export function Portal({
                 ? Billing
                 : undefined;
   if (patient) {
-    return (
+    return workspace(
       <PatientWorkspace
-        key={actor}
         member={patient}
         view={view}
         checking={checking}
@@ -191,13 +216,13 @@ export function Portal({
         signOut={signOut}
       >
         {Page && <Page member={patient} checking={checking} recheck={account} />}
-      </PatientWorkspace>
+      </PatientWorkspace>,
     );
   }
   if (practitioner) {
     const root = '/clinician?clinic=' + practitioner.clinic;
-    return (
-      <div className={Page ? 'portal workspace' : 'portal workspace staff'} key={actor}>
+    return workspace(
+      <div className={Page ? 'portal workspace' : 'portal workspace staff'}>
         <WorkspaceHeader member={practitioner} checking={checking} signOut={signOut}>
           <nav className="workspace-nav" aria-label="Clinician portal">
             {clinicianLinks.map(([id, title, short, Icon]) => (
@@ -222,7 +247,7 @@ export function Portal({
           />
         )}
         {footer}
-      </div>
+      </div>,
     );
   }
   return (
@@ -255,9 +280,7 @@ export function Portal({
           <Hills />
         </div>
         <Card className="identity-card">
-          {access.state === 'checking' ? (
-            <Skeleton label="Checking your session" />
-          ) : access.state === 'unavailable' ? (
+          {access.state === 'unavailable' ? (
             <>
               <h1 className="cf-heading">Clinic unavailable</h1>
               <Alert tone="danger">
@@ -287,8 +310,9 @@ export function Portal({
                   <p>Your session belongs to a different clinic. Switch clinics or sign out.</p>
                   <Button
                     onClick={() => {
-                      selectClinic(clinicFromUrl() === 'north' ? 'south' : 'north');
-                      void check();
+                      void navigate(clinicPath(clinic === 'north' ? 'south' : 'north'), {
+                        replace: true,
+                      });
                     }}
                   >
                     Switch clinic

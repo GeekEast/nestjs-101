@@ -1,3 +1,4 @@
+import { useBlocker, useBeforeUnload } from 'react-router';
 import { useEffect, useRef, useState } from 'react';
 import { createApiClient, type components } from '@careflow/api-client';
 import { Alert, Badge, Button, Dialog, Skeleton } from '@careflow/ui';
@@ -567,13 +568,13 @@ export function WaitingRoom({
     (draft.saved.notes !== draft.notes ||
       draft.saved.summary !== draft.summary ||
       draft.saved.followUp !== draft.followUp);
+  useBlocker(
+    () => busy || (!!dirty && !window.confirm('Leave this visit and discard unsaved notes?')),
+  );
+  useBeforeUnload((event) => {
+    if (dirty || busy) event.preventDefault();
+  });
   const saved = !!draft?.notes.trim() && !dirty;
-  if (checking && !active?.video && !active?.roomMic && active?.phase !== 'in_progress')
-    return (
-      <main className="consultation-room">
-        <Skeleton label="Checking your session" />
-      </main>
-    );
   function leave(entry: Entry) {
     return (
       <Dialog

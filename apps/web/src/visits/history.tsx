@@ -1,3 +1,6 @@
+import { useQuery } from '@tanstack/react-query';
+import { SessionChanged } from '../booking';
+import { Link } from 'react-router';
 import { VisitTerms } from '../booking';
 import { useEffect, useRef, useState } from 'react';
 import { PatientHeading, PatientTools } from '../patient/patient-heading';
@@ -21,12 +24,12 @@ const size = 8;
 
 export function HistoryLink() {
   return (
-    <a
+    <Link
       className="room-link"
-      href={location.pathname + '?clinic=' + clinicFromUrl() + '&view=history'}
+      to={location.pathname + '?clinic=' + clinicFromUrl() + '&view=history'}
     >
       Visit history <ArrowRight size={16} aria-hidden />
-    </a>
+    </Link>
   );
 }
 
@@ -109,9 +112,9 @@ function VisitDetail({ row, member, recheck }: Access & { row: RecordRow }) {
         </details>
       )}
       {patient ? (
-        <a
+        <Link
           className="room-link"
-          href={
+          to={
             '/patient?clinic=' +
             member.clinic +
             '&doctorId=' +
@@ -121,7 +124,7 @@ function VisitDetail({ row, member, recheck }: Access & { row: RecordRow }) {
           }
         >
           Book again with {row.name} <ArrowRight size={16} aria-hidden />
-        </a>
+        </Link>
       ) : (
         <div className="visit-text internal-text">
           <h3>Internal notes</h3>
@@ -133,75 +136,58 @@ function VisitDetail({ row, member, recheck }: Access & { row: RecordRow }) {
 }
 
 export function useRecentVisits(
-  { member, checking, recheck }: Access & { checking: boolean },
+  { member, checking }: Access & { checking: boolean },
   page = 0,
 ) {
-  const [result, setResult] = useState<{ owner: Session; rows: RecordRow[] }>();
-
-  const [retry, setRetry] = useState(0);
-  const [error, setError] = useState(false);
-  const rows = result?.owner === member ? result.rows : undefined;
-  const patient = member.role === 'patient';
-  useEffect(() => {
-    if (checking) return;
-    const ctrl = new AbortController();
-    api
-      .GET('/visits', {
+  const {
+    data: rows,
+    isError: error,
+    refetch,
+  } = useQuery({
+    queryKey: ['visits', page],
+    enabled: !checking,
+    queryFn: async ({ signal }) => {
+      const { response, data } = await api.GET('/visits', {
         params: {
           header: { 'x-clinic': member.clinic },
           query: { limit: size + 1, offset: page * size },
         },
-        signal: AbortSignal.any([ctrl.signal, AbortSignal.timeout(10000)]),
-      })
-      .then(({ response, data }) => {
-        if (ctrl.signal.aborted) return;
-        if ([401, 403].includes(response.status)) return recheck();
-        if (
-          !response.ok ||
-          !Array.isArray(data) ||
-          data.some(
-            (row) =>
-              row.status !== 'completed' ||
-              !row.name ||
-              !row.id ||
-              !row.doctorId ||
-              !Number.isFinite(Date.parse(row.completedAt)) ||
-              !Number.isFinite(Date.parse(row.startsAt)) ||
-              (!patient && row.doctorId !== member.id),
-          )
-        )
-          throw Error('Unexpected visit list');
-        setResult({ owner: member, rows: data });
-        setError(false);
-      })
-      .catch(() => {
-        if (!ctrl.signal.aborted) setError(true);
+        signal: AbortSignal.any([signal, AbortSignal.timeout(10000)]),
       });
-    return () => ctrl.abort();
-  }, [checking, member, patient, page, retry, recheck]);
-  return { rows, error, setError, setRetry, setResult };
+      if ([401, 403].includes(response.status)) throw new SessionChanged();
+      if (
+        !response.ok ||
+        !Array.isArray(data) ||
+        data.some(
+          (row) =>
+            row.status !== 'completed' ||
+            !row.name ||
+            !row.id ||
+            !row.doctorId ||
+            !Number.isFinite(Date.parse(row.completedAt)) ||
+            !Number.isFinite(Date.parse(row.startsAt)) ||
+            (member.role !== 'patient' && row.doctorId !== member.id),
+        )
+      )
+        throw Error('Unexpected visit list');
+      return data;
+    },
+  });
+  return { rows, error, refetch };
 }
+
 export function VisitHistory({ member, checking, recheck }: Access & { checking: boolean }) {
   const title = useRef<HTMLHeadingElement>(null);
   const [page, setPage] = useState(0);
   const [selected, setSelected] = useState<string>();
   const patient = member.role === 'patient';
-  const { rows, error, setError, setRetry, setResult } = useRecentVisits(
-    { member, checking, recheck },
-    page,
-  );
+  const { rows, error, refetch } = useRecentVisits({ member, checking, recheck }, page);
   function changePage(next: number) {
     setSelected(undefined);
-    setResult(undefined);
     setPage(next);
     title.current?.focus();
   }
-  if (checking)
-    return (
-      <main className="visit-history">
-        <Skeleton label="Checking your session" />
-      </main>
-    );
+
   return (
     <main className="visit-history">
       {patient ? (
@@ -224,14 +210,7 @@ export function VisitHistory({ member, checking, recheck }: Access & { checking:
       {error ? (
         <>
           <Alert tone="danger">We could not load your visit history.</Alert>
-          <Button
-            onClick={() => {
-              setError(false);
-              setRetry((n) => n + 1);
-            }}
-          >
-            Try again
-          </Button>
+          <Button onClick={() => void refetch()}>Try again</Button>
         </>
       ) : !rows ? (
         <Skeleton label="Loading visits" />

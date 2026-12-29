@@ -1,3 +1,4 @@
+import { Link, useLocation, useNavigate } from 'react-router';
 import { useEffect, useRef, useState } from 'react';
 import { Alert, Button, Card, Dialog, Skeleton } from '@careflow/ui';
 import {
@@ -110,10 +111,12 @@ export function Appointments({
   checking: boolean;
   recheck: () => void;
 }) {
+  const navigate = useNavigate();
+  const route = useLocation();
   const [filter, setFilter] = useState<Filter>(() => {
-    const id = new URLSearchParams(location.search).get('doctorId') ?? '';
+    const id = new URLSearchParams(route.search).get('doctorId') ?? '';
     return {
-      optionId: new URLSearchParams(location.search).get('optionId') ?? undefined,
+      optionId: new URLSearchParams(route.search).get('optionId') ?? undefined,
       doctorId: /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id) ? id : '',
       offset: 0,
     };
@@ -137,7 +140,10 @@ export function Appointments({
     url.searchParams.delete('optionId');
     url.searchParams.set('view', next);
     url.hash = '';
-    history.replaceState(history.state, '', url);
+    void navigate(url.pathname + url.search, {
+      replace: true,
+      state: { bookingKey: route.state?.bookingKey ?? route.key },
+    });
     setPanel(next);
   }
 
@@ -343,7 +349,7 @@ export function Appointments({
       );
       if (!active.current) return;
       if (response.ok) {
-        location.assign(roomUrl());
+        void navigate(roomUrl());
         return;
       }
       if ([401, 403].includes(response.status)) {
@@ -425,12 +431,6 @@ export function Appointments({
     status.current?.scrollIntoView({ block: 'start' });
   }
 
-  if (checking)
-    return (
-      <main className="patient-schedule">
-        <Skeleton label="Checking your session" />
-      </main>
-    );
   const name = (item: Slot | Visit) => data?.directory.get(item.doctorId)?.name;
   const occupied = new Set(data?.visits.map((v) => Date.parse(v.startsAt)));
   const available =
@@ -463,9 +463,9 @@ export function Appointments({
             View my visits <ArrowRight size={18} aria-hidden />
           </Button>
           {patient.notifications && (
-            <a href={root + '&view=notifications'} className="room-link">
+            <Link to={root + '&view=notifications'} className="room-link">
               <Bell size={17} aria-hidden /> View notifications
-            </a>
+            </Link>
           )}
         </div>
       </main>
@@ -560,9 +560,9 @@ export function Appointments({
                   <h2 id="visits-title" className="cf-heading">
                     {next ? 'Next appointment' : 'My appointments'}
                   </h2>
-                  <a className="room-link" href={roomUrl()}>
+                  <Link className="room-link" to={roomUrl()}>
                     Waiting room <ArrowRight size={16} aria-hidden />
-                  </a>
+                  </Link>
                 </div>
                 {!data.visits.length && <p>No scheduled appointments.</p>}
                 {data.visits.map((visit) => {
@@ -665,9 +665,9 @@ export function Appointments({
                           {r.terms ? ' · ' + titles[r.terms.mode] : ''}
                         </div>
                       </div>
-                      <a
+                      <Link
                         className="room-link"
-                        href={
+                        to={
                           root +
                           '&view=book&doctorId=' +
                           encodeURIComponent(r.doctorId) +
@@ -675,7 +675,7 @@ export function Appointments({
                         }
                       >
                         Book again<span className="sr-only"> with {r.name}</span>
-                      </a>
+                      </Link>
                     </div>
                   ))
                 )}
@@ -693,14 +693,14 @@ export function Appointments({
                           ? 'Reminders are on for 24 hours and 15 minutes before a visit.'
                           : 'Reminders are off. Booking changes still appear in Notifications.'}
                     </p>
-                    <a href={root + '&view=notifications'} className="room-link">
+                    <Link to={root + '&view=notifications'} className="room-link">
                       <Bell aria-hidden size={17} /> Notifications and settings
-                    </a>
+                    </Link>
                   </>
                 )}
-                <a className="book-more" href={root + '&view=book'}>
+                <Link className="book-more" to={root + '&view=book'}>
                   Book another visit <ArrowRight size={18} aria-hidden />
-                </a>
+                </Link>
               </aside>
             </div>
           ) : (
@@ -990,7 +990,7 @@ export function Appointments({
                   </Button>
                 ) : (
                   <Dialog
-                    open={reviewing && !!choice}
+                    open={!checking && reviewing && !!choice}
                     onOpenChange={setReviewing}
                     trigger={
                       <Button ref={reviewButton} disabled={!choice || saving || loading}>

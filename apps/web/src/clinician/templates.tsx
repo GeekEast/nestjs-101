@@ -486,12 +486,6 @@ export function Templates({
       setBusy(false);
     }
   };
-  if (checking)
-    return (
-      <main className="note-library">
-        <Skeleton label="Checking your session" />
-      </main>
-    );
   return (
     <main className="note-library">
       {editor && (

@@ -4,6 +4,8 @@ CareFlow is an online-first clinic with video and in-person consultations. A pat
 
 **Implemented** means the linked change landed for the stated lab scope. Track Preview acceptance, Dev verification and user sign-off separately in the [feature PR](../engineering/conventions.md#product-feature-acceptance). **Deferred** records a paused outcome. **Proposed** items await a product decision. Use **In progress** once work starts.
 
+[Portal navigation](../decisions/0056-portal-navigation.md) keeps the verified workspace in place across Patient, Clinician and Support sections on desktop and mobile. [#199](https://github.com/GeekEast/nestjs-101/pull/199)
+
 ## P0 · From booking to payment
 
 | ID | Capability | Status | Scope and evidence |

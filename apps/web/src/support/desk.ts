@@ -1,3 +1,4 @@
+import { useQuery } from '@tanstack/react-query';
 import { createApiClient, type components } from '@careflow/api-client';
 import { createContext, useContext, useEffect, useState } from 'react';
 import type { Clinic, Session } from '../patient/identity';
@@ -22,7 +23,6 @@ export interface Context {
   patient: (p: Member) => void;
   visit: (v: Visit) => void;
   refresh: () => void;
-  revision: number;
 }
 export const SupportContext = createContext<Context | null>(null);
 export const useDesk = () => useContext(SupportContext)!;
@@ -30,9 +30,8 @@ const api = createApiClient('support');
 function params(clinic: Clinic) {
   return { header: { 'x-clinic': clinic, 'x-careflow-portal': 'support' as const } };
 }
-type Read<T> = { response: Response; data?: T };
 const timeout = (s: AbortSignal) => AbortSignal.any([s, AbortSignal.timeout(12000)]);
-export const read = {
+const read = {
   day: (c: Clinic, date: string, s: AbortSignal) =>
     api.GET('/support/day', { params: { ...params(c), query: { date } }, signal: timeout(s) }),
   patients: (c: Clinic, text: string, s: AbortSignal) =>
@@ -51,37 +50,38 @@ export const read = {
   activity: (c: Clinic, _: string, s: AbortSignal) =>
     api.GET('/support/activity', { params: params(c), signal: timeout(s) }),
 };
-export function useRead<T>(
-  run: (clinic: Clinic, value: string, signal: AbortSignal) => Promise<Read<T>>,
+type Result<K extends keyof typeof read> = NonNullable<
+  Awaited<ReturnType<(typeof read)[K]>>['data']
+>;
+export function useRead<K extends keyof typeof read>(
+  name: K,
   value = '',
   enabled = true,
   delay = 0,
-): { data?: T; error?: boolean } {
-  const { member, recheck, revision } = useDesk();
-  const [state, set] = useState<{ key: string; data?: T; error?: boolean }>();
-  const key = JSON.stringify([value, revision]);
+) {
+  const { member, checking } = useDesk();
+  const [settled, setSettled] = useState<string>();
   useEffect(() => {
-    if (!enabled) return;
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => {
-      void run(member.clinic, value, ctrl.signal)
-        .then(({ data, response }) => {
-          if (ctrl.signal.aborted) return;
-          if (response.status === 401 || response.status === 403) return recheck();
-          if (!response.ok || !data) throw Error();
-          set({ key, data });
-        })
-        .catch(() => {
-          if (!ctrl.signal.aborted) set({ key, error: true });
-        });
-    }, delay);
-    return () => {
-      clearTimeout(timer);
-      ctrl.abort();
-    };
-  }, [key, value, member.clinic, recheck, enabled, delay, run]);
-  return enabled && state?.key === key ? state : {};
+    if (!delay || !enabled) return;
+    const timer = setTimeout(() => setSettled(value), delay);
+    return () => clearTimeout(timer);
+  }, [delay, value, enabled]);
+  const ready = enabled && (!delay || settled === value);
+  const { data, isError } = useQuery({
+    queryKey: ['support', name, value],
+    enabled: ready && !checking,
+    // Never retain a patient search or detail once the last reader leaves.
+    gcTime: name === 'patient' || name === 'patients' ? 0 : 60000,
+    queryFn: async ({ signal }) => {
+      const { response, data } = await read[name](member.clinic, value, signal);
+      if ([401, 403].includes(response.status)) throw new SessionChanged();
+      if (!response.ok || !data) throw Error('Could not load clinic information');
+      return data as Result<K>;
+    },
+  });
+  return { data: ready && !isError ? data : undefined, error: ready && isError };
 }
+
 export async function save(
   c: Clinic,
   task: Task,

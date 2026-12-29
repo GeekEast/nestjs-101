@@ -1,4 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import {
+  useNavigate,
+  useSearchParams,
+  useBlocker,
+  useNavigationType,
+  useLocation,
+} from 'react-router';
+import { useEffect, useLayoutEffect, useState } from 'react';
 import { Alert, Button } from '@careflow/ui';
 import {
   ArrowLeft,
@@ -40,21 +48,36 @@ type Props = {
   signOut: () => Promise<void>;
 };
 export default function Support({ member, checking, recheck, signOut }: Props) {
-  const [page, show] = useState<Page>('Today');
+  const [params] = useSearchParams();
+  const go = useNavigate();
+  const page =
+    (Object.keys(sections) as Page[]).find(
+      (name) => name.toLowerCase() === params.get('view'),
+    ) ?? 'Today';
   const [person, pick] = useState<Member>();
   const [visit, inspect] = useState<Visit>();
   const [task, start] = useState<Task>();
   const [busy, setBusy] = useState(false);
+  useBlocker(busy);
   const [notice, announce] = useState('');
-  const [revision, bump] = useState(0);
-  const refresh = () => bump((i) => i + 1);
+  const client = useQueryClient();
+  const refresh = () => void client.invalidateQueries({ queryKey: ['support'] });
   useEffect(() => {
     if (page !== 'Today' || task || visit || checking) return;
     const tick = setInterval(() => {
-      if (document.visibilityState === 'visible') bump((i) => i + 1);
+      if (document.visibilityState === 'visible') refresh();
     }, 60000);
     return () => clearInterval(tick);
   }, [page, task, visit, checking]);
+  const navigation = useNavigationType();
+  const { key } = useLocation();
+  useLayoutEffect(() => {
+    if (navigation !== 'POP') return;
+    start(undefined);
+    inspect(undefined);
+    pick(undefined);
+    announce('');
+  }, [key, navigation]);
   function top() {
     window.scrollTo(0, 0);
   }
@@ -63,7 +86,12 @@ export default function Support({ member, checking, recheck, signOut }: Props) {
     start(undefined);
     inspect(undefined);
     pick(p);
-    show(next);
+    if (next !== page)
+      void go(
+        '/support?clinic=' +
+          member.clinic +
+          (next === 'Today' ? '' : '&view=' + next.toLowerCase()),
+      );
     announce('');
     top();
   }
@@ -74,7 +102,6 @@ export default function Support({ member, checking, recheck, signOut }: Props) {
         checking,
         recheck,
         refresh,
-        revision,
         patient: (p) => navigate('Patients', p),
         visit: (v) => {
           inspect(v);
