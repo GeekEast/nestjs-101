@@ -20,7 +20,15 @@ import {
 } from '@nestjs/swagger';
 import { randomUUID } from 'node:crypto';
 import { DataSource } from 'typeorm';
-import { Current, encode, Needs, Public, Roles, Site } from './access/access';
+import {
+  Current,
+  encode,
+  LocalRegistration,
+  Needs,
+  Public,
+  Roles,
+  Site,
+} from './access/access';
 import type { Clinic } from '@careflow/contracts';
 import { Actor, RuleViolation } from './appointments/domain';
 import { Member, Slot, Visit } from './db/schema';
@@ -207,6 +215,7 @@ export class DirectoryController {
   @ApiCreatedResponse({ type: RegisteredPatient })
   @ApiConflictResponse({ description: 'Handle already registered at this clinic.' })
   @Public()
+  @LocalRegistration()
   @Post('patients')
   patient(@Site() clinic: Clinic, @Body() input: PatientInput) {
     return this.directory.register(clinic, input);

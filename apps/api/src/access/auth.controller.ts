@@ -25,6 +25,8 @@ import { IsString, Length } from 'class-validator';
 import { Request, Response } from 'express';
 import {
   Public,
+  digest,
+  sid,
   Identity,
   Site,
   portalAllows,
@@ -98,12 +100,17 @@ export class AuthController {
     @Res({ passthrough: true }) res: Response,
   ) {
     const actor = await this.login(req, clinic, body);
-    res.cookie(sessionName(req, this.config), await this.identity.session(actor), {
-      secure: this.config.lab === 'cloud',
-      httpOnly: true,
-      sameSite: 'strict',
-      maxAge: 900000,
-    });
+    const previous = sid(req, this.config);
+    res.cookie(
+      sessionName(req, this.config),
+      await this.identity.session(actor, previous && digest(previous)),
+      {
+        secure: this.config.lab === 'cloud',
+        httpOnly: true,
+        sameSite: 'strict',
+        maxAge: 900000,
+      },
+    );
     return actor;
   }
   @Delete('session')

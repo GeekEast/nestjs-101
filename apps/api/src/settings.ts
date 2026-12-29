@@ -129,6 +129,7 @@ export function settings(
       ? env.SCRIBE_MODEL_DIR
       : undefined;
   return {
+    oidc: oidcSettings(env, lab),
     lab,
     port,
     secure,
@@ -167,3 +168,34 @@ export function settings(
   };
 }
 export type Settings = ReturnType<typeof settings>;
+export function oidcSettings(env: NodeJS.ProcessEnv, lab: Lab) {
+  const issuer = env.CAREFLOW_OIDC_ISSUER;
+  const client = env.CAREFLOW_OIDC_CLIENT_ID,
+    secret = env.CAREFLOW_OIDC_CLIENT_SECRET;
+  const origin = env.CAREFLOW_OIDC_ORIGIN;
+  if ([issuer, client, secret, origin].every((v) => v === undefined)) return;
+  if (
+    !issuer ||
+    !client ||
+    !secret ||
+    !origin ||
+    env.PREVIEW_ROLE ||
+    env.PREVIEW_HOST ||
+    !['care', 'cloud'].includes(lab)
+  )
+    throw Error('Invalid OIDC configuration');
+  const local = lab === 'care';
+  const loopback = (v: string) => /^http:\/\/127\.0\.0\.1:[1-9]\d{0,4}$/.test(v);
+  if (
+    !(local && loopback(issuer.slice(0, -1)) && issuer.endsWith('/')) &&
+    !/^https:\/\/[a-z0-9-]+(?:\.[a-z0-9-]+)?\.auth0\.com\/$/.test(issuer)
+  )
+    throw Error('Invalid OIDC issuer');
+  if (
+    local
+      ? !loopback(origin)
+      : !/^https:\/\/careflow-dev-web\.[a-z0-9-]+\.ts\.net$/.test(origin)
+  )
+    throw Error('Invalid OIDC origin');
+  return { issuer, client, secret, origin };
+}

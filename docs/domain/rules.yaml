@@ -8,7 +8,7 @@ SCH-002:
   source: apps/api/src/db/schema.ts
   anchor: CREATE UNIQUE INDEX one_per_patient
 SCH-003:
-  rule: Cancelling a scheduled appointment frees the slot. A second cancellation fails.
+  rule: Cancelling a scheduled appointment frees the slot. A distinct second cancellation fails.
   source: apps/api/src/db/schema.ts
   anchor: CREATE UNIQUE INDEX one_per_slot
 SCH-004:
@@ -175,3 +175,19 @@ SUP-002:
   rule: Support must supply the current version for a move or cancellation and cannot displace a checked-in patient.
   source: apps/api/src/db/appointments.ts
   anchor: change.expectedVersion !== undefined
+SCH-008:
+  rule: During the 24-hour receipt window an appointment command with the same clinic, actor, role and key can commit once. A replay of the same intent returns its original reply and a different intent conflicts.
+  source: apps/api/src/db/receipts.ts
+  anchor: pg_advisory_xact_lock
+SCH-009:
+  rule: A conditional cancellation or reschedule must match the locked appointment ID and version before any side effect, except for a replay of an already committed command.
+  source: apps/api/src/db/appointments.ts
+  anchor: tag(previous)
+IAM-007:
+  rule: Successful reauthentication replaces the presented session for the same portal role within one transaction. Another replica cannot restore the replaced session.
+  source: apps/api/src/access/access.ts
+  anchor: "[previous, actor.role]"
+IAM-008:
+  rule: A hosted sign-in requires one browser-bound pending grant and an explicit issuer and subject binding to the selected clinic and portal role. Removing the binding denies further session use.
+  source: apps/api/src/access/oidc.controller.ts
+  anchor: DELETE FROM oidc_pending WHERE binding

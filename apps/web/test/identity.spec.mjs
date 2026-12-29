@@ -209,3 +209,25 @@ test('another tab signs out without passing patient details between tabs', async
   await expect(button(page, 'Sign in')).toBeVisible();
   await expect(page.getByText(person.handle)).toHaveCount(0);
 });
+for (const width of [390, 1366]) {
+  test(
+    'OIDC uses the chosen clinic and hides local credentials at ' + width,
+    async ({ page }) => {
+      await page.setViewportSize({ width, height: 860 });
+      await page.route('**/api/auth/session', (route) =>
+        route.fulfill({ status: 401, headers: { 'X-CareFlow-Sign-In': 'oidc' }, json: {} }),
+      );
+      await page.route('**/api/auth/oidc/start', (route) => {
+        expect(route.request().headers()['x-clinic']).toBe('south');
+        expect(route.request().headers()['x-careflow-portal']).toBe('patient');
+        return route.fulfill({ status: 502, json: {} });
+      });
+      await page.goto(portal);
+      await page.getByLabel('Clinic').selectOption('south');
+      await expect(page.getByLabel('Password', { exact: true })).toHaveCount(0);
+      await button(page, 'Continue with Auth0').click();
+      await expect(page.getByText('Unable to start sign-in. Try again.')).toBeVisible();
+      await expect(button(page, 'Continue with Auth0')).toBeEnabled();
+    },
+  );
+}

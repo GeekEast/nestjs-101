@@ -89,3 +89,10 @@ Keep [transcript corrections](../decisions/0047-transcript-review.md) in the act
 4. Record sanitized evidence and ask the user to confirm the Dev journey before marking the feature done. On failure, hold acceptance and fix forward or revert the affected release through a PR. Keep credentials, private hostnames and personal data out of GitHub.
 
 Documentation and platform changes should describe their own verification and rollback. Mark inapplicable product gates with a reason.
+
+## Reliable HTTP commands
+
+- Use the [problem contract](../decisions/0055-request-reliability.md) for API failures. Branch on code and status, never localized detail. Correlate reports by request ID. Keep server exceptions, provider data and arbitrary request values out of responses.
+- Give each user intent a fresh key on supported commands. Reuse a key only with the identical payload and preconditions. Keep the effect and receipt in one transaction. A replay describes the original result. Read current state separately.
+- Check the reviewed scheduling tag under the visit lock. Keep legacy clients working during rollout. Refresh after a conflict and require a new decision. Never retry all writes in generic middleware.
+- Keep identity proof separate from membership. Use the [hosted login rehearsal](../runbooks/hosted-login.md) before enabling an issuer. Keep OIDC off in PR sandboxes. Never infer a role or link a clinic from an email address.

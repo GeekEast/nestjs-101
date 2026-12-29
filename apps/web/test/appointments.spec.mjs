@@ -100,6 +100,10 @@ async function mock(page, mode = 'normal', team = doctors, openings = times) {
       return reply(appointments);
     }
     writes.push(url.pathname);
+    expect(req.headers()['idempotency-key']).toMatch(/^[0-9a-f-]{36}$/);
+    if (url.pathname === movePath) expect(req.headers()['if-match']).toBe('"visit:1"');
+    if (url.pathname.endsWith('/cancel'))
+      expect(req.headers()['if-match']).toBe('"visit:' + appointments[0].version + '"');
     if (url.pathname === movePath) {
       expect(req.method()).toBe('POST');
       expect(req.postDataJSON()).toEqual({ slotId: later.id, expectedVersion: 1 });

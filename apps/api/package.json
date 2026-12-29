@@ -44,6 +44,7 @@
     "class-transformer": "catalog:",
     "class-validator": "catalog:",
     "livekit-server-sdk": "2.21.0",
+    "openid-client": "6.9.1",
     "pdf-lib": "catalog:",
     "pg": "catalog:",
     "reflect-metadata": "catalog:",
