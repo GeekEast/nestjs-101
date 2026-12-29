@@ -36,26 +36,9 @@ on:
 
 permissions: {}
 jobs:
-  web:
-    # The merge title can hold just this push for a Preview rehearsal.
-    if: github.ref == 'refs/heads/main' && (github.event_name != 'push' || (github.event.head_commit.message && !startsWith(github.event.head_commit.message, '[preview-only] '))) && vars.CAREFLOW_SPLIT_DEV != 'true'
-    permissions:
-      contents: write
-      actions: read
-      pull-requests: write
-      id-token: write
-    uses: ./.github/workflows/publish-cloud.yml
-    with:
-      web: true
-    secrets:
-      CAREFLOW_ACCOUNT_ID: ${{ secrets.CAREFLOW_ACCOUNT_ID }}
-      # Forward the names explicitly. Only the main-only proposal job resolves their values.
-      PROMOTION_CLIENT_ID: ${{ secrets.PROMOTION_CLIENT_ID }}
-      PROMOTION_PRIVATE_KEY: ${{ secrets.PROMOTION_PRIVATE_KEY }}
-
   select:
     # The merge title can hold just this push for a Preview rehearsal.
-    if: github.ref == 'refs/heads/main' && (github.event_name != 'push' || (github.event.head_commit.message && !startsWith(github.event.head_commit.message, '[preview-only] '))) && vars.CAREFLOW_SPLIT_DEV == 'true'
+    if: github.ref == 'refs/heads/main' && (github.event_name != 'push' || (github.event.head_commit.message && !startsWith(github.event.head_commit.message, '[preview-only] ')))
     permissions:
       contents: read
     runs-on: ubuntu-latest
@@ -87,7 +70,6 @@ jobs:
       id-token: write
     uses: ./.github/workflows/publish-cloud.yml
     with:
-      web: true
       portal: ${{ matrix.portal }}
     secrets:
       CAREFLOW_ACCOUNT_ID: ${{ secrets.CAREFLOW_ACCOUNT_ID }}

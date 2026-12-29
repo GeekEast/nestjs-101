@@ -6,11 +6,8 @@ const { repository, queue, region } = JSON.parse(readFileSync(0, 'utf8'));
 const [targetRevision, digest] = process.argv.slice(2);
 import { portals } from '../ci/components.mjs';
 const portal = portals.find((name) => digest === '--' + name);
-const webName = 'careflow-' + (portal ?? 'web');
-const web =
-  targetRevision === '--gitops' &&
-  (digest === '--web' || Boolean(portal)) &&
-  process.argv.length === 4;
+const webName = 'careflow-' + portal;
+const web = targetRevision === '--gitops' && Boolean(portal) && process.argv.length === 4;
 const workflows =
   targetRevision === '--gitops' && digest === '--workflows' && process.argv.length === 4;
 const operations =
@@ -106,7 +103,7 @@ if (!gitops) {
             files: [
               {
                 path: web
-                  ? 'infra/environments/dev/' + (portal ?? 'web') + '-release.json'
+                  ? 'infra/environments/dev/' + portal + '-release.json'
                   : 'infra/environments/dev/release.json',
               },
             ],

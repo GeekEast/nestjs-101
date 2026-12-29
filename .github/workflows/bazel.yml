@@ -8,7 +8,6 @@ on:
     # Single release records have their own pull_request workflow in dev-promotion.yml.
     paths-ignore:
       - infra/environments/dev/release.json
-      - infra/environments/dev/web-release.json
       - infra/environments/dev/patient-release.json
       - infra/environments/dev/clinician-release.json
       - infra/environments/dev/support-release.json

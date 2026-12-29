@@ -1,3 +1,4 @@
+import { portals } from '../ci/components.mjs';
 import assert from 'node:assert/strict';
 import { parse, parseAllDocuments } from 'yaml';
 
@@ -135,6 +136,21 @@ export function catalog({ files, read }) {
     if (kind !== 'Component' || !file.startsWith('apps/')) continue;
     const key = name.slice('careflow-'.length);
     const ann = metadata.annotations ?? {};
+    if (key === 'web') {
+      assert.deepEqual(
+        ann['careflow.dev/portals']?.split(','),
+        portals,
+        'Expected all standalone Web portals',
+      );
+      assert.equal(ann['careflow.dev/argocd'], undefined);
+      assert.equal(ann['careflow.dev/deployments'], undefined);
+      for (const portal of portals) {
+        assert.ok(!roles.has(portal), 'Duplicate process role ' + portal);
+        roles.add(portal);
+        releases[portal] = { application: 'careflow-' + portal, deployments: [portal] };
+      }
+      continue;
+    }
     const deployments = ann['careflow.dev/deployments']?.split(',') ?? [];
     const application = ann['careflow.dev/argocd'];
     const migration = ann['careflow.dev/migration'];

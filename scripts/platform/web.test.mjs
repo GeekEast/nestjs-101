@@ -78,8 +78,16 @@ test('the Web generator pins only its own chart, image and promotion path', () =
     region,
     queue: 'https://sqs.' + region + '.amazonaws.com/' + owner + '/careflow-sandbox-activity',
   };
+  assert.throws(
+    () =>
+      execFileSync(process.execPath, ['scripts/platform/release.mjs', '--gitops', '--web'], {
+        input: JSON.stringify(input),
+        stdio: 'pipe',
+      }),
+    /Pass the full Git commit/,
+  );
   const [project, set] = parseAllDocuments(
-    execFileSync(process.execPath, ['scripts/platform/release.mjs', '--gitops', '--web'], {
+    execFileSync(process.execPath, ['scripts/platform/release.mjs', '--gitops', '--patient'], {
       input: JSON.stringify(input),
       encoding: 'utf8',
     }),
@@ -89,13 +97,14 @@ test('the Web generator pins only its own chart, image and promotion path', () =
     ['Service', 'Deployment'],
   );
   assert.deepEqual(set.generators[0].git.files, [
-    { path: 'infra/environments/dev/web-release.json' },
+    { path: 'infra/environments/dev/patient-release.json' },
   ]);
   const { source } = set.template.spec;
   assert.equal(source.path, 'infra/web');
-  assert.equal(set.template.metadata.name, 'careflow-web');
+  assert.equal(set.template.metadata.name, 'careflow-patient');
   assert.deepEqual(source.helm.valuesObject, {
     image: repository + '@{{ .digest }}',
+    portal: 'patient',
     local: false,
   });
   const revision = 'a'.repeat(40);
@@ -104,14 +113,15 @@ test('the Web generator pins only its own chart, image and promotion path', () =
     region,
     revision,
     (_, args) => {
-      assert.ok(args.includes('imageTag=web-' + revision));
+      assert.ok(args.includes('imageTag=patient-' + revision));
       return { status: 0, stdout: 'sha256:' + 'b'.repeat(64) };
     },
-    true,
+    'patient-',
   );
+  assert.throws(() => lookup(repository, region, revision, () => assert.fail(), 'web-'));
   const workflow = (name) =>
     parse(readFileSync('.github/workflows/publish-' + name + '.yml', 'utf8'));
-  assert.ok(workflow('web').jobs.web.with.web);
+  assert.equal(workflow('web').jobs.portals.with.portal, '${{ matrix.portal }}');
   for (const file of ['apps/web/src/style.css', 'apps/web/src/design/preview.css']) {
     const css = readFileSync(file, 'utf8');
     assert.doesNotMatch(
