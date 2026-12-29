@@ -19,12 +19,12 @@ export function WorkspaceHeader({ member, checking, busy, signOut, children }: P
     : member.role === 'patient'
       ? 'Patient account'
       : 'Support account';
-  const role =
-    member.role === 'admin'
-      ? 'Manager'
-      : member.role === 'receptionist'
-        ? 'Reception'
-        : undefined;
+  const role = {
+    patient: 'Patient',
+    practitioner: 'Clinician',
+    receptionist: 'Reception',
+    admin: 'Manager',
+  }[member.role];
   const initials = member.name
     .trim()
     .replace(/^Dr\.?\s+/i, '')
@@ -49,24 +49,22 @@ export function WorkspaceHeader({ member, checking, busy, signOut, children }: P
                 type="button"
                 className="workspace-profile"
                 disabled={busy}
-                title={member.name + ', ' + title.toLowerCase()}
+                aria-label={`Open ${title.toLowerCase()} for ${initials}`}
               >
-                <span className="workspace-id">
-                  <strong>{member.name}</strong>
-                  <span>{role ?? member.handle}</span>
-                </span>
                 <span className="profile-mark" aria-hidden>
                   {initials}
                 </span>
-                <span className="sr-only">{title.toLowerCase()}</span>
               </button>
             }
           >
-            <div className="account-details">
-              <strong>{member.name}</strong>
-              <div>{member.handle}</div>
-              {role && <div>{role}</div>}
-            </div>
+            <dl className="account-details">
+              <dt>Name</dt>
+              <dd>{member.name}</dd>
+              <dt>Username</dt>
+              <dd>{member.handle}</dd>
+              <dt>Role</dt>
+              <dd>{role}</dd>
+            </dl>
             <Button variant="secondary" disabled={busy} onClick={() => void signOut()}>
               <LogOut size={18} aria-hidden /> Sign out
             </Button>
