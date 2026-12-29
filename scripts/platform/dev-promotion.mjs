@@ -5,7 +5,6 @@ import { execFileSync } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 
-const run = (cmd, args) => execFileSync(cmd, args, { encoding: 'utf8' }).trimEnd();
 const git = (...args) => {
   const output = execFileSync('git', args, { encoding: 'utf8' });
   return args[0] === 'cat-file' ? output : output.trimEnd();
@@ -47,11 +46,12 @@ export function validateBase(target, revision, base, read = git) {
   );
 }
 
-export function validatePR(
-  pr,
-  { target, revision, digest, base, head, repo, bot },
-  read = git,
-) {
+export function validatePR(pr, expected, read = git) {
+  assert.equal(pr.state, 'open');
+  validateProposal(pr, expected, read);
+}
+
+function validateProposal(pr, { target, revision, digest, base, head, repo, bot }, read = git) {
   assert.ok(Object.hasOwn(targets, target));
   const { file, branch } = targets[target];
   assert.match(head, /^[0-9a-f]{40}$/);
@@ -59,7 +59,6 @@ export function validatePR(
   assert.match(bot, /^[a-z0-9-]+\[bot\]$/);
   // A PR opened by the previous publisher keeps its original author on synchronize.
   assert.ok([bot, 'github-actions[bot]'].includes(pr.user.login));
-  assert.equal(pr.state, 'open');
   assert.equal(pr.draft, false);
   assert.equal(pr.base.repo.full_name, repo);
   assert.equal(pr.head.repo.full_name, repo);
@@ -85,6 +84,104 @@ export function matchingRun(runs, { head, repo, bot }) {
   );
 }
 
+// Use the HTTP status, never a string in a GitHub error body, to decide whether to retry.
+async function github(endpoint, body) {
+  const { GITHUB_REPOSITORY, GH_TOKEN } = process.env;
+  const response = await globalThis.fetch(
+    'https://api.github.com/repos/' + GITHUB_REPOSITORY + '/' + endpoint,
+    {
+      method: body ? 'PUT' : 'GET',
+      headers: {
+        Authorization: 'Bearer ' + GH_TOKEN,
+        'Content-Type': 'application/json',
+        'X-GitHub-Api-Version': '2026-03-10',
+      },
+      body: JSON.stringify(body),
+      redirect: 'error',
+      signal: globalThis.AbortSignal.timeout(30000),
+    },
+  );
+  if (!response.ok)
+    throw Object.assign(Error(endpoint + ' returned HTTP ' + response.status), {
+      status: response.status,
+    });
+  return response.json();
+}
+
+export async function mergePromotion(expected, api = github, read = git, wait = delay) {
+  const { number, head, base, repo, bot } = expected;
+  const path = 'pulls/' + number;
+  const inspect = async () => {
+    const pr = await api(path);
+    assert.equal(pr.number, number);
+    validateProposal(pr, expected, read);
+    if (pr.merged === false) {
+      assert.equal(pr.state, 'open');
+      return null;
+    }
+    // An open PR can have a synthetic merge SHA. Only a recorded merge with
+    // both expected parents and the exact release tree can recover a lost reply.
+    assert.equal(pr.merged, true);
+    assert.equal(pr.state, 'closed');
+    assert.match(pr.merge_commit_sha, /^[0-9a-f]{40}$/);
+    const commit = await api('git/commits/' + pr.merge_commit_sha);
+    assert.equal(commit.sha, pr.merge_commit_sha);
+    assert.deepEqual(
+      commit.parents.map((p) => p.sha),
+      [base, head],
+    );
+    assert.equal(commit.tree.sha, read('rev-parse', head + '^{tree}'));
+    return commit.sha;
+  };
+
+  let polls = 0;
+  for (const backoff of [1000, 2000, 4000, null]) {
+    let writing = false;
+    try {
+      const existing = await inspect();
+      if (existing) return existing;
+      // Share the original polling budget across attempts. Recheck the App
+      // run and the live proposal before every write, including retries.
+      while (polls < 60) {
+        polls++;
+        const { workflow_runs: runs } = await api(
+          'actions/workflows/dev-promotion.yml/runs?event=pull_request&head_sha=' + head,
+        );
+        const result = matchingRun(runs, { head, repo, bot });
+        if (!result || result.status !== 'completed') {
+          await wait(5000);
+          continue;
+        }
+        assert.equal(result.conclusion, 'success');
+        const { jobs } = await api('actions/runs/' + result.id + '/jobs');
+        for (const name of ['verify', 'offline', 'bazel-gate'])
+          assert.ok(jobs.some((j) => j.name === name && j.conclusion === 'success'));
+        const concurrent = await inspect();
+        if (concurrent) return concurrent;
+        writing = true;
+        const merged = await api(path + '/merge', { sha: head, merge_method: 'merge' });
+        writing = false;
+        assert.equal(merged.merged, true);
+        assert.match(merged.sha, /^[0-9a-f]{40}$/);
+        return merged.sha;
+      }
+      throw Error('Dev checks timed out. Inspect the PR before retrying.');
+    } catch (error) {
+      if (backoff === null || ![502, 503, 504].includes(error.status)) {
+        // A timeout or truncated success body may also hide a completed PUT.
+        // Reconcile once without issuing another write.
+        if (writing && (!error.status || error.status >= 500)) {
+          const recovered = await inspect();
+          if (recovered) return recovered;
+        }
+        throw error;
+      }
+      console.warn(`PR #${number} returned HTTP ${error.status}. Rechecking in ${backoff} ms.`);
+      await wait(backoff);
+    }
+  }
+}
+
 async function promote() {
   const {
     TARGET: target,
@@ -98,47 +195,19 @@ async function promote() {
   assert.match(PR, /^[1-9][0-9]*$/);
   assert.match(head, /^[0-9a-f]{40}$/);
   const base = git('rev-parse', 'HEAD');
-  const api = (endpoint, ...args) =>
-    JSON.parse(
-      run('gh', [
-        'api',
-        'repos/' + repo + '/' + endpoint,
-        '-H',
-        'X-GitHub-Api-Version: 2026-03-10',
-        ...args,
-      ]),
-    );
-  const check = () =>
-    validatePR(api('pulls/' + PR), { target, revision, digest, base, head, repo, bot });
   git('fetch', '--no-tags', 'origin', head);
-  check();
-  for (let attempt = 0; attempt < 60; attempt++) {
-    await delay(5000);
-    const { workflow_runs: runs } = api(
-      'actions/workflows/dev-promotion.yml/runs?event=pull_request&head_sha=' + head,
-    );
-    const result = matchingRun(runs, { head, repo, bot });
-    if (!result || result.status !== 'completed') continue;
-    assert.equal(result.conclusion, 'success');
-    const jobs = api('actions/runs/' + result.id + '/jobs').jobs;
-    for (const name of ['verify', 'offline', 'bazel-gate'])
-      assert.ok(jobs.some((j) => j.name === name && j.conclusion === 'success'));
-    check();
-    const merged = api(
-      'pulls/' + PR + '/merge',
-      '-X',
-      'PUT',
-      '-f',
-      'sha=' + head,
-      '-f',
-      'merge_method=merge',
-    );
-    assert.equal(merged.merged, true);
-    appendFileSync(process.env.GITHUB_OUTPUT, 'merged=true\n');
-    console.log('Promoted', target, merged.sha);
-    return;
-  }
-  throw Error('Dev checks timed out. Inspect the PR before retrying.');
+  const sha = await mergePromotion({
+    target,
+    revision,
+    digest,
+    base,
+    head,
+    repo,
+    bot,
+    number: Number(PR),
+  });
+  appendFileSync(process.env.GITHUB_OUTPUT, 'merged=true\n');
+  console.log('Promoted', target, sha);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
