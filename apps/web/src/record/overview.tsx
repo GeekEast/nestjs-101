@@ -1,7 +1,7 @@
 import { Alert, Button, Dialog } from '@careflow/ui';
 import { Plus, ArrowRight, History, ClipboardList, Pill, ShieldAlert } from 'lucide-react';
 import type { components } from '@careflow/api-client';
-import { clinics } from '../patient/identity';
+import { clinics } from '../portal-core/identity';
 import { words, categories, kinds, type FormState } from './entry-form';
 import { Attribution, Visit, when, type Entry } from './timeline';
 export type Overview = components['schemas']['RecordOverview'];

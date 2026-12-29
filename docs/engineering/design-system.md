@@ -29,10 +29,20 @@ Keep clinic, scheduling, API and persistence concerns out of UI. Prefer existing
 
 Use the [record story](http://127.0.0.1:6006/?path=/story/careflow-system--medical-record) to compare allergy states. Show unknown, reviewed negative and reported reactions in words. A record panel uses the shared dialog focus trap and can expand without remounting the consultation. Keep the patient page read-only except for membership and sharing. Require explicit confirmation for each of those actions.
 
-Both portals use the warm paper surface, plum actions and display headings. Use a clear rule between tasks and compact controls. Keep the signed-in identity, clinic and sign-out action visible. Use the existing portrait mapping only for reserved synthetic practitioners.
+Patient, Clinician and Support share the workspace header, warm paper surface, plum actions and display headings. Use a clear rule between tasks and compact controls. Keep the clinic visible and role-specific actions beside the avatar. At every width, the 44 px account button shows initials only, with no chevron or identifying tooltip. Open it to check the name, username, clinic and role or to sign out. Use the existing portrait mapping only for reserved synthetic practitioners.
+
+Keep destinations in the same order on desktop and mobile for each portal. Centre the icons and labels within the mobile bar above the safe area. Leave at least 8 px between the top rule and the icons. Use top navigation on wide screens and bottom navigation on phones. The [booking review](http://127.0.0.1:6006/?path=/story/careflow-system--patient-booking) sits beside the Sydney calendar or above mobile navigation. Reserve space for both controls and keep focused openings visible. Clear a tentative time when switching dates, clinicians or visit types. Preserve the original appointment throughout rescheduling.
+
+Keep the patient shell through check-in and completion. Waiting room and Visit history belong to My visits. Use the shared patient heading, a consistent baseline when subtitles wrap, and pill-shaped primary actions. Link back to the current clinic's explicit `view=visits` even with no scheduled visits. The default portal chooses booking on an empty schedule. Keep clinical controls compact and hide the panel size switch when the record already fills the viewport.
+
+The sign-in form width cap applies only before sign-in. Check 800, 801, 820 and 821 CSS pixels around the workspace and sign-in breakpoints. Measure the calendar, visit list, notification feed and toolbar as well as document overflow. Words can wrap one letter at a time without overflowing the page. Compare the [phone](../../apps/web/test/visual/patient-harbour-390.png) and [tablet](../../apps/web/test/visual/patient-harbour-820.png) heading artwork separately from system fonts.
+
+Show the bell only when the session enables notifications. Only describe reminder timing after reading preferences. Present [notification delivery](http://127.0.0.1:6006/?path=/story/careflow-system--notifications) separately from read status. A captured demo email does not imply delivery to the patient.
 
 - The [next appointment](http://127.0.0.1:6006/?path=/story/careflow-system--upcoming-visit) leads with Sydney time, clinician details and the two management actions. Separate new bookings from rescheduling. A clinician row may show an opening from the first page. A missing time in a paged response does not establish that the clinician has no availability.
 - The desktop calendar compares seven days against a shared half-hour axis. The default 9 am to 5 pm window expands to include every returned time. Blank cells have no action. During a Sydney autumn clock change both repeated times have their own labelled rows. On smaller screens keep the date and zone with the time and let the clinician focus on one day.
+
+Keep the brand and account control aligned when moving between wide and narrow pages. Keep the active destination visible during slow reads. Show a neutral [opening state](http://127.0.0.1:6006/?path=/story/careflow-system--portal-opening) until authentication resolves. Session rechecks preserve the navigation frame and reserve the avatar space while concealing protected content. See [ADR 0056](../decisions/0056-portal-navigation.md).
 
 ## Verification
 

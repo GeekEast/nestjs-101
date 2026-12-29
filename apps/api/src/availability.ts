@@ -1,3 +1,4 @@
+import { CommandBus, CommandHandler, ICommandHandler } from '@nestjs/cqrs';
 import {
   BadRequestException,
   Body,
@@ -171,7 +172,10 @@ export class Availability {
 @ApiTags('Clinician')
 @Controller('clinician/availability')
 export class AvailabilityController {
-  constructor(private readonly service: Availability) {}
+  constructor(
+    private readonly commands: CommandBus,
+    private readonly service: Availability,
+  ) {}
   @Get()
   @Roles('practitioner')
   @ApiOkResponse({ type: [ScheduleEntry] })
@@ -183,7 +187,7 @@ export class AvailabilityController {
   @ApiCreatedResponse({ type: Published })
   @ApiConflictResponse({ description: 'Overlap. No changes applied.' })
   publish(@Current() actor: Actor, @Body() range: RangeInput) {
-    return this.service.publish(actor, range);
+    return this.commands.execute(new PublishAvailability(actor, range));
   }
   @Delete(':id')
   @HttpCode(204)
@@ -191,6 +195,35 @@ export class AvailabilityController {
   @ApiNoContentResponse()
   @ApiConflictResponse({ description: 'An active visit owns this time.' })
   withdraw(@Current() actor: Actor, @Param('id', ParseUUIDPipe) id: string) {
+    return this.commands.execute(new WithdrawAvailability(actor, id));
+  }
+}
+
+export class PublishAvailability {
+  constructor(
+    readonly actor: Actor,
+    readonly range: RangeInput,
+  ) {}
+}
+@CommandHandler(PublishAvailability)
+export class PublishAvailabilityHandler implements ICommandHandler<PublishAvailability> {
+  constructor(private readonly service: Availability) {}
+  execute({ actor, range }: PublishAvailability) {
+    return this.service.publish(actor, range);
+  }
+}
+
+export class WithdrawAvailability {
+  constructor(
+    readonly actor: Actor,
+    readonly id: string,
+  ) {}
+}
+@CommandHandler(WithdrawAvailability)
+export class WithdrawAvailabilityHandler implements ICommandHandler<WithdrawAvailability> {
+  constructor(private readonly service: Availability) {}
+  execute({ actor, id }: WithdrawAvailability) {
     return this.service.withdraw(actor, id);
   }
 }
+export const availabilityHandlers = [PublishAvailabilityHandler, WithdrawAvailabilityHandler];

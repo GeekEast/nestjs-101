@@ -4,7 +4,7 @@
 
 ## Workspace boundaries
 
-The [Web workspace](../apps/web) uses a browser-only client to read the API contract and manage patient identity. Nginx serves the SPA independently of NestJS. API, migrations, relay and worker still share one backend release. See [delivery boundaries](decisions/0015-web-delivery.md) and [the rollout diagram](runbooks/web-delivery.md).
+The [Web workspace](../apps/web) uses a browser-only client to read the API contract and manage patient identity. Nginx serves the [three portal entry points](decisions/0060-portal-applications.md) independently of NestJS. The combined Web image remains the default pending a separate cutover. API, migrations, relay and worker still share one backend release. See [delivery boundaries](decisions/0015-web-delivery.md) and [the rollout diagram](runbooks/web-delivery.md).
 
 The [generated workspace graph](generated/workspaces.md) shows internal package dependencies. The integration suite uses the public app entry point. See the [decision log](decisions/README.md) for alternatives and review triggers.
 
@@ -18,7 +18,7 @@ The [catalogue](decisions/0034-hybrid-catalogue.md) reads organization metadata,
 
 ## Portal session boundary
 
-[ADR 0023](decisions/0023-portal-sessions.md) keeps one Web deployment and one identity service. A client selects a portal, the guard checks the verified role and the repository still enforces clinic and assignment. Only the matching session is revoked.
+[Three standalone portals](decisions/0060-portal-applications.md) share [one identity service](decisions/0023-portal-sessions.md). A client selects a portal, the guard checks the verified role and the repository still enforces clinic and assignment. Only the matching session is revoked.
 
 ```mermaid
 flowchart LR
@@ -34,6 +34,8 @@ flowchart LR
 The [portal](runbooks/web-delivery.md#patient-identity) uses the existing protected clinic labs. Creating a member and signing in are separate operations. A lost response must not cause an automatic replay of registration. The browser sends its HttpOnly cookie to the same origin, then reads `GET /auth/session` after sign-in, reload and return to the tab. The guard resolves the digest, checks expiry and verifies the selected clinic. The response contains member ID, clinic, role, display name, handle and a fixed expiry. It excludes the cookie, claims, credentials and intake data.
 
 JWT clients keep their existing endpoints. A bearer token alone cannot restore a browser session. Sign-out revokes the current digest before clearing the cookie. A failed request hides the account and offers a retry. Cross-tab notifications contain no identity and only trigger a fresh server check. Browser timers support presentation. PostgreSQL decides expiry. See [replica tests](../test/cloud.test.ts).
+
+[Hosted login](runbooks/hosted-login.md) is opt-in. CareFlow retains clinic authorization, portal roles and revocable SQL sessions. [Patient enrollment](decisions/0057-patient-onboarding.md) creates a new patient, identity mapping and session in a single SQL transaction after the callback and display name confirmation.
 
 ## Returning patients
 
@@ -71,7 +73,7 @@ flowchart LR
 
 A directory read is a conventional controller → service → repository path. Scheduling uses an application port because the persistence contract includes concurrency and multiple writes. The domain imports no Nest or ORM types. Nest decorators sit on handlers. The SQL adapter owns transaction sequencing and invokes pure transitions. Chart and billing code uses TypeORM directly. A port per CRUD operation would add little here.
 
-**Change axis.** Hexagonal architecture explains who drives the operation and who implements persistence. Onion architecture explains the inward source dependencies. Neither requires deploying the domain separately. CQRS separates intent and reads in one process. The patient activity view uses a separate inbox table in the same database.
+**Change axis.** Hexagonal architecture explains who drives the operation and who implements persistence. Onion architecture explains the inward source dependencies. Neither requires deploying the domain separately. [Application handlers](decisions/0058-application-use-cases.md) separate intent and reads in one process. The portals share scheduling commands, while queries return purpose-specific views. The patient activity view uses a separate inbox table in the same database.
 
 | Invariant | Authority | Contention behavior |
 |---|---|---|
@@ -150,5 +152,42 @@ During a partition, linearizable operations and successful responses from every 
 
 - No real clinical, financial or messaging providers. The notification is simulated. Real external side effects need a provider idempotency strategy and reconciliation. Nest binds one payment provider at startup. Local exercises and Preview simulate payments by default. [Stripe Sandbox](decisions/0033-payment-provider.md) uses a signed webhook in the local exercise. [Private Dev](runbooks/operations.md#private-dev-payments) checks existing sessions from the API, even when the browser is closed.
 - Application-scoped tenancy, shared demo staff secrets, local HTTP, SQL sessions and limited audit coverage. Activity includes pseudonymous IDs and times. Audit includes successful chart/profile reads and workflow changes. Neither is a comprehensive access log.
-- Generic HTTP retries lack an idempotency key. The queue token covers only waiting-room assignment. No automatic repair, stream upcasting or guaranteed message order. Queue retention is finite.
+- [Appointment retries](decisions/0055-request-reliability.md) support a key. Other HTTP writes require their own recovery policy. The queue token covers only waiting-room assignment. No automatic repair, stream upcasting or guaranteed message order. Queue retention is finite.
 - A patient may check in early for the exercises. The assigned doctor can then call and start a future visit. See [the arrival protocol](decisions/0003-postgresql.md#scheduled-arrivals). Past completed relationships retain profile access in this model. Review both policies before expanding the domain.
+
+## Appointment notification boundary
+
+```mermaid
+flowchart LR
+  S[Scheduling transaction] --> F[Versioned facts and audit]
+  S --> A[Activity outbox]
+  A --> Q[SQS inbox and timeline]
+  S --> N[Notification intent]
+  N --> R[Leased relay]
+  R --> T[Temporal signal and timers]
+  T --> C[Activity checks current visit and preferences]
+  F --> C
+  C --> P[Patient notification and read state]
+  P --> M[Reserved Mailpit capture]
+```
+
+The independent relay recovers a lost acknowledgement by lease expiry. Scheduling never waits for either destination. The reservation transaction locks the appointment before accepting an effect. Reminders for an old version, a started visit or an expired window are suppressed. The clinic and patient scope each receipt. [ADR 0050](decisions/0050-temporal-notifications.md) and [failure exercises](runbooks/notifications.md) cover replay and ambiguous external outcomes.
+
+### Optional private workflow platform
+
+```mermaid
+flowchart LR
+  API[Nest API replicas] -->|mutual TLS| GW[Private workflow gateway]
+  GW --> Server[Temporal Server]
+  Server -->|TLS| SQL[(History and visibility databases)]
+  GW --> Mail[Mailpit capture]
+  API -->|one scheduled Activity| DB[(Claim pending invoices)]
+  API -->|retrieve existing sessions| Test[Stripe Sandbox]
+  Ops[Tailscale operator access] --> UI[Temporal UI and Mailpit reader]
+```
+
+The API runs the worker with its existing identity. Booking eligibility and settlement remain SQL decisions. A [separate activation](runbooks/durable-workflows.md) selects the persistent server and replaces the legacy API interval. Local and Preview continue to use their isolated services.
+
+## Support workspace
+
+The [Support controller](../apps/api/src/support/controller.ts) requires a dedicated portal session. Its day book, queue and patient detail read the current clinic directly from PostgreSQL. [Delegated changes](decisions/0054-support-portal.md) run through the existing writers. A concurrent arrival can leave the appointment version unchanged, so a staff move or cancellation checks both version and arrival under the visit lock. A failed response requires a fresh read. A missing delivery receipt never proves an email was unsent.

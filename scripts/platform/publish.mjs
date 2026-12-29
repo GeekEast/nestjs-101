@@ -2,8 +2,10 @@ import { spawnSync } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
-export function lookup(repository, region, revision, run = spawnSync, web = false) {
+import { portals } from '../ci/components.mjs';
+export function lookup(repository, region, revision, run = spawnSync, prefix = '') {
   if (
+    !['', ...portals.map((k) => k + '-')].includes(prefix) ||
     region !== 'ap-southeast-2' ||
     !/^\d{12}\.dkr\.ecr\.ap-southeast-2\.amazonaws\.com\/careflow-sandbox$/.test(repository) ||
     !/^[a-f0-9]{40}$/.test(revision)
@@ -19,7 +21,7 @@ export function lookup(repository, region, revision, run = spawnSync, web = fals
       '--repository-name',
       'careflow-sandbox',
       '--image-ids',
-      'imageTag=' + (web ? 'web-' : '') + revision,
+      'imageTag=' + prefix + revision,
       '--query',
       'imageDetails[0].imageDigest',
       '--output',
@@ -41,8 +43,8 @@ export function lookup(repository, region, revision, run = spawnSync, web = fals
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const { REPOSITORY, AWS_REGION, GITHUB_SHA, GITHUB_OUTPUT, GITHUB_STEP_SUMMARY } =
     process.env;
-  const web = process.env.IMAGE_PREFIX === 'web-';
-  const digest = lookup(REPOSITORY, AWS_REGION, GITHUB_SHA, spawnSync, web);
+  const prefix = process.env.IMAGE_PREFIX ?? '';
+  const digest = lookup(REPOSITORY, AWS_REGION, GITHUB_SHA, spawnSync, prefix);
   if (!digest && process.argv[2] === 'require') throw new Error('Missing published digest');
   appendFileSync(GITHUB_OUTPUT, 'exists=' + Boolean(digest) + '\n');
   if (digest) appendFileSync(GITHUB_OUTPUT, 'digest=' + digest + '\n');

@@ -13,6 +13,8 @@ if (
   !['helm', 'preview', 'records', 'all', 'drills', 'gitops', 'load', 'observe'].includes(mode)
 )
   throw new Error('Unknown lab');
+const built = process.argv[3] === '--built';
+if (built && mode !== 'preview') throw Error('Only the preview can supply both images');
 const work = mkdtempSync(join(tmpdir(), 'careflow-'));
 const name = 'careflow-' + randomUUID().slice(0, 8);
 const env = { ...process.env, KUBECONFIG: join(work, 'config') };
@@ -202,7 +204,15 @@ async function exercise(lab) {
   if (mode === 'helm' || mode === 'preview')
     run('kind', ['load', 'docker-image', 'careflow:preflight', '--name', name]);
   if (mode === 'helm' || mode === 'preview') {
-    run('docker', ['build', '-f', 'apps/web/Dockerfile', '-t', 'careflow-web:preflight', '.']);
+    if (!built)
+      run('docker', [
+        'build',
+        '-f',
+        'apps/web/Dockerfile',
+        '-t',
+        'careflow-web:preflight',
+        '.',
+      ]);
     run('kind', ['load', 'docker-image', 'careflow-web:preflight', '--name', name]);
   }
   kube(['wait', '--for=condition=Ready', 'pod/db', 'pod/sqs', '--timeout=180s']);

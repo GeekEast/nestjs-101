@@ -1,3 +1,4 @@
+import { Notifications1780000000021 } from '../notifications/schema';
 import { MedicalRecords1780000000020 } from './medical-records';
 import { Column, Entity, MigrationInterface, PrimaryColumn, QueryRunner } from 'typeorm';
 import type { BookingTerms, Clinic } from '@careflow/contracts';
@@ -528,6 +529,83 @@ export class ClinicianTemplateDefaults1780000000019 implements MigrationInterfac
   }
 }
 
+export class SupportDesk1780000000022 implements MigrationInterface {
+  async up(q: QueryRunner) {
+    await q.query(`ALTER TABLE audit ADD COLUMN reason text;
+ ALTER TABLE invoices ADD COLUMN review_reason text, ADD COLUMN reviewed_at timestamptz;
+ CREATE INDEX desk_visits ON appointments(clinic,"startsAt",id);
+ CREATE INDEX desk_activity ON audit(clinic,seq DESC);`);
+  }
+  async down(q: QueryRunner) {
+    await q.query(`DROP INDEX desk_visits,desk_activity;
+ ALTER TABLE audit DROP COLUMN reason;
+ ALTER TABLE invoices DROP COLUMN review_reason,DROP COLUMN reviewed_at;`);
+  }
+}
+
+export class RequestReliability1780000000023 implements MigrationInterface {
+  async up(q: QueryRunner) {
+    await q.query(`CREATE TABLE request_receipts(
+    scope text PRIMARY KEY, fingerprint text NOT NULL, response jsonb NOT NULL,
+    expires_at timestamptz NOT NULL DEFAULT now()+interval '24 hours');
+ CREATE INDEX expired_receipts ON request_receipts(expires_at);
+ CREATE TABLE oidc_members (
+    issuer text NOT NULL, subject text NOT NULL, clinic text NOT NULL, member_id uuid NOT NULL,
+    PRIMARY KEY(issuer,subject,clinic), UNIQUE(clinic,member_id),
+    FOREIGN KEY(clinic,member_id) REFERENCES members(clinic,id) ON DELETE CASCADE);
+ CREATE TABLE oidc_pending (
+    binding text PRIMARY KEY, verifier text NOT NULL, nonce text NOT NULL,
+    clinic text NOT NULL, portal text NOT NULL, old_digest text,
+    expires_at timestamptz NOT NULL DEFAULT now()+interval '5 minutes');
+ CREATE INDEX expired_logins ON oidc_pending(expires_at);
+ ALTER TABLE sessions ADD COLUMN issuer text, ADD COLUMN subject text;`);
+  }
+  async down(q: QueryRunner) {
+    await q.query(`DELETE FROM sessions WHERE issuer IS NOT NULL;
+ ALTER TABLE sessions DROP COLUMN issuer,DROP COLUMN subject;
+ DROP TABLE oidc_pending,oidc_members,request_receipts;`);
+  }
+}
+
+export class PatientOnboarding1780000000024 implements MigrationInterface {
+  async up(q: QueryRunner) {
+    await q.query(`
+    CREATE TABLE oidc_signup (
+      binding text PRIMARY KEY, issuer text NOT NULL, subject text NOT NULL,
+      clinic text NOT NULL CHECK (clinic IN ('north','south')),
+      expires_at timestamptz NOT NULL DEFAULT now()+interval '5 minutes'
+    );
+    CREATE INDEX expired_signup ON oidc_signup(expires_at);
+    -- Keep the runtime's mapping access read-only. Only a fresh patient created
+    -- in this call can be bound. No existing member ID or role is an input.
+    CREATE FUNCTION enroll_patient(proof text, provider text, site text, display_name text)
+    RETURNS TABLE(id uuid, subject text)
+    LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $enrollment$
+    DECLARE identity_sub text;
+    BEGIN
+      DELETE FROM public.oidc_signup s WHERE s.binding=proof AND s.issuer=provider
+        AND s.clinic=site AND s.expires_at>clock_timestamp()
+        RETURNING s.subject INTO identity_sub;
+      IF NOT FOUND THEN RETURN; END IF;
+      PERFORM pg_advisory_xact_lock(hashtextextended(provider || ':' || identity_sub, 24));
+      IF EXISTS (SELECT 1 FROM public.oidc_members m WHERE m.issuer=provider AND m.subject=identity_sub)
+        THEN RETURN; END IF;
+      id := gen_random_uuid();
+      subject := identity_sub;
+      INSERT INTO public.members(id,clinic,handle,name,role,password,profile)
+        VALUES(id,site,'p_' || replace(id::text,'-',''),display_name,'patient','',
+          '{"allergies":"","history":""}');
+      INSERT INTO public.oidc_members(issuer,subject,clinic,member_id) VALUES(provider,identity_sub,site,id);
+      RETURN NEXT;
+    END; $enrollment$;
+    REVOKE ALL ON FUNCTION enroll_patient(text,text,text,text) FROM PUBLIC;`);
+  }
+  async down(q: QueryRunner) {
+    await q.query(`DROP FUNCTION enroll_patient(text,text,text,text);
+      DROP TABLE oidc_signup;`);
+  }
+}
+
 export function databaseOptions(url: string) {
   return {
     type: 'postgres' as const,
@@ -555,6 +633,10 @@ export function databaseOptions(url: string) {
       TemplateInstructions1780000000018,
       ClinicianTemplateDefaults1780000000019,
       MedicalRecords1780000000020,
+      Notifications1780000000021,
+      SupportDesk1780000000022,
+      RequestReliability1780000000023,
+      PatientOnboarding1780000000024,
     ],
     poolSize: 5,
     connectTimeoutMS: 3000,

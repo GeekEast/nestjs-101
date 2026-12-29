@@ -2,6 +2,8 @@
 
 Status · Accepted
 
+[ADR 0053](0053-persistent-workflows.md) replaces the per-replica poller in workflow-enabled Dev with one durable sweep. Provider selection and payment verification still apply.
+
 ## Context
 
 Patients saw a choice between simulation and Stripe Sandbox. This exposed a testing decision and allowed an unreserved Dev invoice to bypass hosted checkout. A browser may also be running an older build during independent deployment.

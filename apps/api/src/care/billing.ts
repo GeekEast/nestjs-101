@@ -1,4 +1,12 @@
 import {
+  CommandBus,
+  QueryBus,
+  CommandHandler,
+  QueryHandler,
+  ICommandHandler,
+  IQueryHandler,
+} from '@nestjs/cqrs';
+import {
   BadRequestException,
   Body,
   Controller,
@@ -82,14 +90,153 @@ export class SimulatedPayment implements PaymentProvider {
 @Controller('invoices')
 export class BillingController {
   constructor(
-    private readonly db: DataSource,
-    private readonly payments: PaymentProvider,
+    private readonly commands: CommandBus,
+    private readonly queries: QueryBus,
   ) {}
 
   @Get()
   @Roles('patient')
   @ApiOkResponse({ type: [PatientInvoice] })
   async list(@Current() actor: Actor, @Query() page: Page): Promise<PatientInvoice[]> {
+    return this.queries.execute(new ListInvoices(actor, page));
+  }
+
+  @Post(':id/payment')
+  @Roles('patient')
+  @HttpCode(200)
+  @ApiOkResponse({ type: CheckoutResult })
+  payment(
+    @Current() actor: Actor,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: unknown,
+  ) {
+    if (
+      body != null &&
+      (typeof body !== 'object' || Array.isArray(body) || Object.keys(body).length)
+    )
+      throw new BadRequestException('Payment takes no input');
+    return this.commands.execute(new StartPayment(actor, id));
+  }
+
+  @Post(':id/simulate-payment')
+  @Roles('patient')
+  @HttpCode(204)
+  @ApiNoContentResponse({
+    description: 'This invoice is paid by simulated card, including retries.',
+  })
+  async simulate(
+    @Body() _body: PatientPayment,
+    @Current() actor: Actor,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    await this.commands.execute(new StartPayment(actor, id, true));
+  }
+
+  @Get(':id')
+  @Roles('patient', 'admin')
+  async get(@Current() actor: Actor, @Param('id', ParseUUIDPipe) id: string) {
+    return this.queries.execute(new GetInvoice(actor, id));
+  }
+  @Post(':id/pay')
+  @Needs('finance')
+  pay(@Current() actor: Actor, @Param('id', ParseUUIDPipe) id: string, @Body() body: Payment) {
+    return this.commands.execute(new RecordPayment(actor, id, body.channel));
+  }
+  @Post(':id/refund')
+  @Needs('finance')
+  refund(@Current() actor: Actor, @Param('id', ParseUUIDPipe) id: string) {
+    return this.commands.execute(new RefundInvoice(actor, id));
+  }
+}
+function changeSimulation(
+  db: DataSource,
+  actor: Actor,
+  id: string,
+  channel?: string,
+  reason?: string,
+) {
+  return db.transaction(async (tx) => {
+    const [rows] = await tx.query(
+      `UPDATE invoices SET status=$3, channel=COALESCE($4,channel), reviewed_at=CASE WHEN $3='refunded' AND review_reason IS NOT NULL THEN COALESCE(reviewed_at,now()) ELSE reviewed_at END
+       WHERE clinic=$1 AND appointment_id=$2 AND status=$5 AND stripe_attempt IS NULL RETURNING appointment_id,clinic,cents,status,channel`,
+      [
+        actor.clinic,
+        id,
+        channel ? 'paid' : 'refunded',
+        channel ?? null,
+        channel ? 'pending' : 'paid',
+      ],
+    );
+    if (!rows.length) throw new RuleViolation('transition');
+    await audit(tx, actor, channel ? 'payment.simulate' : 'refund.simulate', id, reason);
+    return rows[0];
+  });
+}
+
+export class StartPayment {
+  constructor(
+    readonly actor: Actor,
+    readonly id: string,
+    readonly simulationOnly = false,
+  ) {}
+}
+@CommandHandler(StartPayment)
+export class StartPaymentHandler implements ICommandHandler<StartPayment> {
+  constructor(private readonly payments: PaymentProvider) {}
+  execute({ actor, id, simulationOnly }: StartPayment) {
+    if (simulationOnly && this.payments.kind !== 'simulated')
+      throw new RuleViolation('transition');
+    return this.payments.start(actor, id);
+  }
+}
+
+export class RecordPayment {
+  constructor(
+    readonly actor: Actor,
+    readonly id: string,
+    readonly channel: Payment['channel'],
+  ) {}
+}
+@CommandHandler(RecordPayment)
+export class RecordPaymentHandler implements ICommandHandler<RecordPayment> {
+  constructor(
+    private readonly db: DataSource,
+    private readonly payments: PaymentProvider,
+  ) {}
+  execute({ actor, id, channel }: RecordPayment) {
+    if (this.payments.kind === 'stripe-sandbox') throw new RuleViolation('transition');
+    return changeSimulation(this.db, actor, id, channel);
+  }
+}
+
+export class RefundInvoice {
+  constructor(
+    readonly actor: Actor,
+    readonly id: string,
+    readonly reason?: string,
+  ) {}
+}
+@CommandHandler(RefundInvoice)
+export class RefundInvoiceHandler implements ICommandHandler<RefundInvoice> {
+  constructor(private readonly db: DataSource) {}
+  execute({ actor, id, reason }: RefundInvoice) {
+    return changeSimulation(this.db, actor, id, undefined, reason);
+  }
+}
+
+export class ListInvoices {
+  constructor(
+    readonly actor: Actor,
+    readonly page: Page,
+  ) {}
+}
+@QueryHandler(ListInvoices)
+export class ListInvoicesHandler implements IQueryHandler<ListInvoices> {
+  constructor(
+    private readonly db: DataSource,
+    private readonly payments: PaymentProvider,
+  ) {}
+  async execute({ actor, page }: ListInvoices) {
     const rows: (PatientInvoice & { handle: string; reserved: boolean })[] =
       await this.db.query(
         `SELECT i.appointment_id AS "appointmentId", a."startsAt", i.cents, i.status, i.channel,
@@ -116,42 +263,18 @@ export class BillingController {
       clinician: sampleClinicians.get(handle)?.name ?? invoice.clinician,
     }));
   }
+}
 
-  @Post(':id/payment')
-  @Roles('patient')
-  @HttpCode(200)
-  @ApiOkResponse({ type: CheckoutResult })
-  payment(
-    @Current() actor: Actor,
-    @Param('id', ParseUUIDPipe) id: string,
-    @Body() body: unknown,
-  ) {
-    if (
-      body != null &&
-      (typeof body !== 'object' || Array.isArray(body) || Object.keys(body).length)
-    )
-      throw new BadRequestException('Payment takes no input');
-    return this.payments.start(actor, id);
-  }
-
-  @Post(':id/simulate-payment')
-  @Roles('patient')
-  @HttpCode(204)
-  @ApiNoContentResponse({
-    description: 'This invoice is paid by simulated card, including retries.',
-  })
-  async simulate(
-    @Body() _body: PatientPayment,
-    @Current() actor: Actor,
-    @Param('id', ParseUUIDPipe) id: string,
-  ) {
-    if (this.payments.kind !== 'simulated') throw new RuleViolation('transition');
-    await this.payments.start(actor, id);
-  }
-
-  @Get(':id')
-  @Roles('patient', 'admin')
-  async get(@Current() actor: Actor, @Param('id', ParseUUIDPipe) id: string) {
+export class GetInvoice {
+  constructor(
+    readonly actor: Actor,
+    readonly id: string,
+  ) {}
+}
+@QueryHandler(GetInvoice)
+export class GetInvoiceHandler implements IQueryHandler<GetInvoice> {
+  constructor(private readonly db: DataSource) {}
+  async execute({ actor, id }: GetInvoice) {
     await visit(this.db.manager, actor, id);
     const [invoice] = await this.db.query(
       'SELECT appointment_id,clinic,cents,status,channel FROM invoices WHERE clinic=$1 AND appointment_id=$2',
@@ -160,33 +283,11 @@ export class BillingController {
     if (!invoice) throw new RuleViolation('missing');
     return invoice;
   }
-  @Post(':id/pay')
-  @Needs('finance')
-  pay(@Current() actor: Actor, @Param('id', ParseUUIDPipe) id: string, @Body() body: Payment) {
-    if (this.payments.kind === 'stripe-sandbox') throw new RuleViolation('transition');
-    return this.change(actor, id, body.channel);
-  }
-  @Post(':id/refund')
-  @Needs('finance')
-  refund(@Current() actor: Actor, @Param('id', ParseUUIDPipe) id: string) {
-    return this.change(actor, id);
-  }
-  private change(actor: Actor, id: string, channel?: string) {
-    return this.db.transaction(async (tx) => {
-      const [rows] = await tx.query(
-        `UPDATE invoices SET status=$3, channel=COALESCE($4,channel)
-       WHERE clinic=$1 AND appointment_id=$2 AND status=$5 AND stripe_attempt IS NULL RETURNING appointment_id,clinic,cents,status,channel`,
-        [
-          actor.clinic,
-          id,
-          channel ? 'paid' : 'refunded',
-          channel ?? null,
-          channel ? 'pending' : 'paid',
-        ],
-      );
-      if (!rows.length) throw new RuleViolation('transition');
-      await audit(tx, actor, channel ? 'payment.simulate' : 'refund.simulate', id);
-      return rows[0];
-    });
-  }
 }
+export const billingHandlers = [
+  StartPaymentHandler,
+  RecordPaymentHandler,
+  RefundInvoiceHandler,
+  ListInvoicesHandler,
+  GetInvoiceHandler,
+];

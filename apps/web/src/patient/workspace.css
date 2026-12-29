@@ -1,0 +1,133 @@
+.workspace.patient-workspace {
+  --page: min(1140px, 92%);
+  --wash: color-mix(in srgb, var(--color-border) 40%, var(--color-canvas));
+  background: var(--color-canvas);
+}
+.portal.patient-workspace > main {
+  display: block;
+  width: var(--page);
+  min-height: 0;
+  padding-block: 0 48px;
+  overflow-wrap: anywhere;
+}
+.patient-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  margin-bottom: 8px;
+}
+.patient-workspace .patient-room,
+.patient-workspace .visit-history > ol,
+.patient-workspace .visit-history > nav {
+  max-width: 55rem;
+}
+.patient-bell {
+  display: flex;
+  align-items: center;
+  position: relative;
+  justify-content: center;
+  width: 44px;
+  min-height: 44px;
+  flex: none;
+  border-radius: 50%;
+}
+.patient-bell:hover,
+.patient-bell[aria-current] {
+  background: var(--wash);
+}
+.patient-bell b {
+  position: absolute;
+  right: 0;
+  top: 0;
+  font-size: 0.72rem;
+  background: var(--color-danger);
+  color: var(--color-on-primary);
+  border-radius: 1rem;
+  min-width: 19px;
+  text-align: center;
+  padding: 1px 3px;
+}
+.patient-intro {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 126px;
+  padding: 8px 0 14px;
+  gap: 12px;
+}
+.patient-intro > div {
+  /* Keep the title anchored even when the subtitle wraps. */
+  align-self: flex-start;
+  padding-top: 20px;
+}
+.patient-intro .cf-title {
+  font-size: clamp(2rem, 4vw, 2.65rem);
+  line-height: 1.15;
+}
+.patient-workspace .patient-intro .cf-title::after {
+  content: '.';
+}
+.patient-intro p {
+  font-size: 0.9rem;
+  color: var(--color-muted);
+  margin: 7px 0 0;
+}
+.patient-intro svg.harbour {
+  width: 51%;
+  max-height: 120px;
+  flex: none;
+  stroke: none;
+  mask-image: linear-gradient(to right, transparent, black 11%, black 96%, transparent);
+}
+.workspace.patient-workspace button[data-variant='primary'],
+.workspace.patient-workspace .visit-actions button {
+  border-radius: 2em;
+}
+@media (max-width: 800px) {
+  .workspace.patient-workspace {
+    --page: min(94%, 660px);
+  }
+  .patient-intro {
+    min-height: 96px;
+    padding: 14px 0;
+    position: relative;
+  }
+  .patient-intro p {
+    font-size: 0.82rem;
+  }
+  .patient-intro svg.harbour {
+    position: absolute;
+    right: 0;
+    top: 12px;
+    width: 43%;
+    max-height: 44px;
+    pointer-events: none;
+  }
+  .patient-intro > div {
+    z-index: 1;
+    padding-top: 2px;
+  }
+  .patient-intro .cf-title {
+    width: fit-content;
+    background: var(--color-canvas);
+    padding-right: 10px;
+    font-size: 1.9rem;
+  }
+}
+@media (max-width: 485px) {
+  .patient-tools :is(.room-link, button) {
+    font-size: 0.84rem;
+    gap: 4px;
+    padding-inline: 0;
+  }
+  .workspace.patient-workspace {
+    --page: calc(100% - 28px);
+  }
+}
+@media (max-width: 360px) {
+  .patient-intro p {
+    font-size: 0.76rem;
+  }
+}

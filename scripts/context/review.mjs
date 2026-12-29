@@ -7,12 +7,17 @@ const changes = execFileSync('git', ['diff', '--name-only', '-z', base, '--'], {
 }).split('\0');
 const prompts = [
   [
+    /^(?:apps\/(?:api|web)\/src\/|docs\/(?:decisions\/\d{4}-|product\/roadmap\.md|domain\/rules\.yaml)|packages\/contracts\/src\/)/,
+    'Product roadmap',
+    'Check docs/product/roadmap.md for changes to scope, status or evidence. Review the corresponding ADR status. Keep proposed work separate from verified delivery.',
+  ],
+  [
     /^(apps\/web\/|packages\/ui\/|playwright\.config\.mjs)/,
     'Design system',
     'Check docs/engineering/design-system.md. Exercise affected stories, keyboard behaviour and mobile layouts. Review visual changes before updating snapshots.',
   ],
   [
-    /catalog-info\.yaml$|^infra\/(catalog|argocd-dashboard\/ingress|tailscale\/ingress|observe\/compose)|^scripts\/platform\/(directory|developer)\.mjs|^apps\/[^/]+\/package\.json/,
+    /catalog-info\.yaml$|^infra\/(catalog|(?:argocd-dashboard|workflows)\/ingress|tailscale\/ingress|observe\/compose)|^scripts\/platform\/(directory|developer)\.mjs|^apps\/[^/]+\/package\.json/,
     'Developer directory',
     'Review ownership, runtime edges and access paths. Run pnpm context:sync. Keep live addresses out of generated pages.',
   ],

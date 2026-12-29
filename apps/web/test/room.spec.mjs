@@ -276,6 +276,51 @@ const bill = {
   channel: null,
 };
 
+test('patient destinations share a heading and return to visits with an empty schedule', async ({
+  page,
+  context,
+}) => {
+  await mock(context);
+  await page.route('**/api/appointments?*', (r) => r.fulfill({ json: [] }));
+  await page.route('**/api/invoices?*', (r) => r.fulfill({ json: [bill] }));
+  const root = '/patient?clinic=north&view=';
+  const visits = page
+    .getByRole('navigation', { name: 'Patient portal' })
+    .getByRole('link', { name: 'My visits' });
+  for (const width of [320, 390, 820, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(root + 'visits');
+    await expect(page.getByText('No scheduled appointments.')).toBeVisible();
+    const heading = page.locator('main h1');
+    const start = await heading.boundingBox();
+    expect((await page.locator('#my-visits').boundingBox()).width).toBeGreaterThan(
+      Math.min(width - 40, 350),
+    );
+    for (const view of ['waiting', 'history', 'health', 'billing']) {
+      await page.goto(root + view);
+      await expect(heading).toBeVisible();
+      await expect(visits).toBeInViewport();
+      if (view === 'waiting' || view === 'history')
+        await expect(visits).toHaveAttribute('aria-current', 'page');
+      const box = await heading.boundingBox();
+      expect(box.x).toBeCloseTo(start.x, 0);
+      expect(box.y).toBeCloseTo(start.y, 0);
+      if (view === 'billing') {
+        const pay = page.getByRole('button', { name: /Pay now for/ });
+        await expect(pay).toBeVisible();
+        expect(
+          await pay.evaluate(
+            (e) => parseFloat(getComputedStyle(e).borderRadius) >= e.offsetHeight / 2,
+          ),
+        ).toBe(true);
+      }
+      await page.getByRole('link', { name: 'Back to My visits', exact: true }).click();
+      await expect(page).toHaveURL(root + 'visits');
+      await expect(page.getByText('No scheduled appointments.')).toBeVisible();
+    }
+  }
+});
+
 test('billing has one action even with a stale capability and refreshes pending checkout without writes', async ({
   page,
   context,
@@ -577,6 +622,11 @@ test('patient record keeps the visit mounted, distinguishes unknown allergies an
   await page.getByLabel('Verification').selectOption('confirmed');
   await inspect(page, info, 'record-edit');
   await button(page, 'Save allergy').click();
+  for (const width of [320, 390, 624, 625, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(button(page, 'Full record')).toBeVisible({ visible: width > 624 });
+    expect((await page.getByRole('dialog').boundingBox()).width).toBe(Math.min(width, 624));
+  }
   await button(page, 'Full record').click();
   await expect(button(page, 'Review allergies')).toHaveCount(0);
   await expect(page.getByText(/Moderate severity/)).toBeVisible();
@@ -693,7 +743,20 @@ test('visit history handles empty pages, older visits and rebooking with the sam
   const request = page.waitForRequest((r) => r.url().includes('/api/slots?'));
   await page.getByRole('link', { name: 'Book again with Dr Mia Chen' }).click();
   expect(new URL((await request).url()).searchParams.get('doctorId')).toBe(doctorId);
-  await expect(page.locator('.clinician-picker summary')).toContainText(doctor.name);
+  await expect(page.locator('.chosen-clinician')).toContainText(doctor.name);
+});
+
+test('cancelling portal navigation protects an unsaved chart', async ({ page, context }) => {
+  const state = await mock(context);
+  state.phase = 'in_progress';
+  await page.goto('/clinician?view=waiting');
+  const notes = page.getByLabel('Internal notes');
+  await notes.fill('Unfinished example');
+  page.once('dialog', (dialog) => dialog.dismiss());
+  await page.getByRole('link', { name: 'Visit history', exact: true }).first().click();
+  await expect(notes).toHaveValue('Unfinished example');
+  await expect(page).toHaveURL(/view=waiting/);
+  expect(state.writes).toEqual([]);
 });
 
 test('an expired session clears the active chart and unsaved draft', async ({
@@ -1409,4 +1472,95 @@ test('video stays opt-in and a device error never admits a patient', async ({
   await button(page, 'Refresh').click();
   await expect(page.getByText(/Video ended/)).toBeVisible();
   await expect(button(page, 'Check devices')).toHaveCount(0);
+});
+
+test('a patient can review unread notifications, recover stale preferences and silence future email', async ({
+  page,
+}, info) => {
+  const feed = {
+    items: [
+      {
+        id: 'notice',
+        kind: 'rescheduled',
+        startsAt: '2030-02-18T02:00:00Z',
+        createdAt: '2030-02-16T00:25:00Z',
+        email: 'captured',
+        read: false,
+      },
+      {
+        id: 'old',
+        kind: 'booked',
+        startsAt: '2030-02-19T02:00:00Z',
+        createdAt: '2030-02-15T02:25:00Z',
+        email: 'off',
+        read: true,
+      },
+    ],
+    total: 2,
+    unread: 1,
+    preferences: { revision: 0, reminders: true, email: true },
+  };
+  let stale = true;
+  await page.route('**/api/**', async (r) => {
+    const req = r.request();
+    expect(req.headers()['x-clinic']).toBe('north');
+    const path = new URL(req.url()).pathname;
+    if (path.endsWith('/auth/session'))
+      return r.fulfill({
+        json: {
+          ...patient,
+          notifications: true,
+          expiresAt: new Date(Date.now() + 900000).toISOString(),
+        },
+      });
+    if (path.endsWith('/notifications')) return r.fulfill({ json: feed });
+    if (path.endsWith('/notifications/notice/read')) {
+      feed.items[0].read = true;
+      feed.unread = 0;
+      return r.fulfill({ status: 204 });
+    }
+    if (path.endsWith('/notifications/preferences')) {
+      if (stale) {
+        stale = false;
+        feed.preferences.revision++;
+        return r.fulfill({ status: 409, json: {} });
+      }
+      expect(req.postDataJSON()).toEqual({ revision: 1, email: false, reminders: true });
+      feed.preferences = { ...req.postDataJSON(), revision: 2 };
+      return r.fulfill({ json: feed.preferences });
+    }
+    return r.fulfill({ json: [] });
+  });
+  await page.goto('/patient?view=notifications');
+  await expect(page.getByText('1 unread')).toBeVisible();
+  await inspect(page, info, 'notification-feed');
+  for (const width of [800, 801, 820, 821]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect((await page.locator('.notice-tools').boundingBox()).width).toBeGreaterThan(350);
+    await page.screenshot({ path: info.outputPath('notification-layout-' + width + '.png') });
+  }
+  await page.setViewportSize({ width: 360, height: 780 });
+  await inspect(page, info, 'notification-mobile');
+  await button(page, 'Mark as read').click();
+  await expect(page.getByText('All caught up')).toBeVisible();
+  await button(page, 'Delivery settings').click();
+  const email = page.getByRole('checkbox', { name: /Email copies/ });
+  await email.uncheck();
+  await button(page, 'Save settings').click();
+  await expect(
+    page.getByRole('dialog').getByText(/Settings changed in another tab/),
+  ).toBeVisible();
+  await expect(email).toBeChecked();
+  await email.uncheck();
+  await button(page, 'Save settings').click();
+  await expect(page.getByText('Delivery settings saved.')).toBeVisible();
+  await page.reload();
+  await button(page, 'Delivery settings').click();
+  await expect(email).not.toBeChecked();
+  await page.keyboard.press('Escape');
+  feed.total = 0;
+  feed.items = [];
+  await button(page, 'Refresh').click();
+  await expect(page.getByText('No notifications yet')).toBeVisible();
+  await inspect(page, info, 'notifications-empty');
 });

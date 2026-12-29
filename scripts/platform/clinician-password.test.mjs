@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { createHmac, randomUUID } from 'node:crypto';
 import assert from 'node:assert/strict';
-import { copyClinician } from './clinician-password.mjs';
+import { copyClinician, copySupport } from './clinician-password.mjs';
 
 const ctx = 'arn:aws:eks:ap-southeast-2:123456789012:cluster/careflow-sandbox';
 test('clinician clipboard lookup cannot fall back from preview to Dev', async () => {
@@ -78,4 +78,38 @@ test('a preview doctor override survives replacement without sharing other crede
   await copyClinician(['pr-18', 'doctor'], call, ctx, (v) => copied.push(v));
   await assert.rejects(copyClinician(['pr-18', 'second'], call, ctx, (v) => copied.push(v)));
   assert.deepEqual(copied, [value]);
+});
+
+test('support credentials are restricted to the selected preview and named staff keys', async () => {
+  for (const handle of ['desk', 'admin']) {
+    let result;
+    await copySupport(
+      ['pr-42', handle],
+      async (tool, args) => {
+        assert.equal(tool, 'kubectl');
+        assert.ok(args.includes('deployment/careflow-pr-42'));
+        assert.ok(args.at(-1).includes(handle.toUpperCase() + '_PASSWORD'));
+        return 'a'.repeat(64);
+      },
+      ctx,
+      (value) => (result = value),
+    );
+    assert.equal(result, 'a'.repeat(64));
+  }
+  for (const args of [
+    ['dev', 'desk'],
+    ['pr-0', 'desk'],
+    ['pr-42', 'doctor'],
+    ['pr-1', 'desk', 'more'],
+  ]) {
+    await assert.rejects(
+      copySupport(
+        args,
+        () => assert.fail(),
+        ctx,
+        () => assert.fail(),
+      ),
+      /Expected/,
+    );
+  }
 });

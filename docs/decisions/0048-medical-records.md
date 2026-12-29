@@ -1,6 +1,8 @@
 # Link patient memberships and scope the longitudinal record to a clinic
 
-Status · Proposed
+Status · Accepted
+
+[PR #163](https://github.com/GeekEast/nestjs-101/pull/163) implemented the clinic record, membership links and revocable sharing. The [record tests](../../test/record.test.ts) cover the access boundary.
 
 ## Context
 

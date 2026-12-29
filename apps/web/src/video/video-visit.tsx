@@ -3,7 +3,7 @@ import { Alert, Button, Dialog } from '@careflow/ui';
 import { createApiClient, type components } from '@careflow/api-client';
 import { Mic, MicOff, PhoneOff, Video, VideoOff } from 'lucide-react';
 import type { LocalTrack, Room } from 'livekit-client';
-import { currentPortal, type Session } from '../patient/identity';
+import { currentPortal, type Session } from '../portal-core/identity';
 import './video.css';
 
 const api = createApiClient(currentPortal);

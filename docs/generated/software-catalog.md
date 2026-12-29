@@ -11,6 +11,8 @@ Register the [root location](../../catalog-info.yaml) to discover these descript
 | [resource:careflow-postgres](../../infra/catalog/resources.yaml) | database | group:careflow-maintainers | careflow | — |
 | [resource:careflow-sqs](../../infra/catalog/resources.yaml) | queue | group:careflow-maintainers | careflow | — |
 | [resource:careflow-secrets](../../infra/catalog/resources.yaml) | secret-store | group:careflow-maintainers | careflow | — |
+| [resource:careflow-temporal](../../infra/catalog/resources.yaml) | workflow | group:careflow-maintainers | careflow | — |
+| [resource:careflow-mailpit](../../infra/catalog/resources.yaml) | email-capture | group:careflow-maintainers | careflow | — |
 | [component:careflow-api](../../apps/api/catalog-info.yaml) | service | group:careflow-maintainers | careflow | experimental |
 | [api:careflow-rest](../../apps/api/catalog-info.yaml) | openapi | group:careflow-maintainers | careflow | experimental |
 | [component:careflow-web](../../apps/web/catalog-info.yaml) | website | group:careflow-maintainers | careflow | experimental |
@@ -23,6 +25,8 @@ Register the [root location](../../catalog-info.yaml) to discover these descript
 | Component | Argo CD application | Deployments | Migration job |
 |---|---|---|---|
 | careflow-api | careflow | api, relay, worker | migrate |
-| careflow-web | careflow-web | web | — |
+| careflow-patient | careflow-patient | patient | — |
+| careflow-clinician | careflow-clinician | clinician | — |
+| careflow-support | careflow-support | support | — |
 
 Read the [Cloud OpenAPI contract](../../apps/api/openapi.json) or use the running lab’s OpenAPI JSON. Check live digests with `pnpm dev:release`. The integration workspace is test-only.

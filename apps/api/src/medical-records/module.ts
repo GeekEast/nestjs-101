@@ -1,3 +1,13 @@
+import { CommandBus, QueryBus } from '@nestjs/cqrs';
+import {
+  JoinClinic,
+  ChangeRecordSharing,
+  EditRecordEntry,
+  ReviewAllergies,
+  GetRecordOverview,
+  GetRecordTimeline,
+  recordHandlers,
+} from './application';
 import { Module, Controller, Get, Post, Body, Query } from '@nestjs/common';
 import { ApiTags, ApiOkResponse } from '@nestjs/swagger';
 import { Current, Roles } from '../access/access';
@@ -17,39 +27,43 @@ import { MedicalRecords } from './records';
 @ApiTags('Medical records')
 @Controller('medical-record')
 class RecordController {
-  constructor(private readonly records: MedicalRecords) {}
+  constructor(
+    private readonly commands: CommandBus,
+    private readonly queries: QueryBus,
+  ) {}
   @Get()
   @Roles('patient', 'practitioner')
   @ApiOkResponse({ type: RecordOverview })
   overview(@Current() actor: Actor, @Query() q: RecordScope) {
-    return this.records.overview(actor, q);
+    return this.queries.execute(new GetRecordOverview(actor, q));
   }
   @Get('timeline')
   @Roles('patient', 'practitioner')
   @ApiOkResponse({ type: TimelinePage })
   timeline(@Current() actor: Actor, @Query() q: TimelineQuery) {
-    return this.records.timeline(actor, q);
+    return this.queries.execute(new GetRecordTimeline(actor, q));
   }
   @Post('entries')
   @Roles('practitioner')
   edit(@Current() actor: Actor, @Body() input: EditRecord) {
-    return this.records.edit(actor, input);
+    return this.commands.execute(new EditRecordEntry(actor, input));
   }
   @Post('allergy-review')
   @Roles('practitioner')
   review(@Current() actor: Actor, @Body() input: AllergyReview) {
-    return this.records.review(actor, input);
+    return this.commands.execute(new ReviewAllergies(actor, input));
   }
   @Post('join')
   @Roles('patient')
   join(@Current() actor: Actor, @Body() input: OtherClinic) {
-    return this.records.join(actor, input.clinic);
+    return this.commands.execute(new JoinClinic(actor, input.clinic));
   }
   @Post('sharing')
   @Roles('patient')
   share(@Current() actor: Actor, @Body() input: Sharing) {
-    return this.records.share(actor, input);
+    return this.commands.execute(new ChangeRecordSharing(actor, input));
   }
 }
-@Module({ controllers: [RecordController], providers: [MedicalRecords] })
+
+@Module({ controllers: [RecordController], providers: [MedicalRecords, ...recordHandlers] })
 export class MedicalRecordsModule {}

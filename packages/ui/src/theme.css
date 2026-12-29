@@ -1,6 +1,13 @@
 @import 'tailwindcss' source(none);
 @source './*.tsx';
 
+/* The side panel already fills the viewport at its 39rem width. */
+@media (max-width: 39rem) {
+  .cf-panel-toggle {
+    display: none;
+  }
+}
+
 @theme static {
   --color-*: initial;
   --color-canvas: #fcf7ef;

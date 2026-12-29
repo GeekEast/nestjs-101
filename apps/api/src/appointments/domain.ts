@@ -9,7 +9,15 @@ export interface Actor {
   claims: Claim[];
 }
 export type Problem =
-  'missing' | 'occupied' | 'transition' | 'incomplete' | 'past' | 'stale' | 'quote';
+  | 'key_reused'
+  | 'precondition'
+  | 'missing'
+  | 'occupied'
+  | 'transition'
+  | 'incomplete'
+  | 'past'
+  | 'stale'
+  | 'quote';
 export class RuleViolation extends Error {
   constructor(readonly code: Problem) {
     super(code);

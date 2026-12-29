@@ -1,7 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { stringify } from 'yaml';
-const records = process.argv[2] === '--records';
-if (process.argv.length !== (records ? 3 : 2)) throw Error('Expected no options or --records');
+import { portals } from '../ci/components.mjs';
+const split = process.argv[2] === '--portals';
+const records = split || process.argv[2] === '--records';
+if (process.argv.length !== (records ? 3 : 2))
+  throw Error('Expected no options, --records or --portals');
 const { repository, region } = JSON.parse(readFileSync(0, 'utf8'));
 if (
   region !== 'ap-southeast-2' ||
@@ -43,7 +46,9 @@ const release = {
   git: {
     repoURL,
     revision: 'preview-state',
-    directories: [{ path: 'rollouts/{{ .number }}/*/*/*' }],
+    directories: [
+      { path: split ? 'rollouts/{{ .number }}/*/*/*/*/*' : 'rollouts/{{ .number }}/*/*/*' },
+    ],
     requeueAfterSeconds: 150,
   },
 };
@@ -52,6 +57,8 @@ const source = (path, component) => ({
   targetRevision: 'main',
   path,
   helm: {
+    ...(split &&
+      component !== 'api' && { releaseName: 'careflow-pr-{{ .number }}-' + component }),
     valuesObject: {
       repository,
       number: '{{ .number }}',
@@ -63,11 +70,14 @@ const source = (path, component) => ({
               digest:
                 component === 'api'
                   ? 'sha256:{{ index .path.segments 3 }}'
-                  : 'sha256:{{ index .path.segments 4 }}',
+                  : 'sha256:{{ index .path.segments ' +
+                    (split ? 4 + portals.indexOf(component) : 4) +
+                    ' }}',
             },
           }
         : { revision: '{{ .head_sha }}' }),
-      ...(component === 'web' && { preview: true }),
+      ...(component !== 'api' && { preview: true }),
+      ...(split && component !== 'api' && { portal: component }),
     },
   },
 });
@@ -87,7 +97,10 @@ const set = manifest('ApplicationSet', {
     spec: {
       project: name,
       destination,
-      sources: [source('infra/preview', 'api'), source('infra/web', 'web')],
+      sources: [
+        source('infra/preview', 'api'),
+        ...(split ? portals : ['web']).map((name) => source('infra/web', name)),
+      ],
       syncPolicy: { automated: { prune: true, selfHeal: true } },
     },
   },

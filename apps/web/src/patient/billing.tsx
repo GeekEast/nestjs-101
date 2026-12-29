@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { createApiClient, type components } from '@careflow/api-client';
 import { Alert, Badge, Button, Dialog, Skeleton } from '@careflow/ui';
-import { ArrowLeft, ArrowRight, RefreshCw } from 'lucide-react';
-import { clinicFromUrl, type Session } from './identity';
+import { RefreshCw } from 'lucide-react';
+import { PatientHeading, PatientTools } from '../portal-core/patient-heading';
+import { type Session } from '../portal-core/identity';
 import './billing.css';
 
 const api = createApiClient('patient');
@@ -15,14 +16,6 @@ const visitDate = new Intl.DateTimeFormat('en-AU', {
   timeStyle: 'short',
   timeZone: 'Australia/Sydney',
 });
-
-export function BillingLink() {
-  return (
-    <a className="room-link" href={'/patient?clinic=' + clinicFromUrl() + '&view=billing'}>
-      Billing <ArrowRight size={16} aria-hidden />
-    </a>
-  );
-}
 
 function valid(row: Invoice) {
   return (
@@ -43,11 +36,8 @@ type Access = { member: Session; recheck: () => void };
 export function Billing({ member, checking, recheck }: Access & { checking: boolean }) {
   return (
     <main className="billing">
-      <a className="room-link" href={'/patient?clinic=' + member.clinic}>
-        <ArrowLeft size={16} aria-hidden /> My appointments
-      </a>
       {checking ? (
-        <Skeleton label="Checking your session" />
+        <Skeleton label="Loading invoices" />
       ) : (
         <Invoices member={member} recheck={recheck} />
       )}
@@ -131,6 +121,7 @@ function Invoices({ member, recheck }: Access) {
         data?.status === 'open' &&
         data.url?.startsWith('https://checkout.stripe.com/')
       ) {
+        // eslint-disable-next-line careflow/portal-navigation -- Hosted Stripe Checkout leaves this portal.
         window.location.assign(data.url);
         return;
       }
@@ -231,15 +222,14 @@ function Invoices({ member, recheck }: Access) {
 
   return (
     <>
-      <div className="bill-heading">
-        <h1 ref={title} className="cf-title" tabIndex={-1}>
-          Billing
-        </h1>
+      <PatientHeading title="Billing" headingRef={title}>
+        <p>Test payments only. No money changes hands.</p>
+      </PatientHeading>
+      <PatientTools clinic={member.clinic}>
         <Button variant="ghost" onClick={() => refresh()} disabled={!!saving || !rows}>
           <RefreshCw size={16} aria-hidden /> Refresh
         </Button>
-      </div>
-      <p className="bill-note">Test payments only. No money changes hands.</p>
+      </PatientTools>
       {visible?.some(
         (row) =>
           row.status === 'pending' && row.inCheckout && row.checkout === 'stripe-sandbox',

@@ -24,6 +24,10 @@ erDiagram
   APPOINTMENT ||--|{ FACT : produces
   FACT ||--|| OUTBOX_ENTRY : queues
   FACT ||--o| ACTIVITY : projects
+  FACT ||--o| NOTIFICATION_INTENT : schedules
+  FACT ||--o{ NOTIFICATION : explains
+  MEMBER ||--o{ NOTIFICATION : reads
+  MEMBER ||--o| NOTIFICATION_PREFERENCES : chooses
   APPOINTMENT ||--o| INVOICE : incurs
   INVOICE ||--o| CHECKOUT_ATTEMPT : reserves
   MEMBER ||--o| WAITING_ENTRY : joins_as_patient
@@ -31,6 +35,7 @@ erDiagram
 
 ## Interpret the relationships
 
+- A hosted identity is the verified issuer and subject. [First sign-in](../decisions/0057-patient-onboarding.md) can create a new patient at one clinic. Provider email and profile claims never link accounts or grant a role.
 - One patient account can anchor a membership at each participating clinic. Each clinic owns its record. An authenticated patient can join a second clinic explicitly, with sharing initially off. Matching names and handles never link records.
 - A clinician can record an allergy, condition or medication during an assigned consultation. Each correction adds a revision. Recent visits come from published summaries. Sharing reads a live subset of confirmed active entries without copying the history. See [ADR 0048](../decisions/0048-medical-records.md).
 
@@ -54,3 +59,7 @@ erDiagram
 Separate practitioner memberships become useful for shared identities across clinics. A consultation needs an independent ID if one appointment can produce multiple encounters. A real prescription needs its own authorization and audit lifecycle. Partial payments require a ledger. These are design questions for future labs, absent from the current schema.
 
 The [event catalogue](event-catalog.md) is the executable lifecycle reference. The [invariants](business-rules.md) capture restrictions that cardinality alone cannot express.
+
+## Clinic operations
+
+[Support](../decisions/0054-support-portal.md) acts on an existing clinic membership and appointment. A billing review belongs to one invoice. The staff actor and a controlled reason are kept in audit. A check-in belongs to the visit and grants no authority to make a consent decision.

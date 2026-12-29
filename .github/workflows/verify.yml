@@ -7,7 +7,9 @@ on:
     # Single release records have their own pull_request workflow in dev-promotion.yml.
     paths-ignore:
       - infra/environments/dev/release.json
-      - infra/environments/dev/web-release.json
+      - infra/environments/dev/patient-release.json
+      - infra/environments/dev/clinician-release.json
+      - infra/environments/dev/support-release.json
     # A label can change the selection, so it starts a new run.
     types: [opened, synchronize, reopened, edited, labeled]
   workflow_dispatch:
@@ -129,8 +131,12 @@ jobs:
       - run: pnpm infra
       # Bazel owns unit tests. Keep SQL and queue integration on the existing pnpm harness.
       - run: pnpm --filter @careflow/integration test
+      - name: Verify appointment delivery against local Temporal and Mailpit
+        run: |
+          pnpm notifications:infra
+          pnpm --filter @careflow/integration test:notifications
       - if: always()
-        run: docker compose --profile labs down
+        run: docker compose --profile labs --profile notifications down
 
   propose-context:
     needs: verify
