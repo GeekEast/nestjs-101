@@ -2,6 +2,8 @@
 
 Status · Accepted
 
+[ADR 0035](0035-hybrid-booking.md) implements the booking boundary below. The Phone option reserves time only. [ADR 0048](0048-medical-records.md) allows a patient to link memberships while keeping clinic records separate.
+
 ## Context
 
 One practice can serve remote patients and operate several physical sites. Splitting the practice into tenants per building would split patient histories and allow the same practitioner to be booked twice. The current [scheduling boundary](0003-postgresql.md) already serializes competing bookings on one half-hour slot.

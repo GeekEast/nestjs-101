@@ -2,6 +2,8 @@
 
 Status · Accepted
 
+The initial migration stages below are complete. [ADR 0026](0026-selective-checks.md) introduced selective CI. [ADR 0049](0049-bazel-release.md) made Bazel a required check and the release compiler.
+
 ## Context
 
 [ADR 0015](0015-web-delivery.md) deferred Bazel until profiling justified it. Profiling does not show slow compilation. On the maintainer's Windows machine all six TypeScript projects build in about four seconds, and an unchanged build takes about 0.1 seconds. The cost sits in selection. Path filters publish both images when `package.json` or the pnpm lockfile changes, and one PR head pins both workloads in a preview, so a Web-only commit can replace the backend and reset its temporary database. We need a dependency graph that can answer what a change affects. The project is also a learning environment, and that forms part of the investment case.

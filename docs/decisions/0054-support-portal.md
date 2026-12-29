@@ -1,6 +1,8 @@
 # Delegate clinic operations through a separate Support session
 
-Status · Proposed
+Status · Accepted
+
+[PR #191](https://github.com/GeekEast/nestjs-101/pull/191) implemented the Support portal. The [role and transaction tests](../../test/cloud.test.ts) cover the permission boundary.
 
 ## Context
 
@@ -10,7 +12,9 @@ Reception staff field requests while clinicians are consulting. They need the cu
 
 P0-24 opens on the Sydney day queue. Schedule shows published inventory by clinician. Patients groups visits, message state and invoices under the clinic member. On small screens details open as a separate view with a return path. Activity shows staff actions. Patient searches use a request body so names stay out of URLs.
 
-Use `/support` with `x-careflow-portal: support` and a separate host-only session cookie on local and PR hosts. Verify clinic, member role and session at the API. Reject bearer-only access to Support and reject Support cookie use outside that controller except for session management. This extends [portal sessions](0023-portal-sessions.md). Cookie separation prevents accidental role mixing on a shared origin. It does not isolate malicious same-origin scripts. Dev host provisioning is deferred.
+Use `/support` with `x-careflow-portal: support` and a separate host-only session cookie on local and PR hosts. Verify clinic, member role and session at the API. Reject bearer-only access to Support and reject Support cookie use outside that controller except for session management. This extends [portal sessions](0023-portal-sessions.md). Cookie separation prevents accidental role mixing on a shared origin. It does not isolate malicious same-origin scripts.
+
+In Dev use a [loopback port-forward](../runbooks/web-delivery.md#support-in-dev) to the Web service for Support. The [Web proxy](../../apps/web/nginx.conf) pins the two existing private portal hosts to Patient and Clinician. Both reject Support sign-in. A separate private Support host remains deferred.
 
 | Action | Reception (`desk`) | Manager (`admin`) |
 | --- | --- | --- |

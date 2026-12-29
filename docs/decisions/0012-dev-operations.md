@@ -2,6 +2,8 @@
 
 Status · Accepted
 
+[ADR 0026](0026-selective-checks.md) limits the kind rehearsal to relevant changes. [ADR 0051](0051-parallel-preflight.md) defines how the parallel checks report their result.
+
 ## Context
 
 The [release boundary](0011-dev-delivery.md) protects one shared synthetic clinic deployment. A public pull request can change application code, scripts and charts. Giving it access to the Dev network, database, secrets or queues would invalidate that boundary.

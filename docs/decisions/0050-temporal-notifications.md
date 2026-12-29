@@ -1,6 +1,8 @@
 # Prefer Temporal and self-hosted infrastructure for durable workflows
 
-Status · Proposed
+Status · Accepted
+
+[PR #173](https://github.com/GeekEast/nestjs-101/pull/173) implemented appointment notifications for local and Preview use. [ADR 0053](0053-persistent-workflows.md) extends the same workflow to persistent Dev and adds payment reconciliation.
 
 ## Context
 
@@ -20,8 +22,8 @@ Keep only opaque identifiers, clinic, version, timing and routing decisions in w
 
 The same API image can run an independent local worker or host it alongside the isolated review worker. Time skipping, worker replacement and SQL fault tests exercise separate boundaries. A slow notification service delays reminders but cannot roll back appointments. Skip superseded changes and expired windows instead of flooding patients after an outage. In-app delivery stays available while capturing email retries. An unconfirmed send is reconciled by tag or reported as uncertain. This favors avoiding duplicate mail over retrying an ambiguous handoff.
 
-Local Compose and PR Pods use the Temporal CLI development server with SQLite for synthetic fixtures. Preview scratch storage is disposable. These settings are unsuitable for a persistent shared service. Existing Dev capabilities, queue exercise and payment reconciliation stay unchanged.
+Local Compose and PR Pods use the Temporal CLI development server with SQLite for synthetic fixtures. Preview scratch storage is disposable. Keep the [local exercise](../runbooks/notifications.md) separate from the [Dev recovery procedure](../runbooks/durable-workflows.md).
 
 ## Revisit
 
-Before Dev enablement, assess separate PostgreSQL persistence and visibility stores, least-privilege identities, TLS, recovery, retention, workflow replay compatibility, task lag and capacity. Review a real delivery provider separately with address verification, consent and provider idempotency. [Run the lab and failure exercises](../runbooks/notifications.md).
+Review a real delivery provider separately with address verification, consent and provider idempotency. Adding recall after a completed visit would need its own eligibility and cancellation rules. The [current timers](../../apps/api/src/notifications/timing.ts) depend on an existing booking.

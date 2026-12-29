@@ -2,6 +2,8 @@
 
 Status · Accepted
 
+The two initial hosts below established the access pattern. See the [environment directory](../generated/environments.md) for current services and [ADR 0054](0054-support-portal.md) for the Support exception.
+
 ## Context
 
 The [Dev operations](0012-dev-operations.md) dashboard and API use ClusterIP services. A port-forward ends when its selected pod exits. One developer needs stable access without routing the VPC, exposing the Kubernetes API through a proxy or adding public load balancers.
