@@ -1,5 +1,6 @@
 import {
   Controller,
+  Redirect,
   Get,
   Post,
   Inject,
@@ -138,12 +139,13 @@ export class OidcController {
     return { url: url.href };
   }
   @Get('callback')
+  @Redirect('', 303)
   @Public()
   @ApiResponse({
     status: 303,
     description: 'Return to the bound portal with a fresh application session',
   })
-  async callback(@Req() req: Request, @Res() res: Response) {
+  async callback(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
     const { issuer } = this.settings();
     res.set('Referrer-Policy', 'no-referrer');
     const browser = req.headers.cookie
@@ -201,6 +203,6 @@ export class OidcController {
       path: '/',
       maxAge: 900000,
     });
-    res.redirect(303, origin + '/' + portal + '?clinic=' + clinic);
+    return { url: origin + '/' + portal + '?clinic=' + clinic };
   }
 }

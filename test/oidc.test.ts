@@ -66,7 +66,7 @@ test('[IAM-008] only the original browser can redeem a bound login once, on eith
       encode({
         iss: issuer,
         sub,
-        aud: client,
+        aud: params.get('testAudience') ?? client,
         iat,
         exp: iat + 90,
         nonce: params.get('nonce'),
@@ -77,7 +77,7 @@ test('[IAM-008] only the original browser can redeem a bound login once, on eith
       JSON.stringify({
         access_token: randomUUID(),
         token_type: 'Bearer',
-        id_token: data + '.' + signature,
+        id_token: data + '.' + (params.has('testBadSignature') ? 'AAAA' : signature),
       }),
     );
   });
@@ -139,6 +139,12 @@ test('[IAM-008] only the original browser can redeem a bound login once, on eith
   const bad = await launch();
   bad.params.set('nonce', randomUUID());
   await bad.finish().expect(401);
+  for (const field of ['testBadSignature', 'testAudience']) {
+    const invalid = await launch();
+    invalid.params.set(field, randomUUID());
+    await invalid.finish().expect(401);
+    await invalid.finish().expect(401);
+  }
   await (await launch('support')).finish().expect(403);
   await (await launch('patient', 'south')).finish().expect(403);
   const login = await launch();
@@ -147,7 +153,10 @@ test('[IAM-008] only the original browser can redeem a bound login once, on eith
     .get(login.url + 'changed')
     .set('Cookie', login.cookie)
     .expect(401);
-  const r = await login.finish().expect(303);
+  const r = await login
+    .finish()
+    .expect('Server-Timing', /^handler;/)
+    .expect(303);
   assert.equal(r.headers.location, origin + '/patient?clinic=north');
   await login.finish().expect(401);
   const session = (r.headers['set-cookie'] as unknown as string[]).find((v) =>
