@@ -195,7 +195,8 @@ export function safeLogs(text, role, paths) {
 
 export async function report(command, role, call = run, context) {
   const data = architecture();
-  if (command === 'catalog') return data;
+  const releases = deployments(data.releases, process.env.CAREFLOW_SPLIT_DEV !== 'false');
+  if (command === 'catalog') return { ...data, releases };
   const ctx = await sandboxContext(call, context);
   const kube = (namespace, ...args) =>
     call('kubectl', ['--context', ctx, '--request-timeout=10s', '-n', namespace, ...args]);
@@ -220,7 +221,6 @@ export async function report(command, role, call = run, context) {
     };
   }
   const list = async (ns, kind) => JSON.parse(await kube(ns, 'get', kind, '-o', 'json')).items;
-  const releases = deployments(data.releases, process.env.CAREFLOW_SPLIT_DEV === 'true');
   const [objects, apps, expected] = await Promise.all([
     list('careflow', 'deployments,jobs,pods'),
     list('argocd', 'applications.argoproj.io'),

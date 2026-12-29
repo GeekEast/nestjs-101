@@ -1,6 +1,13 @@
 name: Publish CareFlow Web
 on:
   workflow_dispatch:
+    inputs:
+      portal:
+        description: Dev portal to publish
+        type: choice
+        options: [all, patient, clinician, support]
+        default: all
+        required: true
   push:
     branches: [main]
     paths:
@@ -62,6 +69,7 @@ jobs:
       - id: select
         env:
           BEFORE: ${{ github.event.before }}
+          REQUESTED_PORTAL: ${{ inputs.portal }}
         run: node scripts/ci/dev-portals.mjs >> "$GITHUB_OUTPUT"
 
   portals:

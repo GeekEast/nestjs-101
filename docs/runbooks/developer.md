@@ -8,7 +8,7 @@ Start at the [environment directory](../generated/environments.md). It works wit
 |---|---|---|
 | Inspect architecture offline | `pnpm dev:catalog` | Owners, workspace imports, API and resource edges |
 | Inspect current Dev | `pnpm dev:status` | Argo CD revision and health, ready replicas, restarts, migration and image digests |
-| Verify a promotion | `pnpm dev:release` | Compare both GitHub main release pins with Argo CD, workload templates and running image IDs |
+| Verify a promotion | `pnpm dev:release` | Compare API, Patient, Clinician and Support release pins on main with Argo CD, workload templates and running image IDs |
 | Read structured events | `pnpm dev:logs api` | Selected fields from the last 15 minutes, up to 50 lines per pod. Also accepts `worker` and `relay` |
 | Find available links | `pnpm dev:links` | Local, Dev and published previews, grouped by source |
 | Inspect GitOps | `pnpm dev:links --env dev` then `pnpm exec node scripts/platform/argocd-viewer.mjs copy` | [Read-only Argo CD](argocd-dashboard.md) with the enrolled Windows profile |

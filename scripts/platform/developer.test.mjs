@@ -65,6 +65,9 @@ test('only declared Dev ingresses are used and unhealthy or missing deployments 
   });
   assert.ok(checks.some((c) => c.status === 503 && !c.ok));
   assert.ok(checks.some((c) => c.name === 'careflow-api' && !c.ok));
+  for (const portal of ['patient', 'clinician', 'support'])
+    assert.ok(checks.some((c) => c.name === 'careflow-' + portal && !c.ok));
+  assert.ok(!checks.some((c) => c.name === 'careflow-web'));
 });
 
 test('generated host labels track the ingress and cannot contain private DNS names', () => {

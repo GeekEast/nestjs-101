@@ -34,7 +34,7 @@ For a read-only resource tree and sync history, enroll the [private Argo CD dash
 
 ## Promote and recover
 
-Web has a [separate promotion and rollback procedure](web-delivery.md). Preserve its release record when promoting the backend.
+Web has a [separate promotion and rollback procedure](web-delivery.md). Preserve all three portal release records when promoting the backend.
 
 If private ingress is enrolled, [remove the Tailscale routes](tailscale.md#revoke-and-remove) while the controller and cluster are still available.
 
@@ -68,6 +68,6 @@ printf '%s' "$TF_VAR_account_id" | node scripts/platform/refresh-render.mjs | ku
 kubectl --context "$CTX" -n careflow-dev-refresh rollout status deployment/careflow-dev-refresh
 ```
 
-The render pins the API runtime from the checkout, independently of subsequent releases. Re-render from a reviewed checkout for runtime fixes. Confirm a successful promotion, the consumer's acceptance log and the ApplicationSet controller refresh, then check `pnpm dev:release` for both running digests. Measure promotion merge to sync start separately from sync completion and health.
+The render pins the API runtime from the checkout, independently of subsequent releases. Re-render from a reviewed checkout for runtime fixes. Confirm a successful promotion, the consumer's acceptance log and the ApplicationSet controller refresh, then check `pnpm dev:release` for the API and all three portals. Measure promotion merge to sync start separately from sync completion and health.
 
 If notification fails, inspect the refresh job, Pod Identity association, Pod logs and internal controller service on port 7000. Wait for Git polling before intervening. Never repeat a merge to resend a hint. Disable the sender first for rollback. Remove the operator-owned Deployment, ConfigMap, NetworkPolicy, ServiceAccount and empty dedicated namespace before separately reviewing teardown of the refresh Terraform root. Keep the application queues untouched.

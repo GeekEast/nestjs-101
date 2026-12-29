@@ -18,7 +18,7 @@ The [catalogue](decisions/0034-hybrid-catalogue.md) reads organization metadata,
 
 ## Portal session boundary
 
-[ADR 0023](decisions/0023-portal-sessions.md) keeps one Web deployment and one identity service. A client selects a portal, the guard checks the verified role and the repository still enforces clinic and assignment. Only the matching session is revoked.
+[Three standalone portals](decisions/0060-portal-applications.md) share [one identity service](decisions/0023-portal-sessions.md). A client selects a portal, the guard checks the verified role and the repository still enforces clinic and assignment. Only the matching session is revoked.
 
 ```mermaid
 flowchart LR
