@@ -113,3 +113,7 @@ The [Lean file](../../formal/lean/CareFlow.lean) checks mathematical models. Rep
 ## Reminder evidence
 
 For EVT-005 run [the notification lab](../runbooks/notifications.md). Generated tests cover lead times and exact window boundaries. Time skipping checks signal order, rescheduling, worker replacement and replay. The bounded [Reminders model](../../formal/delivery/Reminders.tla) interleaves claims, cancellations, stale wakes and crashes for two appointment versions and one reminder kind. Removing the version fence or uniqueness guard must produce a counterexample. SQL and browser tests cover isolation, read state and preference conflicts. No Lean theorem changes because the scheduling transition function is unchanged.
+
+## Conditional writes and identity
+
+Run [lost-response and randomized replay tests](../../test/reliability.test.ts) across two Nest replicas. Run [OIDC tests](../../test/oidc.test.ts) with the local issuer. They require PostgreSQL only. The scheduling TLC check compares atomic receipts with a split commit. A changed billing calculation or event interpretation would also require reviewing Lean. Neither changes here. A signed login checks the protocol. Authorization still requires the clinic, portal and member mapping.

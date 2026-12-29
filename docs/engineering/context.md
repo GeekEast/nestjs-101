@@ -17,6 +17,16 @@ The [Cloud API workflow](api-design.md#cloud-contract-workflow) validates the co
 
 **Manual refresh.** Run `pnpm context:sync` after changing the inputs. Only the generated files are written and only when different. Review with `git diff`. `pnpm context:check` performs a read-only comparison and checks inline local Markdown links and heading references. No Docker services are needed.
 
+## Product roadmap and decisions
+
+The [roadmap](../product/roadmap.md) is the human-maintained record of product scope. Keep a stable ID, capability, status and scope in each row. Use Proposed for candidates, In progress for active work, Deferred for paused work and Implemented for scope on main. Include a link to the implementing CareFlow PR. When the PR number becomes available, add it to the branch before merge. For a multi-PR feature keep In progress until the final change. Keep acceptance evidence in the [feature PR](conventions.md#product-feature-acceptance).
+
+Review the related decisions when an implementation lands. Use Accepted for an adopted design. If a later decision changes only part of it, add a link above Context in the original record and preserve its Decision text. Use Superseded for a replacement of the whole decision. Check the [runbooks](../runbooks) for outdated operational instructions.
+
+- The shared agent hook points roadmap, milestone ID and ADR prompts to both records. Local and CI context reviews prompt authors when product code, contracts, rules or decisions change.
+- The static checks verify roadmap rows, unique IDs, recognised states, PR link format for Implemented items and local Markdown links. PR policy catches dropped IDs once an item leaves Proposed. Reviewers confirm the PR actually delivered the stated scope.
+- The advisory review can inspect roadmap edits against existing guidance. Proposed features never become policy through the sampler. The generator refreshes the ADR index and leaves product priorities to the team.
+
 ## Level 0 local agent hooks
 
 These optional hooks run inside an agent session. They need Git, Node 24 on PATH and `pnpm install --frozen-lockfile`. Review the [runner](../../scripts/agent-hooks/run.mjs) and the project configuration before trusting a checkout. Keep `origin/main` fresh with `git fetch origin main`.
@@ -57,7 +67,7 @@ Only the manifests, skill entry point and shared detector settings belong in Git
 
 ## Level 2 required policy
 
-The [main ruleset](https://github.com/GeekEast/nestjs-101/settings/rules/30096724) requires a PR, an up-to-date branch and passing GitHub Actions `verify` and `offline` checks. Cloud preflight supplies `offline`. The [Dev release checks](../../.github/workflows/dev-promotion.yml) supply both on exact publisher commits. It requires no additional approver. There is no direct push path. Fork maintainers must configure this setting separately.
+The [main ruleset](https://github.com/GeekEast/nestjs-101/settings/rules/30096724) requires a PR, an up-to-date branch and passing GitHub Actions `verify`, `offline` and `bazel-gate` checks. Cloud preflight supplies `offline`. The [Dev release checks](../../.github/workflows/dev-promotion.yml) supply all three on exact publisher commits. It requires no additional approver. There is no direct push path. Fork maintainers must configure this setting separately.
 
 On ordinary PRs and automatic Dev promotions, [policy](../../scripts/context/policy.mjs) compares the checkout with the merge base of the PR target and HEAD. To reproduce it locally, fetch the target, run `pnpm context:sync`, then `pnpm context:policy origin/main`. This includes working tree changes. Pushes to main and manual verification still run the static checks.
 

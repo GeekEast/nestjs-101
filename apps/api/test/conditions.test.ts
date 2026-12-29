@@ -1,0 +1,28 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { conditions, tag } from '../src/appointments/conditions';
+import { oidcSettings } from '../src/settings';
+import { randomUUID } from 'node:crypto';
+
+test('reject ambiguous headers and only accept bounded request identifiers', () => {
+  const valid = tag({ id: randomUUID(), version: 1 });
+  for (const v of ['*', 'W/' + valid, valid + ',' + valid, ''])
+    assert.throws(() => conditions(undefined, v));
+  for (const v of ['', 'a,b', 'a b', 'a'.repeat(129)]) assert.throws(() => conditions(v));
+  assert.equal(conditions('abc', valid).match, valid);
+});
+test('OIDC is opt-in and never uses preview hosts or cloud cleartext', () => {
+  const env = {
+    CAREFLOW_OIDC_ISSUER: 'https://training.au.auth0.com/',
+    CAREFLOW_OIDC_CLIENT_ID: randomUUID(),
+    CAREFLOW_OIDC_CLIENT_SECRET: randomUUID(),
+    CAREFLOW_OIDC_ORIGIN: 'https://careflow-dev-web.example.ts.net',
+  };
+  assert.ok(oidcSettings(env, 'cloud'));
+  assert.equal(oidcSettings({}, 'cloud'), undefined);
+  assert.throws(() => oidcSettings({ ...env, PREVIEW_ROLE: 'api' }, 'cloud'));
+  assert.throws(() => oidcSettings({ ...env, CAREFLOW_OIDC_CLIENT_SECRET: '' }, 'cloud'));
+  assert.throws(() =>
+    oidcSettings({ ...env, CAREFLOW_OIDC_ISSUER: 'http://127.0.0.1:3100/' }, 'cloud'),
+  );
+});

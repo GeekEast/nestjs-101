@@ -1,3 +1,4 @@
+import { OidcController } from './access/oidc.controller';
 import { SupportController } from './support/controller';
 import { SupportDesk } from './support/desk';
 import { DurableWorkflows } from './notifications/dev';
@@ -125,7 +126,9 @@ export class AppModule {
       ],
       controllers: [
         ...(cloud ? [Health, CloudWaiting] : []),
-        ...(secure ? [AuthController, PrivacyController, AvailabilityController] : []),
+        ...(secure
+          ? [AuthController, OidcController, PrivacyController, AvailabilityController]
+          : []),
         ...(timeline || cloud ? [DocumentsController, TimelineController] : []),
       ],
       providers: [

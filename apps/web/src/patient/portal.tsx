@@ -73,7 +73,7 @@ function ClinicPortal({
       try {
         const next = await restore(clinic, ctrl.signal);
         if (!ctrl.signal.aborted)
-          setAccess(next.state === 'guest' ? { state: 'guest', notice } : next);
+          setAccess(next.state === 'guest' ? { ...next, notice } : next);
       } catch {
         if (!ctrl.signal.aborted) setAccess({ state: 'unavailable' });
       } finally {
@@ -145,6 +145,7 @@ function ClinicPortal({
       if (!(await logout(clinic))) throw Error('Sign-out not confirmed');
       setFailed(false);
       setAccess({ state: 'guest', notice: 'You have signed out.' });
+      void check('You have signed out.');
       channel.current?.postMessage('changed');
     } catch {
       setFailed(true);
@@ -289,6 +290,7 @@ function ClinicPortal({
             </>
           ) : access.state === 'guest' ? (
             <Credentials
+              oidc={access.oidc}
               support={support}
               clinician={clinician}
               notice={access.notice}

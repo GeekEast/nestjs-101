@@ -53,11 +53,12 @@ Keep accepted history. Record a replacement in a new [decision](template.md) and
 | 0045 | [Keep note formats private to the clinician and resolve revisions on the server](0045-personal-note-templates.md) | Accepted |
 | 0046 | [View Dev reconciliation through a private read-only Argo CD server](0046-private-argocd-dashboard.md) | Accepted |
 | 0047 | [Review bounded speech before drafting a clinical note](0047-transcript-review.md) | Accepted |
-| 0048 | [Link patient memberships and scope the longitudinal record to a clinic](0048-medical-records.md) | Proposed |
+| 0048 | [Link patient memberships and scope the longitudinal record to a clinic](0048-medical-records.md) | Accepted |
 | 0049 | [Build the API and Web release layers with Bazel](0049-bazel-release.md) | Accepted |
-| 0050 | [Prefer Temporal and self-hosted infrastructure for durable workflows](0050-temporal-notifications.md) | Proposed |
+| 0050 | [Prefer Temporal and self-hosted infrastructure for durable workflows](0050-temporal-notifications.md) | Accepted |
 | 0051 | [Run cloud checks in parallel and reuse the Linux image targets](0051-parallel-preflight.md) | Accepted |
 | 0052 | [Notify ApplicationSet through a private Dev queue](0052-dev-refresh.md) | Accepted |
-| 0053 | [Persist Dev orchestration and reconcile existing Stripe Sandbox sessions](0053-persistent-workflows.md) | Proposed |
-| 0054 | [Delegate clinic operations through a separate Support session](0054-support-portal.md) | Proposed |
-| 0055 | [Keep one verified workspace per portal](0055-portal-navigation.md) | Proposed |
+| 0053 | [Persist Dev orchestration and reconcile existing Stripe Sandbox sessions](0053-persistent-workflows.md) | Accepted |
+| 0054 | [Delegate clinic operations through a separate Support session](0054-support-portal.md) | Accepted |
+| 0055 | [Bind appointment retries and hosted sign-in to the original caller](0055-request-reliability.md) | Accepted |
+| 0056 | [Keep one verified workspace per portal](0056-portal-navigation.md) | Accepted |

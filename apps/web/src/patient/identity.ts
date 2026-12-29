@@ -48,6 +48,13 @@ export async function register(clinic: Clinic, body: components['schemas']['Pati
   return response.status;
 }
 
+export async function startOidc(clinic: Clinic) {
+  const { data, response } = await api.POST('/auth/oidc/start', options(clinic));
+  if (!response.ok || !data?.url) throw Error('Sign-in unavailable');
+  // eslint-disable-next-line careflow/portal-navigation -- Hosted sign-in leaves this portal.
+  window.location.assign(data.url);
+}
+
 export async function login(clinic: Clinic, body: components['schemas']['Credentials']) {
   const { response } = await api.POST('/auth/session', { ...options(clinic), body });
   return response.status;
@@ -60,7 +67,7 @@ export async function logout(clinic: Clinic) {
 
 export type Access =
   | { state: 'checking' }
-  | { state: 'guest'; notice?: string }
+  | { state: 'guest'; notice?: string; oidc?: boolean }
   | { state: 'unavailable' }
   | { state: 'mismatch' }
   | { state: 'staff' }
@@ -72,7 +79,8 @@ export async function restore(clinic: Clinic, signal: AbortSignal): Promise<Acce
     ...request,
     signal: AbortSignal.any([signal, request.signal]),
   });
-  if (response.status === 401) return { state: 'guest' };
+  if (response.status === 401)
+    return { state: 'guest', oidc: response.headers.get('X-CareFlow-Sign-In') === 'oidc' };
   if (response.status === 403) return { state: 'mismatch' };
   if (
     !response.ok ||

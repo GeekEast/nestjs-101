@@ -1,6 +1,6 @@
 # Keep one verified workspace per portal
 
-Status · Proposed
+Status · Accepted
 
 ## Context
 
@@ -34,7 +34,7 @@ can mean another tab has changed the session.
 Users can return to a list while it refreshes. Its contents can lag a concurrent
 change. Cached rows never authorize a command. Router-aware links and explicit
 invalidation add work to new views. Document navigation remains appropriate for
-the public directory and hosted checkout. A document per section would avoid
+the public directory, [hosted sign-in](0055-request-reliability.md) and hosted checkout. A document per section would avoid
 in-memory invalidation but recreate the original flash. A shared, persistent
 cross-portal cache would weaken the [session boundary](0023-portal-sessions.md).
 

@@ -166,6 +166,7 @@ Use `pnpm build:web` for static output and `pnpm image:web` for a clean containe
 | API directory | `/` | `/app`, `/app/`, `/app/directory` |
 | Patient portal | `/patient` | `/app/patient` |
 | Clinician workspace | `/clinician` | `/app/clinician` |
+| [Support portal](#support-in-dev) | `/support` | None |
 | Synthetic portraits | `/portraits/practitioners.webp` | `/app/portraits/practitioners.webp` |
 
 Vite and Nginx return relative HTTP 308 redirects with `Cache-Control: no-store`. The original query string is preserved. Browsers keep the fragment when the redirect has none. Check `/app/patient?clinic=south&view=appointments#my-visits` and a clinician bookmark with a `week` parameter. Reload the resulting short URL and confirm the selected clinic.
@@ -178,7 +179,7 @@ Run `pnpm cloud:check` with Docker, Helm, kind and kubectl. It deploys both char
 
 1. Use the Dev backend and the verified cluster context from [Dev delivery](dev-delivery.md). Render the additional Web project and ApplicationSet with the same registry input. Inspect the destination, image template and Git file path before applying. Keep rendered data out of Git.
 2. Install the updated [preview edge](../../infra/preview-edge) using its existing private values, then reconcile the two-source preview ApplicationSet using [the preview procedure](private-previews.md). Preserve the owner-only Tailscale tag and the existing API and Grafana routes.
-3. [Publish Web](../../.github/workflows/publish-web.yml) runs for Web sources, chart and shared build inputs. It creates a PR for `infra/environments/dev/web-release.json`. The [Dev publisher](dev-delivery.md) checks the ancestor, registry digest and exact diff and automatically merges after both checks pass. The backend record stays untouched. Revert the Web record alone to roll back.
+3. [Publish Web](../../.github/workflows/publish-web.yml) runs for Web sources, chart and shared build inputs. It creates a PR for `infra/environments/dev/web-release.json`. The [Dev publisher](dev-delivery.md) checks the ancestor, registry digest and exact diff and automatically merges after all required checks pass. The backend record stays untouched. Revert the Web record alone to roll back.
 4. Check the application, Deployment, API directory and authenticated boundary. Verify the API generation and image digest stayed fixed. For private access use `careflow-dev-web` on the tailnet. Fall back to a loopback tunnel if needed.
 
 ```sh
@@ -189,6 +190,12 @@ kubectl --context "$CTX" -n careflow port-forward --address=127.0.0.1 svc/carefl
 ```
 
 Stop the Web ApplicationSet before the Application during teardown. Check for preserved resources and the separate Web ingress before removing workloads. Never remove the shared registry as part of a Web rollback.
+
+### Support in Dev
+
+Set `CTX` to the verified Dev context and run only the `kubectl` port-forward command above. Keep the process running and open [Support](http://127.0.0.1:18080/support?clinic=north) on the same machine. Use the Dev reception or manager account. The preview password command only targets temporary PR accounts. Stop the tunnel with Ctrl+C.
+
+The dedicated Patient and Clinician hosts reject Support login. If the login page loads but authorization fails, check the origin and role before changing credentials. Repeat the [Support exercise](private-previews.md#support-acceptance) with synthetic data. For Dev use [Stripe Sandbox](#stripe-sandbox), request a review as reception and close it as a manager. The invoice must remain paid. Exercise simulated refunds only in a simulation environment.
 
 ## Optional production CDN
 

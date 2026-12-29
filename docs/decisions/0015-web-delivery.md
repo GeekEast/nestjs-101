@@ -2,6 +2,8 @@
 
 Status · Accepted
 
+Web and API still ship independently. [ADR 0030](0030-preview-record-rehearsal.md) allows an unchanged Preview image to keep its digest across heads. [ADR 0049](0049-bazel-release.md) defines how to build each release layer.
+
 ## Context
 
 [Dev delivery](0011-dev-delivery.md) pins one backend release across HTTP, migration, relay and worker roles. A browser release should be reversible without migrating the database or restarting those processes. An external CDN would make preview bundles readable outside the [private network](0013-private-dev-ingress.md).
