@@ -59,3 +59,4 @@ function Clinician({
   );
 }
 mount('clinician', Clinician);
+document.documentElement.dataset.previewRehearsal = 'clinician-v2';
