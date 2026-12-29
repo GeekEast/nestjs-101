@@ -88,7 +88,7 @@ test('mobile signup, patient session restoration, logout failure and retry', asy
   await credentials(page);
   await button(page, 'Create account').click();
   await expect(page.getByRole('heading', { name: 'Book a visit' })).toBeVisible();
-  await button(page, /River Demo.*patient account/).click();
+  await button(page, 'Open patient account for RD').click();
   await expect(page.getByRole('dialog').getByText(person.name)).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page).toHaveURL('/patient?clinic=south');
@@ -104,7 +104,7 @@ test('mobile signup, patient session restoration, logout failure and retry', asy
   expect(await page.evaluate(() => [localStorage.length, sessionStorage.length])).toEqual([
     0, 0,
   ]);
-  await button(page, /River Demo.*patient account/).click();
+  await button(page, 'Open patient account for RD').click();
   await button(page, 'Sign out').click();
   await expect(page.getByRole('alert')).toContainText('Sign-out could not be confirmed');
   await expect(page.getByText(person.handle)).toHaveCount(0);
@@ -176,6 +176,7 @@ test('recheck on expiration removes stale identity, with recovery after an outag
   });
   await page.goto(portal);
   await button(page, 'Try again').click();
+  await button(page, 'Open patient account for RD').click();
   await expect(page.getByText(person.handle)).toBeVisible();
   await page.route('**/api/auth/session', (route) => route.fulfill({ status: 401, json: {} }));
   await page.clock.fastForward(901000);
@@ -201,10 +202,11 @@ test('another tab signs out without passing patient details between tabs', async
       : route.fulfill({ status: 401, json: {} });
   });
   await page.goto(portal + '?clinic=south');
+  await button(page, 'Open patient account for RD').click();
   await expect(page.getByText(person.handle)).toBeVisible();
   const peer = await context.newPage();
   await peer.goto(portal + '?clinic=south');
-  await button(peer, /River Demo.*patient account/).click();
+  await button(peer, 'Open patient account for RD').click();
   await button(peer, 'Sign out').click();
   await expect(button(page, 'Sign in')).toBeVisible();
   await expect(page.getByText(person.handle)).toHaveCount(0);
