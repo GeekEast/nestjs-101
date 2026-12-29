@@ -1,6 +1,6 @@
 # Release each portal as an independent browser application
 
-Status · Proposed
+Status · Accepted
 
 ## Context
 

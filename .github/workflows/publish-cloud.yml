@@ -48,7 +48,8 @@ permissions:
 
 jobs:
   publish:
-    if: github.ref == 'refs/heads/main'
+    # The merge title can hold just this push for a Preview rehearsal.
+    if: github.ref == 'refs/heads/main' && (github.event_name != 'push' || (github.event.head_commit.message && !startsWith(github.event.head_commit.message, '[preview-only] ')))
     runs-on: ubuntu-latest
     timeout-minutes: 15
     outputs:

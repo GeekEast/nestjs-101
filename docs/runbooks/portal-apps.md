@@ -29,6 +29,8 @@ Inspect a portal with `docker run --rm -e WEB_MODE=preview -p 127.0.0.1:8190:808
 
 ## Preview cutover after approval
 
+For a Preview-only rollout of shared build changes, prefix the **merge commit title** with `[preview-only] ` (including the space). The two Dev publishers skip that main push. The normal required checks, main verification and private Preview workflows still run. Confirm both Dev publish jobs were skipped and compare both Dev pins to their prior values. The marker does not freeze unrelated pushes, change the Dev mode or block a manual dispatch.
+
 1. Wait for no active labelled PRs or in-flight publications. The directory patterns have different depths. Changing generators with active records can prune those previews. Keep selective publication enabled and preserve the current gateway values and ApplicationSet for rollback.
 2. Pass the same existing registry and region JSON used with `--records` to `node scripts/platform/preview-set.mjs --portals` on stdin. Review the generated four sources and render the shared edge chart with `splitPortals=true` and the existing private values. Inspect the diff before applying either. Use the existing private network, certificate and session policy.
 3. Switch the ApplicationSet and gateway together during the drained window, then enable the repository variable `CAREFLOW_SPLIT_PREVIEW=true`. Keep `CAREFLOW_SELECTIVE_PREVIEWS=true`. Do not opt a PR based on pre-migration sources into split publication.

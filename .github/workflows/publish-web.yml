@@ -30,7 +30,8 @@ on:
 permissions: {}
 jobs:
   web:
-    if: github.ref == 'refs/heads/main' && vars.CAREFLOW_SPLIT_DEV != 'true'
+    # The merge title can hold just this push for a Preview rehearsal.
+    if: github.ref == 'refs/heads/main' && (github.event_name != 'push' || (github.event.head_commit.message && !startsWith(github.event.head_commit.message, '[preview-only] '))) && vars.CAREFLOW_SPLIT_DEV != 'true'
     permissions:
       contents: write
       actions: read
@@ -46,7 +47,8 @@ jobs:
       PROMOTION_PRIVATE_KEY: ${{ secrets.PROMOTION_PRIVATE_KEY }}
 
   select:
-    if: github.ref == 'refs/heads/main' && vars.CAREFLOW_SPLIT_DEV == 'true'
+    # The merge title can hold just this push for a Preview rehearsal.
+    if: github.ref == 'refs/heads/main' && (github.event_name != 'push' || (github.event.head_commit.message && !startsWith(github.event.head_commit.message, '[preview-only] '))) && vars.CAREFLOW_SPLIT_DEV == 'true'
     permissions:
       contents: read
     runs-on: ubuntu-latest

@@ -169,3 +169,17 @@ test('only single-record PRs use the focused pull request checks. Infrastructure
   );
   assert.equal(workflow('dev-terraform').jobs.apply.environment, 'dev-apply');
 });
+
+test('the Preview-only merge title holds only Dev publication for that push', () => {
+  const load = (name) => parse(readFileSync('.github/workflows/' + name + '.yml', 'utf8'));
+  const web = load('publish-web').jobs;
+  const hold =
+    "(github.event_name != 'push' || (github.event.head_commit.message && !startsWith(github.event.head_commit.message, '[preview-only] ')))";
+  for (const entry of [load('publish-cloud').jobs.publish, web.web, web.select]) {
+    assert.ok(entry.if.startsWith("github.ref == 'refs/heads/main' && " + hold));
+  }
+  assert.equal(web.portals.needs, 'select');
+  for (const workflow of ['verify', 'cloud', 'bazel', 'private-preview']) {
+    assert.doesNotMatch(JSON.stringify(load(workflow)), /\[preview-only\]/);
+  }
+});
