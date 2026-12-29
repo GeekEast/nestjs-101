@@ -16,7 +16,7 @@ for (const [oldPath, canonical, suffix, username] of [
       expect((await result.request().redirectedFrom().response()).status()).toBe(308);
       await expect(page).toHaveURL(canonical + suffix);
       await expect(page.getByLabel(username)).toBeVisible();
-      await expect(page.getByLabel('Clinic', { exact: true })).toHaveValue('south');
+      await expect(page.getByLabel('Clinic', { exact: true })).toHaveCount(0);
       await page.reload();
       await expect(page.getByLabel(username)).toBeVisible();
       expect(clinics).toEqual(['south', 'south']);

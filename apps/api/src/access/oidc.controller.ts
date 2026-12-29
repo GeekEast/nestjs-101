@@ -1,3 +1,4 @@
+import { Workspaces } from './workspaces';
 import {
   Controller,
   Body,
@@ -39,7 +40,7 @@ import {
   sessionName,
   sid,
 } from './access';
-import type { Actor } from '../appointments/domain';
+import { AccountDirectory } from './accounts';
 import { SETTINGS, Settings, portalOrigin } from '../settings';
 
 class PatientSetup {
@@ -53,7 +54,7 @@ class PatientSetup {
 
 type Pending = {
   portal: string;
-  clinic: Clinic;
+  clinic: Clinic | 'account';
   old_digest: string | null;
   nonce: string;
   verifier: string;
@@ -68,6 +69,8 @@ export class OidcController {
     @Inject(SETTINGS) private readonly config: Settings,
     private readonly db: DataSource,
     private readonly identity: Identity,
+    private readonly accounts: AccountDirectory,
+    private readonly workspaces: Workspaces,
   ) {}
   private settings() {
     if (!this.config.oidc) throw new NotFoundException();
@@ -173,7 +176,7 @@ export class OidcController {
         digest(browser + ':' + state),
         verifier,
         nonce,
-        clinic,
+        this.config.care && !req.header('x-clinic') ? 'account' : clinic,
         portal,
         old ? digest(old) : null,
       ],
@@ -234,19 +237,30 @@ export class OidcController {
     if (!subject) throw new UnauthorizedException();
     if (portal === 'patient' && this.settings().google && !googlePatientSubject(subject))
       throw new ForbiddenException();
-    const [member]: Actor[] = await this.db.query(
-      `SELECT m.id,m.clinic,m.role FROM members m JOIN oidc_members o
-     ON m.clinic=o.clinic AND m.id=o.member_id WHERE o.issuer=$1 AND o.subject=$2 AND o.clinic=$3`,
-      [issuer, subject, clinic],
-    );
-    // Use the original server-bound selector. Provider profile attributes never grant roles.
+    const account = await this.accounts.hosted(issuer, subject);
     req.headers['x-careflow-portal'] = portal;
-    if (!member && portal === 'patient' && this.settings().signup) {
-      const known = await this.db.query(
-        'SELECT 1 FROM oidc_members WHERE issuer=$1 AND subject=$2 LIMIT 1',
+    const member =
+      clinic === 'account'
+        ? account.memberships.find(
+            (m) => m.clinic !== 'sandbox' && portalAllows(portalRole(req), m.role),
+          )
+        : account.at(clinic);
+    // Use the original server-bound selector. Provider profile attributes never grant roles.
+    if (!member && portal === 'patient' && clinic === 'account') {
+      const [profile] = await this.db.query(
+        'SELECT id FROM patient_accounts WHERE issuer=$1 AND subject=$2',
         [issuer, subject],
       );
-      if (known.length) throw new ForbiddenException();
+      if (profile && this.settings().signup && !account.memberships.length) {
+        const token = await this.db.transaction((tx) =>
+          this.workspaces.prepare(tx, profile.id, pending.old_digest ?? undefined),
+        );
+        this.signedIn(req, res, token);
+        return { url: origin + '/patient' };
+      }
+    }
+    if (!member && portal === 'patient' && this.settings().signup) {
+      if (account.memberships.length) throw new ForbiddenException();
       // The public flow ID distinguishes tabs. Only this browser has the other half.
       const flow = randomUUID(),
         proof = oidc.randomState();
@@ -262,7 +276,14 @@ export class OidcController {
         path: '/',
         maxAge: 300000,
       });
-      return { url: origin + '/patient?clinic=' + clinic + '&setup=' + flow };
+      return {
+        url:
+          origin +
+          '/patient?' +
+          (clinic === 'account' ? '' : 'clinic=' + clinic + '&') +
+          'setup=' +
+          flow,
+      };
     }
     if (!member || !portalAllows(portalRole(req), member.role)) throw new ForbiddenException();
     const session = await this.identity.session(
@@ -271,7 +292,7 @@ export class OidcController {
       subject,
     );
     this.signedIn(req, res, session);
-    return { url: origin + '/' + portal + '?clinic=' + clinic };
+    return { url: origin + '/' + portal + '?clinic=' + member.clinic };
   }
   @Public()
   @Post('enroll')
@@ -297,6 +318,22 @@ export class OidcController {
     if (!proof) throw new UnauthorizedException();
     const previous = sid(req, this.config);
     const session = await this.db.transaction(async (tx) => {
+      if (this.config.care && !req.header('x-clinic')) {
+        const [profile] = await tx.query('SELECT prepare_patient($1,$2,$3) AS id', [
+          digest(proof + ':' + input.flow),
+          issuer,
+          input.name.trim(),
+        ]);
+        if (profile.id) {
+          const [account] = await tx.query('SELECT subject FROM patient_accounts WHERE id=$1', [
+            profile.id,
+          ]);
+          if (this.settings().google && !googlePatientSubject(account.subject))
+            throw new ForbiddenException();
+          return this.workspaces.prepare(tx, profile.id, previous && digest(previous));
+        }
+        // In-flight legacy setup links remain bound to their original clinic.
+      }
       const [member]: { id: string; subject: string }[] = await tx.query(
         'SELECT id,subject FROM enroll_patient($1,$2,$3,$4)',
         [digest(proof + ':' + input.flow), issuer, clinic, input.name.trim()],

@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
-import { Alert, Button, SelectField, TextField } from '@careflow/ui';
+import { Alert, Button, TextField } from '@careflow/ui';
 import { ArrowRight, Eye, EyeOff } from 'lucide-react';
-import { clinicFromUrl, clinics, startOidc, login, register, type Clinic } from './identity';
+import { clinicFromUrl, startOidc, login, register, type Clinic } from './identity';
 
 type Problems = { name?: string; handle?: string; password?: string; form?: string };
 
@@ -20,10 +20,9 @@ export function Credentials({
   google?: boolean;
   signup?: boolean;
   notice?: string;
-  signedIn: (clinic: Clinic) => void;
+  signedIn: (clinic?: Clinic) => void;
 }) {
   const [create, setCreate] = useState(false);
-  const [clinic, setClinic] = useState<Clinic>(clinicFromUrl);
   const [busy, setBusy] = useState(false);
   const [visible, reveal] = useState(false);
   const [problems, show] = useState<Problems>({});
@@ -35,7 +34,7 @@ export function Credentials({
     if (oidc) {
       setBusy(true);
       try {
-        await startOidc(clinic, google);
+        await startOidc(google);
       } catch {
         show({ form: 'Unable to start sign-in. Try again.' });
         setBusy(false);
@@ -65,43 +64,38 @@ export function Credentials({
       return;
     }
     setBusy(true);
-    let created = false;
     try {
       if (create) {
-        const status = await register(clinic, { name, handle, password });
+        const status = await register({ name, handle, password });
         if (status === 409) {
-          show({ handle: 'That username is taken at this clinic. Sign in or choose another.' });
+          show({ handle: 'That username is taken. Sign in or choose another.' });
           return;
         }
-        if (status !== 201) {
+        if (status !== 204) {
           show({ form: 'Could not create your account. Check your details and try again.' });
           return;
         }
-        created = true;
-      }
-      const status = await login(clinic, { handle, password });
-      if (status === 201) {
-        signedIn(clinic);
+        signedIn();
         return;
       }
-      if (!created)
-        show({
-          form:
-            status === 401 || status === 403
-              ? 'Check your clinic, username and password.'
-              : 'Sign-in is unavailable. Please try again.',
-        });
-      else show({ form: 'Account created. Sign in to continue.' });
+      const { status, clinic } = await login({ handle, password });
+      if (status === 201 || status === 202) {
+        signedIn(status === 202 ? undefined : (clinic ?? clinicFromUrl()));
+        return;
+      }
+      show({
+        form:
+          status === 401 || status === 403
+            ? 'Check your username and password.'
+            : 'Sign-in is unavailable. Please try again.',
+      });
     } catch {
       show({
-        form: created
-          ? 'Account created. Sign in to continue.'
-          : create
-            ? 'Could not confirm registration. Try signing in before registering again.'
-            : 'Could not reach your clinic. Check your connection and try again.',
+        form: create
+          ? 'Could not confirm registration. Try signing in before registering again.'
+          : 'Could not reach CareFlow. Check your connection and try again.',
       });
     } finally {
-      if (created) setCreate(false);
       reveal(false);
       setBusy(false);
     }
@@ -112,24 +106,12 @@ export function Credentials({
       <h1 className="cf-heading">{create ? 'Create account' : 'Sign in'}</h1>
       {message && <Alert>{message}</Alert>}
       {problems.form && <Alert tone="danger">{problems.form}</Alert>}
-      <SelectField
-        label="Clinic"
-        value={clinic}
-        disabled={busy}
-        onChange={(e) => setClinic(e.target.value === 'south' ? 'south' : 'north')}
-      >
-        {Object.entries(clinics).map(([id, label]) => (
-          <option key={id} value={id}>
-            {label}
-          </option>
-        ))}
-      </SelectField>
       {oidc ? (
         <>
           {signup && (
             <p>
-              New to this clinic? Sign in first, then confirm your display name to create a
-              patient profile.
+              New to CareFlow? Sign in first, then confirm your display name to create a patient
+              profile.
             </p>
           )}
           <Button type="submit" disabled={busy}>

@@ -1,0 +1,49 @@
+# One disposable project per test. The HTTP listener is published on a random loopback port.
+x-spicedb: &spicedb
+  image: authzed/spicedb:v1.58.0@sha256:feab2085c5ec158c80affc97e150f0a02342bf1a06a6acb7e50bd7bfb9e0d705
+  environment:
+    SPICEDB_DATASTORE_ENGINE: postgres
+    SPICEDB_DATASTORE_CONN_URI: postgres://spicedb:${LAB_PG_PASSWORD:?}@db:5432/spicedb?sslmode=disable
+    SPICEDB_GRPC_PRESHARED_KEY: ${LAB_SPICEDB_KEY:?}
+
+services:
+  temporal:
+    extends:
+      file: ../../compose.yaml
+      service: temporal
+    networks: [gateway]
+    ports: !override ["127.0.0.1::7233"]
+  db:
+    image: postgres:16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93
+    environment:
+      POSTGRES_DB: spicedb
+      POSTGRES_USER: spicedb
+      POSTGRES_PASSWORD: ${LAB_PG_PASSWORD:?}
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "spicedb", "-d", "spicedb", "-h", "127.0.0.1"]
+      interval: 1s
+      timeout: 3s
+      retries: 30
+  migrate:
+    <<: *spicedb
+    command: ["migrate", "head"]
+    depends_on:
+      db:
+        condition: service_healthy
+  spicedb:
+    <<: *spicedb
+    command: ["serve", "--http-enabled", "--telemetry-endpoint="]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    networks: [default, gateway]
+    ports:
+      - "127.0.0.1::8443"
+networks:
+  gateway: {}
+  default:
+    internal: true
+volumes:
+  temporal: {}

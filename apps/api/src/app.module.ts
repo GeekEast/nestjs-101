@@ -1,3 +1,5 @@
+import { Workspaces } from './access/workspaces';
+import { AuthorizationModule } from './access/authorization';
 import { supportHandlers } from './support/application';
 import { OidcController } from './access/oidc.controller';
 import { SupportController } from './support/controller';
@@ -126,6 +128,7 @@ export class AppModule {
       imports: [
         TypeOrmModule.forRoot(databaseOptions(config.database)),
         JwtModule.register({ secret: config.jwtSecret }),
+        AuthorizationModule,
         DirectoryModule,
         CqrsModule.forRoot(),
         { module: SchedulingModule, providers: [{ provide: SETTINGS, useValue: config }] },
@@ -133,7 +136,7 @@ export class AppModule {
           ? [
               {
                 module: CareModule,
-                imports: [MedicalRecordsModule],
+                imports: [MedicalRecordsModule, AuthorizationModule],
                 providers: [
                   { provide: SETTINGS, useValue: config },
                   {
@@ -163,6 +166,7 @@ export class AppModule {
         ...(cloud ? [DrainState, JoinWaitingListHandler, MatchWaitingTicketHandler] : []),
         ...(timeline || cloud ? [{ provide: Breaker, useFactory: () => new Breaker() }] : []),
         Identity,
+        Workspaces,
         ...(secure ? [Availability, ...availabilityHandlers] : []),
         { provide: APP_GUARD, useClass: AccessGuard },
       ],

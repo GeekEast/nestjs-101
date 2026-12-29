@@ -4,8 +4,8 @@ import { Lab } from '@careflow/api';
 import request from 'supertest';
 import { api, isolatedDatabase } from './support';
 
-export async function clinic(t: TestContext, lab: Lab) {
-  const context = await isolatedDatabase(t, lab);
+export async function clinic(t: TestContext, lab: Lab, profile?: 'authorization-lab') {
+  const context = await isolatedDatabase(t, lab, profile);
   const app = await api(context.config);
   context.cleanups.push(() => app.close());
   const http = request(app.getHttpServer());
@@ -49,4 +49,57 @@ export async function clinic(t: TestContext, lab: Lab) {
         .expect(201)
     ).body.id as string;
   return { ...context, app, http, staff, patient, register, slot };
+}
+
+type User = { id: string; headers: Record<string, string> };
+export async function startConsultation(
+  context: Awaited<ReturnType<typeof clinic>>,
+  doctor: User,
+  p: User,
+  time: string,
+) {
+  const { http, slot } = context;
+  const slotId = await slot(doctor, time);
+  const {
+    body: { id },
+  } = await http
+    .post('/appointments')
+    .set(p.headers)
+    .send({ slotId, patientId: p.id })
+    .expect(201);
+  const base = '/appointments/' + id;
+  const arrival = (
+    await http
+      .post(base + '/check-in')
+      .set(p.headers)
+      .send({ expectedVersion: 1 })
+      .expect(201)
+  ).body;
+  await http
+    .post(base + '/call')
+    .set(doctor.headers)
+    .send(arrival)
+    .expect(201);
+  await http
+    .post(base + '/start')
+    .set(doctor.headers)
+    .expect(201);
+  const complete = async () => {
+    await http
+      .post(base + '/notes')
+      .set(doctor.headers)
+      .send({
+        notes: 'Internal only',
+        summary: 'Shared text',
+        followUp: 'Review',
+        expectedRevision: 0,
+      })
+      .expect(201);
+    await http
+      .post(base + '/complete')
+      .set(doctor.headers)
+      .query({ expectedRevision: 1 })
+      .expect(201);
+  };
+  return { id: id as string, complete, base };
 }

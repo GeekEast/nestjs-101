@@ -80,6 +80,7 @@ The baseline is [57a8266](https://github.com/GeekEast/nestjs-101/commit/57a8266)
 | Scenario | Baseline | Executable evidence now |
 |---|---|---|
 | DTO validation | HTTP examples | [Unit tests](../../apps/api/test/edges.test.ts) for pagination, invalid dates and UTC grid |
+| Organization permissions | Clinic and role restrictions | [Identity fixtures](../../test/accounts.test.ts), [record sharing](../../test/record.test.ts) and a separate [SpiceDB comparison](../runbooks/authorization.md) with controlled revocations and restart. The [projection model](../../formal/delivery/Authorization.tla) and [Temporal recovery exercise](../../test/authorization-sync.e2e.ts) cover stale writes and lost acknowledgments. |
 | JWT guard | HTTP and session cases | [Guard unit test](../../apps/api/test/edges.test.ts) for expiry, clinic, roles and claims plus [HTTP denials](../../test/postgres.test.ts) |
 | Transaction rollback | Covered | [SQL fault injection](../../test/postgres.test.ts) fails the outbox insert and checks five tables |
 | Patient booking flow | Separate steps | [HTTP E2E](../../test/postgres.test.ts) discovers slots, books, moves, cancels and reads history on a loopback port |
@@ -109,6 +110,10 @@ The two additional protocol checks run separately with `pnpm model:check waiting
 `pnpm model:check preview` checks how a preview release record is written, as [ADR 0028](../decisions/0028-preview-release-records.md) describes it. It uses one PR, two overlapping publications, two heads and one write by another PR. Its six negative controls drop the head check, ask before reading the branch, write without the tip that was read, reuse an image without an equal fingerprint, skip the second look after a write or leave an equal record without a new commit. Only the model checks that a recorded image matches the inputs of its head. The generated histories check the other four rules. It checks safety and assumes that a publication which pushed also finishes.
 
 The [Lean file](../../formal/lean/CareFlow.lean) checks mathematical models. Replay assumes the same deterministic transition function on both sides of a split. Billing uses one fixed amount in integer cents and a full refund. Chart access assumes authenticated identities and covers one chart policy. The proofs do not establish equivalence to TypeScript or storage semantics. The pinned Lean 4.10 image requires Linux AMD64 or emulation.
+
+## Authorization recovery
+
+Run [the local exercise](../runbooks/authorization.md#recovery) separately from the default suite. IAM-013 models two workers, a grant followed by revocation, up to three graph writes, crashes and conditional acknowledgments. These are bounded safety checks without fairness or eventual recovery claims. Removing the write precondition permits an old grant to reappear. Clearing the whole queue loses a concurrent change. The integration test covers late SQL commits, a real Temporal retry and worker replacement. The Lean chart visibility theorem still covers the same role, clinic and assignment predicate. The new projection has no authority to disclose chart fields.
 
 ## Reminder evidence
 

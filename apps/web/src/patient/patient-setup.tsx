@@ -1,11 +1,11 @@
 import { useState, type FormEvent } from 'react';
 import { Alert, Button, TextField } from '@careflow/ui';
-import { clinics, enroll, type Clinic } from '../portal-core/identity';
+import { enroll, type Clinic } from '../portal-core/identity';
 
 type Props = {
   clinic: Clinic;
   flow: string;
-  signedIn: (clinic: Clinic) => void;
+  signedIn: (clinic?: Clinic) => void;
   restart: () => void;
 };
 
@@ -28,7 +28,7 @@ export function PatientSetup({ clinic, flow, signedIn, restart }: Props) {
     try {
       const status = await enroll(clinic, { flow, name });
       if (status === 204) {
-        signedIn(clinic);
+        signedIn(new URLSearchParams(location.search).has('clinic') ? clinic : undefined);
         return;
       }
       if (status === 400) {
@@ -55,10 +55,7 @@ export function PatientSetup({ clinic, flow, signedIn, restart }: Props) {
         <Alert tone="warning">{error}</Alert>
       ) : (
         <>
-          <p>
-            You’re joining <strong>{clinics[clinic]}</strong>. Your care team will see this
-            name.
-          </p>
+          <p>Your care team will see this name when you choose a service.</p>
           <TextField
             name="name"
             label="Display name"

@@ -4,8 +4,9 @@ Use these terms in discussions, DTOs and reviews. [The ontology](ontology.md) re
 
 | Term | Meaning in this lab | Code or storage |
 |---|---|---|
-| Hosted enrollment | A verified new identity confirms a display name to join the selected clinic as a patient. A pending setup cannot access patient data. | `oidc_signup`, `oidc_members` |
-| Patient account | The original patient member anchors one credential. Joining another clinic creates a separate local member explicitly. | `medical_records.account_id` |
+| Hosted enrollment | A verified new identity confirms a display name before choosing a service. A pending setup cannot access patient data. | `oidc_signup`, `oidc_members` |
+| Platform account | Internal projection of a verified identity and explicit memberships. Each membership has one role at one organization. | `PlatformAccount`, `oidc_members` |
+| Patient account | Before a first clinic selection, a patient profile has no clinical role. The first member then anchors the credential. Joining another clinic creates a separate local member explicitly. | `patient_accounts`, `account_sessions`, `medical_records.account_id` |
 | Medical record | Longitudinal history for one patient membership at one clinic, including completed summaries and versioned clinical entries. | `medical_records`, `medical_record_revisions` |
 | Allergy review | Unknown until a clinician records a positive entry or explicitly confirms no known allergies. Retiring the last active allergy returns to unknown. | `allergy_status` |
 | Record sharing | Revocable, directional permission to read active confirmed entries during treatment at the other clinic. Independent of audio and AI consent. | `sharing`, `sharing_revision` |
@@ -16,7 +17,7 @@ Use these terms in discussions, DTOs and reviews. [The ontology](ontology.md) re
 | Consultation mode | How care is delivered, independent of booking and payment channels. | `video`, `phone`, `in_person` |
 | Service option | A supported mode for one service, with a location only for in-person care. A booking still needs a slot. | `service_options` |
 | Clinic | Existing tenant key and boundary of appointment ownership. North and South are protected. The anonymous sandbox has no catalogue. | `Clinic` and `members.clinic` |
-| Member | One account in one clinic. A handle is unique within that clinic. | `Member` |
+| Member | One organization membership in one clinic. A handle is unique within that clinic. | `Member` |
 | Actor | Request identity with member ID, clinic, role and grants. The sandbox supplies a synthetic administrator. | `Actor` |
 | Patient | Member receiving care. Their intake profile spans their appointments in this clinic. | `role = patient`, `profile` |
 | Portal | A browser workspace scoped to a role or role group. [Support](../decisions/0054-support-portal.md) groups reception and manager sessions for clinic operations. | [Portal boundaries](../decisions/0023-portal-sessions.md) |
@@ -49,4 +50,4 @@ Use these terms in discussions, DTOs and reviews. [The ontology](ontology.md) re
 | Activity | A patient's projected event with a simulated notification. It may arrive later than the SQL commit. | SQL `activity_inbox` joined to `facts` |
 | Audit entry | Actor, action, target and time for selected reads and changes. The source of appointment replay is the fact stream. | SQL `audit` |
 
-A role answers which responsibilities an account has. A claim grants a named action. Assignment and ownership determine which record that actor may act on.
+A role describes the responsibilities of one membership. A claim can enable a class of actions within its grants. A named permission targets a specific operation. Assignment and ownership determine which record that actor may act on.

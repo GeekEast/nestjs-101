@@ -200,6 +200,16 @@
               }
             }
           },
+          "202": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountProfile"
+                }
+              }
+            }
+          },
           "401": {
             "description": "An active browser session is required.",
             "content": {
@@ -275,6 +285,9 @@
               }
             }
           },
+          "202": {
+            "description": "Signed in before the first service selection."
+          },
           "default": {
             "$ref": "#/components/responses/Problem"
           }
@@ -315,6 +328,173 @@
             }
           }
         ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "tags": [
+          "Identity"
+        ],
+        "security": []
+      }
+    },
+    "/auth/register": {
+      "post": {
+        "operationId": "AuthController_register",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-clinic",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "north",
+                "south"
+              ],
+              "default": "north"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-careflow-portal",
+            "required": false,
+            "description": "Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "patient",
+                "clinician",
+                "support"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Registration"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "tags": [
+          "Identity"
+        ],
+        "security": []
+      }
+    },
+    "/auth/services": {
+      "get": {
+        "operationId": "AuthController_services",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-clinic",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "north",
+                "south"
+              ],
+              "default": "north"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-careflow-portal",
+            "required": false,
+            "description": "Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "patient",
+                "clinician",
+                "support"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CareCatalogue"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "tags": [
+          "Identity"
+        ]
+      }
+    },
+    "/auth/workspace": {
+      "post": {
+        "operationId": "AuthController_switch",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-clinic",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "north",
+                "south"
+              ],
+              "default": "north"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-careflow-portal",
+            "required": false,
+            "description": "Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "patient",
+                "clinician",
+                "support"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkspaceChoice"
+              }
+            }
+          }
+        },
         "responses": {
           "204": {
             "description": ""
@@ -5645,6 +5825,16 @@
               "admin"
             ]
           },
+          "workplaces": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "north",
+                "south"
+              ]
+            }
+          },
           "notifications": {
             "type": "boolean"
           },
@@ -5666,6 +5856,239 @@
           "name",
           "handle",
           "expiresAt"
+        ]
+      },
+      "AccountProfile": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "expiresAt"
+        ]
+      },
+      "Registration": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "Alex Demo"
+          },
+          "password": {
+            "type": "string",
+            "format": "password",
+            "minLength": 12
+          },
+          "handle": {
+            "type": "string",
+            "example": "p_alex"
+          }
+        },
+        "required": [
+          "name",
+          "password",
+          "handle"
+        ]
+      },
+      "CareLocation": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "address": {
+            "type": "string"
+          },
+          "timeZone": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "address",
+          "timeZone"
+        ]
+      },
+      "InPersonOption": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "quote": {
+            "type": "string",
+            "description": "Review token for the current service, mode, location and AUD fee."
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "in_person"
+            ]
+          },
+          "location": {
+            "$ref": "#/components/schemas/CareLocation"
+          }
+        },
+        "required": [
+          "id",
+          "quote",
+          "mode",
+          "location"
+        ]
+      },
+      "RemoteOption": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "quote": {
+            "type": "string",
+            "description": "Review token for the current service, mode, location and AUD fee."
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "video",
+              "phone"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "quote",
+          "mode"
+        ]
+      },
+      "Organization": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "enum": [
+              "north",
+              "south"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "defaultTimeZone": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "defaultTimeZone"
+        ]
+      },
+      "HealthcareService": {
+        "type": "object",
+        "properties": {
+          "feeCents": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "durationMinutes": {
+            "type": "integer",
+            "enum": [
+              30
+            ]
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/RemoteOption"
+                },
+                {
+                  "$ref": "#/components/schemas/InPersonOption"
+                }
+              ]
+            },
+            "description": "Supported modes and sites only. Availability belongs to scheduling."
+          }
+        },
+        "required": [
+          "feeCents",
+          "id",
+          "name",
+          "durationMinutes",
+          "options"
+        ]
+      },
+      "CareCatalogue": {
+        "type": "object",
+        "properties": {
+          "organization": {
+            "$ref": "#/components/schemas/Organization"
+          },
+          "services": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HealthcareService"
+            }
+          }
+        },
+        "required": [
+          "organization",
+          "services"
+        ]
+      },
+      "WorkspaceChoice": {
+        "type": "object",
+        "properties": {
+          "clinic": {
+            "type": "string",
+            "enum": [
+              "north",
+              "south"
+            ]
+          },
+          "from": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "optionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "quote": {
+            "type": "string"
+          },
+          "join": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "clinic",
+          "from"
         ]
       },
       "LoginView": {
@@ -5721,29 +6144,6 @@
         "required": [
           "flow",
           "name"
-        ]
-      },
-      "CareLocation": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          },
-          "address": {
-            "type": "string"
-          },
-          "timeZone": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "address",
-          "timeZone"
         ]
       },
       "TermsView": {
@@ -6275,142 +6675,6 @@
         },
         "required": [
           "slotId"
-        ]
-      },
-      "RemoteOption": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "quote": {
-            "type": "string",
-            "description": "Review token for the current service, mode, location and AUD fee."
-          },
-          "mode": {
-            "type": "string",
-            "enum": [
-              "video",
-              "phone"
-            ]
-          }
-        },
-        "required": [
-          "id",
-          "quote",
-          "mode"
-        ]
-      },
-      "InPersonOption": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "quote": {
-            "type": "string",
-            "description": "Review token for the current service, mode, location and AUD fee."
-          },
-          "mode": {
-            "type": "string",
-            "enum": [
-              "in_person"
-            ]
-          },
-          "location": {
-            "$ref": "#/components/schemas/CareLocation"
-          }
-        },
-        "required": [
-          "id",
-          "quote",
-          "mode",
-          "location"
-        ]
-      },
-      "Organization": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "enum": [
-              "north",
-              "south"
-            ]
-          },
-          "name": {
-            "type": "string"
-          },
-          "defaultTimeZone": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "defaultTimeZone"
-        ]
-      },
-      "HealthcareService": {
-        "type": "object",
-        "properties": {
-          "feeCents": {
-            "type": "integer",
-            "minimum": 1
-          },
-          "id": {
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          },
-          "durationMinutes": {
-            "type": "integer",
-            "enum": [
-              30
-            ]
-          },
-          "options": {
-            "type": "array",
-            "items": {
-              "oneOf": [
-                {
-                  "$ref": "#/components/schemas/RemoteOption"
-                },
-                {
-                  "$ref": "#/components/schemas/InPersonOption"
-                }
-              ]
-            },
-            "description": "Supported modes and sites only. Availability belongs to scheduling."
-          }
-        },
-        "required": [
-          "feeCents",
-          "id",
-          "name",
-          "durationMinutes",
-          "options"
-        ]
-      },
-      "CareCatalogue": {
-        "type": "object",
-        "properties": {
-          "organization": {
-            "$ref": "#/components/schemas/Organization"
-          },
-          "services": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/HealthcareService"
-            }
-          }
-        },
-        "required": [
-          "organization",
-          "services"
         ]
       },
       "SubmittedIntake": {

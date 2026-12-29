@@ -1,0 +1,45 @@
+// A subject is one clinic membership. There is no principal with all roles.
+definition member {}
+
+definition organization {
+    relation patient: member
+    relation practitioner: member
+    relation receptionist: member
+    relation manager: member
+
+    permission support = receptionist + manager
+    permission schedule = support
+    permission finance = manager
+}
+
+definition encounter {
+    relation clinic: organization
+    relation patient: member
+    relation assigned: member
+    relation active: member
+
+    permission clinician = assigned & clinic->practitioner
+    permission chart = (patient & clinic->patient) + clinician
+    permission see = chart + clinic->schedule
+    permission treat = clinician & active
+}
+
+// A grant goes from one patient record to a destination clinic.
+// The verified link to this particular encounter is a separate requirement.
+definition source_record {
+    relation shared_with: organization
+    permission readers = shared_with->practitioner
+}
+
+definition disclosure {
+    relation source: source_record
+    relation visit: encounter
+    permission read = visit->treat & source->readers
+}
+
+// Atomic compare-and-swap for this isolated graph. Each write uses a fresh ID.
+definition marker {}
+
+definition projection {
+    relation generation: marker
+}

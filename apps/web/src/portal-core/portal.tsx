@@ -8,6 +8,9 @@ import { Hills } from '../design/art';
 import { Credentials } from './credentials';
 import {
   currentPortal,
+  WorkspaceActions,
+  selectWorkspace,
+  type Profile,
   logout,
   restore,
   clinicPath,
@@ -27,14 +30,23 @@ export type WorkspaceProps = {
 type Setup = ComponentType<{
   flow: string;
   clinic: Clinic;
-  signedIn: (clinic: Clinic) => void;
+  signedIn: (clinic?: Clinic) => void;
   restart: () => void;
 }>;
-type PortalProps = { Workspace: ComponentType<WorkspaceProps>; PatientSetup?: Setup };
+type PortalProps = {
+  Workspace: ComponentType<WorkspaceProps>;
+  PatientSetup?: Setup;
+  FirstVisit?: ComponentType<{
+    profile: Profile;
+    signOut: () => Promise<void>;
+    recheck: () => void;
+  }>;
+};
 export function mount(
   role: typeof currentPortal,
   Workspace: PortalProps['Workspace'],
   PatientSetup?: Setup,
+  FirstVisit?: PortalProps['FirstVisit'],
 ) {
   const path = '/' + role;
   if (location.pathname.replace(/\/$/, '') !== path || currentPortal !== role)
@@ -49,7 +61,12 @@ export function mount(
   createRoot(document.getElementById('root')!).render(
     <RouterProvider
       router={createBrowserRouter([
-        { path, element: <Portal Workspace={Workspace} PatientSetup={PatientSetup} /> },
+        {
+          path,
+          element: (
+            <Portal Workspace={Workspace} PatientSetup={PatientSetup} FirstVisit={FirstVisit} />
+          ),
+        },
       ])}
     />,
   );
@@ -66,6 +83,7 @@ function Portal(props: PortalProps) {
 function ClinicPortal({
   Workspace,
   PatientSetup,
+  FirstVisit,
   clinic,
   view,
 }: PortalProps & { clinic: Clinic; view: string | null }) {
@@ -88,8 +106,12 @@ function ClinicPortal({
       setFailed(false);
       try {
         const next = await restore(clinic, ctrl.signal);
-        if (!ctrl.signal.aborted)
-          setAccess(next.state === 'guest' ? { ...next, notice } : next);
+        if (ctrl.signal.aborted) return;
+        if ('session' in next && next.session.clinic !== clinic) {
+          void navigate(clinicPath(next.session.clinic), { replace: true });
+          return;
+        }
+        setAccess(next.state === 'guest' ? { ...next, notice } : next);
       } catch {
         if (!ctrl.signal.aborted) setAccess({ state: 'unavailable' });
       } finally {
@@ -99,7 +121,7 @@ function ClinicPortal({
         }
       }
     },
-    [clinic],
+    [clinic, navigate],
   );
 
   useEffect(() => {
@@ -121,12 +143,18 @@ function ClinicPortal({
   }, [check]);
 
   useEffect(() => {
-    if (!('session' in access) || ending || failed) return;
+    const active =
+      'session' in access
+        ? access.session
+        : access.state === 'first'
+          ? access.profile
+          : undefined;
+    if (!active || ending || failed) return;
     const recheck = () => {
       if (document.visibilityState === 'visible' && !pending.current)
         void check('Your session has ended. Sign in again.');
     };
-    const ms = Date.parse(access.session.expiresAt) - Date.now();
+    const ms = Date.parse(active.expiresAt) - Date.now();
     const timer = setTimeout(
       () => void check('Your session has ended. Sign in again.'),
       Math.max(0, ms),
@@ -138,10 +166,19 @@ function ClinicPortal({
     };
   }, [access, check, ending, failed]);
 
-  function signedIn(selected: Clinic) {
-    void navigate(clinicPath(selected), { replace: true });
+  function signedIn(selected?: Clinic, optionId?: string) {
+    const path = selected
+      ? optionId
+        ? location.pathname +
+          '?clinic=' +
+          selected +
+          '&view=book&optionId=' +
+          encodeURIComponent(optionId)
+        : clinicPath(selected)
+      : location.pathname;
+    void navigate(path, { replace: true });
     channel.current?.postMessage('changed');
-    if (clinic === selected)
+    if (clinic === (selected ?? 'north'))
       void check('Sign-in could not be confirmed. Check that cookies are enabled.');
   }
 
@@ -179,17 +216,35 @@ function ClinicPortal({
       </main>
     );
 
+  const switchTo: React.ContextType<typeof WorkspaceActions> = async (choice) => {
+    const status = await selectWorkspace(choice);
+    if (status !== 204) {
+      if (status === 401 || status === 403) account();
+      throw Error('Could not confirm the change');
+    }
+    signedIn(choice.clinic, choice.optionId);
+  };
+
+  if (access.state === 'first' && FirstVisit && !failed && !ending)
+    return (
+      <WorkspaceActions.Provider value={switchTo}>
+        <FirstVisit profile={access.profile} recheck={account} signOut={signOut} />
+      </WorkspaceActions.Provider>
+    );
+
   if (session && access.state === (clinician ? 'practitioner' : currentPortal)) {
     return (
-      <SessionProvider key={actor} checking={checking} recheck={account}>
-        <Workspace
-          member={session}
-          view={view}
-          checking={checking}
-          recheck={account}
-          signOut={signOut}
-        />
-      </SessionProvider>
+      <WorkspaceActions.Provider value={switchTo}>
+        <SessionProvider key={actor} checking={checking} recheck={account}>
+          <Workspace
+            member={session}
+            view={view}
+            checking={checking}
+            recheck={account}
+            signOut={signOut}
+          />
+        </SessionProvider>
+      </WorkspaceActions.Provider>
     );
   }
   return (
@@ -217,7 +272,7 @@ function ClinicPortal({
               ? 'Manage arrivals, bookings and billing for your clinic.'
               : clinician
                 ? 'Sign in with your clinic-issued account to manage appointments and availability.'
-                : 'Use your clinic account to access the CareFlow patient portal.'}
+                : 'Book a visit, review your history and manage your care.'}
           </p>
           <Hills />
         </div>

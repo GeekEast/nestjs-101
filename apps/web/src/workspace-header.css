@@ -210,3 +210,11 @@ body:has(.session-workspace[inert]) > :not(#root) {
   z-index: 60;
   background: var(--color-primary);
 }
+
+button.workspace-clinic {
+  min-height: 44px;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  cursor: pointer;
+  color: var(--color-selected);
+}

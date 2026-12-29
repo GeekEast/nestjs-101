@@ -1,3 +1,6 @@
+import { Workspaces, Registration, WorkspaceChoice, AccountProfile } from './workspaces';
+import { CareCatalogue, RemoteOption, InPersonOption } from '../catalogue';
+import { LocalRegistration } from './access';
 import {
   Body,
   Controller,
@@ -14,6 +17,9 @@ import {
 import { SETTINGS, Settings } from '../settings';
 import {
   ApiProperty,
+  ApiAcceptedResponse,
+  ApiExtraModels,
+  ApiNoContentResponse,
   ApiPropertyOptional,
   ApiTags,
   ApiCreatedResponse,
@@ -46,6 +52,7 @@ class LoginView extends IdentityView {
   @ApiProperty({ type: [String] }) claims!: string[];
 }
 class SessionView extends IdentityView {
+  @ApiPropertyOptional({ enum: ['north', 'south'], isArray: true }) workplaces?: string[];
   @ApiPropertyOptional() notifications?: boolean;
   @ApiProperty() name!: string;
   @ApiProperty() handle!: string;
@@ -62,6 +69,7 @@ class Credentials {
 export class AuthController {
   constructor(
     private readonly identity: Identity,
+    private readonly workspaces: Workspaces,
     @Inject(SETTINGS) private readonly config: Settings,
   ) {}
   private async login(req: Request, clinic: Clinic, body: Credentials) {
@@ -82,15 +90,56 @@ export class AuthController {
   @ApiCookieAuth('cookie')
   @ApiOkResponse({ type: SessionView })
   @ApiUnauthorizedResponse({ description: 'An active browser session is required.' })
-  current(@Req() req: SessionRequest) {
+  @ApiAcceptedResponse({ type: AccountProfile })
+  async current(@Req() req: SessionRequest, @Res({ passthrough: true }) res: Response) {
+    if (req.profile) {
+      res.status(202);
+      return req.profile;
+    }
     // A valid bearer token alone does not establish a browser session.
     if (!req.currentSession) throw new UnauthorizedException();
-    return this.config.notifications && req.currentSession.role === 'patient'
-      ? { ...req.currentSession, notifications: true }
-      : req.currentSession;
+    const workplaces = await this.workspaces.available(req);
+    return {
+      ...req.currentSession,
+      ...(workplaces && { workplaces }),
+      ...(this.config.notifications &&
+        req.currentSession.role === 'patient' && { notifications: true }),
+    };
   }
 
+  @Public()
+  @LocalRegistration()
+  @Post('register')
+  @ApiNoContentResponse()
+  @HttpCode(204)
+  async register(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+    @Body() input: Registration,
+  ) {
+    this.workspaces.cookie(req, res, await this.workspaces.register(req, input));
+  }
+  @Get('services')
+  @SessionInfo()
+  @ApiExtraModels(InPersonOption, RemoteOption)
+  @ApiOkResponse({ type: [CareCatalogue] })
+  services(@Req() req: SessionRequest) {
+    return this.workspaces.choices(req);
+  }
+  @Post('workspace')
+  @SessionInfo()
+  @ApiNoContentResponse()
+  @HttpCode(204)
+  async switch(
+    @Req() req: SessionRequest,
+    @Res({ passthrough: true }) res: Response,
+    @Body() input: WorkspaceChoice,
+  ) {
+    const { token, expiresAt } = await this.workspaces.switch(req, input);
+    this.workspaces.cookie(req, res, token, expiresAt);
+  }
   @Post('session')
+  @ApiAcceptedResponse({ description: 'Signed in before the first service selection.' })
   @ApiCreatedResponse({ type: LoginView })
   @Public()
   async session(
@@ -99,7 +148,16 @@ export class AuthController {
     @Body() body: Credentials,
     @Res({ passthrough: true }) res: Response,
   ) {
-    const actor = await this.login(req, clinic, body);
+    const account =
+      portalRole(req) && this.config.care && !req.header('x-clinic')
+        ? await this.workspaces.password(req, body.handle, body.password)
+        : undefined;
+    if (account?.token) {
+      this.workspaces.cookie(req, res, account.token);
+      res.status(202);
+      return;
+    }
+    const actor = account?.actor ?? (await this.login(req, clinic, body));
     const previous = sid(req, this.config);
     res.cookie(
       sessionName(req, this.config),

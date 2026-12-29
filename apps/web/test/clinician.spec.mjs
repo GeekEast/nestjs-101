@@ -11,7 +11,9 @@ async function mock(page, options = {}) {
   await page.route('**/api/**', async (r) => {
     const req = r.request(),
       url = new URL(req.url());
-    expect(req.headers()['x-clinic']).toBe('north');
+    if (new URL(req.url()).pathname !== '/api/auth/session')
+      expect(req.headers()['x-clinic']).toBe('north');
+    else if (req.method() === 'POST') expect(req.headers()['x-clinic']).toBeUndefined();
     const send = (json, status = 200) => r.fulfill({ json, status });
     if (url.pathname === '/api/auth/session') {
       if (req.method() === 'POST') {

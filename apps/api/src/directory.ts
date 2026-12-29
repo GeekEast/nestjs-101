@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   ForbiddenException,
+  ConflictException,
   Get,
   Header,
   Injectable,
@@ -54,9 +55,14 @@ export class Directory {
             specialty: input.specialty,
             qualification: input.qualification,
           };
-    await this.db
-      .getRepository(Member)
-      .insert({ id, clinic, handle, name, password, ...details });
+    await this.db.transaction(async (tx) => {
+      if (details.role === 'patient') {
+        await tx.query('SELECT pg_advisory_xact_lock(hashtextextended($1,25))', [handle]);
+        if ((await tx.query('SELECT 1 FROM patient_accounts WHERE handle=$1', [handle])).length)
+          throw new ConflictException();
+      }
+      await tx.getRepository(Member).insert({ id, clinic, handle, name, password, ...details });
+    });
     return { id, clinic, name, handle, role: details.role };
   }
   async doctors(clinic: Clinic, page: Page) {

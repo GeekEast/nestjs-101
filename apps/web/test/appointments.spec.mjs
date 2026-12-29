@@ -37,7 +37,9 @@ async function mock(page, mode = 'normal', team = doctors, openings = times) {
     const req = route.request();
     const url = new URL(req.url());
     const reply = (json, status = 200) => route.fulfill({ json, status });
-    expect(req.headers()['x-clinic']).toBe('north');
+    if (new URL(req.url()).pathname !== '/api/auth/session')
+      expect(req.headers()['x-clinic']).toBe('north');
+    else if (req.method() === 'POST') expect(req.headers()['x-clinic']).toBeUndefined();
     if (url.pathname === '/api/auth/session')
       return reply({ ...patient, expiresAt: new Date(Date.now() + 900000).toISOString() });
     if (url.pathname === '/api/care-catalogue')

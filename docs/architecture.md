@@ -18,7 +18,7 @@ The [catalogue](decisions/0034-hybrid-catalogue.md) reads organization metadata,
 
 ## Portal session boundary
 
-[Three standalone portals](decisions/0060-portal-applications.md) share [one identity service](decisions/0023-portal-sessions.md). A client selects a portal, the guard checks the verified role and the repository still enforces clinic and assignment. Only the matching session is revoked.
+[Three standalone portals](decisions/0060-portal-applications.md) share [one identity service](decisions/0023-portal-sessions.md). A client selects a portal, the guard checks the verified role and the repository still enforces clinic and assignment. Only the matching session is revoked. The [authorization module](decisions/0062-platform-authorization.md) projects explicit memberships and checks named operations in process. Self-hosted SpiceDB runs only during the [offline policy comparison and local recovery exercises](runbooks/authorization.md). The [permission projection](decisions/0063-authorization-projection.md) has its own PostgreSQL receipts and Temporal worker. HTTP requests never depend on it.
 
 ```mermaid
 flowchart LR
@@ -31,7 +31,7 @@ flowchart LR
   A --> T[(Disposable sessions)]
 ```
 
-The [portal](runbooks/web-delivery.md#patient-identity) uses the existing protected clinic labs. Creating a member and signing in are separate operations. A lost response must not cause an automatic replay of registration. The browser sends its HttpOnly cookie to the same origin, then reads `GET /auth/session` after sign-in, reload and return to the tab. The guard resolves the digest, checks expiry and verifies the selected clinic. The response contains member ID, clinic, role, display name, handle and a fixed expiry. It excludes the cookie, claims, credentials and intake data.
+The [portal](runbooks/web-delivery.md#patient-identity) uses the existing protected clinic labs. [Sign-in](decisions/0064-clinic-free-sign-in.md) resolves an eligible membership or a restricted profile. A new patient enters a clinic after confirming the service. Staff can switch among authorized workplaces. A lost response must not cause an automatic replay of registration. The browser sends its HttpOnly cookie to the same origin, then reads `GET /auth/session` after sign-in, reload and return to the tab. The guard resolves the digest, checks expiry and verifies the selected clinic. A member response includes ID, clinic, role, display name, handle, eligible clinics and a fixed expiry. A pre-membership response contains only ID, name and expiry. It excludes the cookie, claims, credentials and intake data.
 
 JWT clients keep their existing endpoints. A bearer token alone cannot restore a browser session. Sign-out revokes the current digest before clearing the cookie. A failed request hides the account and offers a retry. Cross-tab notifications contain no identity and only trigger a fresh server check. Browser timers support presentation. PostgreSQL decides expiry. See [replica tests](../test/cloud.test.ts).
 

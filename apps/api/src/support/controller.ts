@@ -10,7 +10,8 @@ import {
 } from '@nestjs/common';
 import { CommandBus, QueryBus } from '@nestjs/cqrs';
 import { ApiOkResponse, ApiNoContentResponse, ApiTags, ApiCookieAuth } from '@nestjs/swagger';
-import { Current, Needs, Roles, SupportOnly } from '../access/access';
+import { Requires } from '../access/authorization';
+import { Current, SupportOnly } from '../access/access';
 import type { Actor } from '../appointments/domain';
 import {
   BookAppointment,
@@ -55,38 +56,38 @@ export class SupportController {
     private readonly commands: CommandBus,
   ) {}
   @Get('day')
-  @Roles('receptionist', 'admin')
+  @Requires('schedule.read')
   @ApiOkResponse({ type: DeskSchedule })
   day(@Current() actor: Actor, @Query() q: DeskDay) {
     return this.queries.execute(new GetDeskSchedule(actor, q.date));
   }
   @Post('patients/search')
   @HttpCode(200)
-  @Roles('receptionist', 'admin')
+  @Requires('patient.search')
   @ApiOkResponse({ type: [DeskMember] })
   patients(@Current() actor: Actor, @Body() body: PatientSearch) {
     return this.queries.execute(new SearchDeskPatients(actor, body.text));
   }
   @Get('patients/:id')
-  @Roles('receptionist', 'admin')
+  @Requires('patient.read_summary')
   @ApiOkResponse({ type: DeskPatient })
   patient(@Current() actor: Actor, @Param('id', ParseUUIDPipe) id: string) {
     return this.queries.execute(new GetDeskPatient(actor, id));
   }
   @Get('invoices')
-  @Roles('receptionist', 'admin')
+  @Requires('invoice.list')
   @ApiOkResponse({ type: [DeskVisit] })
   billing(@Current() actor: Actor) {
     return this.queries.execute(new GetDeskInvoices(actor));
   }
   @Get('activity')
-  @Roles('receptionist', 'admin')
+  @Requires('activity.read')
   @ApiOkResponse({ type: [DeskAction] })
   activity(@Current() actor: Actor) {
     return this.queries.execute(new GetDeskActivity(actor));
   }
   @Post('book')
-  @Needs('schedule')
+  @Requires('appointment.create.on_behalf')
   @HttpCode(204)
   @ApiNoContentResponse()
   async book(@Current() actor: Actor, @Body() body: DeskBooking) {
@@ -100,7 +101,7 @@ export class SupportController {
     );
   }
   @Post('visits/:id/move')
-  @Needs('schedule')
+  @Requires('appointment.reschedule.on_behalf')
   @HttpCode(204)
   @ApiNoContentResponse()
   async move(
@@ -118,7 +119,7 @@ export class SupportController {
     );
   }
   @Post('visits/:id/cancel')
-  @Needs('schedule')
+  @Requires('appointment.cancel.on_behalf')
   @HttpCode(204)
   @ApiNoContentResponse()
   async cancel(
@@ -135,7 +136,7 @@ export class SupportController {
     );
   }
   @Post('visits/:id/check-in')
-  @Needs('schedule')
+  @Requires('appointment.check_in.on_behalf')
   @HttpCode(204)
   @ApiNoContentResponse()
   async arrive(
@@ -146,7 +147,7 @@ export class SupportController {
     await this.commands.execute(new CheckInVisit(actor, id, body.expectedVersion));
   }
   @Post('invoices/:id/review')
-  @Roles('receptionist', 'admin')
+  @Requires('invoice.request_review')
   @HttpCode(204)
   @ApiNoContentResponse()
   async requestReview(
@@ -157,14 +158,14 @@ export class SupportController {
     await this.commands.execute(new RequestInvoiceReview(actor, id, body.reason));
   }
   @Post('invoices/:id/resolve')
-  @Needs('finance')
+  @Requires('invoice.resolve_review')
   @HttpCode(204)
   @ApiNoContentResponse()
   async resolve(@Current() actor: Actor, @Param('id', ParseUUIDPipe) id: string) {
     await this.commands.execute(new ResolveInvoiceReview(actor, id));
   }
   @Post('invoices/:id/refund')
-  @Needs('finance')
+  @Requires('invoice.refund')
   @HttpCode(204)
   @ApiNoContentResponse()
   async refund(
@@ -175,7 +176,7 @@ export class SupportController {
     await this.commands.execute(new RefundInvoice(actor, id, body.reason));
   }
   @Post('messages/:id/retry')
-  @Roles('receptionist', 'admin')
+  @Requires('notification.retry')
   @HttpCode(204)
   @ApiNoContentResponse()
   async retry(@Current() actor: Actor, @Param('id', ParseUUIDPipe) id: string) {

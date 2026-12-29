@@ -1,3 +1,4 @@
+import { Authorization, claimsFor, type StaffOperation } from './authorization';
 import {
   BadRequestException,
   CanActivate,
@@ -24,6 +25,7 @@ import { Actor, Claim, Role } from '../appointments/domain';
 import { SETTINGS, Settings } from '../settings';
 
 export type SessionRequest = Request & {
+  profile?: { id: string; name: string; expiresAt: Date };
   currentSession?: Pick<Actor, 'id' | 'role' | 'clinic'> & {
     name: string;
     handle: string;
@@ -95,13 +97,6 @@ export function googlePatientSubject(subject: string) {
   return subject.startsWith(googlePrefix) && subject.length > googlePrefix.length;
 }
 
-const claims: Record<Role, Claim[]> = {
-  patient: ['schedule'],
-  practitioner: ['consult'],
-  receptionist: ['schedule'],
-  admin: ['audit', 'finance', 'schedule'],
-};
-
 @Injectable()
 export class Identity implements OnApplicationBootstrap {
   constructor(
@@ -142,6 +137,26 @@ export class Identity implements OnApplicationBootstrap {
           .execute();
       }
     }
+    // Only the reserved local demo staff are explicitly provisioned in both
+    // organizations. Hosted staff memberships come from verified issuer bindings.
+    if (
+      this.config.care &&
+      (this.config.lab !== 'cloud' || this.config.sampleSchedule) &&
+      !this.config.oidc &&
+      clinics.length === 2
+    ) {
+      for (const handle of ['doctor', 'second', 'desk', 'admin']) {
+        await this.db.query(
+          `INSERT INTO staff_workplaces(account_id,clinic,member_id)
+          SELECT n.id,m.clinic,m.id FROM members n JOIN members m ON m.handle=n.handle AND m.role=n.role
+          WHERE n.clinic='north' AND n.handle=$1 AND n.password='' AND m.password=''
+            AND m.clinic IN ('north','south') AND n.role<>'patient'
+            AND NOT EXISTS (SELECT 1 FROM staff_workplaces w WHERE w.account_id=n.id)
+          ON CONFLICT DO NOTHING`,
+          [handle],
+        );
+      }
+    }
   }
 
   async login(clinic: Clinic, handle: string, password: string): Promise<Actor> {
@@ -176,7 +191,7 @@ export class Identity implements OnApplicationBootstrap {
       )
         throw new UnauthorizedException();
     }
-    return { id: member.id, role: member.role, clinic, claims: claims[member.role] };
+    return { id: member.id, role: member.role, clinic, claims: claimsFor(member.role) };
   }
   token(actor: Actor) {
     return this.jwt.sign(actor, { expiresIn: '15m' });
@@ -197,6 +212,8 @@ export class Identity implements OnApplicationBootstrap {
     const id = randomUUID();
     await manager.transaction(async (tx) => {
       await tx.query('DELETE FROM sessions WHERE expires_at <= now()');
+      if (previous && actor.role === 'patient')
+        await tx.query('DELETE FROM account_sessions WHERE digest=$1', [previous]);
       if (previous)
         await tx.query(
           `DELETE FROM sessions s USING members m
@@ -213,22 +230,49 @@ export class Identity implements OnApplicationBootstrap {
   }
   async logout(req: Request) {
     const id = sid(req, this.config);
+    if (id && portalRole(req) === 'patient')
+      await this.db.query('DELETE FROM account_sessions WHERE digest=$1', [digest(id)]);
     if (id)
       await this.db.query(
         "DELETE FROM sessions s USING members m WHERE s.digest=$1 AND m.id=s.member_id AND m.clinic=s.clinic AND ($2::text IS NULL OR m.role=$2 OR ($2='support' AND m.role IN ('admin','receptionist')))",
         [digest(id), portalRole(req) ?? null],
       );
   }
+  async profile(req: SessionRequest) {
+    const cookie = sid(req, this.config);
+    if (!cookie || portalRole(req) !== 'patient' || req.header('authorization')) return;
+    const [profile] = await this.db.query(
+      `SELECT a.id,a.name,s.expires_at AS "expiresAt"
+       FROM account_sessions s JOIN patient_accounts a ON a.id=s.account_id
+       WHERE s.digest=$1 AND s.expires_at>now() AND a.issuer IS NOT DISTINCT FROM $2::text
+       AND ($3::text IS NULL OR a.subject LIKE $3)`,
+      [
+        digest(cookie),
+        this.config.oidc?.issuer ?? null,
+        this.config.oidc?.google ? googlePrefix + '_%' : null,
+      ],
+    );
+    return profile as SessionRequest['profile'];
+  }
   async authenticate(req: SessionRequest): Promise<Actor> {
     const auth = req.header('authorization');
     if (auth) {
       if (this.config.oidc) throw new UnauthorizedException();
       if (!auth.startsWith('Bearer ')) throw new UnauthorizedException();
+      let actor: Actor;
       try {
-        return this.jwt.verify<Actor>(auth.slice(7), { algorithms: ['HS256'] });
+        actor = this.jwt.verify<Actor>(auth.slice(7), { algorithms: ['HS256'] });
       } catch {
         throw new UnauthorizedException();
       }
+      // Password-lab JWTs can outlive a membership or role. Recheck the
+      // original binding without silently upgrading a token to a new role.
+      const [active] = await this.db.query(
+        'SELECT 1 FROM members WHERE id=$1 AND clinic=$2 AND role=$3',
+        [actor.id, actor.clinic, actor.role],
+      );
+      if (!active || !Array.isArray(actor.claims)) throw new UnauthorizedException();
+      return actor;
     }
     const id = sid(req, this.config);
     if (!id) throw new UnauthorizedException();
@@ -250,7 +294,7 @@ export class Identity implements OnApplicationBootstrap {
       member.name = sampleClinicians.get(member.handle)?.name ?? member.name;
     req.currentSession = member;
     const { id: memberId, clinic, role } = member;
-    return { id: memberId, clinic, role, claims: claims[role] };
+    return { id: memberId, clinic, role, claims: claimsFor(role) };
   }
 }
 
@@ -261,6 +305,7 @@ export class AccessGuard implements CanActivate {
     @Inject(SETTINGS) private readonly config: Settings,
     private readonly identity: Identity,
     private readonly reflector: Reflector,
+    private readonly authorization: Authorization,
   ) {}
   async canActivate(ctx: ExecutionContext) {
     const req = this.request;
@@ -273,7 +318,7 @@ export class AccessGuard implements CanActivate {
         id: '00000000-0000-4000-8000-000000000000',
         clinic: 'sandbox',
         role: 'admin',
-        claims: claims.admin,
+        claims: claimsFor('admin'),
       };
       return true;
     }
@@ -293,18 +338,31 @@ export class AccessGuard implements CanActivate {
       if (this.reflector.get('localRegistration', route)) throw new ForbiddenException();
     }
     if (this.reflector.get('public', route)) return true;
+    const sessionRoute = this.reflector.get<boolean>('sessionInfo', route);
+    if (sessionRoute && (req.profile = await this.identity.profile(req))) return true;
     const actor = (req.actor = await this.identity.authenticate(req));
     const required = portalRole(req);
     const roles = this.reflector.get<Role[]>('roles', route);
     const claim = this.reflector.get<Claim>('claim', route);
+    const operation = this.reflector.get<StaffOperation>('operation', route);
     if (
-      actor.clinic !== clinic ||
+      !this.authorization.allowsRoute(
+        actor,
+        sessionRoute &&
+          required &&
+          this.config.care &&
+          !req.header('x-clinic') &&
+          req.currentSession
+          ? actor.clinic
+          : clinic,
+        roles,
+        claim,
+        operation,
+      ) ||
       !portalAllows(required, actor.role) ||
       (supportOnly && required !== 'support') ||
       (required === 'support' &&
-        (!req.currentSession || (!supportOnly && !this.reflector.get('sessionInfo', route)))) ||
-      (roles && !roles.includes(actor.role)) ||
-      (claim && !actor.claims.includes(claim))
+        (!req.currentSession || (!supportOnly && !this.reflector.get('sessionInfo', route))))
     )
       throw new ForbiddenException();
     return true;

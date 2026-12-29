@@ -1,3 +1,4 @@
+import { Link } from 'react-router';
 import { Alert, Button, Dialog } from '@careflow/ui';
 import { Plus, ArrowRight, History, ClipboardList, Pill, ShieldAlert } from 'lucide-react';
 import type { components } from '@careflow/api-client';
@@ -182,15 +183,29 @@ export function Summary({
 }
 
 export function SharingSettings({
+  serviceFirst,
   record,
   change,
   busy,
 }: {
+  serviceFirst: boolean;
   record: Overview;
   change: () => void;
   busy: boolean;
 }) {
   const destination = clinics[record.clinic === 'north' ? 'south' : 'north'];
+  if (serviceFirst && !record.linked)
+    return (
+      <section className="mr-sharing">
+        <h3 className="cf-heading">Clinic access</h3>
+        <p>
+          Your record at {clinics[record.clinic]} stays private. To visit another clinic, open
+          All services and locations on the booking page. Sharing remains off until you choose
+          to enable it.
+        </p>
+        <Link to={'/patient?clinic=' + record.clinic + '&view=book'}>Find care</Link>
+      </section>
+    );
   const action = !record.linked
     ? 'Join ' + destination
     : record.sharing
@@ -210,8 +225,8 @@ export function SharingSettings({
         ) : (
           <>
             <p>
-              You can sign in at either clinic with the same username and password. Switch
-              clinics by signing out and choosing the other clinic.
+              Use the clinic name in the header to switch between clinics available to your
+              account.
             </p>
             <Alert tone={record.sharing ? 'success' : 'neutral'}>
               {record.sharing ? 'Sharing is on' : 'Sharing is off'}

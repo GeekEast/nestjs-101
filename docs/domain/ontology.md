@@ -4,6 +4,8 @@ The diagram describes current business relationships. Labels distinguish roles, 
 
 ```mermaid
 erDiagram
+  PATIENT_ACCOUNT ||--o{ ACCOUNT_SESSION : precedes_membership
+  HOSTED_IDENTITY o|--o{ MEMBER : explicitly_binds
   ORGANIZATION ||--o{ MEMBER : registers
   MEMBER ||--o{ MEDICAL_RECORD : anchors_patient_account
   MEMBER ||--o| MEDICAL_RECORD : owns_at_clinic
@@ -35,13 +37,13 @@ erDiagram
 
 ## Interpret the relationships
 
-- A hosted identity is the verified issuer and subject. [First sign-in](../decisions/0057-patient-onboarding.md) can create a new patient at one clinic. Provider email and profile claims never link accounts or grant a role.
+- A hosted identity is the verified issuer and subject. [First sign-in](../decisions/0064-clinic-free-sign-in.md) can create a profile without clinic access. A confirmed service choice creates a patient membership. Provider email and profile claims never link accounts or grant a role.
 - One patient account can anchor a membership at each participating clinic. Each clinic owns its record. An authenticated patient can join a second clinic explicitly, with sharing initially off. Matching names and handles never link records.
 - A clinician can record an allergy, condition or medication during an assigned consultation. Each correction adds a revision. Recent visits come from published summaries. Sharing reads a live subset of confirmed active entries without copying the history. See [ADR 0048](../decisions/0048-medical-records.md).
 
 - In protected care labs, the clinic key identifies an organization. Locations never partition member identities. A service may support remote care and several physical sites. A remote option has no location. See [ADR 0034](../decisions/0034-hybrid-catalogue.md) for the service-first booking plan. [Hybrid availability](../decisions/0035-hybrid-booking.md) offers several options on one slot. The appointment retains the selected terms. Visits predating these terms remain unspecified.
 - A slot may be referenced by many cancelled appointments and at most one non-cancelled appointment. A move changes the snapshot's slot. Earlier slots remain in the ordered facts. Every active visit requires a published slot. The clinician can withdraw an unoccupied future time and republish it with the same ID.
-- A patient member and a practitioner member are distinct roles. A practitioner signing into another clinic gets a distinct identity. No global patient or practitioner identifier links the two organizations.
+- A [platform account](../decisions/0062-platform-authorization.md) can have different member IDs and roles across organizations. Each clinical session uses one membership. A clinic-free account session has no clinical permissions. A local record link grants no hosted sign-in or staff authority.
 - An active video visit can open one short-lived media room. Completion closes media access. Media events never advance the appointment version.
 - An in-person arrival uses the booked practice. A separate patient grant can permit one clinician-controlled room microphone. A shared microphone identifies a source, never a clinical role.
 - An AI notes request belongs to the visit. A patient can decline or grant once and can withdraw a grant. Reconnecting to video preserves the choice. No choice carries over to another visit.
@@ -56,7 +58,7 @@ erDiagram
 
 ## Possible extensions
 
-Separate practitioner memberships become useful for shared identities across clinics. A consultation needs an independent ID if one appointment can produce multiple encounters. A real prescription needs its own authorization and audit lifecycle. Partial payments require a ledger. These are design questions for future labs, absent from the current schema.
+A consultation needs an independent ID if one appointment can produce multiple encounters. A real prescription needs its own authorization and audit lifecycle. Partial payments require a ledger. These are design questions for future labs, absent from the current schema.
 
 The [event catalogue](event-catalog.md) is the executable lifecycle reference. The [invariants](business-rules.md) capture restrictions that cardinality alone cannot express.
 

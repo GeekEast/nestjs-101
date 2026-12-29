@@ -9,6 +9,7 @@ import { JwtService } from '@nestjs/jwt';
 import { plainToInstance } from 'class-transformer';
 import { validateSync } from 'class-validator';
 import { DataSource } from 'typeorm';
+import { Authorization } from '../src/access/authorization';
 import { AccessGuard, Identity, Needs, Roles } from '../src/access/access';
 import { Page, SlotInput } from '../src/dto';
 import { settings } from '../src/settings';
@@ -57,7 +58,7 @@ test('page DTO transforms decimal digits and enforces bounds, slots use the UTC 
   }
 });
 
-test('[IAM-001] JWT guard requires a valid token, matching clinic, role and claim together', async () => {
+test('[IAM-001] JWT guard requires a valid token, matching clinic, role and claim together', async (t) => {
   class Route {
     @Roles('admin')
     @Needs('finance')
@@ -72,7 +73,10 @@ test('[IAM-001] JWT guard requires a valid token, matching clinic, role and clai
     ADMIN_PASSWORD: 'a',
   });
   const jwt = new JwtService({ secret: config.jwtSecret });
-  const identity = new Identity(new DataSource({ type: 'postgres' }), jwt, config);
+  const db = new DataSource({ type: 'postgres' });
+  // This unit test isolates the route guard. Membership revocation uses real PostgreSQL.
+  t.mock.method(db, 'query', async () => [{}]);
+  const identity = new Identity(db, jwt, config);
   const actor = { id: randomUUID(), clinic: 'north', role: 'admin', claims: ['finance'] };
   function check(token: string, site = 'north') {
     const headers: Record<string, string> = {
@@ -83,11 +87,51 @@ test('[IAM-001] JWT guard requires a valid token, matching clinic, role and clai
       typeof AccessGuard
     >[0];
     const context = new ExecutionContextHost([request], Route, Route.prototype.pay);
-    return new AccessGuard(request, config, identity, new Reflector()).canActivate(context);
+    return new AccessGuard(
+      request,
+      config,
+      identity,
+      new Reflector(),
+      new Authorization(),
+    ).canActivate(context);
   }
   assert.equal(await check(jwt.sign(actor)), true);
   await assert.rejects(check(jwt.sign(actor, { expiresIn: -1 })), UnauthorizedException);
   await assert.rejects(check(jwt.sign(actor), 'south'), ForbiddenException);
   await assert.rejects(check(jwt.sign({ ...actor, claims: [] })), ForbiddenException);
   await assert.rejects(check(jwt.sign({ ...actor, role: 'patient' })), ForbiddenException);
+});
+
+test('[IAM-012] Support cannot elevate a claim or act outside its clinic', () => {
+  const auth = new Authorization();
+  const desk = {
+    id: randomUUID(),
+    clinic: 'north',
+    role: 'receptionist',
+    claims: ['schedule', 'finance'],
+  } as const;
+  const actor = { ...desk, claims: [...desk.claims] };
+  assert.equal(auth.check(actor, { permission: 'invoice.refund', clinic: 'north' }), false);
+  assert.equal(
+    auth.check(actor, { permission: 'invoice.request_review', clinic: 'north' }),
+    true,
+  );
+  assert.equal(
+    auth.check(actor, { permission: 'invoice.request_review', clinic: 'south' }),
+    false,
+  );
+  assert.equal(
+    auth.check(
+      { ...actor, role: 'admin', claims: [] },
+      { permission: 'invoice.refund', clinic: 'north' },
+    ),
+    false,
+  );
+  assert.equal(
+    auth.check(
+      { ...actor, role: 'patient' },
+      { permission: 'appointment.create.on_behalf', clinic: 'north' },
+    ),
+    false,
+  );
 });

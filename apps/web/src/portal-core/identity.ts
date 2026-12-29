@@ -1,3 +1,4 @@
+import { createContext } from 'react';
 import { createApiClient, type components } from '@careflow/api-client';
 
 export type Session = components['schemas']['SessionView'];
@@ -43,30 +44,44 @@ function options(clinic: Clinic) {
   return { params: { header: { 'x-clinic': clinic } }, signal: AbortSignal.timeout(10000) };
 }
 
-export async function register(clinic: Clinic, body: components['schemas']['PatientInput']) {
-  const { response } = await api.POST('/patients', { ...options(clinic), body });
+export type Profile = components['schemas']['AccountProfile'];
+type Choice = components['schemas']['WorkspaceChoice'];
+export const WorkspaceActions = createContext<(choice: Choice) => Promise<void>>(async () => {
+  throw Error('Workspace unavailable');
+});
+const timeout = () => ({ signal: AbortSignal.timeout(10000) });
+
+export async function selectWorkspace(body: Choice) {
+  const { response } = await api.POST('/auth/workspace', { ...timeout(), body });
+  return response.status;
+}
+
+export async function register(body: components['schemas']['Registration']) {
+  const { response } = await api.POST('/auth/register', { ...timeout(), body });
   return response.status;
 }
 
 export async function enroll(clinic: Clinic, body: components['schemas']['PatientSetup']) {
-  const { response } = await api.POST('/auth/oidc/enroll', { ...options(clinic), body });
+  const request = new URLSearchParams(location.search).has('clinic')
+    ? options(clinic)
+    : timeout();
+  const { response } = await api.POST('/auth/oidc/enroll', { ...request, body });
   return response.status;
 }
 
-export async function startOidc(clinic: Clinic, google = false) {
-  const request = options(clinic);
+export async function startOidc(google = false) {
   const { data, response } = await api.POST('/auth/oidc/start', {
-    ...request,
-    params: { ...request.params, query: google ? { connection: 'google-oauth2' } : undefined },
+    ...timeout(),
+    params: { query: google ? { connection: 'google-oauth2' } : undefined },
   });
   if (!response.ok || !data?.url) throw Error('Sign-in unavailable');
   // eslint-disable-next-line careflow/portal-navigation -- Hosted sign-in leaves this portal.
   window.location.assign(data.url);
 }
 
-export async function login(clinic: Clinic, body: components['schemas']['Credentials']) {
-  const { response } = await api.POST('/auth/session', { ...options(clinic), body });
-  return response.status;
+export async function login(body: components['schemas']['Credentials']) {
+  const { response, data } = await api.POST('/auth/session', { ...timeout(), body });
+  return { status: response.status, clinic: data?.clinic };
 }
 
 export async function logout(clinic: Clinic) {
@@ -76,6 +91,7 @@ export async function logout(clinic: Clinic) {
 
 export type Access =
   | { state: 'checking' }
+  | { state: 'first'; profile: Profile }
   | { state: 'guest'; notice?: string; oidc?: boolean; google?: boolean; signup?: boolean }
   | { state: 'unavailable' }
   | { state: 'mismatch' }
@@ -83,7 +99,8 @@ export type Access =
   | { state: 'patient' | 'practitioner' | 'support'; session: Session };
 
 export async function restore(clinic: Clinic, signal: AbortSignal): Promise<Access> {
-  const request = options(clinic);
+  const scoped = new URLSearchParams(location.search).has('clinic');
+  const request = scoped ? options(clinic) : timeout();
   const { data, response } = await api.GET('/auth/session', {
     ...request,
     signal: AbortSignal.any([signal, request.signal]),
@@ -102,9 +119,19 @@ export async function restore(clinic: Clinic, signal: AbortSignal): Promise<Acce
     };
   if (response.status === 403) return { state: 'mismatch' };
   if (
+    response.status === 202 &&
+    currentPortal === 'patient' &&
+    data &&
+    !('clinic' in data) &&
+    data.id &&
+    Number.isFinite(Date.parse(data.expiresAt))
+  )
+    return { state: 'first', profile: data };
+  if (
     !response.ok ||
     !data ||
-    data.clinic !== clinic ||
+    !('clinic' in data) ||
+    (scoped && data.clinic !== clinic) ||
     !data.id ||
     !Number.isFinite(Date.parse(data.expiresAt))
   )

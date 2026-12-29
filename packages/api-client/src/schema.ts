@@ -400,6 +400,38 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/auth/register': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['AuthController_register'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/auth/services': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['AuthController_services'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/auth/session': {
     parameters: {
       query?: never;
@@ -426,6 +458,22 @@ export interface paths {
     get?: never;
     put?: never;
     post: operations['AuthController_token'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/auth/workspace': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['AuthController_switch'];
     delete?: never;
     options?: never;
     head?: never;
@@ -1220,6 +1268,13 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
   schemas: {
+    AccountProfile: {
+      /** Format: date-time */
+      expiresAt: string;
+      /** Format: uuid */
+      id: string;
+      name: string;
+    };
     AllergyReview: {
       /** Format: uuid */
       appointmentId: string;
@@ -1725,6 +1780,14 @@ export interface components {
       /** @enum {string} */
       role: 'patient';
     };
+    Registration: {
+      /** @example p_alex */
+      handle: string;
+      /** @example Alex Demo */
+      name: string;
+      /** Format: password */
+      password: string;
+    };
     RemoteOption: {
       /** Format: uuid */
       id: string;
@@ -1848,6 +1911,7 @@ export interface components {
       notifications?: boolean;
       /** @enum {string} */
       role: 'patient' | 'practitioner' | 'receptionist' | 'admin';
+      workplaces?: ('north' | 'south')[];
     };
     SharedRecordItem: {
       detail: string;
@@ -1974,6 +2038,16 @@ export interface components {
       /** @enum {string} */
       status: 'completed';
       terms?: components['schemas']['TermsView'];
+    };
+    WorkspaceChoice: {
+      /** @enum {string} */
+      clinic: 'north' | 'south';
+      /** Format: uuid */
+      from: string;
+      join?: boolean;
+      /** Format: uuid */
+      optionId?: string;
+      quote?: string;
     };
   };
   responses: {
@@ -2816,6 +2890,56 @@ export interface operations {
       default: components['responses']['Problem'];
     };
   };
+  AuthController_register: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
+        'x-careflow-portal'?: 'patient' | 'clinician' | 'support';
+        'x-clinic'?: 'north' | 'south';
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['Registration'];
+      };
+    };
+    responses: {
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      default: components['responses']['Problem'];
+    };
+  };
+  AuthController_services: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
+        'x-careflow-portal'?: 'patient' | 'clinician' | 'support';
+        'x-clinic'?: 'north' | 'south';
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CareCatalogue'][];
+        };
+      };
+      default: components['responses']['Problem'];
+    };
+  };
   AuthController_current: {
     parameters: {
       query?: never;
@@ -2835,6 +2959,14 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['SessionView'];
+        };
+      };
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AccountProfile'];
         };
       };
       /** @description An active browser session is required. */
@@ -2873,6 +3005,13 @@ export interface operations {
         content: {
           'application/json': components['schemas']['LoginView'];
         };
+      };
+      /** @description Signed in before the first service selection. */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
       default: components['responses']['Problem'];
     };
@@ -2917,6 +3056,32 @@ export interface operations {
     };
     responses: {
       201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      default: components['responses']['Problem'];
+    };
+  };
+  AuthController_switch: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
+        'x-careflow-portal'?: 'patient' | 'clinician' | 'support';
+        'x-clinic'?: 'north' | 'south';
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['WorkspaceChoice'];
+      };
+    };
+    responses: {
+      204: {
         headers: {
           [name: string]: unknown;
         };

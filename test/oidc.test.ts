@@ -109,12 +109,10 @@ async function hosted(t: TestContext, signup = false) {
   cleanups.push(...hosts.map((a) => () => a.close()));
   const [http, peer] = hosts.map((a) => request(a.getHttpServer()));
   const header = 'x-careflow-portal';
-  const start = (portal = 'patient', site = 'north') =>
-    http
-      .post('/auth/oidc/start')
-      .set('Origin', origin)
-      .set(header, portal)
-      .set('x-clinic', site);
+  const start = (portal = 'patient', site = 'north') => {
+    const request = http.post('/auth/oidc/start').set('Origin', origin).set(header, portal);
+    return site === 'account' ? request : request.set('x-clinic', site);
+  };
   await http.post('/patients/').send({}).expect(403);
   await start().set('Origin', 'https://unrelated.invalid').expect(403);
   for (const url of ['/auth/token', '/auth/session'])
@@ -380,4 +378,122 @@ test('[IAM-010] Google-only patients cannot fall back to passwords, staff retain
       .expect(200);
     assert.equal(session.body.handle, handle);
   }
+});
+
+test('[IAM-009] [IAM-015] verified sign-up is clinic-free and only a confirmed service opens a hosted membership', async (t) => {
+  const { http, peer, db, header, origin, launch, issuer, opts } = await hosted(t, true);
+  const subject = 'google-oauth2|' + randomUUID();
+  const login = async () => {
+    const attempt = await launch('patient', 'account', true);
+    attempt.params.set('testSubject', subject);
+    return attempt.finish().expect(303);
+  };
+  const cookie = (response: { headers: Record<string, unknown> }, name: string) =>
+    (response.headers['set-cookie'] as string[])
+      .find((c) => c.startsWith(name + '='))!
+      .split(';')[0];
+  const setup = await login();
+  const url = new URL(setup.headers.location);
+  assert.equal(url.searchParams.has('clinic'), false);
+  const enroll = () =>
+    peer
+      .post('/auth/oidc/enroll')
+      .set('Origin', origin)
+      .set(header, 'patient')
+      .set('Cookie', cookie(setup, 'careflow-setup'))
+      .send({ flow: url.searchParams.get('setup'), name: 'Lake Demo' });
+  const concurrent = await Promise.all([enroll(), enroll()]);
+  assert.deepEqual(concurrent.map((r) => r.status).sort(), [204, 401]);
+  assert.equal(
+    (
+      await db.query('SELECT id FROM patient_accounts WHERE issuer=$1 AND subject=$2', [
+        issuer,
+        subject,
+      ])
+    ).length,
+    1,
+  );
+  await enroll().expect(401);
+  const bindings = () =>
+    db.query('SELECT clinic FROM oidc_members WHERE issuer=$1 AND subject=$2 ORDER BY clinic', [
+      issuer,
+      subject,
+    ]);
+  assert.deepEqual(await bindings(), []);
+  const next = await login();
+  assert.equal(next.headers.location, origin + '/patient');
+  const proof = cookie(next, 'sid-patient');
+  const read = (url: string) => peer.get(url).set(header, 'patient').set('Cookie', proof);
+  const from = (await read('/auth/session').expect(202)).body.id;
+  const option = (await read('/auth/services').expect(200)).body[1].services[0].options[0];
+  assert.ok(opts.oidc);
+  opts.oidc.signup = false;
+  await peer
+    .post('/auth/workspace')
+    .set(header, 'patient')
+    .set('Cookie', proof)
+    .send({ clinic: 'south', from, optionId: option.id, quote: option.quote, join: true })
+    .expect(403);
+  assert.deepEqual(await bindings(), []);
+  opts.oidc.signup = true;
+  await peer
+    .post('/auth/workspace')
+    .set(header, 'patient')
+    .set('Cookie', proof)
+    .send({ clinic: 'south', from, optionId: option.id, quote: option.quote, join: true })
+    .expect(204);
+  await read('/auth/session').expect(401);
+  assert.deepEqual(await bindings(), [{ clinic: 'south' }]);
+  const active = await login();
+  assert.equal(active.headers.location, origin + '/patient?clinic=south');
+  await http
+    .get('/auth/session')
+    .set(header, 'patient')
+    .set('Cookie', cookie(active, 'sid-patient'))
+    .expect(200)
+    .expect((r) => assert.deepEqual(r.body.workplaces, ['south']));
+});
+
+test('[IAM-016] unscoped staff sign-in filters by portal and rechecks destination and active issuer bindings', async (t) => {
+  const { db, http, header, launch, issuer } = await hosted(t, true);
+  const subject = 'auth0|' + randomUUID();
+  await db.query(
+    "INSERT INTO oidc_members(issuer,subject,clinic,member_id) SELECT $1,$2,clinic,id FROM members WHERE handle='doctor'",
+    [issuer, subject],
+  );
+  const launchStaff = async (portal: string) => {
+    const login = await launch(portal, 'account');
+    login.params.set('testSubject', subject);
+    return login;
+  };
+  await (await launchStaff('support')).finish().expect(403);
+  const response = await (await launchStaff('clinician')).finish().expect(303);
+  const cookie = (r: { headers: Record<string, unknown> }) =>
+    (r.headers['set-cookie'] as string[])
+      .find((c) => c.startsWith('sid-clinician='))!
+      .split(';')[0];
+  const session = (key: string) =>
+    http.get('/auth/session').set(header, 'clinician').set('Cookie', key);
+  const north = cookie(response);
+  const member = (await session(north).expect(200)).body;
+  assert.deepEqual(member.workplaces, ['north', 'south']);
+  const swapped = await http
+    .post('/auth/workspace')
+    .set(header, 'clinician')
+    .set('Cookie', north)
+    .send({ from: member.id, clinic: 'south' })
+    .expect(204);
+  await session(north).expect(401);
+  const south = cookie(swapped);
+  const next = (await session(south).expect(200)).body;
+  assert.equal(next.clinic, 'south');
+  await db.query("DELETE FROM oidc_members WHERE subject=$1 AND clinic='north'", [subject]);
+  await http
+    .post('/auth/workspace')
+    .set(header, 'clinician')
+    .set('Cookie', south)
+    .send({ from: next.id, clinic: 'north' })
+    .expect(403);
+  await db.query('DELETE FROM oidc_members WHERE subject=$1', [subject]);
+  await session(south).expect(401);
 });
