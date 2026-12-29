@@ -1,7 +1,9 @@
+import { supportHandlers } from './support/application';
 import { OidcController } from './access/oidc.controller';
 import { SupportController } from './support/controller';
 import { SupportDesk } from './support/desk';
 import { DurableWorkflows } from './notifications/dev';
+import { notificationHandlers } from './notifications/application';
 import { NotificationController } from './notifications/controller';
 import { DynamicModule, Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
@@ -10,21 +12,35 @@ import { JwtModule } from '@nestjs/jwt';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AccessGuard, Identity } from './access/access';
 import { MedicalRecordsModule } from './medical-records/module';
-import { Availability, AvailabilityController } from './availability';
+import { availabilityHandlers, Availability, AvailabilityController } from './availability';
 import { AuthController } from './access/auth.controller';
 import { Catalogue } from './catalogue';
 import { CatalogueController } from './catalogue.controller';
 import { ClinicPolicy } from './access/clinic';
 import { AppointmentsController } from './appointments/controller';
-import { ChangeHandler, HistoryHandler } from './appointments/handlers';
+import { schedulingHandlers } from './appointments/handlers';
 import { Appointments } from './appointments/port';
-import { SandboxGateway, CheckoutService, CheckoutController } from './care/checkout';
-import { BillingController, PaymentProvider, SimulatedPayment } from './care/billing';
-import { Charts, ConsultationsController } from './care/consultations';
-import { IntakeController, IntakeService } from './care/intake';
-import { PersonalTemplates, TemplatesController } from './care/personal-templates';
+import {
+  checkoutHandlers,
+  SandboxGateway,
+  CheckoutService,
+  CheckoutController,
+} from './care/checkout';
+import {
+  billingHandlers,
+  BillingController,
+  PaymentProvider,
+  SimulatedPayment,
+} from './care/billing';
+import { Charts, chartHandlers, ConsultationsController } from './care/consultations';
+import { intakeHandlers, IntakeController, IntakeService } from './care/intake';
+import {
+  templateHandlers,
+  PersonalTemplates,
+  TemplatesController,
+} from './care/personal-templates';
 import { NoteWriter } from './care/note-writer';
-import { RoomController, ConsultationRoom } from './care/room';
+import { roomHandlers, RoomController, ConsultationRoom } from './care/room';
 import { VisitHistory, VisitHistoryController } from './care/history';
 import { DocumentsController } from './care/documents';
 import { SqlAppointments } from './db/appointments';
@@ -35,20 +51,22 @@ import { Directory, DirectoryController, PrivacyController } from './directory';
 import { SETTINGS, Settings } from './settings';
 import { VideoSessions } from './access/video-sessions';
 import { LiveKitAdapter, VideoConferencePort } from './video/conference';
-import { VideoController, VideoVisits } from './video/video';
+import { videoHandlers, VideoController, VideoVisits } from './video/video';
 import { Scribe } from './video/scribe';
-import { CloudWaiting, DrainState, Health } from './cloud/http';
+import {
+  CloudWaiting,
+  DrainState,
+  Health,
+  JoinWaitingListHandler,
+  MatchWaitingTicketHandler,
+} from './cloud/http';
 
 @Module({ controllers: [DirectoryController], providers: [Directory], exports: [Directory] })
 class DirectoryModule {}
 
 @Module({
   controllers: [AppointmentsController],
-  providers: [
-    { provide: Appointments, useClass: SqlAppointments },
-    ChangeHandler,
-    HistoryHandler,
-  ],
+  providers: [{ provide: Appointments, useClass: SqlAppointments }, ...schedulingHandlers],
   exports: [Appointments],
 })
 class SchedulingModule {}
@@ -72,10 +90,12 @@ class SchedulingModule {}
     CheckoutService,
     DurableWorkflows,
     SupportDesk,
+    ...supportHandlers,
     SimulatedPayment,
     SandboxGateway,
     IntakeService,
     Charts,
+    ...chartHandlers,
     ClinicPolicy,
     ConsultationRoom,
     PersonalTemplates,
@@ -83,6 +103,13 @@ class SchedulingModule {}
     VideoVisits,
     Scribe,
     VideoSessions,
+    ...roomHandlers,
+    ...billingHandlers,
+    ...notificationHandlers,
+    ...intakeHandlers,
+    ...templateHandlers,
+    ...videoHandlers,
+    ...checkoutHandlers,
     VisitHistory,
   ],
   exports: [Charts],
@@ -133,10 +160,10 @@ export class AppModule {
       ],
       providers: [
         { provide: SETTINGS, useValue: config },
-        ...(cloud ? [DrainState] : []),
+        ...(cloud ? [DrainState, JoinWaitingListHandler, MatchWaitingTicketHandler] : []),
         ...(timeline || cloud ? [{ provide: Breaker, useFactory: () => new Breaker() }] : []),
         Identity,
-        ...(secure ? [Availability] : []),
+        ...(secure ? [Availability, ...availabilityHandlers] : []),
         { provide: APP_GUARD, useClass: AccessGuard },
       ],
     };

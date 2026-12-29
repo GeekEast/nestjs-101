@@ -1,3 +1,4 @@
+import { CommandBus, CommandHandler, ICommandHandler } from '@nestjs/cqrs';
 import {
   BadRequestException,
   Controller,
@@ -290,13 +291,16 @@ export class CheckoutService implements OnApplicationBootstrap, OnModuleDestroy 
 @ApiTags('Sandbox checkout')
 @Controller()
 export class CheckoutController {
-  constructor(private readonly checkout: CheckoutService) {}
+  constructor(
+    private readonly commands: CommandBus,
+    private readonly checkout: CheckoutService,
+  ) {}
   @Post('invoices/:id/checkout')
   @Roles('patient')
   @HttpCode(200)
   @ApiOkResponse({ type: CheckoutResult })
   start(@Current() actor: Actor, @Param('id', ParseUUIDPipe) id: string) {
-    return this.checkout.start(actor, id);
+    return this.commands.execute(new OpenCheckout(actor, id));
   }
 
   // Stripe authenticates the exact request bytes instead of using a patient cookie.
@@ -311,3 +315,18 @@ export class CheckoutController {
     return this.checkout.receive(req.rawBody, signature);
   }
 }
+
+export class OpenCheckout {
+  constructor(
+    readonly actor: Actor,
+    readonly id: string,
+  ) {}
+}
+@CommandHandler(OpenCheckout)
+export class OpenCheckoutHandler implements ICommandHandler<OpenCheckout> {
+  constructor(private readonly checkout: CheckoutService) {}
+  execute({ actor, id }: OpenCheckout) {
+    return this.checkout.start(actor, id);
+  }
+}
+export const checkoutHandlers = [OpenCheckoutHandler];

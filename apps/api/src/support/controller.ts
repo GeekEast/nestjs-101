@@ -8,15 +8,27 @@ import {
   Query,
   HttpCode,
 } from '@nestjs/common';
-import { CommandBus } from '@nestjs/cqrs';
+import { CommandBus, QueryBus } from '@nestjs/cqrs';
 import { ApiOkResponse, ApiNoContentResponse, ApiTags, ApiCookieAuth } from '@nestjs/swagger';
-import { DataSource } from 'typeorm';
 import { Current, Needs, Roles, SupportOnly } from '../access/access';
 import type { Actor } from '../appointments/domain';
-import { ChangeAppointment } from '../appointments/handlers';
-import { ConsultationRoom } from '../care/room';
-import { changeSimulation } from '../care/billing';
-import { SupportDesk } from './desk';
+import {
+  BookAppointment,
+  RescheduleAppointment,
+  CancelAppointment,
+} from '../appointments/handlers';
+import { CheckInVisit } from '../care/room';
+import { RefundInvoice } from '../care/billing';
+import {
+  RequestInvoiceReview,
+  ResolveInvoiceReview,
+  RetryNotification,
+  GetDeskSchedule,
+  GetDeskPatient,
+  GetDeskInvoices,
+  GetDeskActivity,
+  SearchDeskPatients,
+} from './application';
 import {
   DeskSchedule,
   DeskDay,
@@ -39,41 +51,39 @@ import {
 @Controller('support')
 export class SupportController {
   constructor(
-    private readonly desk: SupportDesk,
+    private readonly queries: QueryBus,
     private readonly commands: CommandBus,
-    private readonly room: ConsultationRoom,
-    private readonly db: DataSource,
   ) {}
   @Get('day')
   @Roles('receptionist', 'admin')
   @ApiOkResponse({ type: DeskSchedule })
   day(@Current() actor: Actor, @Query() q: DeskDay) {
-    return this.desk.day(actor, q.date);
+    return this.queries.execute(new GetDeskSchedule(actor, q.date));
   }
   @Post('patients/search')
   @HttpCode(200)
   @Roles('receptionist', 'admin')
   @ApiOkResponse({ type: [DeskMember] })
   patients(@Current() actor: Actor, @Body() body: PatientSearch) {
-    return this.desk.search(actor, body.text);
+    return this.queries.execute(new SearchDeskPatients(actor, body.text));
   }
   @Get('patients/:id')
   @Roles('receptionist', 'admin')
   @ApiOkResponse({ type: DeskPatient })
   patient(@Current() actor: Actor, @Param('id', ParseUUIDPipe) id: string) {
-    return this.desk.patient(actor, id);
+    return this.queries.execute(new GetDeskPatient(actor, id));
   }
   @Get('invoices')
   @Roles('receptionist', 'admin')
   @ApiOkResponse({ type: [DeskVisit] })
   billing(@Current() actor: Actor) {
-    return this.desk.billing(actor);
+    return this.queries.execute(new GetDeskInvoices(actor));
   }
   @Get('activity')
   @Roles('receptionist', 'admin')
   @ApiOkResponse({ type: [DeskAction] })
   activity(@Current() actor: Actor) {
-    return this.desk.activity(actor);
+    return this.queries.execute(new GetDeskActivity(actor));
   }
   @Post('book')
   @Needs('schedule')
@@ -81,8 +91,7 @@ export class SupportController {
   @ApiNoContentResponse()
   async book(@Current() actor: Actor, @Body() body: DeskBooking) {
     await this.commands.execute(
-      new ChangeAppointment(actor, {
-        kind: 'booked',
+      new BookAppointment(actor, {
         slotId: body.slotId,
         patientId: body.patientId,
         optionId: body.optionId,
@@ -100,8 +109,7 @@ export class SupportController {
     @Body() body: DeskMove,
   ) {
     await this.commands.execute(
-      new ChangeAppointment(actor, {
-        kind: 'rescheduled',
+      new RescheduleAppointment(actor, {
         id,
         slotId: body.slotId,
         expectedVersion: body.expectedVersion,
@@ -119,8 +127,7 @@ export class SupportController {
     @Body() body: DeskCancel,
   ) {
     await this.commands.execute(
-      new ChangeAppointment(actor, {
-        kind: 'cancelled',
+      new CancelAppointment(actor, {
         id,
         expectedVersion: body.expectedVersion,
         reason: body.reason,
@@ -136,10 +143,7 @@ export class SupportController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body() body: DeskVersion,
   ) {
-    await this.room.change(actor, id, {
-      kind: 'check-in',
-      expectedVersion: body.expectedVersion,
-    });
+    await this.commands.execute(new CheckInVisit(actor, id, body.expectedVersion));
   }
   @Post('invoices/:id/review')
   @Roles('receptionist', 'admin')
@@ -150,14 +154,14 @@ export class SupportController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body() body: DeskReview,
   ) {
-    await this.desk.review(actor, id, body.reason);
+    await this.commands.execute(new RequestInvoiceReview(actor, id, body.reason));
   }
   @Post('invoices/:id/resolve')
   @Needs('finance')
   @HttpCode(204)
   @ApiNoContentResponse()
   async resolve(@Current() actor: Actor, @Param('id', ParseUUIDPipe) id: string) {
-    await this.desk.review(actor, id);
+    await this.commands.execute(new ResolveInvoiceReview(actor, id));
   }
   @Post('invoices/:id/refund')
   @Needs('finance')
@@ -168,13 +172,13 @@ export class SupportController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body() body: DeskRefund,
   ) {
-    await changeSimulation(this.db, actor, id, undefined, body.reason);
+    await this.commands.execute(new RefundInvoice(actor, id, body.reason));
   }
   @Post('messages/:id/retry')
   @Roles('receptionist', 'admin')
   @HttpCode(204)
   @ApiNoContentResponse()
   async retry(@Current() actor: Actor, @Param('id', ParseUUIDPipe) id: string) {
-    await this.desk.retry(actor, id);
+    await this.commands.execute(new RetryNotification(actor, id));
   }
 }
