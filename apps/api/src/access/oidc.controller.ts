@@ -33,6 +33,7 @@ import {
   Public,
   Site,
   digest,
+  googlePatientSubject,
   portalAllows,
   portalRole,
   sessionName,
@@ -135,10 +136,8 @@ export class OidcController {
     const portal = req.header('x-careflow-portal');
     if (!portal || !portalRole(req) || req.header('origin') !== this.origin(portal))
       throw new ForbiddenException();
-    if (
-      connection !== undefined &&
-      (connection !== 'google-oauth2' || !options.google || portal !== 'patient')
-    )
+    const googleOnly = portal === 'patient' && options.google;
+    if (connection !== undefined && (connection !== 'google-oauth2' || !googleOnly))
       throw new ForbiddenException();
     if (portal === 'patient')
       res.clearCookie(this.signupCookie(), {
@@ -157,7 +156,7 @@ export class OidcController {
     const url = oidc.buildAuthorizationUrl(client, {
       redirect_uri: this.origin(portal) + path,
       scope: 'openid',
-      ...(connection ? { connection: 'google-oauth2' } : {}),
+      ...(googleOnly ? { connection: 'google-oauth2' } : {}),
       response_type: 'code',
       code_challenge: challenge,
       code_challenge_method: 'S256',
@@ -231,6 +230,8 @@ export class OidcController {
       });
     const subject = tokens.claims()?.sub;
     if (!subject) throw new UnauthorizedException();
+    if (portal === 'patient' && this.settings().google && !googlePatientSubject(subject))
+      throw new ForbiddenException();
     const [member]: Actor[] = await this.db.query(
       `SELECT m.id,m.clinic,m.role FROM members m JOIN oidc_members o
      ON m.clinic=o.clinic AND m.id=o.member_id WHERE o.issuer=$1 AND o.subject=$2 AND o.clinic=$3`,

@@ -71,7 +71,6 @@ export const HostedPatientSetup: Story = {
           <option>South clinic</option>
         </SelectField>
         <Button>Continue with Google</Button>
-        <Button variant="secondary">Continue with Auth0</Button>
       </Card>
       <Card>
         <h2 className="cf-heading">Create your patient profile</h2>

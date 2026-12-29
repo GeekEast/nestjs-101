@@ -114,14 +114,7 @@ function ClinicPortal({
     };
     const ms = Date.parse(access.session.expiresAt) - Date.now();
     const timer = setTimeout(
-      () => {
-        if (ms > 0) void check('Your session has ended. Sign in again.');
-        else
-          setAccess({
-            state: 'guest',
-            notice: 'Your session has ended. Check your clock and sign in again.',
-          });
-      },
+      () => void check('Your session has ended. Sign in again.'),
       Math.max(0, ms),
     );
     document.addEventListener('visibilitychange', recheck);
