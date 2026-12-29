@@ -1,17 +1,17 @@
 import { useEffect, useState } from 'react';
-import { Alert, Brand, Button } from '@careflow/ui';
+import { Alert, Button } from '@careflow/ui';
 import {
   ArrowLeft,
   CalendarDays,
   History,
   ListChecks,
-  LogOut,
   ReceiptText,
   RefreshCcw,
   UsersRound,
   X,
 } from 'lucide-react';
-import { clinics, type Session } from '../patient/identity';
+import { WorkspaceHeader } from '../workspace-header';
+import type { Session } from '../patient/identity';
 import {
   localDay,
   SupportContext,
@@ -67,24 +67,6 @@ export default function Support({ member, checking, recheck, signOut }: Props) {
     announce('');
     top();
   }
-  const nav = (mobile: boolean) => (
-    <nav className={mobile ? 'navfoot' : 'navtop'} aria-label="Support navigation">
-      {(Object.keys(sections) as Page[]).map((name) => {
-        const Icon = sections[name];
-        return (
-          <button
-            key={name}
-            disabled={busy}
-            aria-current={name === page ? 'page' : undefined}
-            onClick={() => navigate(name)}
-          >
-            <Icon size={19} />
-            {name}
-          </button>
-        );
-      })}
-    </nav>
-  );
   return (
     <SupportContext.Provider
       value={{
@@ -106,39 +88,33 @@ export default function Support({ member, checking, recheck, signOut }: Props) {
       }}
     >
       <div className="support">
-        <header className="apphead">
-          <div className="topin">
-            <div className="identity">
-              <Brand />
-              <span className="clinic">{clinics[member.clinic]}</span>
-            </div>
-            {nav(false)}
-            <div className="staff">
-              <span>
-                {member.role === 'admin' ? 'Manager' : 'Reception'}
-                <small>{member.handle}</small>
-              </span>
-              <Button
-                size="icon"
-                variant="ghost"
-                aria-label="Refresh workspace"
-                disabled={checking || busy || !!task || !!visit}
-                onClick={refresh}
-              >
-                <RefreshCcw size={16} />
-              </Button>
-              <Button
-                size="icon"
-                variant="ghost"
-                aria-label="Sign out"
-                disabled={busy}
-                onClick={() => void signOut()}
-              >
-                <LogOut size={18} />
-              </Button>
-            </div>
-          </div>
-        </header>
+        <WorkspaceHeader member={member} checking={checking} busy={busy} signOut={signOut}>
+          <nav className="workspace-nav" aria-label="Support navigation">
+            {(Object.keys(sections) as Page[]).map((name) => {
+              const Icon = sections[name];
+              return (
+                <button
+                  key={name}
+                  disabled={busy}
+                  aria-current={name === page ? 'page' : undefined}
+                  onClick={() => navigate(name)}
+                >
+                  <Icon size={20} aria-hidden />
+                  {name}
+                </button>
+              );
+            })}
+          </nav>
+          <Button
+            size="icon"
+            variant="ghost"
+            aria-label="Refresh workspace"
+            disabled={checking || busy || !!task || !!visit}
+            onClick={refresh}
+          >
+            <RefreshCcw size={19} aria-hidden />
+          </Button>
+        </WorkspaceHeader>
         <main aria-busy={busy}>
           {notice && (
             <div className="banner">
@@ -204,7 +180,6 @@ export default function Support({ member, checking, recheck, signOut }: Props) {
           <span>Support portal</span>
           <span>Training only · Sydney time</span>
         </footer>
-        {nav(true)}
       </div>
     </SupportContext.Provider>
   );

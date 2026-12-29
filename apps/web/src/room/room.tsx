@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { createApiClient, type components } from '@careflow/api-client';
 import { Alert, Badge, Button, Dialog, Skeleton } from '@careflow/ui';
-import { ArrowLeft, ArrowRight, RefreshCw } from 'lucide-react';
-import { currentPortal, clinicFromUrl, type Session } from '../patient/identity';
+import { RefreshCw } from 'lucide-react';
+import { currentPortal, type Session } from '../patient/identity';
 import { BillingLink } from '../patient/billing';
 import { PatientHeading, PatientTools } from '../patient/patient-heading';
 import { MedicalRecord } from '../record/record';
@@ -40,35 +40,10 @@ const clock = new Intl.DateTimeFormat('en-AU', {
   hour: 'numeric',
   minute: '2-digit',
 });
-export function roomUrl(waiting = true) {
+export function roomUrl() {
   const url = new URL(location.href);
-  if (waiting) url.searchParams.set('view', 'waiting');
-  else url.searchParams.delete('view');
+  url.searchParams.set('view', 'waiting');
   return url.pathname + url.search;
-}
-export function RoomLink() {
-  return (
-    <nav className="visit-links" aria-label="Visits">
-      <a className="room-link" href={roomUrl()}>
-        Waiting room <ArrowRight size={16} aria-hidden />
-      </a>
-      <HistoryLink />
-      {currentPortal === 'patient' && (
-        <a className="room-link" href={'/patient?clinic=' + clinicFromUrl() + '&view=health'}>
-          My health <ArrowRight size={16} aria-hidden />
-        </a>
-      )}
-      {currentPortal === 'clinician' && (
-        <a
-          className="room-link"
-          href={location.pathname + '?clinic=' + clinicFromUrl() + '&view=templates'}
-        >
-          Note templates <ArrowRight size={16} aria-hidden />
-        </a>
-      )}
-      {currentPortal === 'patient' && <BillingLink />}
-    </nav>
-  );
 }
 
 function Details({ entry }: { entry: Entry }) {
@@ -641,14 +616,7 @@ export function WaitingRoom({
         </>
       ) : (
         <>
-          <div className="room-heading room-navigation">
-            <a className="room-link" href={roomUrl(false)}>
-              <ArrowLeft size={16} aria-hidden />
-              My schedule
-            </a>
-            {!finished && <HistoryLink />}
-            {workspace && refreshButton}
-          </div>
+          {workspace && <div className="room-heading room-navigation">{refreshButton}</div>}
           {!workspace && (
             <>
               <div className="room-heading">

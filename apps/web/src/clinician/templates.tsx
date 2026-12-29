@@ -494,16 +494,11 @@ export function Templates({
     );
   return (
     <main className="note-library">
-      {editor ? (
+      {editor && (
         <Button variant="ghost" disabled={busy} onClick={() => change()}>
           <ArrowLeft aria-hidden size={16} />
           Note templates
         </Button>
-      ) : (
-        <a className="room-link" href={'/clinician?clinic=' + member.clinic}>
-          <ArrowLeft aria-hidden size={16} />
-          My schedule
-        </a>
       )}
       <div className="room-heading">
         <h1 className="cf-title">

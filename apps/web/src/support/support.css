@@ -1,6 +1,6 @@
 .support {
   --wash: color-mix(in srgb, var(--color-border) 40%, var(--color-canvas));
-  --edge: min(1140px, 92%);
+  --page: min(1140px, 92%);
   --gap: clamp(26px, 4vw, 64px);
   display: flex;
   flex-direction: column;
@@ -31,9 +31,8 @@
     margin: 0;
   }
   & main,
-  & .topin,
   & .foot {
-    width: var(--edge);
+    width: var(--page);
     margin-inline: auto;
   }
   & main {
@@ -41,10 +40,6 @@
     padding: 32px 0 44px;
     flex: 1;
   }
-  & .topin,
-  & .identity,
-  & .staff,
-  & .navtop,
   & .rowline,
   & .between,
   & .lead,
@@ -66,7 +61,6 @@
     align-items: center;
     gap: 12px;
   }
-  & .topin,
   & .between,
   & .lead,
   & .linelink,
@@ -83,63 +77,21 @@
   & .linelink > * {
     min-width: 0;
   }
-  & .apphead {
-    background: var(--color-paper);
-  }
-  & .topin {
-    min-height: 70px;
-    gap: 30px;
-  }
-  & .identity {
-    gap: 18px;
-  }
-  & .identity > span:first-child {
-    font: 700 27px/1.15 var(--font-display);
-    letter-spacing: -0.04em;
-  }
-  & .identity svg {
-    width: 27px;
-    height: 27px;
-  }
-  & .clinic {
-    font-size: 0.8125rem;
-    color: var(--color-muted);
-    border-left: 1px solid var(--color-border);
-    padding-left: 18px;
-  }
-  & .staff {
-    gap: 8px;
-    font-size: 0.8125rem;
-    text-align: right;
-  }
-  & .staff small {
-    font-size: 0.75rem;
-  }
-  & .navtop {
-    align-self: stretch;
-    margin-left: auto;
-    gap: clamp(12px, 2vw, 30px);
-  }
-  & .navtop button,
   & .tabs button {
     position: relative;
     color: var(--color-muted);
     height: 100%;
     padding-inline: 0;
   }
-  & .navtop button svg,
-  & .navfoot,
   & .smalldoc,
   & .inspect > .back,
   & .phone-doctors {
     display: none;
   }
-  & .navtop button[aria-current],
   & .tabs button[aria-pressed='true'] {
     font-weight: 650;
     color: var(--color-ink);
   }
-  & .navtop button[aria-current]:after,
   & .tabs button[aria-pressed='true']:after {
     content: '';
     position: absolute;
@@ -150,7 +102,6 @@
     background: var(--color-primary);
     border-radius: 3px;
   }
-  & .navtop button:hover,
   & .tabs button:hover {
     color: var(--color-primary-hover);
   }
@@ -667,12 +618,6 @@
 @media (max-width: 1060px) {
   .support {
     --gap: 22px;
-    & .navtop {
-      gap: 14px;
-    }
-    & .topin {
-      gap: 18px;
-    }
     & .gridrow {
       padding-inline: 6px;
       gap: 5px;
@@ -688,13 +633,6 @@
 }
 @media (max-width: 940px) {
   .support {
-    & .identity {
-      gap: 8px;
-    }
-    & .clinic {
-      padding-left: 8px;
-      font-size: 0.75rem;
-    }
     & .widecopy,
     & .gridrow .docname,
     & .gridrow .kind {
@@ -719,17 +657,8 @@
     & :is(.lead, .patient-intro) .cf-title {
       font-size: 2rem;
     }
-    & .topin {
-      gap: 12px;
-    }
-    & .navtop {
-      gap: 12px;
-    }
     & .lead button {
       padding-inline: 14px;
-    }
-    & .staff {
-      gap: 2px;
     }
     & .doctorline {
       gap: 10px;
@@ -738,26 +667,7 @@
 }
 @media (max-width: 800px) {
   .support {
-    --edge: calc(100% - 32px);
-    & .topin {
-      min-height: 60px;
-    }
-    & .identity {
-      gap: 10px;
-    }
-    & .identity > span:first-child {
-      font-size: 23px;
-      gap: 6px;
-    }
-    & .identity svg {
-      width: 23px;
-      height: 23px;
-    }
-    & .staff {
-      font-size: 0.75rem;
-    }
-    & .staff small,
-    & .navtop,
+    --page: calc(100% - 32px);
     & .foot,
     & .queue:not(.push) > .inspect,
     & .patientpage:not(.push) .inspect,
@@ -768,43 +678,6 @@
     }
     & main {
       padding-block: 20px 32px;
-    }
-    & .navfoot {
-      position: sticky;
-      bottom: 0;
-      z-index: 3;
-      background: var(--color-paper);
-      display: grid;
-      border-top: 1px solid var(--color-border);
-      grid-template-columns: repeat(5, minmax(0, 1fr));
-      padding: 6px 2px max(8px, env(safe-area-inset-bottom));
-      gap: 0;
-    }
-    & .navfoot button {
-      display: grid;
-      place-items: center;
-      justify-content: center;
-      font-size: 0.75rem;
-      min-height: 52px;
-      padding: 3px 0;
-      color: var(--color-muted);
-      position: relative;
-    }
-    & .navfoot button[aria-current] {
-      color: var(--color-primary);
-      font-weight: 650;
-    }
-    & .navfoot button[aria-current]:before {
-      position: absolute;
-      content: '';
-      top: -7px;
-      width: 65%;
-      height: 3px;
-      border-radius: 3px;
-      background: currentColor;
-    }
-    & :focus-visible {
-      scroll-margin-block: 74px;
     }
     & .lead,
     & .patientpage .patient-intro {
@@ -961,22 +834,9 @@
     }
   }
 }
-@media (max-width: 485px) {
-  .support {
-    & .identity {
-      flex-direction: column;
-      align-items: flex-start;
-      gap: 0;
-    }
-    & .clinic {
-      border-left: 0;
-      padding-left: 29px;
-    }
-  }
-}
 @media (max-width: 375px) {
   .support {
-    --edge: calc(100% - 24px);
+    --page: calc(100% - 24px);
     & .tabs button span,
     & .booking-options [role='radio'] svg,
     & .record > .between .face {
@@ -987,8 +847,7 @@
       gap: 4px;
       font-size: 0.8rem;
     }
-    & .gridrow time,
-    & .navfoot button {
+    & .gridrow time {
       font-size: 0.71rem;
     }
     & .lead button {

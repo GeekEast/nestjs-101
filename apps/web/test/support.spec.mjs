@@ -26,8 +26,8 @@ async function open(page, role = 'receptionist') {
     if (path === '/api/auth/session')
       return json({
         id: 'desk',
-        handle: 'desk',
-        name: 'Front desk',
+        handle: role === 'admin' ? 'admin' : 'desk',
+        name: role === 'admin' ? 'admin (north)' : 'desk (north)',
         clinic: 'north',
         role,
         expiresAt: new Date(Date.now() + 900000).toISOString(),
@@ -68,9 +68,18 @@ test('Support keeps the clinic and heading in place across workspace layouts', a
   for (const width of [320, 390, 800, 801, 820, 821, 1366]) {
     await page.setViewportSize({ width, height: 844 });
     await expect(nav).toHaveCount(1);
-    await expect(page.locator('.clinic')).toHaveText('North clinic');
-    await expect(page.locator('.clinic')).toBeVisible();
+    await expect(page.locator('.workspace-clinic')).toHaveText('North clinic');
+    await expect(page.locator('.workspace-clinic')).toBeVisible();
+    const profile = page.getByRole('button', { name: /support account/ });
+    await expect(profile).toBeVisible();
     const bar = await nav.boundingBox();
+    if (width <= 800) {
+      const clinic = await page.locator('.workspace-clinic').boundingBox();
+      expect(clinic.y + clinic.height).toBeLessThan(60);
+      expect((await nav.locator('svg').first().boundingBox()).y - bar.y).toBeGreaterThanOrEqual(
+        8,
+      );
+    }
     expect(width <= 800 ? bar.y + bar.height : bar.y).toBeCloseTo(width <= 800 ? 844 : 0, 0);
     let top;
     for (const name of ['Today', 'Schedule', 'Patients', 'Billing', 'Activity']) {
@@ -115,6 +124,14 @@ for (const width of [1366, 390]) {
 for (const role of ['receptionist', 'admin']) {
   test('Support billing controls for ' + role, async ({ page }) => {
     await open(page, role);
+    const profile = page.getByRole('button', { name: /support account/ });
+    await expect(profile.locator('.profile-mark')).toHaveText(role === 'admin' ? 'A' : 'D');
+    await profile.click();
+    const account = page.getByRole('dialog', { name: 'Support account' });
+    await expect(account).toContainText(role === 'admin' ? 'Manager' : 'Reception');
+    await expect(account.getByRole('button', { name: 'Sign out' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(profile).toBeFocused();
     await page.getByRole('button', { name: 'Billing', exact: true }).click();
     await page.getByRole('button', { name: /River Demo/ }).click();
     await expect(page.getByText(/Duplicate charge/).first()).toBeVisible();

@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { PatientHeading, PatientTools } from '../patient/patient-heading';
 import { createApiClient, type components } from '@careflow/api-client';
 import { Alert, Button, Skeleton } from '@careflow/ui';
-import { ArrowLeft, ArrowRight, ChevronDown } from 'lucide-react';
+import { ArrowRight, ChevronDown } from 'lucide-react';
 import { IntakeDetails } from './intake';
 
 import { currentPortal, clinicFromUrl, type Session } from '../patient/identity';
@@ -213,12 +213,6 @@ export function VisitHistory({ member, checking, recheck }: Access & { checking:
         </>
       ) : (
         <>
-          <div className="room-heading">
-            <a className="room-link" href={location.pathname + '?clinic=' + member.clinic}>
-              <ArrowLeft size={16} aria-hidden />
-              My schedule
-            </a>
-          </div>
           <h1 className="cf-title" ref={title} tabIndex={-1}>
             Visit history
           </h1>

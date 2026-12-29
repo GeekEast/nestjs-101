@@ -1,14 +1,7 @@
 import { useState, type ReactNode } from 'react';
-import { Brand, Button, Dialog } from '@careflow/ui';
-import {
-  CalendarDays,
-  CalendarPlus,
-  ChevronDown,
-  CreditCard,
-  HeartPulse,
-  LogOut,
-} from 'lucide-react';
-import { clinics, type Session } from './identity';
+import { CalendarDays, CalendarPlus, CreditCard, HeartPulse } from 'lucide-react';
+import type { Session } from './identity';
+import { WorkspaceHeader, WorkspaceLink } from '../workspace-header';
 import { Appointments } from './appointments';
 import { NotificationLink, useFeed } from './notifications';
 import './workspace.css';
@@ -51,71 +44,29 @@ export function PatientWorkspace({
     0,
   );
   const root = '/patient?clinic=' + member.clinic + '&view=';
-  const initials = member.name
-    .trim()
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((word) => Array.from(word)[0])
-    .join('')
-    .toUpperCase();
   return (
     <div className="portal workspace patient-workspace">
-      <header>
-        <div className="patient-bar">
-          <Brand />
-          <span className="patient-clinic">{clinics[member.clinic]}</span>
-          <nav className="patient-links" aria-label="Patient portal">
-            {links.map(([id, title, short, Icon]) => (
-              <a
-                key={id}
-                href={root + id}
-                aria-label={title}
-                aria-current={here === id ? 'page' : undefined}
-              >
-                <Icon size={20} aria-hidden />
-                <span>{title}</span>
-                <span>{short}</span>
-              </a>
-            ))}
-          </nav>
-          {member.notifications && (
-            <NotificationLink
-              clinic={member.clinic}
-              current={!feedOn}
-              n={checking || failed ? undefined : feed?.unread}
+      <WorkspaceHeader member={member} checking={checking} signOut={signOut}>
+        <nav className="workspace-nav" aria-label="Patient portal">
+          {links.map(([id, title, short, Icon]) => (
+            <WorkspaceLink
+              key={id}
+              href={root + id}
+              title={title}
+              short={short}
+              icon={Icon}
+              current={here === id}
             />
-          )}
-          {!checking && (
-            <Dialog
-              title="Patient account"
-              description={clinics[member.clinic]}
-              trigger={
-                <button
-                  type="button"
-                  className="patient-profile"
-                  title={member.name + ', patient account'}
-                >
-                  <span className="patient-id">
-                    <strong>{member.name}</strong>
-                    <span>{member.handle}</span>
-                  </span>
-                  <span className="profile-mark">{initials}</span>
-                  <span className="sr-only">patient account</span>
-                  <ChevronDown size={15} aria-hidden />
-                </button>
-              }
-            >
-              <div className="account-details">
-                <strong>{member.name}</strong>
-                <div>{member.handle}</div>
-              </div>
-              <Button variant="secondary" onClick={() => void signOut()}>
-                <LogOut size={18} aria-hidden /> Sign out
-              </Button>
-            </Dialog>
-          )}
-        </div>
-      </header>
+          ))}
+        </nav>
+        {member.notifications && (
+          <NotificationLink
+            clinic={member.clinic}
+            current={!feedOn}
+            n={checking || failed ? undefined : feed?.unread}
+          />
+        )}
+      </WorkspaceHeader>
       {children ?? (
         <Appointments
           patient={member}

@@ -858,7 +858,7 @@ test('booking stays readable across the sign-in and workspace breakpoints', asyn
   await page.route('**/api/slots?*', (route) => route.fulfill({ json: times }));
   await page.goto(portal + '&view=book');
   await expect(first(page)).toBeVisible();
-  for (const width of [390, 800, 801, 820, 821, 1440]) {
+  for (const width of [390, 430, 800, 801, 820, 821, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     const calendar = await page.locator('.calendar-column').boundingBox();
     const summary = await page.locator('.booking-review').boundingBox();
@@ -874,7 +874,15 @@ test('booking stays readable across the sign-in and workspace breakpoints', asyn
       );
     }
     if (width <= 800) {
-      const dock = await page.locator('.patient-links').boundingBox();
+      const nav = page.getByRole('navigation', { name: 'Patient portal' });
+      const dock = await nav.boundingBox();
+      const links = nav.getByRole('link');
+      await expect(links).toHaveCount(4);
+      for (const tab of await links.all()) {
+        const icon = await tab.locator('svg').boundingBox();
+        expect(icon.y - dock.y).toBeGreaterThanOrEqual(8);
+        expect((await tab.boundingBox()).height).toBeGreaterThanOrEqual(44);
+      }
       expect(summary.y + summary.height).toBeCloseTo(dock.y, 0);
     } else {
       expect(summary.x).toBeGreaterThanOrEqual(calendar.x + calendar.width);
