@@ -155,17 +155,21 @@ test('one preview names four sources in release marker order with a single backe
   assert.equal(render('preview-set', '--records')[1].spec.template.spec.sources.length, 2);
 });
 
-test('Dev keeps exact independent pins and existing private hosts without a support ingress', async () => {
+test('Dev keeps exact independent pins and a dedicated private host per portal', async () => {
   const routes = parseAllDocuments(read('infra/tailscale/ingress/services.yaml'))
     .map((doc) => doc.toJS())
-    .filter((r) => ['careflow-dev-web', 'careflow-dev-clinician'].includes(r.metadata.name));
+    .filter((r) =>
+      ['careflow-dev-web', 'careflow-dev-clinician', 'careflow-dev-support'].includes(
+        r.metadata.name,
+      ),
+    );
   assert.deepEqual(
     routes.map((r) => r.spec.defaultBackend.service.name),
-    ['careflow-patient', 'careflow-clinician'],
+    ['careflow-patient', 'careflow-clinician', 'careflow-support'],
   );
   assert.deepEqual(
     routes.map((r) => r.metadata.name),
-    ['careflow-dev-web', 'careflow-dev-clinician'],
+    ['careflow-dev-web', 'careflow-dev-clinician', 'careflow-dev-support'],
   );
   for (const role of portals) {
     const [, app] = render('release', '--gitops', '--' + role);

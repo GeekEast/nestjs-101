@@ -179,7 +179,7 @@ Match the exact portal paths with an optional trailing slash. Keep `/clinician/a
 
 Run `pnpm cloud:check` with Docker, Helm, kind and kubectl. It deploys both charts and switches Web from a synthetic CDN hostname to local URLs. It checks that the backend Deployment generation stays fixed. `pnpm cloud:preview` also exercises the isolated PR database and opens the local Web tunnel. Review [private PR access](private-previews.md) before enabling an owner preview.
 
-Use the [standalone portal procedure](portal-apps.md) for initial bootstrap, checks and rollback. Dev and Preview both run separate Patient, Clinician and Support images. Dev keeps one release record per portal. The [publisher](../../.github/workflows/publish-web.yml) selects affected portals on push. A manual dispatch can target one portal for recovery. The private Patient and Clinician hostnames are stable. Support uses a local tunnel.
+Use the [standalone portal procedure](portal-apps.md) for initial bootstrap, checks and rollback. Dev and Preview both run separate Patient, Clinician and Support images. Dev keeps one release record per portal. The [publisher](../../.github/workflows/publish-web.yml) selects affected portals on push. A manual dispatch can target one portal for recovery. Each portal has its own stable private hostname.
 
 ```sh
 pnpm dev:release
@@ -190,9 +190,11 @@ Stop each portal ApplicationSet before its Application during teardown. Check fo
 
 ### Support in Dev
 
-Set `CTX` to the verified Dev context and run the port-forward above. Open [Support](http://127.0.0.1:8190/support?clinic=north) on the same machine. Verify its dedicated bundle, clinic selection and unauthenticated boundary. Stop the tunnel with Ctrl+C.
+For the [dedicated private origin](../decisions/0061-support-origin.md), use an enrolled device. Run `pnpm dev:links` and open the Support URL. Choose the intended clinic and continue with the separately provisioned [staff identity](hosted-login.md). Verify the day book, a synthetic booking and sign-out. Keep the hostname and identity out of public reports.
 
-The tunnel does not create an approved [hosted login callback](hosted-login.md). With Auth0 enabled in Dev, Support sign-in requires a separately approved origin and staff binding. Do not enable a password fallback. The dedicated Patient and Clinician hosts reject Support login. Run the [authenticated Support exercise](private-previews.md#support-acceptance) in a private PR Preview with synthetic data. Keep preview passwords in that environment.
+For a connectivity check only, set `CTX` to the verified Dev context and run the port-forward above. Open [Support](http://127.0.0.1:8190/support?clinic=north) on the same machine. Verify its dedicated bundle, clinic selection and unauthenticated boundary. Stop the tunnel with Ctrl+C.
+
+The tunnel does not create an approved [hosted login callback](hosted-login.md). Use the private Support origin for sign-in. Do not enable a password fallback. The dedicated Patient and Clinician hosts reject Support login. Run the [authenticated Support exercise](private-previews.md#support-acceptance) in a private PR Preview with synthetic data. Keep preview passwords in that environment.
 
 ## Optional production CDN
 

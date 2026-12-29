@@ -40,7 +40,7 @@ import {
   sid,
 } from './access';
 import type { Actor } from '../appointments/domain';
-import { SETTINGS, Settings } from '../settings';
+import { SETTINGS, Settings, portalOrigin } from '../settings';
 
 class PatientSetup {
   @ApiProperty({ format: 'uuid' }) @IsUUID('4') flow!: string;
@@ -96,10 +96,7 @@ export class OidcController {
     }
   }
   private origin(portal: string) {
-    const { origin } = this.settings();
-    return portal === 'clinician'
-      ? origin.replace('https://careflow-dev-web.', 'https://careflow-dev-clinician.')
-      : origin;
+    return portalOrigin(this.settings().origin, portal);
   }
   private cookie() {
     return this.config.lab === 'cloud' ? '__Host-careflow-login' : 'careflow-login';
@@ -134,7 +131,12 @@ export class OidcController {
   ) {
     const options = this.settings();
     const portal = req.header('x-careflow-portal');
-    if (!portal || !portalRole(req) || req.header('origin') !== this.origin(portal))
+    if (!portal || !portalRole(req)) throw new ForbiddenException();
+    const origin = this.origin(portal);
+    if (
+      req.header('origin') !== origin ||
+      (this.config.lab === 'cloud' && req.header('host') !== new URL(origin).host)
+    )
       throw new ForbiddenException();
     const googleOnly = portal === 'patient' && options.google;
     if (connection !== undefined && (connection !== 'google-oauth2' || !googleOnly))
@@ -154,7 +156,7 @@ export class OidcController {
     const browser = oidc.randomState();
     const old = sid(req, this.config);
     const url = oidc.buildAuthorizationUrl(client, {
-      redirect_uri: this.origin(portal) + path,
+      redirect_uri: origin + path,
       scope: 'openid',
       ...(googleOnly ? { connection: 'google-oauth2' } : {}),
       response_type: 'code',

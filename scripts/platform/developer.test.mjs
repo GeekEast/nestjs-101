@@ -38,6 +38,7 @@ test('only declared Dev ingresses are used and unhealthy or missing deployments 
   for (const [name, path] of [
     ['Temporal', '/namespaces/default/workflows'],
     ['Mailpit', '/'],
+    ['Support', '/support'],
   ]) {
     const label = 'careflow-dev-' + name.toLowerCase();
     assert(
@@ -109,7 +110,7 @@ test('unknown Kubernetes contexts are never queried and matching peers can still
   assert.deepEqual(calls.at(-1), ['kubectl', 'config', 'current-context']);
   assert.equal(r.links.length, 2);
   assert.equal(r.links[0].source, 'tailscale');
-  assert.equal(r.missing.length, 4);
+  assert.equal(r.missing.length, 5);
 });
 
 test('the Argo namespace can fail independently without losing Grafana or accepting a lookalike', async () => {

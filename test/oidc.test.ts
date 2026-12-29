@@ -142,8 +142,38 @@ async function hosted(t: TestContext, signup = false) {
     const url = '/auth/oidc/callback?code=' + code + '&state=' + params.get('state');
     return { cookie, url, params, finish: () => peer.get(url).set('Cookie', cookie) };
   };
-  return { db, http, peer, header, patient, origin, start, launch, issuer, sub };
+  return { db, http, peer, header, patient, origin, start, launch, issuer, sub, opts };
 }
+
+test('[IAM-008] hosted Support binds the start and single-use callback to its own private host', async (t) => {
+  const { opts, start, peer } = await hosted(t);
+  // Exercise the cloud host and cookie policy with the disposable local issuer.
+  const patient = 'careflow-dev-web.example.ts.net';
+  const support = 'careflow-dev-support.example.ts.net';
+  Object.assign(opts, { lab: 'cloud', oidc: { ...opts.oidc, origin: 'https://' + patient } });
+  const begin = (host: string, origin = host) =>
+    start('support')
+      .set('Host', host)
+      .set('Origin', 'https://' + origin);
+  await begin(patient).expect(403);
+  await begin(patient, support).expect(403);
+  await begin(support, patient).expect(403);
+  const entry = await begin(support).expect(201);
+  const params = new URL(entry.body.url).searchParams;
+  assert.equal(params.get('redirect_uri'), 'https://' + support + '/api/auth/oidc/callback');
+  const binding = (entry.headers['set-cookie'] as unknown as string[]).find((c) =>
+    c.startsWith('__Host-careflow-login='),
+  )!;
+  assert.match(binding, /; Secure/);
+  const finish = (host: string) =>
+    peer
+      .get('/auth/oidc/callback')
+      .query({ code: randomUUID(), state: params.get('state') })
+      .set('Cookie', binding.split(';')[0])
+      .set('Host', host);
+  await finish(patient).expect(403);
+  await finish(support).expect(401);
+});
 test('[IAM-008] only the original browser can redeem a bound login once, on either replica', async (t) => {
   const { db, http, peer, header, patient, origin, start, launch } = await hosted(t);
   await start().query({ connection: 'google-oauth2' }).expect(403);
