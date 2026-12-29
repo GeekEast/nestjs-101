@@ -73,6 +73,9 @@ vite.vite(
         visibility = ["//visibility:public"],
     )
     for portal in ["patient", "clinician", "support"]
+    # A standalone Preview checkout omits both sibling source trees. Bazel
+    # evaluates the whole package, including globs on unrequested targets.
+    if glob(["src/" + portal + "/main.tsx"], allow_empty = True)
 ]
 
 ts_config(
