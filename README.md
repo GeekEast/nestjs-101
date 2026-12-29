@@ -12,6 +12,8 @@ A virtual clinic offers scheduled consultations and a shared waiting room. The h
 
 ## Shared engineering context
 
+The [product roadmap](docs/product/roadmap.md) tracks implemented scope, deferred work and proposed next steps. The [progressive milestones](#progressive-milestones) below are the NestJS learning sequence.
+
 Start with [CONTRIBUTING](CONTRIBUTING.md) or [AGENTS.md](AGENTS.md). Look up the [domain model](docs/domain/ontology.md), [rules and tests](docs/domain/business-rules.md), [event catalogue](docs/domain/event-catalog.md), [team conventions](docs/engineering/conventions.md) and [decision log](docs/decisions/README.md).
 
 GitHub Actions provides a patch when generated documentation is stale on a pull request and opens a docs PR for drift on `main` after verification passes. Use `pnpm context:sync` for a local refresh or `pnpm context:check` to detect drift. [Context maintenance](docs/engineering/context.md) explains the workflow and what needs human review.
@@ -121,3 +123,7 @@ See the [verification map](docs/engineering/testing.md) and [one event, three ve
 - Default HTTP port 3100. PostgreSQL 15432, AWS Emulator HTTPS 9297. `docker compose --profile labs down` removes containers and preserves named volumes.
 - `pnpm run setup` keeps an existing `.env`. Local staff credentials are shared across the two demo sites. Use [the account matrix](docs/labs.md#3-test-identity-and-object-access) to log in. Local host labs listen on loopback. The cloud profile binds on all interfaces inside its pod. Do not expose the stack.
 - Fixed half-hour slots, simplified identity, no clinical integrations, no admission checks against wall clock and no compliance claim. See [design limits](docs/architecture.md#production-gaps).
+
+### P0-23 · Patient notifications
+
+Run the [self-hosted Temporal and Mailpit lab](docs/runbooks/notifications.md) to watch a booking survive a worker restart, change its reminder deadlines and inspect synthetic delivery history. See [ADR 0050](docs/decisions/0050-temporal-notifications.md) for the orchestration and hosting defaults.

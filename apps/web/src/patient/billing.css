@@ -1,11 +1,3 @@
-.portal main.billing {
-  display: block;
-  width: min(840px, 91%);
-  min-height: 0;
-  padding-block: 24px 64px;
-  overflow-wrap: anywhere;
-}
-.bill-heading,
 .billing nav,
 .bill-review div {
   display: flex;
@@ -13,18 +5,6 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 10px;
-}
-.bill-heading {
-  margin-top: 22px;
-}
-.billing .cf-title {
-  font-size: clamp(2.25rem, 5vw, 3.25rem);
-  letter-spacing: -0.035em;
-}
-.billing .bill-note {
-  color: var(--color-muted);
-  padding: 0;
-  margin: 6px 0 24px;
 }
 .billing .cf-heading {
   margin: 32px 0 12px;

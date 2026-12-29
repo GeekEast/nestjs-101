@@ -158,3 +158,31 @@ export function httpSignals(req: Request, res: Response, next: NextFunction) {
     next();
   });
 }
+
+export function workflowMetrics(db: DataSource) {
+  if (!active) return;
+  const names = [
+    'notification_handoff_pending',
+    'notification_handoff_age_seconds',
+    'notification_email_pending',
+    'notification_email_uncertain',
+    'stripe_sandbox_due',
+  ];
+  const gauges = names.map((name) => meter().createObservableGauge(name));
+  meter().addBatchObservableCallback(async (result) => {
+    try {
+      const [row] = await db.query(`SELECT count(*) AS pending,
+        COALESCE(EXTRACT(EPOCH FROM now()-min(f.created_at)),0) AS age,
+        (SELECT count(*) FROM notifications WHERE email IN ('pending','sending')) AS mail,
+        (SELECT count(*) FROM notifications WHERE email='uncertain') AS uncertain,
+        (SELECT count(*) FROM invoices WHERE status='pending' AND stripe_session IS NOT NULL
+          AND (stripe_check_after IS NULL OR stripe_check_after<=now())) AS due
+        FROM notification_outbox o JOIN outbox f ON o.event_id=f.event_id WHERE o.accepted_at IS NULL`);
+      [row.pending, row.age, row.mail, row.uncertain, row.due].forEach((v, i) =>
+        result.observe(gauges[i], Math.max(0, Number(v))),
+      );
+    } catch {
+      // Missing data must not report a healthy queue.
+    }
+  }, gauges);
+}

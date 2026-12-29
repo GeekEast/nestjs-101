@@ -1,0 +1,4 @@
+apiVersion: v2
+name: careflow-workflows
+description: Private single-node Temporal with external PostgreSQL, inspector and mail sink
+version: 0.1.0

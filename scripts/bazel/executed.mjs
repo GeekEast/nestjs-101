@@ -11,7 +11,7 @@ export const expected = {
     '//packages/ui:ui',
   ],
   TsProjectCheck: ['//apps/web:types', '//packages/api-client:usage', '//packages/ui:stories'],
-  Vite: ['//apps/web:web'],
+  Vite: ['//apps/web:web', '//apps/web:patient', '//apps/web:clinician', '//apps/web:support'],
   TestRunner: [
     '//apps/api:availability_property_test',
     '//apps/api:domain_property_test',
@@ -29,9 +29,9 @@ export const expected = {
 };
 
 // Configuration that a tool finds by itself. Undeclared, an edit would reuse a stale result.
-export const configuration = {
-  '//apps/web:web': ['apps/web/tsconfig.json', 'tsconfig.base.json'],
-};
+export const configuration = Object.fromEntries(
+  expected.Vite.map((label) => [label, ['apps/web/tsconfig.json', 'tsconfig.base.json']]),
+);
 
 export function notExecuted(log) {
   // The log is a sequence of indented JSON objects without separators.

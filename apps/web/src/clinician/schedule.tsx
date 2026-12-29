@@ -1,3 +1,4 @@
+import { useNavigate, useSearchParams } from 'react-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { catalogue, titles, ServicePicker, type Service } from '../booking';
 import {
@@ -19,10 +20,9 @@ import {
   RefreshCw,
   X,
 } from 'lucide-react';
-import { clinics, type Session } from '../patient/identity';
-import { SessionChanged } from '../patient/schedule';
+import { clinics, type Session } from '../portal-core/identity';
+import { SessionChanged } from '../booking';
 import { week, change, type Edit, type Entry } from './availability';
-import { RoomLink } from '../room/room';
 import {
   boundaries,
   dateLabel,
@@ -277,22 +277,25 @@ export function ClinicianSchedule({
   const now = Date.now();
   const today = localDate(now);
   const current = monday(today);
-  const [from, setFrom] = useState(() => {
-    const value = new URLSearchParams(location.search).get('week');
-    return value &&
-      /^\d{4}-\d\d-\d\d$/.test(value) &&
-      Number.isFinite(Date.parse(value)) &&
-      monday(value) === value
+  const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const value = params.get('week');
+  const from =
+    value &&
+    /^\d{4}-\d\d-\d\d$/.test(value) &&
+    Number.isFinite(Date.parse(value)) &&
+    monday(value) === value
       ? value
       : current;
-  });
   const [revision, refresh] = useState(0);
   const [snapshot, setSnapshot] = useState<{
     owner: Session;
+    from: string;
     rows: Entry[];
     services?: Service[];
   }>();
-  const entries = snapshot?.owner === practitioner ? snapshot.rows : undefined;
+  const entries =
+    snapshot?.owner === practitioner && snapshot.from === from ? snapshot.rows : undefined;
   const axis = useMemo(
     () => weekAxis(from, entries?.map((e) => e.startsAt) ?? []),
     [from, entries],
@@ -334,6 +337,7 @@ export function ClinicianSchedule({
         if (!ctrl.signal.aborted) {
           setSnapshot({
             owner: practitioner,
+            from,
             services,
             rows: rows.sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt)),
           });
@@ -359,8 +363,7 @@ export function ClinicianSchedule({
     const url = new URL(location.href);
     if (date === current) url.searchParams.delete('week');
     else url.searchParams.set('week', date);
-    history.replaceState(null, '', url);
-    setFrom(date);
+    void navigate(url.pathname + url.search, { replace: true });
     refresh((n) => n + 1);
   }
   async function save(edit: Edit) {
@@ -400,12 +403,6 @@ export function ClinicianSchedule({
     }
     if (active.current) load(from, message);
   }
-  if (checking)
-    return (
-      <main className="clinician-schedule">
-        <Skeleton label="Checking your session" />
-      </main>
-    );
   const next = entries?.find(
     (row) => row.patientName !== null && Date.parse(row.startsAt) >= now,
   );
@@ -435,7 +432,6 @@ export function ClinicianSchedule({
             <Clock3 size={16} aria-hidden /> Sydney time · 30-minute visits
           </p>
         </div>
-        <RoomLink />
         <Button
           ref={add}
           disabled={!entries || saving || !!draft || from < current}

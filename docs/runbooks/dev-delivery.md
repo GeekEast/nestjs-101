@@ -34,11 +34,11 @@ For a read-only resource tree and sync history, enroll the [private Argo CD dash
 
 ## Promote and recover
 
-Web has a [separate promotion and rollback procedure](web-delivery.md). Preserve its release record when promoting the backend.
+Web has a [separate promotion and rollback procedure](web-delivery.md). Preserve all three portal release records when promoting the backend.
 
 If private ingress is enrolled, [remove the Tailscale routes](tailscale.md#revoke-and-remove) while the controller and cluster are still available.
 
-For clusters enrolled in [Dev operations](operations.md), preserve the `--operations` switch when re-rendering the ApplicationSet. Include the operations controller and separate state in the manual teardown sequence.
+For clusters enrolled in [Dev operations](operations.md), preserve the `--operations` switch when re-rendering the ApplicationSet. After a separately approved [persistent workflow cutover](durable-workflows.md), preserve `--workflows` instead. It includes all operations settings. Include the operations controller and separate state in the manual teardown sequence.
 
 Merge reviewed application changes to main to publish automatically. Check migrations and compatibility with the currently running peer before merging. For a first release or a retry dispatch [Publish CareFlow image](../../.github/workflows/publish-cloud.yml) or [Publish CareFlow Web](../../.github/workflows/publish-web.yml) on the latest main.
 
@@ -55,3 +55,19 @@ Use the [Bazel image targets](../engineering/bazel.md#build-release-images) for 
 Watch the ApplicationSet conditions, Application sync revision, PreSync job and deployment readiness. Verify the running digest on every role. Exercise a synthetic booking and its timeline. For rollback revert the release file to a previous working revision and digest by PR. Repair incompatible migrations forward. For a failed hook fix the source and publish a new revision.
 
 Before manual teardown stop publication, remove the ApplicationSet first, then the Application, workloads, namespaces and controller. Remove the separate CI roles through their operator-owned root before removing the platform OIDC provider. Review each destroy plan independently. Empty only the Dev image repository. Keep the bootstrap budget and state bucket. Follow the [residue checks](sandbox.md#close-the-experiment).
+
+## Private refresh
+
+The [refresh decision](../decisions/0052-dev-refresh.md) preserves Git as the release authority. The operator manages [the queue and roles](../../infra/refresh/main.tf) separately from Dev. Initialize the root with the private backend bucket and the same project and immutable GitHub subject prefix as the CI root. Validate and test with the mock provider. Review the saved plan and obtain approval before apply. Expect one queue, two roles, two policies and one Pod Identity association.
+
+Before enabling the workflow, review the [consumer](../../scripts/platform/refresh-consumer.mjs), the current API pin and the target sandbox context. Render from the repository root. Keep the output private. The dedicated namespace must have no other owner.
+
+```bash
+set -eo pipefail
+printf '%s' "$TF_VAR_account_id" | node scripts/platform/refresh-render.mjs | kubectl --context "$CTX" apply -f -
+kubectl --context "$CTX" -n careflow-dev-refresh rollout status deployment/careflow-dev-refresh
+```
+
+The render pins the API runtime from the checkout, independently of subsequent releases. Re-render from a reviewed checkout for runtime fixes. Confirm a successful promotion, the consumer's acceptance log and the ApplicationSet controller refresh, then check `pnpm dev:release` for the API and all three portals. Measure promotion merge to sync start separately from sync completion and health.
+
+If notification fails, inspect the refresh job, Pod Identity association, Pod logs and internal controller service on port 7000. Wait for Git polling before intervening. Never repeat a merge to resend a hint. Disable the sender first for rollback. Remove the operator-owned Deployment, ConfigMap, NetworkPolicy, ServiceAccount and empty dedicated namespace before separately reviewing teardown of the refresh Terraform root. Keep the application queues untouched.

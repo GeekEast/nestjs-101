@@ -4,6 +4,7 @@ import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
 import { catalog } from '../context/catalog.mjs';
 import { run, sandboxContext, selectedContext } from './developer.mjs';
+import { portals } from '../ci/components.mjs';
 import { targets } from './dev-promotion.mjs';
 
 const read = (file) => readFileSync(file, 'utf8');
@@ -29,8 +30,8 @@ export function architecture() {
   };
 }
 
-// Resolve main once so API and Web can legitimately come from different promotions.
-export async function pins(call) {
+// Read the API and each portal at one main revision, even across concurrent promotions.
+export async function pins(call, keys = ['api', ...portals]) {
   const get = async (path) =>
     JSON.parse(
       await call('gh', [
@@ -43,7 +44,8 @@ export async function pins(call) {
   const { sha: main } = await get('commits/main');
   if (!hash.test(main)) throw Error();
   const release = {};
-  for (const [key, { file }] of Object.entries(targets)) {
+  for (const key of keys) {
+    const { file } = targets[key];
     const response = await get('contents/' + file + '?ref=' + main);
     const pin = JSON.parse(Buffer.from(response.content, 'base64').toString('utf8'));
     if (!hash.test(pin.revision) || !pin.digest || sha(pin.digest) !== pin.digest)
@@ -179,6 +181,7 @@ export function safeLogs(text, role, paths) {
 
 export async function report(command, role, call = run, context) {
   const data = architecture();
+  const { releases } = data;
   if (command === 'catalog') return data;
   const ctx = await sandboxContext(call, context);
   const kube = (namespace, ...args) =>
@@ -207,9 +210,9 @@ export async function report(command, role, call = run, context) {
   const [objects, apps, expected] = await Promise.all([
     list('careflow', 'deployments,jobs,pods'),
     list('argocd', 'applications.argoproj.io'),
-    command === 'release' ? pins(call) : undefined,
+    command === 'release' ? pins(call, Object.keys(releases)) : undefined,
   ]);
-  return summarize(data.releases, objects, apps, expected);
+  return summarize(releases, objects, apps, expected);
 }
 
 function display(data) {

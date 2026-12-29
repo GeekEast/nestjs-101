@@ -26,17 +26,20 @@ for (const example of [
   'actions',
   'fields',
   'feedback',
+  'portal-opening',
   'appointment-states',
   'availability-states',
   'reschedule-states',
   'booking-recovery',
   'hybrid-booking',
+  'patient-booking',
   'schedule-overview',
   'upcoming-visit',
   'waiting-room',
   'clinical-workspace',
   'transcript-review',
   'medical-record',
+  'notifications',
   'visit-history',
   'visit-preparation',
   'prescription-review',
@@ -54,6 +57,11 @@ for (const example of [
       await trigger.press('Enter');
       await checkAccess(page, '[role="dialog"]');
       await page.getByRole('button', { name: 'Full record' }).click();
+      await expect(page.getByRole('button', { name: 'Side panel' })).toBeVisible();
+      await page.setViewportSize({ width: 390, height: 844 });
+      await expect(page.getByRole('button', { name: 'Side panel' })).toBeHidden();
+      await expect(page.getByRole('dialog')).toHaveCSS('width', '390px');
+      await page.setViewportSize({ width: 1366, height: 920 });
       await expect(page.getByRole('button', { name: 'Side panel' })).toBeVisible();
       await page.keyboard.press('Escape');
       await expect(trigger).toBeFocused();

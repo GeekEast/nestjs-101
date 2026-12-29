@@ -1,0 +1,186 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { parseAllDocuments, parse } from 'yaml';
+
+const documents = (source) => parseAllDocuments(source).map((d) => d.toJS());
+const render = (name, ...extra) =>
+  documents(
+    execFileSync('helm', ['template', 'lab', 'infra/' + name, ...extra], {
+      encoding: 'utf8',
+      stdio: 'pipe',
+    }),
+  );
+const hasHelm = spawnSync('helm', ['version', '--short']).status === 0;
+const project = '123456789012';
+const config = {
+  region: 'ap-southeast-2',
+  repository: project + '.dkr.ecr.ap-southeast-2.amazonaws.com/careflow-sandbox',
+  queue: 'https://sqs.ap-southeast-2.amazonaws.com/' + project + '/careflow-sandbox-activity',
+};
+const read = (f) => readFileSync(f, 'utf8');
+test('the platform is separate from API promotion, has no RBAC or raw Secret authority and cannot prune', () => {
+  const [policy, app] = documents(read('infra/environments/dev/workflows.yaml'));
+  assert.deepEqual(policy.spec.destinations, [app.spec.destination]);
+  assert.equal(app.spec.destination.namespace, 'careflow');
+  assert.equal(app.spec.project, policy.metadata.name);
+  assert.deepEqual(policy.spec.clusterResourceWhitelist, []);
+  assert.deepEqual(policy.spec.namespaceResourceWhitelist.map((r) => r.kind).sort(), [
+    'Certificate',
+    'ConfigMap',
+    'Deployment',
+    'ExternalSecret',
+    'Ingress',
+    'Issuer',
+    'NetworkPolicy',
+    'Service',
+  ]);
+  assert.equal(app.spec.syncPolicy.automated.prune, false);
+  assert.equal(app.spec.source.path, 'infra/workflows');
+  assert.equal(parse(read('infra/chart/values.yaml')).devWorkflows, false);
+  const values = (flag) =>
+    documents(
+      execFileSync(process.execPath, ['scripts/platform/release.mjs', '--gitops', flag], {
+        input: JSON.stringify(config),
+        encoding: 'utf8',
+      }),
+    )[1].spec.template.spec.source.helm.valuesObject;
+  assert.deepEqual(values('--workflows'), { ...values('--operations'), devWorkflows: true });
+  assert.equal(values('--operations').devWorkflows, undefined);
+});
+test(
+  'only private Dev API replicas can use the workflow client identity',
+  { skip: !hasHelm },
+  () => {
+    const args = [
+      '--set-string',
+      'image=example.invalid/api@sha256:' + 'a'.repeat(64),
+      '--set-string',
+      'queueURL=' + config.queue,
+    ];
+    const workloads = render(
+      'chart',
+      ...args,
+      '--set',
+      'devWorkflows=true,syncedSecrets=true,devTelemetry=true',
+    ).filter((d) => ['Deployment', 'Job'].includes(d.kind));
+    assert.equal(workloads.length, 4);
+    for (const item of workloads) {
+      const pod = item.spec.template.spec;
+      const role = pod.containers[0];
+      assert.equal(
+        role.env?.find((e) => e.name === 'CAREFLOW_NOTIFICATIONS')?.value,
+        role.name === 'api' ? 'dev' : undefined,
+      );
+      assert.equal(
+        pod.volumes.some((v) => v.secret?.secretName === 'careflow-temporal-client'),
+        role.name === 'api',
+      );
+    }
+    assert.throws(() => render('chart', ...args, '--set', 'devWorkflows=true'));
+    assert.throws(() =>
+      render(
+        'chart',
+        ...args,
+        '--set',
+        'local=true,syncedSecrets=true,devTelemetry=true,devWorkflows=true',
+      ),
+    );
+  },
+);
+test(
+  'only Temporal reads the rendered database config and only schema needs SQL environment keys',
+  { skip: !hasHelm },
+  () => {
+    const docs = render('workflows');
+    const resource = (kind) => docs.find((d) => d.kind === kind);
+    const target = resource('ExternalSecret').spec.target;
+    assert.deepEqual(Object.keys(resource('ConfigMap').data), ['nginx.conf']);
+    assert.equal(target.template.mergePolicy, 'Merge');
+    assert.match(
+      target.template.data['development.yaml'],
+      /password: {{ \.SQL_PASSWORD \| toJson }}/,
+    );
+    const pod = resource('Deployment').spec.template.spec;
+    const db = pod.volumes.find((v) => v.secret?.secretName === target.name);
+    assert.deepEqual(db.secret.items, [{ key: 'development.yaml', path: 'development.yaml' }]);
+    for (const c of [...pod.initContainers, ...pod.containers]) {
+      const mounts = (c.volumeMounts ?? []).filter((v) => v.name === db.name);
+      assert.deepEqual(
+        mounts,
+        c.name === 'temporal'
+          ? [{ name: db.name, mountPath: '/etc/temporal/config', readOnly: true }]
+          : [],
+      );
+      const keys = (c.env ?? [])
+        .map((e) => e.valueFrom?.secretKeyRef)
+        .filter((k) => k?.name === target.name);
+      assert.deepEqual(
+        keys.map((k) => k.key),
+        c.name === 'schema' ? ['SQL_HOST', 'SQL_PASSWORD'] : [],
+      );
+    }
+  },
+);
+test(
+  'workflow traffic stays internal and only the two named tailnet proxies can inspect it',
+  { skip: !hasHelm },
+  () => {
+    const docs = render('workflows');
+    const select = (kind) => docs.filter((d) => d.kind === kind);
+    const pod = select('Deployment')[0].spec.template.spec;
+    assert.equal(pod.automountServiceAccountToken, false);
+    assert.equal(pod.securityContext.runAsNonRoot, true);
+    assert.equal(pod.hostNetwork, undefined);
+    for (const c of [...pod.initContainers, ...pod.containers]) {
+      assert.match(c.image, /@sha256:[a-f0-9]{64}$/);
+      assert.equal(c.securityContext.readOnlyRootFilesystem, true);
+      assert.equal(c.securityContext.allowPrivilegeEscalation, false);
+      assert.deepEqual(c.securityContext.capabilities.drop, ['ALL']);
+    }
+    assert.deepEqual(
+      select('Service')
+        .flatMap((d) => d.spec.ports.map((p) => p.port))
+        .sort(),
+      [7443, 8080, 8081, 8443],
+    );
+    const ingress = select('Ingress');
+    assert.equal(ingress.length, 2);
+    const rules = select('NetworkPolicy')[0].spec.ingress;
+    assert.equal(rules.length, 3);
+    assert.deepEqual(rules[0].from, [
+      { podSelector: { matchLabels: { app: 'careflow-api' } } },
+    ]);
+    assert.deepEqual(
+      rules[0].ports.map((p) => p.port),
+      [7443, 8443],
+    );
+    for (const route of ingress) {
+      assert.equal(route.spec.ingressClassName, 'tailscale');
+      assert.equal(route.metadata.annotations, undefined);
+      const r = rules.find(
+        (rule) => rule.ports[0].port === route.spec.defaultBackend.service.port.number,
+      );
+      assert.equal(r.from.length, 1);
+      assert.equal(
+        r.from[0].namespaceSelector.matchLabels['kubernetes.io/metadata.name'],
+        'tailscale',
+      );
+      assert.equal(
+        r.from[0].podSelector.matchLabels['tailscale.com/parent-resource'],
+        route.metadata.name,
+      );
+    }
+    assert.equal(
+      pod.containers
+        .find((c) => c.name === 'ui')
+        .env.find((e) => e.name === 'TEMPORAL_DISABLE_WRITE_ACTIONS').value,
+      'true',
+    );
+    assert.deepEqual(
+      select('ExternalSecret')[0].spec.data.map((d) => d.remoteRef.property),
+      ['SQL_HOST', 'SQL_PASSWORD'],
+    );
+  },
+);

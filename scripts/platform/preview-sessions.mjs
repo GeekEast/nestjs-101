@@ -76,6 +76,41 @@ for (const local of [true, false]) {
         ],
   );
 }
+const split = process.argv.includes('--portals');
+if (split) {
+  const repository = '123456789012.dkr.ecr.ap-southeast-2.amazonaws.com/careflow-sandbox';
+  for (const [i, portal] of ['patient', 'clinician', 'support'].entries()) {
+    const digest = 'sha256:' + String(i + 1).repeat(64);
+    for (const preview of [false, true]) {
+      const values = {
+        portal,
+        preview,
+        local: false,
+        repository,
+        number: '43',
+        revision: 'a'.repeat(40),
+        ...(preview
+          ? { record: { number: '43', digest } }
+          : { image: repository + '@' + digest }),
+      };
+      const manifests = execFileSync('helm', ['template', portal, 'infra/web', '-f', '-'], {
+        input: JSON.stringify(values),
+        encoding: 'utf8',
+      });
+      const objects = parseAllDocuments(manifests).map((doc) => doc.toJS());
+      const name = (preview ? 'careflow-pr-43-' : 'careflow-') + portal;
+      assert.ok(objects.every((obj) => obj.metadata.name === name));
+      const service = objects.find((obj) => obj.kind === 'Service').spec;
+      const deployment = objects.find((obj) => obj.kind === 'Deployment').spec.template;
+      assert.equal(service.type, 'ClusterIP');
+      assert.equal(service.selector.app, name);
+      assert.equal(deployment.metadata.labels.app, name);
+      assert.equal(deployment.spec.containers[0].image, repository + '@' + digest);
+      if (preview)
+        assert.deepEqual(objects.find((o) => o.kind === 'NetworkPolicy').spec.egress, []);
+    }
+  }
+}
 const objects = parseAllDocuments(
   run(
     'helm',
@@ -84,6 +119,8 @@ const objects = parseAllDocuments(
     'infra/preview-edge',
     '--set-string',
     'domain=preview.example.test,zoneId=ZTEST',
+    '--set',
+    'splitPortals=' + split,
   ),
 ).map((doc) => doc.toJS());
 const image = objects.find((o) => o.kind === 'Deployment').spec.template.spec.containers[0]
@@ -97,6 +134,9 @@ const config = objects
   )
   .replace('$service.careflow-previews.svc.cluster.local:7880', '127.0.0.1:3100')
   .replaceAll('$service.careflow-previews.svc.cluster.local:3100', '127.0.0.1:3100')
+  .replaceAll('$service-patient.careflow-previews.svc.cluster.local:8080', '127.0.0.1:8080')
+  .replaceAll('$service-clinician.careflow-previews.svc.cluster.local:8080', '127.0.0.1:8081')
+  .replaceAll('$service-support.careflow-previews.svc.cluster.local:8080', '127.0.0.1:8082')
   .replace('$service-web.careflow-previews.svc.cluster.local:8080', '127.0.0.1:8080')
   .replace(
     'http {',
@@ -116,6 +156,8 @@ const config = objects
       add_header Set-Cookie "tracking=web";
       return 200 "web:$http_cookie";
     }
+    server { listen 8081; return 200 "clinician:$http_cookie"; }
+    server { listen 8082; return 200 "support:$http_cookie"; }
     server {
       listen 3100;
       set $value "${id}";
@@ -272,7 +314,33 @@ try {
     '/auth/session',
     [],
   ]);
-  for (const portal of ['', 'support', 'patient,clinician']) {
+  const ops = '__Host-careflow-support';
+  const opsCookie = ops + '=' + id;
+  const all = both + '; ' + opsCookie;
+  const support = { 'x-careflow-portal': 'support', cookie: all };
+  assert.deepEqual(await send(session, 'GET', support), [200, 'api:' + opsCookie, []]);
+  assert.deepEqual(await send(session, 'POST', support), [
+    201,
+    '/auth/session',
+    [opsCookie + '; Path=/; Max-Age=900' + attrs],
+  ]);
+  assert.deepEqual(await send(session, 'DELETE', support), [
+    204,
+    '',
+    [ops + '=; Path=/; Max-Age=0' + attrs],
+  ]);
+  assert.deepEqual(await send(session, 'GET', { cookie: all }), [
+    200,
+    'api:' + name + '=' + id,
+    [],
+  ]);
+  assert.deepEqual(await send(session, 'GET', { ...doctor, cookie: all }), [
+    200,
+    'api:' + staff + '=' + id,
+    [],
+  ]);
+  assert.deepEqual(await send(session, 'GET', { ...support, cookie: both }), [200, 'api:', []]);
+  for (const portal of ['', 'staff', 'patient,clinician']) {
     assert.deepEqual(
       await send(session, 'GET', { 'x-careflow-portal': portal, cookie: both }),
       [200, 'api:', []],
@@ -298,14 +366,20 @@ try {
     '/patient/?clinic=south',
     '/clinician?week=2028-01-03',
     '/clinician/',
+    '/support',
+    '/support/?clinic=south',
     '/app',
     '/app/patient',
     '/portraits/practitioners.webp',
-    '/assets/site.js',
+    ...(split
+      ? ['/assets/patient-x.js', '/assets/clinician-x.js', '/assets/support-x.css']
+      : ['/assets/site.js']),
     '/api/../app/patient',
   ]) {
-    assert.deepEqual(await send(path, 'GET', { cookie }), [200, 'web:', []]);
+    const owner = split && /^\/(?:assets\/)?(support|clinician)/.exec(path)?.[1];
+    assert.deepEqual(await send(path, 'GET', { cookie }), [200, (owner || 'web') + ':', []]);
   }
+  if (split) assert.equal((await send('/assets/site.js', 'GET', { cookie }))[0], 404);
   for (const path of ['/patients', '/clinician/availability', '/appointments']) {
     assert.deepEqual(await send(path, 'GET', { cookie }), [200, 'api:', []]);
   }

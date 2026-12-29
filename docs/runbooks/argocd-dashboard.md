@@ -4,7 +4,7 @@
 
 Connect to Tailscale and run `pnpm dev:links --env dev`. Open **Argo CD** at `/applications` on the assigned `careflow-dev-argocd` HTTPS host. Verify the browser certificate. On the enrolled Windows profile, run `pnpm exec node scripts/platform/argocd-viewer.mjs copy`, sign in as `viewer` and clear the clipboard. The session lasts one hour. The Grafana login stays separate.
 
-Open **careflow** for the API, migration, worker and relay or **careflow-web** for the SPA. Check sync, health, target revision and the resource tree. A synced revision alone does not establish what each pod runs. Compare with `pnpm dev:release` and use [Grafana](operations.md#investigate-delivery) for telemetry. Follow [Dev delivery](dev-delivery.md) to change a release.
+Open **careflow** for the API, migration, worker and relay or **careflow-patient**, **careflow-clinician** or **careflow-support** for the corresponding portal. Check sync, health, target revision and the resource tree. A synced revision alone does not establish what each pod runs. Compare with `pnpm dev:release` and use [Grafana](operations.md#investigate-delivery) for telemetry. Follow [Dev delivery](dev-delivery.md) to change a release.
 
 ## Enroll once
 

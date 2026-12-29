@@ -60,8 +60,8 @@ EOF
 
 target="${1:-all}"
 case "$target" in
-  billing|scheduling|delivery|waiting|breaker|preview|all) ;;
-  *) echo "Expected billing, scheduling, delivery, waiting, breaker, preview or all" >&2; exit 2 ;;
+  billing|scheduling|delivery|notifications|waiting|breaker|preview|all) ;;
+  *) echo "Expected billing, scheduling, delivery, notifications, waiting, breaker, preview or all" >&2; exit 2 ;;
 esac
 if [ "$target" = all ] || [ "$target" = billing ]; then
   protocol Checkout normal 'OneReceipt Exclusive Verified' safe
@@ -70,6 +70,8 @@ if [ "$target" = all ] || [ "$target" = billing ]; then
   protocol Checkout noReplayGuard OneReceipt OneReceipt
 fi
 if [ "$target" = all ] || [ "$target" = scheduling ]; then
+  protocol Receipts atomic 'OneEffect Consistent' safe
+  protocol Receipts split OneEffect OneEffect
   scheduling TRUE TRUE TRUE safe
   protocol Reschedule guarded OneMovePerReview safe
   protocol Reschedule unchecked OneMovePerReview OneMovePerReview
@@ -108,4 +110,9 @@ if [ "$target" = all ] || [ "$target" = preview ]; then
   protocol Release reuseAny "$rules" Truthful
   protocol Release noVerify "$rules" Clean
   protocol Release skipSame "$rules" Republished
+fi
+if [ "$target" = all ] || [ "$target" = notifications ]; then
+  protocol Reminders normal 'Current Once' safe
+  protocol Reminders stale Current Current
+  protocol Reminders duplicate Once Once
 fi

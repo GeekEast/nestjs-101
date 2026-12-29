@@ -35,6 +35,8 @@ This builds every migrated package and runs its tests. Use `bazelisk build //pac
 
 ## Build release images
 
+The [standalone portal targets](../runbooks/portal-apps.md) use independent inputs and output directories. Keep the existing Web target during the transition.
+
 On a Linux amd64 host with Docker BuildKit, run from the root:
 
 ```sh
@@ -44,9 +46,17 @@ bazelisk run --config=ci //:web_image -- careflow-web:trial
 
 Each target passes only its tar via the named `artifacts` build context. The API uses pnpm to install and lay out production dependencies, including native modules. It does not run the pnpm compiler. BuildKit packages the final image locally. Registry login and promotion remain separate.
 
-On Windows with Linux containers or in the unprivileged Preview builder, use `docker build -t careflow:trial .` and `docker build -f apps/web/Dockerfile -t careflow-web:trial .`. Without the named context each Dockerfile builds the same `//:api_layer` or `//:web_layer` in its own compiler stage. Only allowlisted inputs are sent. The compiler needs network access for its first fetch. Offline CI covers compilation after fetching, not a cold image build.
+On Windows with Linux containers or in the unprivileged Preview builder, use `docker build -t careflow:trial .` and `docker build -f apps/web/Dockerfile -t careflow-web:trial .`. A BuildKit layer shared by both compiler stages downloads the pinned Bazel binary before the source copy. On the same builder the second stage can reuse repository downloads. Keep the action cache, output tree and credentials outside that mount. A hosted private Preview starts on an isolated runner with no shared GitHub cache.
 
-GitHub Actions restores the disk cache by OS, architecture and locked inputs. A new commit can reuse the latest matching archive. Only main pushes save successful builds. Inspect the restore log and Bazel action hit counts separately. To troubleshoot an invalid archive, change the cache namespace in both workflows and rebuild. A cache miss changes build time only. No remote executor is configured.
+Without the named context each Dockerfile builds the same `//:api_layer` or `//:web_layer` in its own compiler stage. Only allowlisted inputs are sent. The compiler needs network access for its first fetch. Offline CI covers compilation after fetching, not a cold image build.
+
+The disposable Linux kind check builds both release targets with one Bazel server, then shuts it down before starting the cluster. Only that job passes `--built` to the preview harness. The normal local command still builds both images. The kind job can read the protected main cache and cannot save it.
+
+GitHub Actions restores two kinds of cache. Linux can reuse the latest matching action archive across commits. Windows skips the action archive because extracting thousands of files and then materializing them again took longer than running the tests locally. Both platforms reuse downloaded, content-addressed dependencies under an exact OS, architecture and lockfile key. Expanded repository trees, application output trees and credentials stay out of the download archive. Only main pushes save successful builds. Inspect the restore log and Bazel action hit counts separately. To troubleshoot an invalid archive, change the cache namespace in both workflows and rebuild. A cache miss changes build time only. No remote executor is configured.
+
+On a fresh hosted Windows runner, fetch the suite's target dependencies and then run all tests once with `--nofetch --disk_cache=`. A stale workspace can hide missing dependencies. Keep the isolated Linux rerun as the authoritative offline check. A manual run of [Bazel builds](../../.github/workflows/bazel.yml) also compares two clean API builds on Linux. It copies only the downloaded archives into the second trial, with no action cache in either trial. The second run may benefit from host file caching.
+
+The [release script](../../scripts/bazel/release.sh) starts the API dependency stage while Bazel analyzes the build. Both use the same local Docker builder. The final image target resolves dependencies even if warmup fails. Look for `Bazel timings` in Linux image jobs. Repository time combines overlapping fetch intervals and includes repository setup. It overlaps Bazel analysis and does not measure pure network time. Never publish raw traces.
 
 The Linux and Windows jobs feed one required `bazel-gate`. The path planner and PR impact audit are mandatory on source PRs. A selected build cannot silently skip a platform. For the optional comparison, run the Bazel tests, `pnpm install --frozen-lockfile`, `pnpm build` and `node scripts/bazel/compare.mjs` on the same machine.
 

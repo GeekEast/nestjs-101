@@ -27,7 +27,8 @@
               "type": "string",
               "enum": [
                 "patient",
-                "clinician"
+                "clinician",
+                "support"
               ]
             }
           }
@@ -35,6 +36,9 @@
         "responses": {
           "201": {
             "description": ""
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -68,7 +72,8 @@
               "type": "string",
               "enum": [
                 "patient",
-                "clinician"
+                "clinician",
+                "support"
               ]
             }
           }
@@ -86,6 +91,9 @@
         "responses": {
           "201": {
             "description": ""
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -119,7 +127,8 @@
               "type": "string",
               "enum": [
                 "patient",
-                "clinician"
+                "clinician",
+                "support"
               ]
             }
           }
@@ -137,6 +146,9 @@
         "responses": {
           "201": {
             "description": ""
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -171,7 +183,8 @@
               "type": "string",
               "enum": [
                 "patient",
-                "clinician"
+                "clinician",
+                "support"
               ]
             }
           }
@@ -188,7 +201,17 @@
             }
           },
           "401": {
-            "description": "An active browser session is required."
+            "description": "An active browser session is required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "security": [
@@ -225,7 +248,8 @@
               "type": "string",
               "enum": [
                 "patient",
-                "clinician"
+                "clinician",
+                "support"
               ]
             }
           }
@@ -250,6 +274,9 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -282,7 +309,8 @@
               "type": "string",
               "enum": [
                 "patient",
-                "clinician"
+                "clinician",
+                "support"
               ]
             }
           }
@@ -290,6 +318,184 @@
         "responses": {
           "204": {
             "description": ""
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "tags": [
+          "Identity"
+        ],
+        "security": []
+      }
+    },
+    "/auth/oidc/start": {
+      "post": {
+        "operationId": "OidcController_start",
+        "parameters": [
+          {
+            "name": "connection",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "google-oauth2"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-clinic",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "north",
+                "south"
+              ],
+              "default": "north"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-careflow-portal",
+            "required": false,
+            "description": "Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "patient",
+                "clinician",
+                "support"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "url"
+                  ],
+                  "properties": {
+                    "url": {
+                      "type": "string",
+                      "format": "uri"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "tags": [
+          "Identity"
+        ],
+        "security": []
+      }
+    },
+    "/auth/oidc/callback": {
+      "get": {
+        "operationId": "OidcController_callback",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-clinic",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "north",
+                "south"
+              ],
+              "default": "north"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-careflow-portal",
+            "required": false,
+            "description": "Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "patient",
+                "clinician",
+                "support"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "303": {
+            "description": "Return to the bound portal with a fresh application session"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "tags": [
+          "Identity"
+        ],
+        "security": []
+      }
+    },
+    "/auth/oidc/enroll": {
+      "post": {
+        "operationId": "OidcController_enroll",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-clinic",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "north",
+                "south"
+              ],
+              "default": "north"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-careflow-portal",
+            "required": false,
+            "description": "Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "patient",
+                "clinician",
+                "support"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PatientSetup"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Consume the verified patient setup and issue a clinic session."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -332,7 +538,8 @@
               "type": "string",
               "enum": [
                 "patient",
-                "clinician"
+                "clinician",
+                "support"
               ]
             }
           }
@@ -340,6 +547,9 @@
         "responses": {
           "200": {
             "description": ""
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -395,7 +605,8 @@
               "type": "string",
               "enum": [
                 "patient",
-                "clinician"
+                "clinician",
+                "support"
               ]
             }
           }
@@ -403,6 +614,9 @@
         "responses": {
           "200": {
             "description": ""
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -446,7 +660,8 @@
               "type": "string",
               "enum": [
                 "patient",
-                "clinician"
+                "clinician",
+                "support"
               ]
             }
           }
@@ -464,6 +679,9 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -495,7 +713,8 @@
               "type": "string",
               "enum": [
                 "patient",
-                "clinician"
+                "clinician",
+                "support"
               ]
             }
           }
@@ -522,7 +741,17 @@
             }
           },
           "409": {
-            "description": "Overlap. No changes applied."
+            "description": "Overlap. No changes applied.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -564,7 +793,8 @@
               "type": "string",
               "enum": [
                 "patient",
-                "clinician"
+                "clinician",
+                "support"
               ]
             }
           }
@@ -574,7 +804,17 @@
             "description": ""
           },
           "409": {
-            "description": "An active visit owns this time."
+            "description": "An active visit owns this time.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -616,7 +856,8 @@
               "type": "string",
               "enum": [
                 "patient",
-                "clinician"
+                "clinician",
+                "support"
               ]
             }
           }
@@ -624,6 +865,9 @@
         "responses": {
           "200": {
             "description": ""
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -657,7 +901,8 @@
               "type": "string",
               "enum": [
                 "patient",
-                "clinician"
+                "clinician",
+                "support"
               ]
             }
           }
@@ -665,6 +910,9 @@
         "responses": {
           "200": {
             "description": ""
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -698,7 +946,8 @@
               "type": "string",
               "enum": [
                 "patient",
-                "clinician"
+                "clinician",
+                "support"
               ]
             }
           }
@@ -725,7 +974,17 @@
             }
           },
           "409": {
-            "description": "Handle already registered at this clinic."
+            "description": "Handle already registered at this clinic.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -760,7 +1019,8 @@
               "type": "string",
               "enum": [
                 "patient",
-                "clinician"
+                "clinician",
+                "support"
               ]
             }
           }
@@ -778,6 +1038,9 @@
         "responses": {
           "201": {
             "description": ""
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -831,7 +1094,8 @@
               "type": "string",
               "enum": [
                 "patient",
-                "clinician"
+                "clinician",
+                "support"
               ]
             }
           }
@@ -849,6 +1113,9 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -882,7 +1149,8 @@
               "type": "string",
               "enum": [
                 "patient",
-                "clinician"
+                "clinician",
+                "support"
               ]
             }
           }
@@ -900,6 +1168,9 @@
         "responses": {
           "201": {
             "description": ""
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -971,7 +1242,8 @@
               "type": "string",
               "enum": [
                 "patient",
-                "clinician"
+                "clinician",
+                "support"
               ]
             }
           }
@@ -989,6 +1261,9 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -1039,7 +1314,8 @@
               "type": "string",
               "enum": [
                 "patient",
-                "clinician"
+                "clinician",
+                "support"
               ]
             }
           }
@@ -1057,6 +1333,9 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -1068,6 +1347,16 @@
       "post": {
         "operationId": "AppointmentsController_book",
         "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "One authenticated intent for 24 hours. Mismatched reuse returns 409.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9._:-]{1,128}$"
+            }
+          },
           {
             "in": "header",
             "name": "x-clinic",
@@ -1090,7 +1379,8 @@
               "type": "string",
               "enum": [
                 "patient",
-                "clinician"
+                "clinician",
+                "support"
               ]
             }
           }
@@ -1107,6 +1397,14 @@
         },
         "responses": {
           "201": {
+            "headers": {
+              "ETag": {
+                "description": "Scheduling version",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
             "description": "",
             "content": {
               "application/json": {
@@ -1117,7 +1415,17 @@
             }
           },
           "409": {
-            "description": "Practitioner or patient already booked"
+            "description": "Practitioner or patient already booked",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -1185,7 +1493,8 @@
               "type": "string",
               "enum": [
                 "patient",
-                "clinician"
+                "clinician",
+                "support"
               ]
             }
           }
@@ -1203,6 +1512,9 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -1244,13 +1556,22 @@
               "type": "string",
               "enum": [
                 "patient",
-                "clinician"
+                "clinician",
+                "support"
               ]
             }
           }
         ],
         "responses": {
           "200": {
+            "headers": {
+              "ETag": {
+                "description": "Scheduling version",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
             "description": "",
             "content": {
               "application/json": {
@@ -1259,6 +1580,9 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -1279,6 +1603,25 @@
             }
           },
           {
+            "name": "If-Match",
+            "in": "header",
+            "description": "Reviewed appointment ETag. Stale versions return 412.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "One authenticated intent for 24 hours. Mismatched reuse returns 409.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9._:-]{1,128}$"
+            }
+          },
+          {
             "in": "header",
             "name": "x-clinic",
             "required": false,
@@ -1300,7 +1643,8 @@
               "type": "string",
               "enum": [
                 "patient",
-                "clinician"
+                "clinician",
+                "support"
               ]
             }
           }
@@ -1317,6 +1661,14 @@
         },
         "responses": {
           "201": {
+            "headers": {
+              "ETag": {
+                "description": "Scheduling version",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
             "description": "",
             "content": {
               "application/json": {
@@ -1327,7 +1679,27 @@
             }
           },
           "409": {
-            "description": "Appointment changed or the new time is unavailable"
+            "description": "Appointment changed or the new time is unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "The appointment changed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -1348,6 +1720,25 @@
             }
           },
           {
+            "name": "If-Match",
+            "in": "header",
+            "description": "Reviewed appointment ETag. Stale versions return 412.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "One authenticated intent for 24 hours. Mismatched reuse returns 409.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9._:-]{1,128}$"
+            }
+          },
+          {
             "in": "header",
             "name": "x-clinic",
             "required": false,
@@ -1369,13 +1760,22 @@
               "type": "string",
               "enum": [
                 "patient",
-                "clinician"
+                "clinician",
+                "support"
               ]
             }
           }
         ],
         "responses": {
           "201": {
+            "headers": {
+              "ETag": {
+                "description": "Scheduling version",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
             "description": "",
             "content": {
               "application/json": {
@@ -1384,6 +1784,19 @@
                 }
               }
             }
+          },
+          "412": {
+            "description": "The appointment changed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -1417,7 +1830,8 @@
               "type": "string",
               "enum": [
                 "patient",
-                "clinician"
+                "clinician",
+                "support"
               ]
             }
           }
@@ -1432,6 +1846,9 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -1482,7 +1899,8 @@
               "type": "string",
               "enum": [
                 "patient",
-                "clinician"
+                "clinician",
+                "support"
               ]
             }
           }
@@ -1490,6 +1908,9 @@
         "responses": {
           "201": {
             "description": ""
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -1531,7 +1952,8 @@
               "type": "string",
               "enum": [
                 "patient",
-                "clinician"
+                "clinician",
+                "support"
               ]
             }
           }
@@ -1546,6 +1968,9 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -1587,7 +2012,8 @@
               "type": "string",
               "enum": [
                 "patient",
-                "clinician"
+                "clinician",
+                "support"
               ]
             }
           }
@@ -1612,6 +2038,9 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -1653,7 +2082,8 @@
               "type": "string",
               "enum": [
                 "patient",
-                "clinician"
+                "clinician",
+                "support"
               ]
             }
           }
@@ -1668,6 +2098,9 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -1709,7 +2142,8 @@
               "type": "string",
               "enum": [
                 "patient",
-                "clinician"
+                "clinician",
+                "support"
               ]
             }
           }
@@ -1734,6 +2168,9 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -1775,7 +2212,8 @@
               "type": "string",
               "enum": [
                 "patient",
-                "clinician"
+                "clinician",
+                "support"
               ]
             }
           }
@@ -1793,6 +2231,9 @@
         "responses": {
           "201": {
             "description": ""
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -1844,7 +2285,8 @@
               "type": "string",
               "enum": [
                 "patient",
-                "clinician"
+                "clinician",
+                "support"
               ]
             }
           }
@@ -1852,6 +2294,9 @@
         "responses": {
           "201": {
             "description": ""
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -1907,7 +2352,8 @@
               "type": "string",
               "enum": [
                 "patient",
-                "clinician"
+                "clinician",
+                "support"
               ]
             }
           }
@@ -1925,6 +2371,9 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -1966,7 +2415,8 @@
               "type": "string",
               "enum": [
                 "patient",
-                "clinician"
+                "clinician",
+                "support"
               ]
             }
           }
@@ -1981,6 +2431,9 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -2022,7 +2475,8 @@
               "type": "string",
               "enum": [
                 "patient",
-                "clinician"
+                "clinician",
+                "support"
               ]
             }
           }
@@ -2040,6 +2494,9 @@
         "responses": {
           "204": {
             "description": "This invoice is paid by simulated card, including retries."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -2081,7 +2538,8 @@
               "type": "string",
               "enum": [
                 "patient",
-                "clinician"
+                "clinician",
+                "support"
               ]
             }
           }
@@ -2089,6 +2547,9 @@
         "responses": {
           "200": {
             "description": ""
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -2130,7 +2591,8 @@
               "type": "string",
               "enum": [
                 "patient",
-                "clinician"
+                "clinician",
+                "support"
               ]
             }
           }
@@ -2148,6 +2610,9 @@
         "responses": {
           "201": {
             "description": ""
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -2189,7 +2654,8 @@
               "type": "string",
               "enum": [
                 "patient",
-                "clinician"
+                "clinician",
+                "support"
               ]
             }
           }
@@ -2197,6 +2663,9 @@
         "responses": {
           "201": {
             "description": ""
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -2238,7 +2707,8 @@
               "type": "string",
               "enum": [
                 "patient",
-                "clinician"
+                "clinician",
+                "support"
               ]
             }
           }
@@ -2253,6 +2723,9 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -2294,7 +2767,8 @@
               "type": "string",
               "enum": [
                 "patient",
-                "clinician"
+                "clinician",
+                "support"
               ]
             }
           }
@@ -2302,6 +2776,9 @@
         "responses": {
           "204": {
             "description": ""
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -2336,7 +2813,8 @@
               "type": "string",
               "enum": [
                 "patient",
-                "clinician"
+                "clinician",
+                "support"
               ]
             }
           }
@@ -2354,6 +2832,9 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -2395,7 +2876,8 @@
               "type": "string",
               "enum": [
                 "patient",
-                "clinician"
+                "clinician",
+                "support"
               ]
             }
           }
@@ -2415,7 +2897,17 @@
             "description": "Visit choice recorded or already current."
           },
           "409": {
-            "description": "Stale arrival, closed visit or invalid transition."
+            "description": "Stale arrival, closed visit or invalid transition.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "security": [
@@ -2462,7 +2954,8 @@
               "type": "string",
               "enum": [
                 "patient",
-                "clinician"
+                "clinician",
+                "support"
               ]
             }
           }
@@ -2489,7 +2982,17 @@
             }
           },
           "409": {
-            "description": "Speech unavailable or draft requested too recently."
+            "description": "Speech unavailable or draft requested too recently.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "security": [
@@ -2536,7 +3039,8 @@
               "type": "string",
               "enum": [
                 "patient",
-                "clinician"
+                "clinician",
+                "support"
               ]
             }
           }
@@ -2561,6 +3065,9 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -2602,7 +3109,8 @@
               "type": "string",
               "enum": [
                 "patient",
-                "clinician"
+                "clinician",
+                "support"
               ]
             }
           }
@@ -2627,6 +3135,9 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -2668,7 +3179,8 @@
               "type": "string",
               "enum": [
                 "patient",
-                "clinician"
+                "clinician",
+                "support"
               ]
             }
           }
@@ -2693,6 +3205,9 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -2726,7 +3241,8 @@
               "type": "string",
               "enum": [
                 "patient",
-                "clinician"
+                "clinician",
+                "support"
               ]
             }
           }
@@ -2744,6 +3260,9 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "security": [
@@ -2782,7 +3301,8 @@
               "type": "string",
               "enum": [
                 "patient",
-                "clinician"
+                "clinician",
+                "support"
               ]
             }
           }
@@ -2807,6 +3327,9 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "security": [
@@ -2845,7 +3368,8 @@
               "type": "string",
               "enum": [
                 "patient",
-                "clinician"
+                "clinician",
+                "support"
               ]
             }
           }
@@ -2863,6 +3387,9 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "security": [
@@ -2899,7 +3426,8 @@
               "type": "string",
               "enum": [
                 "patient",
-                "clinician"
+                "clinician",
+                "support"
               ]
             }
           }
@@ -2924,6 +3452,9 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "security": [
@@ -2962,7 +3493,8 @@
               "type": "string",
               "enum": [
                 "patient",
-                "clinician"
+                "clinician",
+                "support"
               ]
             }
           }
@@ -2977,6 +3509,9 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "security": [
@@ -3013,7 +3548,8 @@
               "type": "string",
               "enum": [
                 "patient",
-                "clinician"
+                "clinician",
+                "support"
               ]
             }
           }
@@ -3031,6 +3567,9 @@
         "responses": {
           "204": {
             "description": "Default saved for this clinician at this clinic."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "security": [
@@ -3077,7 +3616,8 @@
               "type": "string",
               "enum": [
                 "patient",
-                "clinician"
+                "clinician",
+                "support"
               ]
             }
           }
@@ -3102,6 +3642,9 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "security": [
@@ -3146,7 +3689,8 @@
               "type": "string",
               "enum": [
                 "patient",
-                "clinician"
+                "clinician",
+                "support"
               ]
             }
           }
@@ -3154,6 +3698,9 @@
         "responses": {
           "204": {
             "description": "Personal template removed. Saved notes are unchanged."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "security": [
@@ -3200,7 +3747,8 @@
               "type": "string",
               "enum": [
                 "patient",
-                "clinician"
+                "clinician",
+                "support"
               ]
             }
           }
@@ -3225,6 +3773,9 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "security": [
@@ -3271,7 +3822,8 @@
               "type": "string",
               "enum": [
                 "patient",
-                "clinician"
+                "clinician",
+                "support"
               ]
             }
           }
@@ -3289,6 +3841,9 @@
         "responses": {
           "204": {
             "description": ""
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "security": [
@@ -3335,7 +3890,8 @@
               "type": "string",
               "enum": [
                 "patient",
-                "clinician"
+                "clinician",
+                "support"
               ]
             }
           }
@@ -3353,6 +3909,9 @@
         "responses": {
           "204": {
             "description": ""
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "security": [
@@ -3399,7 +3958,8 @@
               "type": "string",
               "enum": [
                 "patient",
-                "clinician"
+                "clinician",
+                "support"
               ]
             }
           }
@@ -3414,6 +3974,9 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -3453,7 +4016,8 @@
               "type": "string",
               "enum": [
                 "patient",
-                "clinician"
+                "clinician",
+                "support"
               ]
             }
           }
@@ -3478,6 +4042,9 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -3533,7 +4100,8 @@
               "type": "string",
               "enum": [
                 "patient",
-                "clinician"
+                "clinician",
+                "support"
               ]
             }
           }
@@ -3551,10 +4119,1058 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
           "Visit history"
+        ]
+      }
+    },
+    "/notifications": {
+      "get": {
+        "operationId": "NotificationController_list",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "integer"
+            }
+          },
+          {
+            "name": "offset",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 0,
+              "maximum": 10000,
+              "default": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-clinic",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "north",
+                "south"
+              ],
+              "default": "north"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-careflow-portal",
+            "required": false,
+            "description": "Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "patient",
+                "clinician",
+                "support"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationFeed"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "tags": [
+          "Notifications"
+        ]
+      }
+    },
+    "/notifications/preferences": {
+      "put": {
+        "operationId": "NotificationController_save",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-clinic",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "north",
+                "south"
+              ],
+              "default": "north"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-careflow-portal",
+            "required": false,
+            "description": "Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "patient",
+                "clinician",
+                "support"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NotificationPreferences"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationPreferences"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "tags": [
+          "Notifications"
+        ]
+      }
+    },
+    "/notifications/{id}/read": {
+      "post": {
+        "operationId": "NotificationController_read",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-clinic",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "north",
+                "south"
+              ],
+              "default": "north"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-careflow-portal",
+            "required": false,
+            "description": "Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "patient",
+                "clinician",
+                "support"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "tags": [
+          "Notifications"
+        ]
+      }
+    },
+    "/notifications/read": {
+      "post": {
+        "operationId": "NotificationController_readAll",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-clinic",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "north",
+                "south"
+              ],
+              "default": "north"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-careflow-portal",
+            "required": false,
+            "description": "Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "patient",
+                "clinician",
+                "support"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "tags": [
+          "Notifications"
+        ]
+      }
+    },
+    "/support/day": {
+      "get": {
+        "operationId": "SupportController_day",
+        "parameters": [
+          {
+            "name": "date",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-clinic",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "north",
+                "south"
+              ],
+              "default": "north"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-careflow-portal",
+            "required": true,
+            "description": "Support session only.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "support"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeskSchedule"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "supportCookie": []
+          }
+        ],
+        "tags": [
+          "Support"
+        ]
+      }
+    },
+    "/support/patients/search": {
+      "post": {
+        "operationId": "SupportController_patients",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-clinic",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "north",
+                "south"
+              ],
+              "default": "north"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-careflow-portal",
+            "required": true,
+            "description": "Support session only.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "support"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PatientSearch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DeskMember"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "supportCookie": []
+          }
+        ],
+        "tags": [
+          "Support"
+        ]
+      }
+    },
+    "/support/patients/{id}": {
+      "get": {
+        "operationId": "SupportController_patient",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-clinic",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "north",
+                "south"
+              ],
+              "default": "north"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-careflow-portal",
+            "required": true,
+            "description": "Support session only.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "support"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeskPatient"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "supportCookie": []
+          }
+        ],
+        "tags": [
+          "Support"
+        ]
+      }
+    },
+    "/support/invoices": {
+      "get": {
+        "operationId": "SupportController_billing",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-clinic",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "north",
+                "south"
+              ],
+              "default": "north"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-careflow-portal",
+            "required": true,
+            "description": "Support session only.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "support"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DeskVisit"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "supportCookie": []
+          }
+        ],
+        "tags": [
+          "Support"
+        ]
+      }
+    },
+    "/support/activity": {
+      "get": {
+        "operationId": "SupportController_activity",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-clinic",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "north",
+                "south"
+              ],
+              "default": "north"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-careflow-portal",
+            "required": true,
+            "description": "Support session only.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "support"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DeskAction"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "supportCookie": []
+          }
+        ],
+        "tags": [
+          "Support"
+        ]
+      }
+    },
+    "/support/book": {
+      "post": {
+        "operationId": "SupportController_book",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-clinic",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "north",
+                "south"
+              ],
+              "default": "north"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-careflow-portal",
+            "required": true,
+            "description": "Support session only.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "support"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeskBooking"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "supportCookie": []
+          }
+        ],
+        "tags": [
+          "Support"
+        ]
+      }
+    },
+    "/support/visits/{id}/move": {
+      "post": {
+        "operationId": "SupportController_move",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-clinic",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "north",
+                "south"
+              ],
+              "default": "north"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-careflow-portal",
+            "required": true,
+            "description": "Support session only.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "support"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeskMove"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "supportCookie": []
+          }
+        ],
+        "tags": [
+          "Support"
+        ]
+      }
+    },
+    "/support/visits/{id}/cancel": {
+      "post": {
+        "operationId": "SupportController_cancel",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-clinic",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "north",
+                "south"
+              ],
+              "default": "north"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-careflow-portal",
+            "required": true,
+            "description": "Support session only.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "support"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeskCancel"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "supportCookie": []
+          }
+        ],
+        "tags": [
+          "Support"
+        ]
+      }
+    },
+    "/support/visits/{id}/check-in": {
+      "post": {
+        "operationId": "SupportController_arrive",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-clinic",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "north",
+                "south"
+              ],
+              "default": "north"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-careflow-portal",
+            "required": true,
+            "description": "Support session only.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "support"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeskVersion"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "supportCookie": []
+          }
+        ],
+        "tags": [
+          "Support"
+        ]
+      }
+    },
+    "/support/invoices/{id}/review": {
+      "post": {
+        "operationId": "SupportController_requestReview",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-clinic",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "north",
+                "south"
+              ],
+              "default": "north"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-careflow-portal",
+            "required": true,
+            "description": "Support session only.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "support"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeskReview"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "supportCookie": []
+          }
+        ],
+        "tags": [
+          "Support"
+        ]
+      }
+    },
+    "/support/invoices/{id}/resolve": {
+      "post": {
+        "operationId": "SupportController_resolve",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-clinic",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "north",
+                "south"
+              ],
+              "default": "north"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-careflow-portal",
+            "required": true,
+            "description": "Support session only.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "support"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "supportCookie": []
+          }
+        ],
+        "tags": [
+          "Support"
+        ]
+      }
+    },
+    "/support/invoices/{id}/refund": {
+      "post": {
+        "operationId": "SupportController_refund",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-clinic",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "north",
+                "south"
+              ],
+              "default": "north"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-careflow-portal",
+            "required": true,
+            "description": "Support session only.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "support"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeskRefund"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "supportCookie": []
+          }
+        ],
+        "tags": [
+          "Support"
+        ]
+      }
+    },
+    "/support/messages/{id}/retry": {
+      "post": {
+        "operationId": "SupportController_retry",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-clinic",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "north",
+                "south"
+              ],
+              "default": "north"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-careflow-portal",
+            "required": true,
+            "description": "Support session only.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "support"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "supportCookie": []
+          }
+        ],
+        "tags": [
+          "Support"
         ]
       }
     },
@@ -3593,7 +5209,8 @@
               "type": "string",
               "enum": [
                 "patient",
-                "clinician"
+                "clinician",
+                "support"
               ]
             }
           }
@@ -3608,6 +5225,9 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -3699,7 +5319,8 @@
               "type": "string",
               "enum": [
                 "patient",
-                "clinician"
+                "clinician",
+                "support"
               ]
             }
           }
@@ -3714,6 +5335,9 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -3747,7 +5371,8 @@
               "type": "string",
               "enum": [
                 "patient",
-                "clinician"
+                "clinician",
+                "support"
               ]
             }
           }
@@ -3765,6 +5390,9 @@
         "responses": {
           "201": {
             "description": ""
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -3798,7 +5426,8 @@
               "type": "string",
               "enum": [
                 "patient",
-                "clinician"
+                "clinician",
+                "support"
               ]
             }
           }
@@ -3816,6 +5445,9 @@
         "responses": {
           "201": {
             "description": ""
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -3849,7 +5481,8 @@
               "type": "string",
               "enum": [
                 "patient",
-                "clinician"
+                "clinician",
+                "support"
               ]
             }
           }
@@ -3867,6 +5500,9 @@
         "responses": {
           "201": {
             "description": ""
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -3900,7 +5536,8 @@
               "type": "string",
               "enum": [
                 "patient",
-                "clinician"
+                "clinician",
+                "support"
               ]
             }
           }
@@ -3918,6 +5555,9 @@
         "responses": {
           "201": {
             "description": ""
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -3945,6 +5585,11 @@
         "type": "apiKey",
         "in": "cookie",
         "name": "sid"
+      },
+      "supportCookie": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "__Host-careflow-support"
       }
     },
     "schemas": {
@@ -3999,6 +5644,9 @@
               "receptionist",
               "admin"
             ]
+          },
+          "notifications": {
+            "type": "boolean"
           },
           "name": {
             "type": "string"
@@ -4055,6 +5703,24 @@
           "clinic",
           "role",
           "claims"
+        ]
+      },
+      "PatientSetup": {
+        "type": "object",
+        "properties": {
+          "flow": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 80,
+            "example": "River Demo"
+          }
+        },
+        "required": [
+          "flow",
+          "name"
         ]
       },
       "CareLocation": {
@@ -5774,6 +7440,482 @@
           "status"
         ]
       },
+      "PatientNotification": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "booked",
+              "rescheduled",
+              "cancelled",
+              "day",
+              "soon"
+            ]
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "read": {
+            "type": "boolean"
+          },
+          "email": {
+            "type": "string",
+            "enum": [
+              "off",
+              "pending",
+              "sending",
+              "captured",
+              "uncertain",
+              "skipped"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "startsAt",
+          "createdAt",
+          "read",
+          "email"
+        ]
+      },
+      "NotificationPreferences": {
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "reminders": {
+            "type": "boolean"
+          },
+          "email": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "revision",
+          "reminders",
+          "email"
+        ]
+      },
+      "NotificationFeed": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PatientNotification"
+            }
+          },
+          "unread": {
+            "type": "integer"
+          },
+          "total": {
+            "type": "integer"
+          },
+          "preferences": {
+            "$ref": "#/components/schemas/NotificationPreferences"
+          }
+        },
+        "required": [
+          "items",
+          "unread",
+          "total",
+          "preferences"
+        ]
+      },
+      "DeskMember": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "handle": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "handle",
+          "name"
+        ]
+      },
+      "DeskInvoice": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "paid",
+              "refunded"
+            ]
+          },
+          "cents": {
+            "type": "number"
+          },
+          "stripe": {
+            "type": "boolean"
+          },
+          "review": {
+            "type": "string",
+            "nullable": true
+          },
+          "reviewedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "status",
+          "cents",
+          "stripe"
+        ]
+      },
+      "DeskMessage": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "email": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "sending",
+              "captured",
+              "uncertain",
+              "off",
+              "skipped"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "createdAt",
+          "email"
+        ]
+      },
+      "DeskVisit": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "patient": {
+            "$ref": "#/components/schemas/DeskMember"
+          },
+          "doctor": {
+            "$ref": "#/components/schemas/DeskMember"
+          },
+          "startsAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "version": {
+            "type": "number"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "scheduled",
+              "cancelled",
+              "in_progress",
+              "completed"
+            ]
+          },
+          "terms": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TermsView"
+              }
+            ]
+          },
+          "arrived": {
+            "type": "boolean"
+          },
+          "called": {
+            "type": "boolean"
+          },
+          "invoice": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DeskInvoice"
+              }
+            ]
+          },
+          "messages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DeskMessage"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "patient",
+          "doctor",
+          "startsAt",
+          "version",
+          "status",
+          "arrived",
+          "called",
+          "messages"
+        ]
+      },
+      "DeskOpening": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "doctorId": {
+            "type": "string"
+          },
+          "startsAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "optionIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "doctorId",
+          "startsAt",
+          "optionIds"
+        ]
+      },
+      "DeskSchedule": {
+        "type": "object",
+        "properties": {
+          "catalogue": {
+            "$ref": "#/components/schemas/CareCatalogue"
+          },
+          "visits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DeskVisit"
+            }
+          },
+          "openings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DeskOpening"
+            }
+          },
+          "doctors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DeskMember"
+            }
+          }
+        },
+        "required": [
+          "catalogue",
+          "visits",
+          "openings",
+          "doctors"
+        ]
+      },
+      "PatientSearch": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ]
+      },
+      "DeskPatient": {
+        "type": "object",
+        "properties": {
+          "patient": {
+            "$ref": "#/components/schemas/DeskMember"
+          },
+          "visits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DeskVisit"
+            }
+          }
+        },
+        "required": [
+          "patient",
+          "visits"
+        ]
+      },
+      "DeskAction": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "staff": {
+            "type": "string"
+          },
+          "patient": {
+            "$ref": "#/components/schemas/DeskMember"
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "action",
+          "at",
+          "staff",
+          "patient"
+        ]
+      },
+      "DeskBooking": {
+        "type": "object",
+        "properties": {
+          "patientId": {
+            "type": "string"
+          },
+          "slotId": {
+            "type": "string"
+          },
+          "optionId": {
+            "type": "string"
+          },
+          "quote": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "patientId",
+          "slotId",
+          "optionId",
+          "quote"
+        ]
+      },
+      "DeskMove": {
+        "type": "object",
+        "properties": {
+          "expectedVersion": {
+            "type": "number"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "Patient request",
+              "Clinic change",
+              "Booking correction"
+            ]
+          },
+          "slotId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "expectedVersion",
+          "reason",
+          "slotId"
+        ]
+      },
+      "DeskCancel": {
+        "type": "object",
+        "properties": {
+          "expectedVersion": {
+            "type": "number"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "Patient request",
+              "Clinic change",
+              "Booking correction"
+            ]
+          }
+        },
+        "required": [
+          "expectedVersion",
+          "reason"
+        ]
+      },
+      "DeskVersion": {
+        "type": "object",
+        "properties": {
+          "expectedVersion": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "expectedVersion"
+        ]
+      },
+      "DeskReview": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "enum": [
+              "Payment status unclear",
+              "Refund requested",
+              "Billing error"
+            ]
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "DeskRefund": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "enum": [
+              "Duplicate charge",
+              "Billing error",
+              "Service not provided"
+            ]
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
       "RecordChange": {
         "type": "object",
         "properties": {
@@ -6096,6 +8238,63 @@
           "enabled",
           "expectedRevision"
         ]
+      },
+      "ProblemDetails": {
+        "type": "object",
+        "required": [
+          "type",
+          "title",
+          "status",
+          "detail",
+          "code",
+          "requestId",
+          "instance",
+          "retryable"
+        ],
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "retryable": {
+            "type": "boolean"
+          },
+          "message": {
+            "type": "string"
+          },
+          "statusCode": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    "responses": {
+      "Problem": {
+        "description": "Request failed",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/ProblemDetails"
+            }
+          }
+        }
       }
     }
   },

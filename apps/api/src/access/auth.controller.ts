@@ -14,6 +14,7 @@ import {
 import { SETTINGS, Settings } from '../settings';
 import {
   ApiProperty,
+  ApiPropertyOptional,
   ApiTags,
   ApiCreatedResponse,
   ApiOkResponse,
@@ -22,7 +23,18 @@ import {
 } from '@nestjs/swagger';
 import { IsString, Length } from 'class-validator';
 import { Request, Response } from 'express';
-import { Public, Identity, Site, portalRole, sessionName, type SessionRequest } from './access';
+import {
+  Public,
+  digest,
+  sid,
+  Identity,
+  Site,
+  portalAllows,
+  SessionInfo,
+  portalRole,
+  sessionName,
+  type SessionRequest,
+} from './access';
 import type { Clinic } from '@careflow/contracts';
 
 class IdentityView {
@@ -34,6 +46,7 @@ class LoginView extends IdentityView {
   @ApiProperty({ type: [String] }) claims!: string[];
 }
 class SessionView extends IdentityView {
+  @ApiPropertyOptional() notifications?: boolean;
   @ApiProperty() name!: string;
   @ApiProperty() handle!: string;
   @ApiProperty({ type: String, format: 'date-time' }) expiresAt!: Date;
@@ -54,23 +67,27 @@ export class AuthController {
   private async login(req: Request, clinic: Clinic, body: Credentials) {
     const required = portalRole(req);
     const actor = await this.identity.login(clinic, body.handle, body.password);
-    if (required && actor.role !== required) throw new ForbiddenException();
+    if (!portalAllows(required, actor.role)) throw new ForbiddenException();
     return actor;
   }
   @Post('token')
   @Public()
   async token(@Req() req: Request, @Site() clinic: Clinic, @Body() body: Credentials) {
+    if (portalRole(req) === 'support') throw new ForbiddenException();
     const actor = await this.login(req, clinic, body);
     return { token: this.identity.token(actor), actor };
   }
   @Get('session')
+  @SessionInfo()
   @ApiCookieAuth('cookie')
   @ApiOkResponse({ type: SessionView })
   @ApiUnauthorizedResponse({ description: 'An active browser session is required.' })
   current(@Req() req: SessionRequest) {
     // A valid bearer token alone does not establish a browser session.
     if (!req.currentSession) throw new UnauthorizedException();
-    return req.currentSession;
+    return this.config.notifications && req.currentSession.role === 'patient'
+      ? { ...req.currentSession, notifications: true }
+      : req.currentSession;
   }
 
   @Post('session')
@@ -83,12 +100,17 @@ export class AuthController {
     @Res({ passthrough: true }) res: Response,
   ) {
     const actor = await this.login(req, clinic, body);
-    res.cookie(sessionName(req, this.config), await this.identity.session(actor), {
-      secure: this.config.lab === 'cloud',
-      httpOnly: true,
-      sameSite: 'strict',
-      maxAge: 900000,
-    });
+    const previous = sid(req, this.config);
+    res.cookie(
+      sessionName(req, this.config),
+      await this.identity.session(actor, previous && digest(previous)),
+      {
+        secure: this.config.lab === 'cloud',
+        httpOnly: true,
+        sameSite: 'strict',
+        maxAge: 900000,
+      },
+    );
     return actor;
   }
   @Delete('session')

@@ -3,8 +3,7 @@ kind: Component
 metadata:
   name: careflow-web
   annotations:
-    careflow.dev/deployments: web
-    careflow.dev/argocd: careflow-web
+    careflow.dev/portals: patient,clinician,support
 spec:
   type: website
   lifecycle: experimental

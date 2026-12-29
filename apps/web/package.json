@@ -7,15 +7,21 @@
   "scripts": {
     "test": "node --test booking.test.mjs",
     "dev": "tsc -b ../../packages/api-client ../../packages/ui && vite --host 127.0.0.1",
+    "build:patient": "vite build --mode patient",
+    "build:clinician": "vite build --mode clinician",
+    "build:support": "vite build --mode support",
+    "build:portals": "tsc -b && pnpm build:patient && pnpm build:clinician && pnpm build:support",
     "build": "tsc -b && vite build"
   },
   "dependencies": {
     "@careflow/api-client": "workspace:*",
     "@careflow/ui": "workspace:*",
+    "@tanstack/react-query": "5.109.0",
     "livekit-client": "2.26.3",
     "lucide-react": "catalog:",
     "react": "catalog:",
-    "react-dom": "catalog:"
+    "react-dom": "catalog:",
+    "react-router": "8.5.5"
   },
   "devDependencies": {
     "@tailwindcss/vite": "catalog:",

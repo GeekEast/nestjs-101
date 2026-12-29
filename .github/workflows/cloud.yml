@@ -6,19 +6,66 @@ on:
     branches: [main]
     paths-ignore:
       - infra/environments/dev/release.json
-      - infra/environments/dev/web-release.json
+      - infra/environments/dev/patient-release.json
+      - infra/environments/dev/clinician-release.json
+      - infra/environments/dev/support-release.json
   pull_request:
     # Single release records have their own pull_request workflow in dev-promotion.yml.
     paths-ignore:
       - infra/environments/dev/release.json
-      - infra/environments/dev/web-release.json
+      - infra/environments/dev/patient-release.json
+      - infra/environments/dev/clinician-release.json
+      - infra/environments/dev/support-release.json
     types: [opened, synchronize, reopened, labeled]
 
 permissions:
   contents: read
 
 jobs:
-  offline:
+  terraform:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The merge commit and the base it is compared with.
+          fetch-depth: 2
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: package.json
+      - name: Select the checks this change needs
+        id: plan
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+          CAREFLOW_FULL_CI: ${{ vars.CAREFLOW_FULL_CI }}
+        run: node scripts/ci/plan.mjs >> "$GITHUB_STEP_SUMMARY"
+      # Only an explicit false skips a selected check, so a missing answer runs it.
+      - name: Validate AWS plans with a mock provider
+        if: steps.plan.outputs.terraform != 'false'
+        shell: bash
+        run: |
+          tf() {
+            docker run --rm -v "$PWD/infra:/lab" -w "/lab/$root" hashicorp/terraform:1.14.6@sha256:47767069b0be3969e5dfaf1c5b01030ce4510002dec43b68380ba7c0799c7f31 "$@"
+          }
+          root=.
+          tf fmt -check -recursive
+          bash -n scripts/platform/terraform-ci.sh
+          for root in bootstrap ci operations media preview-dns refresh web-cdn environments/dev environments/prod; do
+            tf init -backend=false -lockfile=readonly
+            tf validate
+            if [[ "$root" != environments/* ]]; then
+              tf test
+            else
+              tf test -json -verbose | node scripts/platform/terraform-plan.mjs "${root##*/}"
+            fi
+          done
+
+  cluster:
+    outputs:
+      rehearsal: ${{ steps.preview.outcome }}
+      selected: ${{ steps.plan.outputs.cluster }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -42,26 +89,20 @@ jobs:
           LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
           CAREFLOW_FULL_CI: ${{ vars.CAREFLOW_FULL_CI }}
         run: node scripts/ci/plan.mjs >> "$GITHUB_STEP_SUMMARY"
-      # Only an explicit false skips a selected check, so a missing answer runs it.
-      - name: Validate AWS plans with a mock provider
-        if: steps.plan.outputs.terraform != 'false'
-        shell: bash
-        run: |
-          tf() {
-            docker run --rm -v "$PWD/infra:/lab" -w "/lab/$root" hashicorp/terraform:1.14.6@sha256:47767069b0be3969e5dfaf1c5b01030ce4510002dec43b68380ba7c0799c7f31 "$@"
-          }
-          root=.
-          tf fmt -check -recursive
-          bash -n scripts/platform/terraform-ci.sh
-          for root in bootstrap ci operations media preview-dns web-cdn environments/dev environments/prod; do
-            tf init -backend=false -lockfile=readonly
-            tf validate
-            if [[ "$root" != environments/* ]]; then
-              tf test
-            else
-              tf test -json -verbose | node scripts/platform/terraform-plan.mjs "${root##*/}"
-            fi
-          done
+      - name: Restore Bazel actions from main
+        if: steps.plan.outputs.cluster != 'false'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/careflow-bazel
+          key: careflow-actions-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.bazelversion', 'MODULE.bazel', 'MODULE.bazel.lock', 'pnpm-lock.yaml') }}-${{ github.sha }}
+          restore-keys: |
+            careflow-actions-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.bazelversion', 'MODULE.bazel', 'MODULE.bazel.lock', 'pnpm-lock.yaml') }}-
+      - name: Restore pinned Bazel downloads
+        if: steps.plan.outputs.cluster != 'false'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/careflow-downloads/content_addressable
+          key: careflow-downloads-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.bazelversion', 'MODULE.bazel', 'MODULE.bazel.lock', 'pnpm-lock.yaml') }}
       - name: Install verified cluster tools
         if: steps.plan.outputs.cluster != 'false'
         working-directory: ${{ runner.temp }}
@@ -78,11 +119,24 @@ jobs:
         run: node scripts/platform/media-check.mjs
       - name: Check private preview session isolation
         if: steps.plan.outputs.cluster != 'false'
-        run: node scripts/platform/preview-sessions.mjs
+        run: |
+          node scripts/platform/preview-sessions.mjs
+          node scripts/platform/preview-sessions.mjs --portals
       - name: Start private preview and exercise booking, upgrade and recovery
         id: preview
         if: steps.plan.outputs.cluster != 'false'
-        run: pnpm cloud:preview
+        shell: bash
+        run: |
+          bash scripts/bazel/install.sh "$RUNNER_TEMP/bin"
+          export PATH="$RUNNER_TEMP/bin:$PATH"
+          bash scripts/bazel/release.sh //:api_image careflow:preflight
+          bash scripts/bazel/release.sh //:web_image careflow-web:preflight
+          for portal in patient clinician support; do
+            bash scripts/bazel/release.sh "//:${portal}_image" "careflow-${portal}:preflight"
+          done
+          node scripts/platform/portal-images.mjs
+          bazelisk shutdown
+          node scripts/platform/kind.mjs preview --built
       - name: Retain a credential-free preview report
         if: always() && github.event_name == 'pull_request' && steps.plan.outputs.cluster != 'false'
         env:
@@ -99,10 +153,36 @@ jobs:
       - name: Verify the Tailscale chart with a synthetic federated identity
         if: steps.plan.outputs.cluster != 'false'
         run: node scripts/platform/tailscale.mjs
-      - run: pnpm cloud:security
+      - name: Scan the exact images exercised in kind
+        run: node scripts/platform/security.mjs
         if: steps.plan.outputs.cluster != 'false'
       - name: Verify CDN inventory without cloud access
         if: steps.plan.outputs.cluster != 'false'
         run: node scripts/platform/web-assets.mjs check careflow-web:preflight
       - run: pnpm cloud:rehearse
         if: github.event_name == 'workflow_dispatch'
+
+  # Keep one required check, even for docs-only changes. Never accept a cancelled job.
+  offline:
+    needs: [cluster, terraform]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    env:
+      CLUSTER: ${{ needs.cluster.result }}
+      TERRAFORM: ${{ needs.terraform.result }}
+      SELECTED: ${{ needs.cluster.outputs.selected }}
+      REHEARSAL: ${{ needs.cluster.outputs.rehearsal }}
+    steps:
+      - name: Require both jobs and the selected rehearsal
+        run: |
+          [[ "$CLUSTER" == success && "$TERRAFORM" == success ]]
+          case "$SELECTED:$REHEARSAL" in
+            true:success|false:skipped) exit 0 ;;
+            *) exit 1 ;;
+          esac
+      # The publisher on the previous main checks this name on the offline job.
+      # Confirm the real cluster result during the transition. Never attest a skipped preview.
+      - name: Start private preview and exercise booking, upgrade and recovery
+        if: needs.cluster.outputs.selected == 'true'
+        run: test "$REHEARSAL" = success

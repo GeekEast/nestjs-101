@@ -8,7 +8,9 @@ const expected = {
   main: '0'.repeat(40),
   release: {
     api: { revision: 'a'.repeat(40), digest: 'sha256:' + '1'.repeat(64) },
-    web: { revision: 'b'.repeat(40), digest: 'sha256:' + '2'.repeat(64) },
+    patient: { revision: 'b'.repeat(40), digest: 'sha256:' + '2'.repeat(64) },
+    clinician: { revision: 'c'.repeat(40), digest: 'sha256:' + '3'.repeat(64) },
+    support: { revision: 'd'.repeat(40), digest: 'sha256:' + '4'.repeat(64) },
   },
 };
 function fixture() {
@@ -65,7 +67,9 @@ test('Catalog identifies independently promoted charts and every process sharing
       deployments: ['api', 'relay', 'worker'],
       migration: 'migrate',
     },
-    web: { application: 'careflow-web', deployments: ['web'], migration: undefined },
+    patient: { application: 'careflow-patient', deployments: ['patient'] },
+    clinician: { application: 'careflow-clinician', deployments: ['clinician'] },
+    support: { application: 'careflow-support', deployments: ['support'] },
   });
   const { objects, applications } = fixture();
   const data = summarize(releases, objects, applications, expected);
@@ -81,7 +85,7 @@ test('Release fails closed on revision drift, stale pods, incomplete rollouts an
     ({ applications: a }) => (a[0].status.health.status = 'Progressing'),
     ({ objects: o }) => (o[0].status.observedGeneration = 1),
     ({ objects: o }) =>
-      (o[1].status.containerStatuses[0].imageID = expected.release.web.digest),
+      (o[1].status.containerStatuses[0].imageID = expected.release.patient.digest),
     ({ objects: o }) => (o.find((v) => v.kind === 'Job').status.succeeded = 0),
     ({ objects: o }) => o.pop(),
   ]) {
@@ -98,11 +102,12 @@ test('GitHub release records are read at one immutable main snapshot', async () 
     const path = args.at(-1);
     if (path.endsWith('commits/main')) return JSON.stringify({ sha: expected.main });
     seen.push(path);
-    const record = expected.release[path.includes('web-release') ? 'web' : 'api'];
+    const record =
+      expected.release[path.match(/\/(patient|clinician|support)-release/)?.[1] ?? 'api'];
     return JSON.stringify({ content: Buffer.from(JSON.stringify(record)).toString('base64') });
   });
   assert.deepEqual(result, expected);
-  assert.equal(seen.length, 2);
+  assert.equal(seen.length, 4);
   assert.ok(seen.every((path) => path.endsWith('?ref=' + expected.main)));
   await assert.rejects(pins(async () => JSON.stringify({ sha: 'main' })));
 });
@@ -113,7 +118,8 @@ test('Offline catalog and wrong contexts never touch a cluster', async () => {
     called = true;
     throw Error();
   };
-  await report('catalog', undefined, call);
+  const catalog = await report('catalog', undefined, call);
+  assert.deepEqual(Object.keys(catalog.releases), ['api', 'patient', 'clinician', 'support']);
   await assert.rejects(report('status', undefined, call, 'production'));
   await assert.rejects(
     report(

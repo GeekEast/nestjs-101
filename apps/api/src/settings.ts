@@ -23,6 +23,15 @@ export function settings(
   const jwtSecret = value('JWT_SECRET', secure);
   if (secure && jwtSecret.length < 32) throw new Error('JWT_SECRET too short');
   const database = value('DATABASE_URL');
+  const durable = env.CAREFLOW_NOTIFICATIONS === 'dev';
+  if (
+    durable &&
+    (lab !== 'cloud' ||
+      env.PREVIEW_ROLE ||
+      env.PREVIEW_HOST ||
+      !new URL(database).hostname.endsWith('.ap-southeast-2.rds.amazonaws.com'))
+  )
+    throw new Error('Persistent workflows require the private Dev database');
   // Existing private Dev secrets use the old name. It no longer enables simulation.
   const billingMode =
     lab === 'cloud' && env.BILLING_MODE === 'dual-sandbox'
@@ -120,12 +129,19 @@ export function settings(
       ? env.SCRIBE_MODEL_DIR
       : undefined;
   return {
+    oidc: oidcSettings(env, lab),
     lab,
     port,
     secure,
     care,
     timeline,
     database,
+    durable,
+    notifications:
+      durable ||
+      (care &&
+        env.CAREFLOW_NOTIFICATIONS === 'local' &&
+        ['127.0.0.1', 'localhost'].includes(new URL(database).hostname)),
     video: media,
     speechPeers,
     providers:
@@ -152,3 +168,52 @@ export function settings(
   };
 }
 export type Settings = ReturnType<typeof settings>;
+// The configured, validated Patient origin is the only source of the tailnet suffix.
+export function portalOrigin(origin: string, portal: string) {
+  if (portal === 'patient') return origin;
+  if (portal !== 'clinician' && portal !== 'support') throw Error('Invalid login portal');
+  return origin.replace('https://careflow-dev-web.', 'https://careflow-dev-' + portal + '.');
+}
+
+export function oidcSettings(env: NodeJS.ProcessEnv, lab: Lab) {
+  const issuer = env.CAREFLOW_OIDC_ISSUER;
+  const client = env.CAREFLOW_OIDC_CLIENT_ID,
+    secret = env.CAREFLOW_OIDC_CLIENT_SECRET;
+  const origin = env.CAREFLOW_OIDC_ORIGIN;
+  const signup = env.CAREFLOW_OIDC_PATIENT_SIGNUP;
+  const google = env.CAREFLOW_OIDC_GOOGLE;
+  if ([signup, google].some((v) => v !== undefined && v !== 'true' && v !== 'false'))
+    throw Error('Invalid OIDC option');
+  if ([issuer, client, secret, origin, signup, google].every((v) => v === undefined)) return;
+  if (
+    !issuer ||
+    !client ||
+    !secret ||
+    !origin ||
+    env.PREVIEW_ROLE ||
+    env.PREVIEW_HOST ||
+    !['care', 'cloud'].includes(lab)
+  )
+    throw Error('Invalid OIDC configuration');
+  const local = lab === 'care';
+  const loopback = (v: string) => /^http:\/\/127\.0\.0\.1:[1-9]\d{0,4}$/.test(v);
+  if (
+    !(local && loopback(issuer.slice(0, -1)) && issuer.endsWith('/')) &&
+    !/^https:\/\/[a-z0-9-]+(?:\.[a-z0-9-]+)?\.auth0\.com\/$/.test(issuer)
+  )
+    throw Error('Invalid OIDC issuer');
+  if (
+    local
+      ? !loopback(origin)
+      : !/^https:\/\/careflow-dev-web\.[a-z0-9-]+\.ts\.net$/.test(origin)
+  )
+    throw Error('Invalid OIDC origin');
+  return {
+    issuer,
+    client,
+    secret,
+    origin,
+    signup: signup === 'true',
+    google: google === 'true',
+  };
+}

@@ -39,7 +39,7 @@
 .consultation-room .room-heading {
   margin-top: 18px;
 }
-.consultation-room .cf-title {
+.consultation-room .room-heading .cf-title {
   font-size: clamp(2rem, 5vw, 3.25rem);
   line-height: 1.12;
   letter-spacing: -0.035em;

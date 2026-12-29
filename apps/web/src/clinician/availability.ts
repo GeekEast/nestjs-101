@@ -1,6 +1,6 @@
 import { createApiClient, type components } from '@careflow/api-client';
-import type { Clinic } from '../patient/identity';
-import { SessionChanged } from '../patient/schedule';
+import type { Clinic } from '../portal-core/identity';
+import { SessionChanged } from '../booking';
 
 export type Entry = components['schemas']['ScheduleEntry'];
 export type Edit = components['schemas']['RangeInput'] | { id: string };

@@ -4,6 +4,8 @@ Use these defaults in new work. The [baseline review](baseline.md) separates cur
 
 | Concern | Team default | Evidence |
 |---|---|---|
+| Temporal-first | Start with Temporal for durable orchestration, signals, timers and recovery. Use replay-safe workflows, idempotent Activities, independent transactional handoffs and version checks. Keep simple reads and atomic domain decisions in their owning module. | [ADR 0050](../decisions/0050-temporal-notifications.md) |
+| Self-hosted-first | Prefer an operable self-hosted component. Identify its owner, isolation, storage, upgrades and recovery. Document the capability gap, data boundary, cost and exit path before adding a hosted provider. | [Notification lab](../runbooks/notifications.md) |
 | English only | Write identifiers, comments, tests, fixtures, UI and API messages, documentation, commit messages and pull requests in English. Keep agent prompt keywords in English. | `pnpm language:check` and PR review. Mathematical symbols and typographic punctuation are allowed. |
 | TypeScript | Strict TypeScript. Narrow untrusted input. Give exported package contracts explicit shapes. Keep dependency versions in the pnpm catalog where shared. | Project references, ESLint and Prettier |
 | Documentation | Link to the configuration that owns each version. Use [package.json](../../package.json) for pnpm and Node.js, [compose.yaml](../../compose.yaml) for service images and the [lockfile](../../pnpm-lock.yaml) for resolved dependencies. Generate any inline list of current pins from those files. Keep version details that explain compatibility, known issues or historical decisions. | `pnpm context:check` checks the root README for exact pnpm and Node.js versions and image digests |
@@ -19,10 +21,18 @@ Use these defaults in new work. The [baseline review](baseline.md) separates cur
 | Architecture as code | Keep one descriptor per shipping workspace. Declare runtime roles on their owning components, validate dependency directions and keep live data out of Git. | [Directory and live checks](../runbooks/developer.md) and `pnpm context:check` |
 | UI | Use [@careflow/ui](../../packages/ui/src/index.ts), semantic tokens and accessible names on Web. Keep scheduling logic in the application. Cover new controls with stories and verify keyboard, narrow screens and error states. | [Design system](design-system.md), `pnpm storybook:build` and `pnpm test:ui` |
 | API contracts | Generate the Cloud OpenAPI file and client types from the same Nest graph. Review compatibility before changing the provider or consumer. | [Contract workflow](api-design.md#cloud-contract-workflow), `pnpm api:check` and `pnpm api:diff` |
-| Dev delivery | Review compatibility in the feature PR. Require `verify` and Cloud preflight (`offline`). Auto-merge only the validated single-record Dev promotion for the published chart revision and digest. Keep cluster credentials out of CI. Require approval for live Terraform changes. | [ADR 0011](../decisions/0011-dev-delivery.md) and [operator guide](../runbooks/dev-delivery.md) |
+| Dev delivery | Review compatibility in the feature PR. Require `verify`, Cloud preflight (`offline`) and `bazel-gate`. Auto-merge only the validated single-record Dev promotion for the published chart revision and digest. Keep cluster credentials out of CI. Require approval for live Terraform changes. | [ADR 0011](../decisions/0011-dev-delivery.md) and [operator guide](../runbooks/dev-delivery.md) |
 | Changes | Prefer focused Conventional Commits such as `feat(scheduling): enforce slot ownership`. Link changed rule IDs and decisions in review. | [PR template](../../.github/pull_request_template.md) |
 
 Start with [architecture principles](architecture-principles.md), [API design](api-design.md), [database rules](database.md), [testing](testing.md) and [observability](observability.md) as relevant. Run `pnpm check` before the full Docker suite.
+
+## Application use cases
+
+- Follow [ADR 0058](../decisions/0058-application-use-cases.md). Group messages and handlers by business capability. Keep separate application files when a controller would otherwise own SQL or policy. A small feature may colocate its handlers. Register them only in the labs that load their dependencies.
+- Controllers validate transport, apply guards, derive actor and clinic, map preconditions and format responses. Use a named command for a business mutation. Share it across portals. Keep locks, idempotency, audit, invoice and outbox atomicity in their existing transaction owner.
+- Use a query handler for aggregated, scoped or replayed reads. A focused service can answer a simple lookup directly. Return a view and enforce access on every path. Audit reads when required. Never replay a command to refresh a view.
+- Pass explicit inputs across the boundary. Keep request objects, cookies and raw tokens in transport adapters. Preserve the clinic policy at request scope. Do not depend on a background handler retaining request context.
+- Verify each path with its real Nest module. Include a negative permission or conflict case and check the wire contract. Use the [architecture tests](../../scripts/context/application.test.mjs) for shared entry points.
 
 ## Working across agents
 
@@ -41,17 +51,27 @@ Start with [architecture principles](architecture-principles.md), [API design](a
 
 ## Build and release boundaries
 
+- Give Patient, Clinician and Support their own composition roots. Share typed REST transport, session controls and design tokens. Extract genuinely shared features instead of importing a sibling workspace. Match Bazel inputs, Preview fingerprints, Dev selection and gateway asset prefixes. Run the [standalone checks](../runbooks/portal-apps.md) and retain the aggregate Web fallback until its retirement is approved. See [ADR 0060](../decisions/0060-portal-applications.md).
+
 - Keep the [Dev Argo CD dashboard](../decisions/0046-private-argocd-dashboard.md) read-only. Bootstrap its identity and ingress separately under operator control. Keep release changes in Git and never grant a workload project deployment rights in the controller namespace.
 
 - Declare direct dependencies in each manifest. Keep internal dependencies, TypeScript project references and the [allowed graph](../../scripts/workspaces.mjs) aligned. Import only package entry points. Introduce a shared UI or configuration package only for real consumers.
 - Define explicit source inputs, pinned toolchains, frozen dependencies and separate output directories. Keep local credentials, environment files and host build output out of container contexts. Run compilation offline after fetching dependencies. Keep build targets independent of publishing credentials. These boundaries do not establish full reproducibility.
-- Build both release layers with Bazel and package them with BuildKit. pnpm owns the lockfile and the integration and browser harnesses. Update image input allowlists and publication paths together. Require `bazel-gate`, including the focused promotion check. A cache hit is not deployment evidence. See [ADR 0049](../decisions/0049-bazel-release.md) and the [Bazel guide](bazel.md).
+- Build release layers with Bazel and package them with BuildKit. pnpm owns the lockfile and the integration and browser harnesses. Update image input allowlists and publication paths together. Require `bazel-gate`, including the focused promotion check. A cache hit is not deployment evidence. See [ADR 0049](../decisions/0049-bazel-release.md) and the [Bazel guide](bazel.md).
 - Build once per reviewed revision. Use separate digest and chart pins for Web and the backend. Shared inputs may rebuild both. Promote and revert them independently. Keep backend process roles on one digest. See [ADR 0015](../decisions/0015-web-delivery.md).
 - Use relative `/api/` URLs. No deployment hostnames or secrets in client builds. Keep UI state local by default. Use Zustand for shared client state when needed, TanStack Query for server state and the router for URL state. Do not introduce Redux.
 - Keep HTML and API responses out of caches. Only publish reviewed fingerprinted JS and CSS from the release image. Verify immutable keys before switching HTML, retain old assets for rollback and exercise both delivery modes. Keep Dev and review sites on the tailnet.
-- Link to [canonical browser routes](../runbooks/web-delivery.md#browser-routes-and-saved-links) at `/patient` and `/clinician`. Keep replaced links working. Limit cross-host redirects to the paired private Dev origins. Test route boundaries in Vite, Nginx and the shared preview gateway so browser routes cannot shadow API operations.
+- Link to [canonical browser routes](../runbooks/web-delivery.md#browser-routes-and-saved-links) at `/patient`, `/clinician` and `/support`. Keep replaced links working. Limit cross-host redirects to the paired private Dev origins. Test route boundaries in Vite, Nginx and the shared preview gateway so browser routes cannot shadow API operations.
 
-- [Portal sessions](../decisions/0023-portal-sessions.md) use the matching browser client, cookie and notification channel. Test both roles together in one profile and prove that signing out of one leaves the other live. Dev fixes the portal by private host. Each PR uses a single origin and two paths. Keep Support reserved until its permissions are designed.
+- [Portal sessions](../decisions/0023-portal-sessions.md) use the matching browser client, cookie and notification channel. Test portal sessions together in one profile and prove that signing out of one leaves the others live. Dev fixes the portal by private host. Local and PR routes include [/support](../decisions/0054-support-portal.md) on the same origin. Keep Support reads operational and clinic-scoped. Use existing care commands, version checks and audit for delegated changes.
+
+### Portal navigation
+
+Follow [ADR 0056](../decisions/0056-portal-navigation.md). Use React Router links or navigation inside a portal. Keep ordinary document links at the public directory boundary. ESLint checks portal anchors, hard redirects and manual history writes. Explain any external redirect exception at its call site.
+
+Put shareable destinations in the URL, editing state in the owning component and reusable server reads in the current session's query client. Include every request argument in the query key and pass the cancellation signal to the API client. Invalidate affected reads after successful writes. Keep commands, authorization and booking or payment checks authoritative on the server. Never persist session data or drafts in browser storage.
+
+Exercise slow navigation at desktop and mobile widths, back and forward, direct entry and session changes. See [the browser checks](../runbooks/web-delivery.md#returning-to-a-portal).
 
 ## Video consultations
 
@@ -81,9 +101,18 @@ Keep [transcript corrections](../decisions/0047-transcript-review.md) in the act
 
 ## Product feature acceptance
 
+Use the [product roadmap](../product/roadmap.md) to agree on scope. When a milestone changes, [review its evidence and decision status](context.md#product-roadmap-and-decisions). Keep user acceptance separate from implementation status.
+
 1. Exercise the user journey locally with synthetic data. Cover a happy path and a failure or isolation boundary. Open a draft PR and review CI, including the disposable kind check.
 2. For trusted owner branches, follow the [private preview runbook](../runbooks/private-previews.md). Smoke-test the current head over Tailscale. For visible changes, capture a [PR demo](../runbooks/pr-demos.md) against that revision or report the blocker. Obtain explicit user acceptance on that revision before merging. Repeat after a push. Keep untrusted changes in kind and arrange a supervised local review instead.
 3. Complete code review and required checks before merging. Follow automatic Dev promotion for each affected component. Verify the released revision with `pnpm dev:release`, run `pnpm dev:doctor --env dev` and repeat the feature smoke test through the Dev entry point.
 4. Record sanitized evidence and ask the user to confirm the Dev journey before marking the feature done. On failure, hold acceptance and fix forward or revert the affected release through a PR. Keep credentials, private hostnames and personal data out of GitHub.
 
 Documentation and platform changes should describe their own verification and rollback. Mark inapplicable product gates with a reason.
+
+## Reliable HTTP commands
+
+- Use the [problem contract](../decisions/0055-request-reliability.md) for API failures. Branch on code and status, never localized detail. Correlate reports by request ID. Keep server exceptions, provider data and arbitrary request values out of responses.
+- Give each user intent a fresh key on supported commands. Reuse a key only with the identical payload and preconditions. Keep the effect and receipt in one transaction. A replay describes the original result. Read current state separately.
+- Check the reviewed scheduling tag under the visit lock. Keep legacy clients working during rollout. Refresh after a conflict and require a new decision. Never retry all writes in generic middleware.
+- Keep identity proof separate from membership. Use the [hosted login rehearsal](../runbooks/hosted-login.md) before enabling an issuer. Keep OIDC off in PR sandboxes. Never infer a role or link a clinic from an email address. Limit [self-service enrollment](../decisions/0057-patient-onboarding.md) to a fresh patient with a verified, one-use browser proof. Test competing submissions across API replicas. Enforce the [hosted patient provider](../decisions/0059-patient-provider.md) on the server, including pending enrollment and restored sessions. Keep shared staff connections available.

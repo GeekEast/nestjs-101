@@ -34,7 +34,11 @@ function RecordExample() {
           trigger={<Button variant="secondary">Patient record</Button>}
         >
           <div className="grid gap-4 py-4">
-            <Button variant="secondary" onClick={() => setExpanded((v) => !v)}>
+            <Button
+              className="cf-panel-toggle"
+              variant="secondary"
+              onClick={() => setExpanded((v) => !v)}
+            >
               {expanded ? 'Side panel' : 'Full record'}
             </Button>
             <h3 className="cf-heading">Latex</h3>
@@ -57,6 +61,90 @@ function RecordExample() {
     </Page>
   );
 }
+export const HostedPatientSetup: Story = {
+  render: () => (
+    <Page title="Patient sign-in">
+      <Card>
+        <h2 className="cf-heading">Sign in</h2>
+        <SelectField label="Clinic">
+          <option>North clinic</option>
+          <option>South clinic</option>
+        </SelectField>
+        <Button>Continue with Google</Button>
+      </Card>
+      <Card>
+        <h2 className="cf-heading">Create your patient profile</h2>
+        <p>
+          You’re joining <strong>North clinic</strong>. Your care team will see this name.
+        </p>
+        <TextField
+          label="Display name"
+          hint="Use a fictional name for this training clinic."
+          required
+        />
+        <Button>Create patient profile</Button>
+        <Button variant="secondary">Back to sign in</Button>
+      </Card>
+      <Card>
+        <Alert tone="warning">This setup is no longer valid. Sign in again to continue.</Alert>
+        <Button variant="secondary">Back to sign in</Button>
+      </Card>
+    </Page>
+  ),
+};
+
+export const PatientBooking: Story = {
+  render: () => (
+    <Page title="Book a visit">
+      <Card>
+        <h2 className="cf-heading">By clinician</h2>
+        <TextField label="Search by clinician name" type="search" />
+        <strong>Seen before</strong>
+        <Button variant="secondary">Dr Mia Chen · Next available Wed, 9 Jun at 2 pm</Button>
+      </Card>
+      <Card>
+        <h2 className="cf-heading">Your visit</h2>
+        <p>Dr Mia Chen · Video · 30 min</p>
+        <p>Wednesday, 9 June at 2 pm AEST · $80.00 AUD</p>
+        <Button>Review booking</Button>
+      </Card>
+      <Alert tone="warning">
+        Your selected time is no longer available. Choose another time.
+      </Alert>
+    </Page>
+  ),
+};
+export const Notifications: Story = {
+  render: () => (
+    <Page title="Notifications">
+      <Card>
+        <h2 className="cf-heading">Appointment confirmed</h2>
+        <p>Wednesday, 9 June 2027 at 2:30 pm</p>
+        <Badge>Unread</Badge> <Button variant="ghost">Mark as read</Button>
+      </Card>
+      <Card>
+        <h2 className="cf-heading">No notifications yet</h2>
+        <p>Your next booking confirmation will appear here.</p>
+      </Card>
+      <Dialog
+        trigger={<Button variant="secondary">Delivery settings</Button>}
+        title="Delivery settings"
+        description="Booking updates always appear here."
+      >
+        <label>
+          <input type="checkbox" defaultChecked /> Appointment reminders
+        </label>
+        <label>
+          <input type="checkbox" /> Email copies
+        </label>
+        <p>Copies stay in this demo. No email is sent.</p>
+      </Dialog>
+      <Alert tone="warning">
+        Settings changed in another tab. Review the latest settings and try again.
+      </Alert>
+    </Page>
+  ),
+};
 export const MedicalRecord: Story = { render: () => <RecordExample /> };
 
 export const NoteTemplates: Story = {
@@ -522,6 +610,15 @@ export const Fields: Story = {
         </ChoiceGroup>
       </Card>
     </Page>
+  ),
+};
+
+export const PortalOpening: Story = {
+  render: () => (
+    <main style={{ width: 'min(92%, 28rem)', margin: '12vh auto', display: 'grid', gap: 24 }}>
+      <Brand />
+      <Skeleton label="Checking your session" />
+    </main>
   ),
 };
 
@@ -998,3 +1095,17 @@ function VideoStates() {
     </Card>
   );
 }
+export const HostedLogin: Story = {
+  render: () => (
+    <Page title="Sign in">
+      <Card>
+        <SelectField label="Clinic" defaultValue="north">
+          <option value="north">North clinic</option>
+          <option value="south">South clinic</option>
+        </SelectField>
+        <Button>Continue with Auth0</Button>
+        <Alert tone="danger">Unable to start sign-in. Try again.</Alert>
+      </Card>
+    </Page>
+  ),
+};

@@ -1,4 +1,7 @@
-import { ForbiddenException, Injectable } from '@nestjs/common';
+import { reserve } from './receipts';
+import { tag } from '../appointments/conditions';
+import { SETTINGS, Settings } from '../settings';
+import { ForbiddenException, Injectable, Inject } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { DataSource, EntityManager } from 'typeorm';
 import { readCatalogue, termsFor } from '../catalogue';
@@ -20,7 +23,10 @@ export async function visit(tx: EntityManager, actor: Actor, id: string, lock = 
 
 @Injectable()
 export class SqlAppointments implements Appointments {
-  constructor(private readonly db: DataSource) {}
+  constructor(
+    private readonly db: DataSource,
+    @Inject(SETTINGS) private readonly settings: Settings,
+  ) {}
   async stream(actor: Actor, id: string) {
     await visit(this.db.manager, actor, id);
     const rows: { payload: Fact }[] = await this.db.query(
@@ -58,6 +64,8 @@ export class SqlAppointments implements Appointments {
   commit(actor: Actor, change: Change) {
     return traced('appointment.commit', () =>
       this.db.transaction(async (tx) => {
+        const receipt = await reserve(tx, actor, change);
+        if (receipt?.reply) return receipt.reply;
         const { clinic } = actor;
         const previous =
           change.kind === 'booked' ? undefined : await visit(tx, actor, change.id, true);
@@ -70,13 +78,23 @@ export class SqlAppointments implements Appointments {
           if (!called) throw new RuleViolation('transition');
         }
         if (actor.role === 'patient' && actor.id !== patientId) throw new ForbiddenException();
+        if (change.match && previous && tag(previous) !== change.match)
+          throw new RuleViolation('precondition');
         // Compare under the visit lock, after checking access and before reading the new slot.
         if (
-          change.kind === 'rescheduled' &&
-          change.expectedVersion !== undefined &&
-          previous!.version !== change.expectedVersion
-        )
-          throw new RuleViolation('stale');
+          (change.kind === 'rescheduled' || change.kind === 'cancelled') &&
+          change.expectedVersion !== undefined
+        ) {
+          if (previous!.version !== change.expectedVersion) throw new RuleViolation('stale');
+          // Arrivals share this lock but do not increment the appointment version.
+          if (actor.role === 'receptionist' || actor.role === 'admin') {
+            const [arrived] = await tx.query(
+              'SELECT 1 FROM appointments WHERE clinic=$1 AND id=$2 AND arrival_id IS NOT NULL',
+              [clinic, change.id],
+            );
+            if (arrived) throw new RuleViolation('transition');
+          }
+        }
         if (
           change.kind === 'booked' &&
           !(await tx.existsBy(Member, { clinic, id: patientId, role: 'patient' }))
@@ -182,7 +200,12 @@ export class SqlAppointments implements Appointments {
           event.eventId,
           traceParent(),
         ]);
-        await audit(tx, actor, event.kind, id);
+        if (this.settings.notifications)
+          await tx.query('INSERT INTO notification_outbox(event_id) VALUES ($1)', [
+            event.eventId,
+          ]);
+        await audit(tx, actor, event.kind, id, 'reason' in change ? change.reason : undefined);
+        await receipt?.save?.(next);
         return next;
       }),
     );

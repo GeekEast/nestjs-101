@@ -4,7 +4,8 @@ import { ApiExcludeController } from '@nestjs/swagger';
 import { DataSource } from 'typeorm';
 import { Current, Needs, Public, Roles } from '../access/access';
 import { Actor, RuleViolation } from '../appointments/domain';
-import { Appointments } from '../appointments/port';
+import { CommandBus, CommandHandler, ICommandHandler } from '@nestjs/cqrs';
+import { BookAppointment } from '../appointments/handlers';
 import { MoveInput } from '../dto';
 
 export class DrainState {
@@ -38,16 +39,35 @@ export class Health {
   }
 }
 
+export class JoinWaitingList {
+  constructor(readonly actor: Actor) {}
+}
+export class MatchWaitingTicket {
+  constructor(
+    readonly actor: Actor,
+    readonly slotId: string,
+  ) {}
+}
 @Controller('waiting-room')
 export class CloudWaiting {
-  constructor(
-    private readonly db: DataSource,
-    private readonly appointments: Appointments,
-  ) {}
+  constructor(private readonly commands: CommandBus) {}
 
   @Post('join')
   @Roles('patient')
   async join(@Current() actor: Actor) {
+    return this.commands.execute(new JoinWaitingList(actor));
+  }
+
+  @Post('match')
+  @Needs('consult')
+  async match(@Current() actor: Actor, @Body() input: MoveInput) {
+    return this.commands.execute(new MatchWaitingTicket(actor, input.slotId));
+  }
+}
+@CommandHandler(JoinWaitingList)
+export class JoinWaitingListHandler implements ICommandHandler<JoinWaitingList> {
+  constructor(private readonly db: DataSource) {}
+  async execute({ actor }: JoinWaitingList) {
     const [ticket] = await this.db.query(
       `INSERT INTO waiting_tickets(clinic,patient_id,id) VALUES ($1,$2,$3)
        ON CONFLICT(clinic,patient_id) DO UPDATE SET patient_id=EXCLUDED.patient_id
@@ -56,20 +76,21 @@ export class CloudWaiting {
     );
     return ticket;
   }
-
-  @Post('match')
-  @Needs('consult')
-  async match(@Current() actor: Actor, @Body() input: MoveInput) {
+}
+@CommandHandler(MatchWaitingTicket)
+export class MatchWaitingTicketHandler implements ICommandHandler<MatchWaitingTicket> {
+  constructor(
+    private readonly db: DataSource,
+    private readonly commands: CommandBus,
+  ) {}
+  async execute({ actor, slotId }: MatchWaitingTicket) {
     const [ticket] = await this.db.query(
       'SELECT id,patient_id FROM waiting_tickets WHERE clinic=$1 ORDER BY seq LIMIT 1',
       [actor.clinic],
     );
     if (!ticket) throw new RuleViolation('missing');
-    return this.appointments.commit(actor, {
-      kind: 'booked',
-      slotId: input.slotId,
-      patientId: ticket.patient_id,
-      ticketId: ticket.id,
-    });
+    return this.commands.execute(
+      new BookAppointment(actor, { slotId, patientId: ticket.patient_id, ticketId: ticket.id }),
+    );
   }
 }

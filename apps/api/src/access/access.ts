@@ -16,7 +16,7 @@ import { JwtService } from '@nestjs/jwt';
 import { createHash, randomUUID, scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import { Request } from 'express';
-import { DataSource } from 'typeorm';
+import { DataSource, type EntityManager } from 'typeorm';
 import { Member } from '../db/schema';
 import { sampleClinicians, seedSampleSchedule } from '../db/sample-schedule';
 import type { Clinic } from '@careflow/contracts';
@@ -32,6 +32,7 @@ export type SessionRequest = Request & {
 };
 
 type Context = SessionRequest & { actor: Actor; selected: Clinic };
+export const LocalRegistration = () => SetMetadata('localRegistration', true);
 export const Public = () => SetMetadata('public', true);
 export const Roles = (...roles: Role[]) => SetMetadata('roles', roles);
 export const Needs = (claim: Claim) => SetMetadata('claim', claim);
@@ -54,7 +55,17 @@ export function portalRole(req: Request) {
   if (portal === undefined) return undefined;
   if (portal === 'patient') return 'patient';
   if (portal === 'clinician') return 'practitioner';
+  if (portal === 'support') return 'support';
   throw new BadRequestException('Unknown portal');
+}
+
+export const SupportOnly = () => SetMetadata('supportOnly', true);
+export const SessionInfo = () => SetMetadata('sessionInfo', true);
+export function portalAllows(portal: ReturnType<typeof portalRole>, role: Role) {
+  return (
+    !portal ||
+    (portal === 'support' ? role === 'receptionist' || role === 'admin' : role === portal)
+  );
 }
 
 export function sessionName(req: Request, config: Settings) {
@@ -62,7 +73,7 @@ export function sessionName(req: Request, config: Settings) {
   if (!role) return 'sid';
   return (
     (config.lab === 'cloud' ? '__Host-careflow-' : 'sid-') +
-    (role === 'patient' ? 'patient' : 'clinician')
+    (role === 'practitioner' ? 'clinician' : role)
   );
 }
 
@@ -77,6 +88,12 @@ export function sid(req: Request, config: Settings) {
 }
 
 export const digest = (id: string) => createHash('sha256').update(id).digest('hex');
+
+// This dedicated Auth0 tenant uses unlinked, provider-prefixed subjects.
+const googlePrefix = 'google-oauth2|';
+export function googlePatientSubject(subject: string) {
+  return subject.startsWith(googlePrefix) && subject.length > googlePrefix.length;
+}
 
 const claims: Record<Role, Claim[]> = {
   patient: ['schedule'],
@@ -128,6 +145,7 @@ export class Identity implements OnApplicationBootstrap {
   }
 
   async login(clinic: Clinic, handle: string, password: string): Promise<Actor> {
+    if (this.config.oidc) throw new UnauthorizedException();
     const member = await this.db
       .getRepository(Member)
       .createQueryBuilder('m')
@@ -163,26 +181,48 @@ export class Identity implements OnApplicationBootstrap {
   token(actor: Actor) {
     return this.jwt.sign(actor, { expiresIn: '15m' });
   }
-  async session(actor: Actor) {
+  async session(
+    actor: Pick<Actor, 'clinic' | 'id' | 'role'>,
+    previous?: string,
+    subject?: string,
+    manager: EntityManager = this.db.manager,
+  ) {
+    // Also covers a setup proof issued before Google-only mode was enabled.
+    if (
+      actor.role === 'patient' &&
+      this.config.oidc?.google &&
+      !googlePatientSubject(subject ?? '')
+    )
+      throw new ForbiddenException();
     const id = randomUUID();
-    await this.db.query('DELETE FROM sessions WHERE expires_at <= now()');
-    await this.db.query(
-      "INSERT INTO sessions(digest,clinic,member_id,expires_at) VALUES ($1,$2,$3,now()+interval '15 minutes')",
-      [digest(id), actor.clinic, actor.id],
-    );
+    await manager.transaction(async (tx) => {
+      await tx.query('DELETE FROM sessions WHERE expires_at <= now()');
+      if (previous)
+        await tx.query(
+          `DELETE FROM sessions s USING members m
+      WHERE s.digest=$1 AND m.clinic=s.clinic AND m.id=s.member_id
+      AND (m.role=$2 OR (m.role IN ('admin','receptionist') AND $2 IN ('admin','receptionist')))`,
+          [previous, actor.role],
+        );
+      await tx.query(
+        "INSERT INTO sessions(digest,clinic,member_id,expires_at,issuer,subject) VALUES ($1,$2,$3,now()+interval '15 minutes',$4,$5)",
+        [digest(id), actor.clinic, actor.id, this.config.oidc?.issuer ?? null, subject ?? null],
+      );
+    });
     return id;
   }
   async logout(req: Request) {
     const id = sid(req, this.config);
     if (id)
       await this.db.query(
-        'DELETE FROM sessions s USING members m WHERE s.digest=$1 AND m.id=s.member_id AND m.clinic=s.clinic AND ($2::text IS NULL OR m.role=$2)',
+        "DELETE FROM sessions s USING members m WHERE s.digest=$1 AND m.id=s.member_id AND m.clinic=s.clinic AND ($2::text IS NULL OR m.role=$2 OR ($2='support' AND m.role IN ('admin','receptionist')))",
         [digest(id), portalRole(req) ?? null],
       );
   }
   async authenticate(req: SessionRequest): Promise<Actor> {
     const auth = req.header('authorization');
     if (auth) {
+      if (this.config.oidc) throw new UnauthorizedException();
       if (!auth.startsWith('Bearer ')) throw new UnauthorizedException();
       try {
         return this.jwt.verify<Actor>(auth.slice(7), { algorithms: ['HS256'] });
@@ -195,8 +235,15 @@ export class Identity implements OnApplicationBootstrap {
     const [member]: SessionRequest['currentSession'][] = await this.db.query(
       `SELECT m.clinic,m.id,m.role,m.name,m.handle,s.expires_at AS "expiresAt" FROM sessions s
        JOIN members m ON m.id=s.member_id AND m.clinic=s.clinic
-       WHERE s.digest=$1 AND s.expires_at>now()`,
-      [digest(id)],
+       WHERE s.digest=$1 AND s.expires_at>now() AND s.issuer IS NOT DISTINCT FROM $2::text
+         AND ($3::text IS NULL OR m.role <> 'patient' OR s.subject LIKE $3)
+         AND (s.issuer IS NULL OR EXISTS(SELECT 1 FROM oidc_members o WHERE o.clinic=s.clinic
+          AND o.member_id=s.member_id AND o.issuer=s.issuer AND o.subject=s.subject))`,
+      [
+        digest(id),
+        this.config.oidc?.issuer ?? null,
+        this.config.oidc?.google ? googlePrefix + '_%' : null,
+      ],
     );
     if (!member) throw new UnauthorizedException();
     if (member.role === 'practitioner')
@@ -218,7 +265,9 @@ export class AccessGuard implements CanActivate {
   async canActivate(ctx: ExecutionContext) {
     const req = this.request;
     const route = ctx.getHandler();
+    const supportOnly = this.reflector.get<boolean>('supportOnly', ctx.getClass());
     if (!this.config.secure) {
+      if (supportOnly) throw new ForbiddenException();
       req.selected = 'sandbox';
       req.actor = {
         id: '00000000-0000-4000-8000-000000000000',
@@ -232,6 +281,17 @@ export class AccessGuard implements CanActivate {
     if (clinic !== 'north' && (clinic !== 'south' || this.config.lab === 'secure'))
       throw new BadRequestException('Unknown clinic');
     req.selected = clinic;
+    if (this.config.oidc) {
+      if (this.reflector.get('sessionInfo', route)) {
+        const res = ctx.switchToHttp().getResponse();
+        res.set('X-CareFlow-Sign-In', 'oidc');
+        if (portalRole(req) === 'patient') {
+          if (this.config.oidc.google) res.set('X-CareFlow-Google', 'enabled');
+          if (this.config.oidc.signup) res.set('X-CareFlow-Signup', 'patient');
+        }
+      }
+      if (this.reflector.get('localRegistration', route)) throw new ForbiddenException();
+    }
     if (this.reflector.get('public', route)) return true;
     const actor = (req.actor = await this.identity.authenticate(req));
     const required = portalRole(req);
@@ -239,7 +299,10 @@ export class AccessGuard implements CanActivate {
     const claim = this.reflector.get<Claim>('claim', route);
     if (
       actor.clinic !== clinic ||
-      (required && actor.role !== required) ||
+      !portalAllows(required, actor.role) ||
+      (supportOnly && required !== 'support') ||
+      (required === 'support' &&
+        (!req.currentSession || (!supportOnly && !this.reflector.get('sessionInfo', route)))) ||
       (roles && !roles.includes(actor.role)) ||
       (claim && !actor.claims.includes(claim))
     )

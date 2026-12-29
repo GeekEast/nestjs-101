@@ -13,11 +13,14 @@ Connect your enrolled device. Use the discovered HTTPS names with their full DNS
 | Web | `careflow-dev-web` | `/` |
 | Patient | `careflow-dev-web` | `/patient` |
 | Clinician | `careflow-dev-clinician` | `/clinician` |
+| Support | `careflow-dev-support` | `/support` |
 | Swagger | `careflow-dev-api` | `/docs` |
 | OpenAPI | `careflow-dev-api` | `/docs-json` |
 | API readiness | `careflow-dev-api` | `/health/ready` |
 | Grafana | `careflow-dev-grafana` | `/d/careflow` |
 | Argo CD | `careflow-dev-argocd` | `/applications` |
+| Temporal | `careflow-dev-temporal` | `/namespaces/default/workflows` |
+| Mailpit | `careflow-dev-mailpit` | `/` |
 
 ## Local
 

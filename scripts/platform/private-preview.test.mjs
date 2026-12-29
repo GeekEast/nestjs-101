@@ -49,21 +49,31 @@ test('only the current owner PR with an explicit opt-in on the source repository
 });
 test('only a rehearsal that succeeded in the triggering run attempt allows publishing', () => {
   const cloud = parse(readFileSync('.github/workflows/cloud.yml', 'utf8'));
-  const name = cloud.jobs.offline.steps.find((s) => s.id === 'preview').name;
+  const name = cloud.jobs.cluster.steps.find((s) => s.id === 'preview').name;
   const attempt = (conclusion, job = 'success') => ({
     jobs: [
       {
-        name: 'offline',
+        name: 'cluster',
         conclusion: job,
         steps: [
           { name: 'Select the checks this change needs', conclusion: 'success' },
           { name, conclusion },
         ],
       },
+      { name: 'offline', conclusion: 'success' },
+      { name: 'terraform', conclusion: 'success' },
     ],
   });
   const rehearsed = (input) => run('rehearsed', input);
   assert.equal(rehearsed(attempt('success')), 'rehearsed');
+  for (const name of ['offline', 'cluster', 'terraform']) {
+    const { jobs } = attempt('success');
+    const selected = jobs.find((j) => j.name === name);
+    assert.equal(rehearsed({ jobs: jobs.filter((j) => j !== selected) }), '');
+    assert.equal(rehearsed({ jobs: [...jobs, selected] }), '');
+    selected.conclusion = 'failure';
+    assert.equal(rehearsed({ jobs }), '');
+  }
   // A documentation change passes the required job without the rehearsal.
   assert.equal(rehearsed(attempt('skipped')), '');
   assert.equal(rehearsed(attempt('failure', 'failure')), '');
@@ -81,7 +91,7 @@ test('only a rehearsal that succeeded in the triggering run attempt allows publi
   // An API error or a missing step list is not evidence.
   for (const input of [
     { message: 'Not Found' },
-    { jobs: [{ name: 'offline', conclusion: 'success' }] },
+    { jobs: [{ name: 'cluster', conclusion: 'success' }] },
   ])
     assert.throws(() =>
       execFileSync(process.execPath, ['scripts/platform/rehearsed.mjs'], {
@@ -160,6 +170,8 @@ test('no workflow or script builds an image from a Git address', () => {
   assert.equal(step.env.GIT_LFS_SKIP_SMUDGE, '1');
   assert.deepEqual(step.run.match(/docker build .*/g), [
     'docker build --platform linux/amd64 -t review:app .',
+    'docker build --platform linux/amd64 --build-arg "PORTAL=$target" -f "$dir/apps/web/Dockerfile" -t "review:$target" "$dir"',
+    'docker build --platform linux/amd64 -t review:app .',
     'docker build --platform linux/amd64 -f apps/web/Dockerfile -t review:web .',
   ]);
 });
@@ -202,6 +214,11 @@ test(
         );
         return git(origin, 'rev-parse', 'HEAD');
       };
+      for (const role of ['patient', 'clinician', 'support', 'room']) {
+        const source = join(origin, 'apps', 'web', 'src', role);
+        mkdirSync(source, { recursive: true });
+        writeFileSync(join(source, 'main.tsx'), role);
+      }
       const head = commit('head');
       commit('later');
       const bin = join(work, 'bin');
@@ -229,6 +246,7 @@ test(
               REVISION: revision,
               BUILD_IMAGES: choice,
               RUNNER_TEMP: work,
+              TMPDIR: work,
               GIT_CONFIG_COUNT: '1',
               GIT_CONFIG_KEY_0: 'url.file://' + origin + '.insteadOf',
               GIT_CONFIG_VALUE_0: 'https://github.com/GeekEast/nestjs-101.git',
@@ -258,6 +276,23 @@ test(
         assert.equal(calls[1], 'save -o ' + work + '/review.tar review:' + image + suffix);
         rmSync(join(work, 'calls'));
       }
+      start(head, 'split', 'split:patient,support');
+      const calls = readFileSync(join(work, 'calls'), 'utf8').trim().split('\n');
+      assert.equal(calls.length, 3);
+      for (const [index, role] of ['patient', 'support'].entries()) {
+        const image = calls[index].split(' | ')[0];
+        assert.ok(image.includes('PORTAL=' + role));
+        const dir = image.split(' ').at(-1);
+        const actual = readdirSync(join(dir, 'apps/web/src')).sort();
+        assert.deepEqual(actual, role === 'patient' ? ['patient', 'room'] : ['support']);
+        assert.equal(readFileSync(join(dir, 'marker'), 'utf8'), 'head');
+      }
+      assert.equal(
+        calls[2],
+        'save -o ' + work + '/review.tar review:patient review:support' + suffix,
+      );
+      rmSync(join(work, 'calls'));
+      assert.throws(() => start(head, 'invalid', 'split:patient,other'));
       assert.throws(() => start(head, 'unknown', ''));
       assert.throws(() => start('0'.repeat(40), 'missing'));
       assert.ok(!existsSync(join(work, 'calls')));
