@@ -23,7 +23,16 @@ import {
 } from '@nestjs/swagger';
 import { IsString, Length } from 'class-validator';
 import { Request, Response } from 'express';
-import { Public, Identity, Site, portalRole, sessionName, type SessionRequest } from './access';
+import {
+  Public,
+  Identity,
+  Site,
+  portalAllows,
+  SessionInfo,
+  portalRole,
+  sessionName,
+  type SessionRequest,
+} from './access';
 import type { Clinic } from '@careflow/contracts';
 
 class IdentityView {
@@ -56,16 +65,18 @@ export class AuthController {
   private async login(req: Request, clinic: Clinic, body: Credentials) {
     const required = portalRole(req);
     const actor = await this.identity.login(clinic, body.handle, body.password);
-    if (required && actor.role !== required) throw new ForbiddenException();
+    if (!portalAllows(required, actor.role)) throw new ForbiddenException();
     return actor;
   }
   @Post('token')
   @Public()
   async token(@Req() req: Request, @Site() clinic: Clinic, @Body() body: Credentials) {
+    if (portalRole(req) === 'support') throw new ForbiddenException();
     const actor = await this.login(req, clinic, body);
     return { token: this.identity.token(actor), actor };
   }
   @Get('session')
+  @SessionInfo()
   @ApiCookieAuth('cookie')
   @ApiOkResponse({ type: SessionView })
   @ApiUnauthorizedResponse({ description: 'An active browser session is required.' })

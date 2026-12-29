@@ -185,3 +185,7 @@ flowchart LR
 ```
 
 The API runs the worker with its existing identity. Booking eligibility and settlement remain SQL decisions. A [separate activation](runbooks/durable-workflows.md) selects the persistent server and replaces the legacy API interval. Local and Preview continue to use their isolated services.
+
+## Support workspace
+
+The [Support controller](../apps/api/src/support/controller.ts) requires a dedicated portal session. Its day book, queue and patient detail read the current clinic directly from PostgreSQL. [Delegated changes](decisions/0054-support-portal.md) run through the existing writers. A concurrent arrival can leave the appointment version unchanged, so a staff move or cancellation checks both version and arrival under the visit lock. A failed response requires a fresh read. A missing delivery receipt never proves an email was unsent.

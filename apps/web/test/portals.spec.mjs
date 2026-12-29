@@ -15,7 +15,19 @@ test('patient and clinician bookmarks open independent same-profile sessions', a
     const doctor = portal === 'clinician';
     const key = 'sid-' + portal + '=';
     if (pathname === '/api/care-catalogue') return route.fulfill({ status: 404, json: {} });
-    if (pathname === '/api/clinician/availability') return route.fulfill({ json: [] });
+    if (
+      [
+        '/api/clinician/availability',
+        '/api/consultation-room',
+        '/api/visits',
+        '/api/note-templates',
+        '/api/note-templates/library',
+        '/api/note-templates/default',
+      ].includes(pathname)
+    ) {
+      expect(doctor).toBe(true);
+      return route.fulfill({ json: pathname.endsWith('/default') ? { templateId: null } : [] });
+    }
     if (['/api/appointments', '/api/practitioners', '/api/slots'].includes(pathname)) {
       expect(doctor).toBe(false);
       return route.fulfill({ json: [] });
@@ -57,7 +69,7 @@ test('patient and clinician bookmarks open independent same-profile sessions', a
     await tab.getByLabel('Password', { exact: true }).fill('synthetic-only');
     await tab.getByRole('button', { name: 'Sign in', exact: true }).click();
     await expect(
-      tab.getByRole('button', { name: tab === page ? /patient account/ : 'Sign out' }),
+      tab.getByRole('button', { name: tab === page ? /patient account/ : /clinician account/ }),
     ).toBeVisible();
   }
   await page.reload();
@@ -67,6 +79,32 @@ test('patient and clinician bookmarks open independent same-profile sessions', a
   await expect(page.getByLabel('Patient username')).toBeVisible();
   await staff.reload();
   await expect(staff.getByRole('button', { name: 'Add availability' })).toBeVisible();
+  await staff.setViewportSize({ width: 430, height: 840 });
+  const nav = staff.getByRole('navigation', { name: 'Clinician portal' });
+  await expect(nav.getByRole('link')).toHaveCount(4);
+  for (const [title, view] of [
+    ['Waiting room', 'waiting'],
+    ['Visit history', 'history'],
+    ['Note templates', 'templates'],
+    ['My schedule', ''],
+  ]) {
+    const link = nav.getByRole('link', { name: title });
+    await link.click();
+    await expect(staff).toHaveURL(
+      baseURL + '/clinician?clinic=north' + (view ? '&view=' + view : ''),
+    );
+    await expect(staff.getByRole('heading', { name: title, level: 1 })).toBeVisible();
+    await expect(link).toHaveAttribute('aria-current', 'page');
+    const dock = await nav.boundingBox();
+    expect(dock.y + dock.height).toBeCloseTo(840, 0);
+    expect((await link.locator('svg').boundingBox()).y - dock.y).toBeGreaterThanOrEqual(8);
+  }
+  const account = staff.getByRole('button', { name: /clinician account/ });
+  await expect(account.locator('.profile-mark')).toHaveText('MC');
+  await account.click();
+  await expect(staff.getByRole('dialog', { name: 'Clinician account' })).toContainText(
+    'Dr Mia Chen',
+  );
   await staff.getByRole('button', { name: 'Sign out' }).click();
   await expect(staff.getByLabel('Clinician username')).toBeVisible();
 });

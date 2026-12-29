@@ -86,7 +86,7 @@ data:
       # One PR origin. Forward only the cookie selected by the browser client.
       map "$http_x_careflow_portal:$http_cookie" $preview_session {
         default "";
-        {{- range $portal := list "patient" "clinician" }}
+        {{- range $portal := list "patient" "clinician" "support" }}
         "~^{{ $portal }}:(?:.*;[ ]*)?__Host-careflow-{{ $portal }}=(?<{{ $portal }}_sid>{{ $uuid }})(?:;|$)" "__Host-careflow-{{ $portal }}=${{ $portal }}_sid";
         {{- end }}
       }
@@ -107,7 +107,7 @@ data:
       }
       map "$http_x_careflow_portal:$request_method:$session_endpoint:$upstream_status:$upstream_http_set_cookie" $issued_cookie {
         default "";
-        {{- range $portal := list "patient" "clinician" }}
+        {{- range $portal := list "patient" "clinician" "support" }}
         "~^{{ $portal }}:POST:1:201:__Host-careflow-{{ $portal }}=(?<issued_{{ $portal }}>{{ $uuid }});" "__Host-careflow-{{ $portal }}=$issued_{{ $portal }}; Path=/; Max-Age=900; Secure; HttpOnly; SameSite=Strict";
         "~^{{ $portal }}:DELETE:1:204:" "__Host-careflow-{{ $portal }}=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Strict";
         {{- end }}
@@ -132,7 +132,7 @@ data:
         proxy_set_header Cookie $forward_cookie;
         # Keep relative Web redirects on the external HTTPS port.
         absolute_redirect off;
-        location ~ ^/($|app$|app/|(patient|clinician)/?$|portraits/|assets/|index[.]html$) {
+        location ~ ^/($|app$|app/|(patient|clinician|support)/?$|portraits/|assets/|index[.]html$) {
           proxy_pass http://$service-web.careflow-previews.svc.cluster.local:8080;
         }
         location ~ ^/rtc(/v1|/validate)?$ {

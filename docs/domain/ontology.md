@@ -58,3 +58,7 @@ erDiagram
 Separate practitioner memberships become useful for shared identities across clinics. A consultation needs an independent ID if one appointment can produce multiple encounters. A real prescription needs its own authorization and audit lifecycle. Partial payments require a ledger. These are design questions for future labs, absent from the current schema.
 
 The [event catalogue](event-catalog.md) is the executable lifecycle reference. The [invariants](business-rules.md) capture restrictions that cardinality alone cannot express.
+
+## Clinic operations
+
+[Support](../decisions/0054-support-portal.md) acts on an existing clinic membership and appointment. A billing review belongs to one invoice. The staff actor and a controlled reason are kept in audit. A check-in belongs to the visit and grants no authority to make a consent decision.

@@ -22,7 +22,6 @@ import {
 import { clinics, type Session } from '../patient/identity';
 import { SessionChanged } from '../patient/schedule';
 import { week, change, type Edit, type Entry } from './availability';
-import { RoomLink } from '../room/room';
 import {
   boundaries,
   dateLabel,
@@ -435,7 +434,6 @@ export function ClinicianSchedule({
             <Clock3 size={16} aria-hidden /> Sydney time · 30-minute visits
           </p>
         </div>
-        <RoomLink />
         <Button
           ref={add}
           disabled={!entries || saving || !!draft || from < current}

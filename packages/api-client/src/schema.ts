@@ -896,6 +896,214 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/support/activity': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['SupportController_activity'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/support/book': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['SupportController_book'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/support/day': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['SupportController_day'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/support/invoices': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['SupportController_billing'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/support/invoices/{id}/refund': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['SupportController_refund'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/support/invoices/{id}/resolve': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['SupportController_resolve'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/support/invoices/{id}/review': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['SupportController_requestReview'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/support/messages/{id}/retry': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['SupportController_retry'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/support/patients/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['SupportController_patient'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/support/patients/search': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['SupportController_patients'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/support/visits/{id}/cancel': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['SupportController_cancel'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/support/visits/{id}/check-in': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['SupportController_arrive'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/support/visits/{id}/move': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['SupportController_move'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/visits': {
     parameters: {
       query?: never;
@@ -1049,6 +1257,96 @@ export interface components {
     Decision: {
       /** @enum {string} */
       decision: 'approved' | 'declined';
+    };
+    DeskAction: {
+      action: string;
+      /** Format: date-time */
+      at: string;
+      patient: components['schemas']['DeskMember'];
+      reason?: string | null;
+      staff: string;
+    };
+    DeskBooking: {
+      optionId: string;
+      patientId: string;
+      quote: string;
+      slotId: string;
+    };
+    DeskCancel: {
+      expectedVersion: number;
+      /** @enum {string} */
+      reason: 'Patient request' | 'Clinic change' | 'Booking correction';
+    };
+    DeskInvoice: {
+      cents: number;
+      review?: string | null;
+      /** Format: date-time */
+      reviewedAt?: string | null;
+      /** @enum {string} */
+      status: 'pending' | 'paid' | 'refunded';
+      stripe: boolean;
+    };
+    DeskMember: {
+      handle: string;
+      id: string;
+      name: string;
+    };
+    DeskMessage: {
+      /** Format: date-time */
+      createdAt: string;
+      /** @enum {string} */
+      email: 'pending' | 'sending' | 'captured' | 'uncertain' | 'off' | 'skipped';
+      id: string;
+      kind: string;
+    };
+    DeskMove: {
+      expectedVersion: number;
+      /** @enum {string} */
+      reason: 'Patient request' | 'Clinic change' | 'Booking correction';
+      slotId: string;
+    };
+    DeskOpening: {
+      doctorId: string;
+      id: string;
+      optionIds: string[];
+      /** Format: date-time */
+      startsAt: string;
+    };
+    DeskPatient: {
+      patient: components['schemas']['DeskMember'];
+      visits: components['schemas']['DeskVisit'][];
+    };
+    DeskRefund: {
+      /** @enum {string} */
+      reason: 'Duplicate charge' | 'Billing error' | 'Service not provided';
+    };
+    DeskReview: {
+      /** @enum {string} */
+      reason: 'Payment status unclear' | 'Refund requested' | 'Billing error';
+    };
+    DeskSchedule: {
+      catalogue: components['schemas']['CareCatalogue'];
+      doctors: components['schemas']['DeskMember'][];
+      openings: components['schemas']['DeskOpening'][];
+      visits: components['schemas']['DeskVisit'][];
+    };
+    DeskVersion: {
+      expectedVersion: number;
+    };
+    DeskVisit: {
+      arrived: boolean;
+      called: boolean;
+      doctor: components['schemas']['DeskMember'];
+      id: string;
+      invoice?: components['schemas']['DeskInvoice'] | null;
+      messages: components['schemas']['DeskMessage'][];
+      patient: components['schemas']['DeskMember'];
+      /** Format: date-time */
+      startsAt: string;
+      /** @enum {string} */
+      status: 'scheduled' | 'cancelled' | 'in_progress' | 'completed';
+      terms?: components['schemas']['TermsView'] | null;
+      version: number;
     };
     DoctorInput: {
       /** @example dr_lee */
@@ -1255,6 +1553,9 @@ export interface components {
     PatientPayment: {
       /** @enum {string} */
       channel: 'card';
+    };
+    PatientSearch: {
+      text: string;
     };
     Payment: {
       /** @enum {string} */
@@ -1626,7 +1927,7 @@ export interface operations {
       };
       header?: {
         /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
-        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-careflow-portal'?: 'patient' | 'clinician' | 'support';
         'x-clinic'?: 'north' | 'south';
       };
       path?: never;
@@ -1649,7 +1950,7 @@ export interface operations {
       query?: never;
       header?: {
         /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
-        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-careflow-portal'?: 'patient' | 'clinician' | 'support';
         'x-clinic'?: 'north' | 'south';
       };
       path?: never;
@@ -1683,7 +1984,7 @@ export interface operations {
       query?: never;
       header?: {
         /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
-        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-careflow-portal'?: 'patient' | 'clinician' | 'support';
         'x-clinic'?: 'north' | 'south';
       };
       path: {
@@ -1708,7 +2009,7 @@ export interface operations {
       query?: never;
       header?: {
         /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
-        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-careflow-portal'?: 'patient' | 'clinician' | 'support';
         'x-clinic'?: 'north' | 'south';
       };
       path: {
@@ -1737,7 +2038,7 @@ export interface operations {
       query?: never;
       header?: {
         /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
-        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-careflow-portal'?: 'patient' | 'clinician' | 'support';
         'x-clinic'?: 'north' | 'south';
       };
       path: {
@@ -1762,7 +2063,7 @@ export interface operations {
       query?: never;
       header?: {
         /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
-        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-careflow-portal'?: 'patient' | 'clinician' | 'support';
         'x-clinic'?: 'north' | 'south';
       };
       path: {
@@ -1787,7 +2088,7 @@ export interface operations {
       query?: never;
       header?: {
         /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
-        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-careflow-portal'?: 'patient' | 'clinician' | 'support';
         'x-clinic'?: 'north' | 'south';
       };
       path: {
@@ -1819,7 +2120,7 @@ export interface operations {
       };
       header?: {
         /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
-        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-careflow-portal'?: 'patient' | 'clinician' | 'support';
         'x-clinic'?: 'north' | 'south';
       };
       path: {
@@ -1842,7 +2143,7 @@ export interface operations {
       query?: never;
       header?: {
         /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
-        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-careflow-portal'?: 'patient' | 'clinician' | 'support';
         'x-clinic'?: 'north' | 'south';
       };
       path: {
@@ -1869,7 +2170,7 @@ export interface operations {
       query?: never;
       header?: {
         /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
-        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-careflow-portal'?: 'patient' | 'clinician' | 'support';
         'x-clinic'?: 'north' | 'south';
       };
       path: {
@@ -1892,7 +2193,7 @@ export interface operations {
       query?: never;
       header?: {
         /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
-        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-careflow-portal'?: 'patient' | 'clinician' | 'support';
         'x-clinic'?: 'north' | 'south';
       };
       path: {
@@ -1917,7 +2218,7 @@ export interface operations {
       query?: never;
       header?: {
         /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
-        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-careflow-portal'?: 'patient' | 'clinician' | 'support';
         'x-clinic'?: 'north' | 'south';
       };
       path: {
@@ -1946,7 +2247,7 @@ export interface operations {
       query?: never;
       header?: {
         /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
-        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-careflow-portal'?: 'patient' | 'clinician' | 'support';
         'x-clinic'?: 'north' | 'south';
       };
       path: {
@@ -1975,7 +2276,7 @@ export interface operations {
       query?: never;
       header?: {
         /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
-        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-careflow-portal'?: 'patient' | 'clinician' | 'support';
         'x-clinic'?: 'north' | 'south';
       };
       path: {
@@ -2011,7 +2312,7 @@ export interface operations {
       query?: never;
       header?: {
         /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
-        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-careflow-portal'?: 'patient' | 'clinician' | 'support';
         'x-clinic'?: 'north' | 'south';
       };
       path: {
@@ -2040,7 +2341,7 @@ export interface operations {
       query?: never;
       header?: {
         /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
-        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-careflow-portal'?: 'patient' | 'clinician' | 'support';
         'x-clinic'?: 'north' | 'south';
       };
       path: {
@@ -2065,7 +2366,7 @@ export interface operations {
       query?: never;
       header?: {
         /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
-        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-careflow-portal'?: 'patient' | 'clinician' | 'support';
         'x-clinic'?: 'north' | 'south';
       };
       path: {
@@ -2094,7 +2395,7 @@ export interface operations {
       query?: never;
       header?: {
         /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
-        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-careflow-portal'?: 'patient' | 'clinician' | 'support';
         'x-clinic'?: 'north' | 'south';
       };
       path: {
@@ -2130,7 +2431,7 @@ export interface operations {
       query?: never;
       header?: {
         /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
-        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-careflow-portal'?: 'patient' | 'clinician' | 'support';
         'x-clinic'?: 'north' | 'south';
       };
       path: {
@@ -2167,7 +2468,7 @@ export interface operations {
       };
       header?: {
         /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
-        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-careflow-portal'?: 'patient' | 'clinician' | 'support';
         'x-clinic'?: 'north' | 'south';
       };
       path: {
@@ -2190,7 +2491,7 @@ export interface operations {
       query?: never;
       header?: {
         /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
-        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-careflow-portal'?: 'patient' | 'clinician' | 'support';
         'x-clinic'?: 'north' | 'south';
       };
       path: {
@@ -2217,7 +2518,7 @@ export interface operations {
       query?: never;
       header?: {
         /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
-        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-careflow-portal'?: 'patient' | 'clinician' | 'support';
         'x-clinic'?: 'north' | 'south';
       };
       path: {
@@ -2246,7 +2547,7 @@ export interface operations {
       query?: never;
       header?: {
         /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
-        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-careflow-portal'?: 'patient' | 'clinician' | 'support';
         'x-clinic'?: 'north' | 'south';
       };
       path: {
@@ -2276,7 +2577,7 @@ export interface operations {
       };
       header?: {
         /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
-        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-careflow-portal'?: 'patient' | 'clinician' | 'support';
         'x-clinic'?: 'north' | 'south';
       };
       path?: never;
@@ -2297,7 +2598,7 @@ export interface operations {
       query?: never;
       header?: {
         /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
-        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-careflow-portal'?: 'patient' | 'clinician' | 'support';
         'x-clinic'?: 'north' | 'south';
       };
       path?: never;
@@ -2327,7 +2628,7 @@ export interface operations {
       query?: never;
       header?: {
         /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
-        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-careflow-portal'?: 'patient' | 'clinician' | 'support';
         'x-clinic'?: 'north' | 'south';
       };
       path?: never;
@@ -2354,7 +2655,7 @@ export interface operations {
       query?: never;
       header?: {
         /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
-        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-careflow-portal'?: 'patient' | 'clinician' | 'support';
         'x-clinic'?: 'north' | 'south';
       };
       path?: never;
@@ -2375,7 +2676,7 @@ export interface operations {
       query?: never;
       header?: {
         /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
-        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-careflow-portal'?: 'patient' | 'clinician' | 'support';
         'x-clinic'?: 'north' | 'south';
       };
       path?: never;
@@ -2400,7 +2701,7 @@ export interface operations {
       query?: never;
       header?: {
         /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
-        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-careflow-portal'?: 'patient' | 'clinician' | 'support';
         'x-clinic'?: 'north' | 'south';
       };
       path?: never;
@@ -2426,7 +2727,7 @@ export interface operations {
       };
       header?: {
         /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
-        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-careflow-portal'?: 'patient' | 'clinician' | 'support';
         'x-clinic'?: 'north' | 'south';
       };
       path?: never;
@@ -2449,7 +2750,7 @@ export interface operations {
       query?: never;
       header?: {
         /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
-        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-careflow-portal'?: 'patient' | 'clinician' | 'support';
         'x-clinic'?: 'north' | 'south';
       };
       path?: never;
@@ -2483,7 +2784,7 @@ export interface operations {
       query?: never;
       header?: {
         /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
-        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-careflow-portal'?: 'patient' | 'clinician' | 'support';
         'x-clinic'?: 'north' | 'south';
       };
       path: {
@@ -2513,7 +2814,7 @@ export interface operations {
       query?: never;
       header?: {
         /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
-        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-careflow-portal'?: 'patient' | 'clinician' | 'support';
         'x-clinic'?: 'north' | 'south';
       };
       path?: never;
@@ -2539,7 +2840,7 @@ export interface operations {
       };
       header?: {
         /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
-        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-careflow-portal'?: 'patient' | 'clinician' | 'support';
         'x-clinic'?: 'north' | 'south';
       };
       path?: never;
@@ -2562,7 +2863,7 @@ export interface operations {
       query?: never;
       header?: {
         /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
-        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-careflow-portal'?: 'patient' | 'clinician' | 'support';
         'x-clinic'?: 'north' | 'south';
       };
       path: {
@@ -2585,7 +2886,7 @@ export interface operations {
       query?: never;
       header?: {
         /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
-        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-careflow-portal'?: 'patient' | 'clinician' | 'support';
         'x-clinic'?: 'north' | 'south';
       };
       path: {
@@ -2610,7 +2911,7 @@ export interface operations {
       query?: never;
       header?: {
         /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
-        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-careflow-portal'?: 'patient' | 'clinician' | 'support';
         'x-clinic'?: 'north' | 'south';
       };
       path: {
@@ -2637,7 +2938,7 @@ export interface operations {
       query?: never;
       header?: {
         /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
-        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-careflow-portal'?: 'patient' | 'clinician' | 'support';
         'x-clinic'?: 'north' | 'south';
       };
       path: {
@@ -2662,7 +2963,7 @@ export interface operations {
       query?: never;
       header?: {
         /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
-        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-careflow-portal'?: 'patient' | 'clinician' | 'support';
         'x-clinic'?: 'north' | 'south';
       };
       path: {
@@ -2685,7 +2986,7 @@ export interface operations {
       query?: never;
       header?: {
         /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
-        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-careflow-portal'?: 'patient' | 'clinician' | 'support';
         'x-clinic'?: 'north' | 'south';
       };
       path: {
@@ -2713,7 +3014,7 @@ export interface operations {
       query?: never;
       header?: {
         /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
-        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-careflow-portal'?: 'patient' | 'clinician' | 'support';
         'x-clinic'?: 'north' | 'south';
       };
       path?: never;
@@ -2736,7 +3037,7 @@ export interface operations {
       };
       header?: {
         /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
-        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-careflow-portal'?: 'patient' | 'clinician' | 'support';
         'x-clinic'?: 'north' | 'south';
       };
       path?: never;
@@ -2759,7 +3060,7 @@ export interface operations {
       query?: never;
       header?: {
         /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
-        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-careflow-portal'?: 'patient' | 'clinician' | 'support';
         'x-clinic'?: 'north' | 'south';
       };
       path?: never;
@@ -2784,7 +3085,7 @@ export interface operations {
       query?: never;
       header?: {
         /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
-        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-careflow-portal'?: 'patient' | 'clinician' | 'support';
         'x-clinic'?: 'north' | 'south';
       };
       path?: never;
@@ -2809,7 +3110,7 @@ export interface operations {
       query?: never;
       header?: {
         /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
-        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-careflow-portal'?: 'patient' | 'clinician' | 'support';
         'x-clinic'?: 'north' | 'south';
       };
       path?: never;
@@ -2834,7 +3135,7 @@ export interface operations {
       query?: never;
       header?: {
         /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
-        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-careflow-portal'?: 'patient' | 'clinician' | 'support';
         'x-clinic'?: 'north' | 'south';
       };
       path?: never;
@@ -2866,7 +3167,7 @@ export interface operations {
       };
       header?: {
         /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
-        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-careflow-portal'?: 'patient' | 'clinician' | 'support';
         'x-clinic'?: 'north' | 'south';
       };
       path?: never;
@@ -2889,7 +3190,7 @@ export interface operations {
       query?: never;
       header?: {
         /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
-        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-careflow-portal'?: 'patient' | 'clinician' | 'support';
         'x-clinic'?: 'north' | 'south';
       };
       path?: never;
@@ -2912,7 +3213,7 @@ export interface operations {
       query?: never;
       header?: {
         /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
-        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-careflow-portal'?: 'patient' | 'clinician' | 'support';
         'x-clinic'?: 'north' | 'south';
       };
       path?: never;
@@ -2939,7 +3240,7 @@ export interface operations {
       query?: never;
       header?: {
         /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
-        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-careflow-portal'?: 'patient' | 'clinician' | 'support';
         'x-clinic'?: 'north' | 'south';
       };
       path: {
@@ -2968,7 +3269,7 @@ export interface operations {
       query?: never;
       header?: {
         /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
-        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-careflow-portal'?: 'patient' | 'clinician' | 'support';
         'x-clinic'?: 'north' | 'south';
       };
       path: {
@@ -2992,7 +3293,7 @@ export interface operations {
       query?: never;
       header?: {
         /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
-        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-careflow-portal'?: 'patient' | 'clinician' | 'support';
         'x-clinic'?: 'north' | 'south';
       };
       path?: never;
@@ -3015,7 +3316,7 @@ export interface operations {
       query?: never;
       header?: {
         /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
-        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-careflow-portal'?: 'patient' | 'clinician' | 'support';
         'x-clinic'?: 'north' | 'south';
       };
       path?: never;
@@ -3041,7 +3342,7 @@ export interface operations {
       query?: never;
       header?: {
         /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
-        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-careflow-portal'?: 'patient' | 'clinician' | 'support';
         'x-clinic'?: 'north' | 'south';
       };
       path?: never;
@@ -3064,7 +3365,7 @@ export interface operations {
       query?: never;
       header?: {
         /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
-        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-careflow-portal'?: 'patient' | 'clinician' | 'support';
         'x-clinic'?: 'north' | 'south';
       };
       path?: never;
@@ -3094,7 +3395,7 @@ export interface operations {
       };
       header?: {
         /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
-        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-careflow-portal'?: 'patient' | 'clinician' | 'support';
         'x-clinic'?: 'north' | 'south';
       };
       path?: never;
@@ -3117,7 +3418,7 @@ export interface operations {
       query?: never;
       header?: {
         /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
-        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-careflow-portal'?: 'patient' | 'clinician' | 'support';
         'x-clinic'?: 'north' | 'south';
       };
       path: {
@@ -3140,7 +3441,7 @@ export interface operations {
       query?: never;
       header?: {
         /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
-        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-careflow-portal'?: 'patient' | 'clinician' | 'support';
         'x-clinic'?: 'north' | 'south';
       };
       path?: never;
@@ -3167,7 +3468,7 @@ export interface operations {
       query?: never;
       header?: {
         /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
-        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-careflow-portal'?: 'patient' | 'clinician' | 'support';
         'x-clinic'?: 'north' | 'south';
       };
       path?: never;
@@ -3188,7 +3489,7 @@ export interface operations {
       query?: never;
       header?: {
         /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
-        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-careflow-portal'?: 'patient' | 'clinician' | 'support';
         'x-clinic'?: 'north' | 'south';
       };
       path?: never;
@@ -3222,7 +3523,7 @@ export interface operations {
       query?: never;
       header?: {
         /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
-        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-careflow-portal'?: 'patient' | 'clinician' | 'support';
         'x-clinic'?: 'north' | 'south';
       };
       path: {
@@ -3248,7 +3549,7 @@ export interface operations {
       };
       header?: {
         /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
-        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-careflow-portal'?: 'patient' | 'clinician' | 'support';
         'x-clinic'?: 'north' | 'south';
       };
       path?: never;
@@ -3275,7 +3576,7 @@ export interface operations {
       };
       header?: {
         /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
-        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-careflow-portal'?: 'patient' | 'clinician' | 'support';
         'x-clinic'?: 'north' | 'south';
       };
       path?: never;
@@ -3298,7 +3599,7 @@ export interface operations {
       query?: never;
       header?: {
         /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
-        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-careflow-portal'?: 'patient' | 'clinician' | 'support';
         'x-clinic'?: 'north' | 'south';
       };
       path?: never;
@@ -3329,7 +3630,7 @@ export interface operations {
       };
       header?: {
         /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
-        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-careflow-portal'?: 'patient' | 'clinician' | 'support';
         'x-clinic'?: 'north' | 'south';
       };
       path?: never;
@@ -3352,7 +3653,7 @@ export interface operations {
       query?: never;
       header?: {
         /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
-        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-careflow-portal'?: 'patient' | 'clinician' | 'support';
         'x-clinic'?: 'north' | 'south';
       };
       path?: never;
@@ -3372,6 +3673,335 @@ export interface operations {
       };
     };
   };
+  SupportController_activity: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Support session only. */
+        'x-careflow-portal': 'support';
+        'x-clinic'?: 'north' | 'south';
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DeskAction'][];
+        };
+      };
+    };
+  };
+  SupportController_book: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Support session only. */
+        'x-careflow-portal': 'support';
+        'x-clinic'?: 'north' | 'south';
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['DeskBooking'];
+      };
+    };
+    responses: {
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  SupportController_day: {
+    parameters: {
+      query: {
+        date: string;
+      };
+      header: {
+        /** @description Support session only. */
+        'x-careflow-portal': 'support';
+        'x-clinic'?: 'north' | 'south';
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DeskSchedule'];
+        };
+      };
+    };
+  };
+  SupportController_billing: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Support session only. */
+        'x-careflow-portal': 'support';
+        'x-clinic'?: 'north' | 'south';
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DeskVisit'][];
+        };
+      };
+    };
+  };
+  SupportController_refund: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Support session only. */
+        'x-careflow-portal': 'support';
+        'x-clinic'?: 'north' | 'south';
+      };
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['DeskRefund'];
+      };
+    };
+    responses: {
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  SupportController_resolve: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Support session only. */
+        'x-careflow-portal': 'support';
+        'x-clinic'?: 'north' | 'south';
+      };
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  SupportController_requestReview: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Support session only. */
+        'x-careflow-portal': 'support';
+        'x-clinic'?: 'north' | 'south';
+      };
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['DeskReview'];
+      };
+    };
+    responses: {
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  SupportController_retry: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Support session only. */
+        'x-careflow-portal': 'support';
+        'x-clinic'?: 'north' | 'south';
+      };
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  SupportController_patient: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Support session only. */
+        'x-careflow-portal': 'support';
+        'x-clinic'?: 'north' | 'south';
+      };
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DeskPatient'];
+        };
+      };
+    };
+  };
+  SupportController_patients: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Support session only. */
+        'x-careflow-portal': 'support';
+        'x-clinic'?: 'north' | 'south';
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PatientSearch'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DeskMember'][];
+        };
+      };
+    };
+  };
+  SupportController_cancel: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Support session only. */
+        'x-careflow-portal': 'support';
+        'x-clinic'?: 'north' | 'south';
+      };
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['DeskCancel'];
+      };
+    };
+    responses: {
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  SupportController_arrive: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Support session only. */
+        'x-careflow-portal': 'support';
+        'x-clinic'?: 'north' | 'south';
+      };
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['DeskVersion'];
+      };
+    };
+    responses: {
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  SupportController_move: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Support session only. */
+        'x-careflow-portal': 'support';
+        'x-clinic'?: 'north' | 'south';
+      };
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['DeskMove'];
+      };
+    };
+    responses: {
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
   VisitHistoryController_list: {
     parameters: {
       query?: {
@@ -3380,7 +4010,7 @@ export interface operations {
       };
       header?: {
         /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
-        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-careflow-portal'?: 'patient' | 'clinician' | 'support';
         'x-clinic'?: 'north' | 'south';
       };
       path?: never;
@@ -3403,7 +4033,7 @@ export interface operations {
       query?: never;
       header?: {
         /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
-        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-careflow-portal'?: 'patient' | 'clinician' | 'support';
         'x-clinic'?: 'north' | 'south';
       };
       path?: never;
@@ -3424,7 +4054,7 @@ export interface operations {
       query?: never;
       header?: {
         /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
-        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-careflow-portal'?: 'patient' | 'clinician' | 'support';
         'x-clinic'?: 'north' | 'south';
       };
       path?: never;
@@ -3450,7 +4080,7 @@ export interface operations {
       header: {
         'stripe-signature': string;
         /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
-        'x-careflow-portal'?: 'patient' | 'clinician';
+        'x-careflow-portal'?: 'patient' | 'clinician' | 'support';
         'x-clinic'?: 'north' | 'south';
       };
       path?: never;

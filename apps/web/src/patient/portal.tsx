@@ -1,6 +1,14 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Badge, Brand, Button, Card, Skeleton } from '@careflow/ui';
-import { LogOut, ShieldCheck } from 'lucide-react';
+import { WorkspaceHeader, WorkspaceLink } from '../workspace-header';
+import {
+  CalendarDays,
+  UsersRound,
+  History,
+  NotebookText,
+  LogOut,
+  ShieldCheck,
+} from 'lucide-react';
 import { Hills } from '../design/art';
 import { PatientWorkspace } from './workspace';
 import { Notifications } from './notifications';
@@ -8,7 +16,6 @@ import { Billing } from './billing';
 import { Credentials } from './credentials';
 import {
   currentPortal,
-  clinics,
   clinicFromUrl,
   logout,
   restore,
@@ -23,7 +30,21 @@ import { VisitHistory } from '../visits/history';
 import { MedicalRecord } from '../record/record';
 import './portal.css';
 
-export function Portal({ clinician }: { clinician: boolean }) {
+const Support = lazy(() => import('../support/workspace'));
+const clinicianLinks = [
+  ['', 'My schedule', 'Schedule', CalendarDays],
+  ['waiting', 'Waiting room', 'Waiting', UsersRound],
+  ['history', 'Visit history', 'History', History],
+  ['templates', 'Note templates', 'Templates', NotebookText],
+] as const;
+
+export function Portal({
+  clinician,
+  support = false,
+}: {
+  clinician: boolean;
+  support?: boolean;
+}) {
   const [access, setAccess] = useState<Access>({ state: 'checking' });
   const [checking, setChecking] = useState(false);
   const [ending, setEnding] = useState(false);
@@ -115,54 +136,32 @@ export function Portal({ clinician }: { clinician: boolean }) {
   }
 
   const session = 'session' in access && !failed && !ending ? access.session : undefined;
-  const patient = !clinician && session?.role === 'patient' ? session : undefined;
+  const patient = !clinician && !support && session?.role === 'patient' ? session : undefined;
   const practitioner = clinician && session?.role === 'practitioner' ? session : undefined;
   // A different actor, role or clinic must never inherit in-memory drafts.
   const actor = session && JSON.stringify([session.clinic, session.role, session.id]);
   const account = useCallback(() => {
     void check('Your session has ended. Sign in again.');
   }, [check]);
-  const member = patient ?? practitioner;
+  if (support && session && access.state === 'support')
+    return (
+      <Suspense fallback={<Skeleton label="Opening support portal" />}>
+        <Support
+          key={actor}
+          member={session}
+          checking={checking}
+          recheck={account}
+          signOut={signOut}
+        />
+      </Suspense>
+    );
+
   const view = new URLSearchParams(location.search).get('view');
-  const header = (
-    <header>
-      <div className="row">
-        <Brand />
-        {member ? (
-          <>
-            <span className="member-clinic">{clinics[member.clinic]}</span>
-            {!checking && (
-              <div className="member-name">
-                <strong>{member.name}</strong>
-                <span>{member.handle}</span>
-              </div>
-            )}
-          </>
-        ) : (
-          <>
-            <span className="badge">
-              {clinician ? 'Clinician workspace' : 'Patient portal'}
-            </span>
-            <Badge>Training only</Badge>
-          </>
-        )}
-        {(patient || practitioner) && (
-          <Button
-            variant="ghost"
-            className="portal-exit"
-            aria-label="Sign out"
-            onClick={() => void signOut()}
-          >
-            <LogOut size={16} aria-hidden />
-            <span>Sign out</span>
-          </Button>
-        )}
-      </div>
-    </header>
-  );
   const footer = (
     <footer>
-      <span>{clinician ? 'Clinician workspace' : 'Patient portal'}</span>
+      <span>
+        {support ? 'Support portal' : clinician ? 'Clinician workspace' : 'Patient portal'}
+      </span>
       <span>Training only · Sydney time</span>
     </footer>
   );
@@ -195,40 +194,63 @@ export function Portal({ clinician }: { clinician: boolean }) {
       </PatientWorkspace>
     );
   }
-  if (member && Page) {
+  if (practitioner) {
+    const root = '/clinician?clinic=' + practitioner.clinic;
     return (
-      <div className="portal workspace">
-        {header}
-        <Page member={member} key={actor} checking={checking} recheck={account} />
+      <div className={Page ? 'portal workspace' : 'portal workspace staff'} key={actor}>
+        <WorkspaceHeader member={practitioner} checking={checking} signOut={signOut}>
+          <nav className="workspace-nav" aria-label="Clinician portal">
+            {clinicianLinks.map(([id, title, short, Icon]) => (
+              <WorkspaceLink
+                key={id}
+                href={id ? root + '&view=' + id : root}
+                current={Page ? view === id : id === ''}
+                title={title}
+                short={short}
+                icon={Icon}
+              />
+            ))}
+          </nav>
+        </WorkspaceHeader>
+        {Page ? (
+          <Page member={practitioner} checking={checking} recheck={account} />
+        ) : (
+          <ClinicianSchedule
+            practitioner={practitioner}
+            checking={checking}
+            recheck={account}
+          />
+        )}
         {footer}
       </div>
     );
   }
-  if (practitioner)
-    return (
-      <div className="portal workspace staff">
-        {header}
-        <ClinicianSchedule
-          practitioner={practitioner}
-          key={actor}
-          checking={checking}
-          recheck={account}
-        />
-        {footer}
-      </div>
-    );
   return (
     <div className="portal">
-      {header}
+      <header>
+        <div className="row">
+          <Brand />
+          <span className="badge">
+            {support ? 'Support portal' : clinician ? 'Clinician workspace' : 'Patient portal'}
+          </span>
+          <Badge>Training only</Badge>
+        </div>
+      </header>
       <main>
         <div className="welcome">
           <div className="cf-title">
-            {clinician ? 'Your schedule, in one place' : 'Your care, in one place'}
+            {support
+              ? 'Your front desk'
+              : clinician
+                ? 'Your schedule, in one place'
+                : 'Your care, in one place'}
           </div>
           <p>
-            {clinician
-              ? 'Sign in with your clinic-issued account to manage appointments and availability.'
-              : 'Use your clinic account to access the CareFlow patient portal.'}
+            {support
+              ? 'Manage arrivals, bookings and billing for your clinic.'
+              : clinician
+                ? 'Sign in with your clinic-issued account to manage appointments and availability.'
+                : 'Use your clinic account to access the CareFlow patient portal.'}
           </p>
           <Hills />
         </div>
@@ -244,7 +266,12 @@ export function Portal({ clinician }: { clinician: boolean }) {
               <Button onClick={() => void check()}>Try again</Button>
             </>
           ) : access.state === 'guest' ? (
-            <Credentials clinician={clinician} notice={access.notice} signedIn={signedIn} />
+            <Credentials
+              support={support}
+              clinician={clinician}
+              notice={access.notice}
+              signedIn={signedIn}
+            />
           ) : (
             <>
               {failed ? (
@@ -281,9 +308,11 @@ export function Portal({ clinician }: { clinician: boolean }) {
           )}
           <div className="privacy-note">
             <ShieldCheck aria-hidden size={18} />
-            {clinician
-              ? 'Training only. Use a test clinician account.'
-              : 'Use fictional details and a test password only.'}
+            {support
+              ? 'Training only. Use a clinic-issued support account.'
+              : clinician
+                ? 'Training only. Use a test clinician account.'
+                : 'Use fictional details and a test password only.'}
           </div>
         </Card>
       </main>

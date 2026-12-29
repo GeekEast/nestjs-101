@@ -76,6 +76,25 @@ test('[EVT-005] Temporal claims survive lost acknowledgements, independently of 
     .expect(201);
   assert.equal(await a.plan(key), null);
   assert.equal(await a.notify(key, 'booked'), null);
+  // Even an uncertain receipt from the previous booking must disappear from Support.
+  await db.query("UPDATE notifications SET email='uncertain' WHERE id=$1", [both[0]]);
+  const portal = { 'x-careflow-portal': 'support' };
+  const login = await http
+    .post('/auth/session')
+    .set(portal)
+    .send({ handle: 'desk', password: config.passwords.desk })
+    .expect(201);
+  const desk = { ...portal, Cookie: login.headers['set-cookie'][0].split(';')[0] as string };
+  await http
+    .post('/support/messages/' + both[0] + '/retry')
+    .set(desk)
+    .expect(404);
+  const details = await http
+    .get('/support/patients/' + p.id)
+    .set(desk)
+    .expect(200);
+  assert.deepEqual(details.body.visits[0].messages, []);
+  assert.equal(calls, 1);
   const moved = { ...key, version: 2 };
   await a.notify(moved, 'rescheduled');
   assert.equal((await feed()).items[0].email, 'off');

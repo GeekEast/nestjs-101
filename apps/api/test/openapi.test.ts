@@ -10,5 +10,19 @@ test('the compiled module graph exports the committed OpenAPI contract', () => {
     encoding: 'utf8',
   });
   const committed = readFileSync(join(__dirname, '../../openapi.json'), 'utf8');
-  assert.deepEqual(JSON.parse(exported), JSON.parse(committed));
+  const spec = JSON.parse(exported);
+  assert.deepEqual(spec, JSON.parse(committed));
+  for (const path of Object.keys(spec.paths).filter((p) => p.startsWith('/support/'))) {
+    for (const method of Object.keys(spec.paths[path])) {
+      const operation = spec.paths[path][method];
+      const selectors = operation.parameters.filter(
+        (p: { in: string; name: string }) =>
+          p.in === 'header' && p.name === 'x-careflow-portal',
+      );
+      assert.equal(selectors.length, 1, path);
+      assert.equal(selectors[0].required, true);
+      assert.deepEqual(selectors[0].schema.enum, ['support']);
+      assert.deepEqual(operation.security, [{ supportCookie: [] }]);
+    }
+  }
 });

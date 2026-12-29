@@ -18,7 +18,7 @@ Use these terms in discussions, DTOs and reviews. [The ontology](ontology.md) re
 | Member | One account in one clinic. A handle is unique within that clinic. | `Member` |
 | Actor | Request identity with member ID, clinic, role and grants. The sandbox supplies a synthetic administrator. | `Actor` |
 | Patient | Member receiving care. Their intake profile spans their appointments in this clinic. | `role = patient`, `profile` |
-| Portal | A browser workspace for a designated role. Patient and Clinician are active. Support is reserved for future operational workflows and grants no privileges. | [Portal boundaries](../decisions/0023-portal-sessions.md) |
+| Portal | A browser workspace scoped to a role or role group. [Support](../decisions/0054-support-portal.md) groups reception and manager sessions for clinic operations. | [Portal boundaries](../decisions/0023-portal-sessions.md) |
 | Practitioner | Member who publishes availability and conducts assigned consultations. | `role = practitioner`. Existing wire and column name `doctorId` identifies this member. |
 | Slot | One practitioner start on a UTC half-hour boundary. Withdrawal hides a future opening but preserves its ID and cancelled history. | `Slot`, SQL `slots.published` |
 | Booking terms | Server snapshot of the agreed service, mode, physical site when required, duration and AUD fee. Only hybrid bookings have terms. | `appointments.terms`, v2 booking fact |
