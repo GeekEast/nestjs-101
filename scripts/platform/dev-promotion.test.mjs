@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { parse } from 'yaml';
-import { validatePR, targets, matchingRun } from './dev-promotion.mjs';
+import { validatePR, targets, matchingRun, mergePromotion } from './dev-promotion.mjs';
 
 function sample(target) {
   const repo = 'owner/project';
@@ -20,6 +20,7 @@ function sample(target) {
   };
   const { file } = targets[target];
   const state = {
+    tree: 'f'.repeat(40),
     parent: base,
     blob: JSON.stringify({ revision, digest }, null, 2) + '\n',
     mode: '100644',
@@ -28,6 +29,9 @@ function sample(target) {
   };
   const read = (cmd, ...args) => {
     switch (cmd) {
+      case 'rev-parse':
+        assert.deepEqual(args, [head + '^{tree}']);
+        return state.tree;
       case 'merge-base':
         assert.deepEqual(args, ['--is-ancestor', revision, base]);
         return '';
@@ -44,16 +48,8 @@ function sample(target) {
         throw Error('Unexpected git call');
     }
   };
-  return {
-    pr,
-    state,
-    check: () =>
-      validatePR(
-        pr,
-        { target, repo, base, head, revision, digest, bot: 'careflow-test[bot]' },
-        read,
-      ),
-  };
+  const expected = { target, repo, base, head, revision, digest, bot: 'careflow-test[bot]' };
+  return { pr, state, read, expected, check: () => validatePR(pr, expected, read) };
 }
 
 test('Dev promotions can follow a peer release and only a peer release', () => {
@@ -125,6 +121,199 @@ test('successful dispatches, unrelated actors, forks and other revisions cannot 
   ];
   assert.equal(matchingRun(invalid, expected), undefined);
   assert.equal(matchingRun([...invalid, run], expected), run);
+});
+
+function publisher(target = 'support') {
+  const { pr, read, expected, state } = sample(target);
+  const sha = 'e'.repeat(40);
+  Object.assign(pr, { number: 227, merged: false, merge_commit_sha: sha });
+  const commit = {
+    sha,
+    parents: [{ sha: expected.base }, { sha: expected.head }],
+    tree: { sha: state.tree },
+  };
+  const jobs = ['verify', 'offline', 'bazel-gate'].map((name) => ({
+    name,
+    conclusion: 'success',
+  }));
+  const writes = [],
+    waits = [];
+  const fixture = {
+    pr,
+    state,
+    commit,
+    jobs,
+    writes,
+    waits,
+    accept() {
+      Object.assign(pr, { state: 'closed', merged: true });
+      return { merged: true, sha };
+    },
+    put: () => fixture.accept(),
+    request,
+    runHttp: () =>
+      mergePromotion({ ...expected, number: pr.number }, undefined, read, (ms) =>
+        waits.push(ms),
+      ),
+    run: (api = request) =>
+      mergePromotion({ ...expected, number: pr.number }, api, read, (ms) => waits.push(ms)),
+  };
+  function request(path, body) {
+    if (path === 'pulls/227') return pr;
+    if (path === 'git/commits/' + sha) return commit;
+    if (
+      path ===
+      'actions/workflows/dev-promotion.yml/runs?event=pull_request&head_sha=' + expected.head
+    )
+      return {
+        workflow_runs: [
+          {
+            id: 1,
+            head_sha: expected.head,
+            event: 'pull_request',
+            status: 'completed',
+            head_repository: { full_name: expected.repo },
+            actor: { login: expected.bot },
+            conclusion: 'success',
+          },
+        ],
+      };
+    if (path === 'actions/runs/1/jobs') return { jobs };
+    assert.equal(path, 'pulls/227/merge');
+    assert.deepEqual(body, { sha: expected.head, merge_method: 'merge' });
+    writes.push(body);
+    return fixture.put();
+  }
+  return fixture;
+}
+
+function fail(status) {
+  throw Object.assign(Error('GitHub HTTP ' + status), { status });
+}
+
+test('a non-JSON gateway reply after a successful PUT still confirms the original merge', async (t) => {
+  const f = publisher();
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    const prefix = 'https://api.github.com/repos/' + process.env.GITHUB_REPOSITORY + '/';
+    assert.ok(url.startsWith(prefix));
+    const path = url.slice(prefix.length);
+    if (options.method === 'PUT') {
+      assert.equal(path, 'pulls/227/merge');
+      f.request(path, JSON.parse(options.body));
+      return new globalThis.Response('Bad Gateway', { status: 502 });
+    }
+    assert.equal(options.method, 'GET');
+    return globalThis.Response.json(f.request(path));
+  });
+  assert.equal(await f.runHttp(), f.commit.sha);
+  assert.equal(f.writes.length, 1);
+  assert.deepEqual(f.waits, [1000]);
+});
+
+test('only gateway errors retry the pinned merge, with bounded exponential backoff', async () => {
+  for (const target of Object.keys(targets)) {
+    const f = publisher(target);
+    const errors = [502, 503, 504];
+    f.put = () => (errors.length ? fail(errors.shift()) : f.accept());
+    assert.equal(await f.run(), f.commit.sha);
+    assert.deepEqual(f.waits, [1000, 2000, 4000]);
+    assert.equal(f.writes.length, 4);
+  }
+  for (const status of [401, 403, 405, 409, 422, 429, 500, 502]) {
+    const f = publisher();
+    f.put = () => fail(status);
+    await assert.rejects(f.run(), { status });
+    assert.equal(f.writes.length, status === 502 ? 4 : 1);
+    assert.equal(f.waits.length, status === 502 ? 3 : 0);
+  }
+});
+
+test('a lost merge response, even on the last attempt, has one effect across replays', async () => {
+  for (const attempt of [1, 4]) {
+    const f = publisher();
+    f.put = () => {
+      if (f.writes.length === attempt) f.accept();
+      fail(502);
+    };
+    assert.equal(await f.run(), f.commit.sha);
+    assert.equal(await f.run(), f.commit.sha);
+    assert.equal(f.writes.length, attempt);
+  }
+});
+
+test('a timed out PUT is reconciled without replaying the write', async () => {
+  for (const applied of [false, true]) {
+    const f = publisher();
+    f.put = () => {
+      if (applied) f.accept();
+      throw Error('timeout');
+    };
+    if (applied) assert.equal(await f.run(), f.commit.sha);
+    else await assert.rejects(f.run(), /timeout/);
+    assert.equal(f.writes.length, 1);
+  }
+});
+
+test('a failed reconciliation read never triggers a blind second merge', async () => {
+  const f = publisher();
+  f.put = () => {
+    f.accept();
+    fail(502);
+  };
+  let unavailable = true;
+  const sha = await f.run((path, body) => {
+    if (f.writes.length && unavailable) {
+      unavailable = false;
+      fail(504);
+    }
+    return f.request(path, body);
+  });
+  assert.equal(sha, f.commit.sha);
+  assert.deepEqual(f.waits, [1000, 2000]);
+  assert.equal(f.writes.length, 1);
+});
+
+test('recovery rejects another merge, closed proposals and drift during backoff', async () => {
+  for (const mutate of [
+    (f) => {
+      f.accept();
+      f.commit.parents.reverse();
+    },
+    (f) => {
+      f.accept();
+      f.commit.tree.sha = '0'.repeat(40);
+    },
+    (f) => {
+      f.accept();
+      f.pr.head.sha = '0'.repeat(40);
+    },
+    (f) => {
+      f.pr.state = 'closed';
+    },
+    (f) => {
+      f.pr.base.sha = '0'.repeat(40);
+    },
+    (f) => {
+      f.pr.head.sha = '0'.repeat(40);
+    },
+    (f) => {
+      f.state.blob += ' ';
+    },
+    (f) => {
+      f.jobs.pop();
+    },
+    (f) => {
+      f.jobs[0].conclusion = 'failure';
+    },
+  ]) {
+    const f = publisher();
+    f.put = () => {
+      mutate(f);
+      fail(503);
+    };
+    await assert.rejects(f.run(), assert.AssertionError);
+    assert.equal(f.writes.length, 1);
+  }
 });
 
 test('only single-record PRs use the focused pull request checks. Infrastructure still needs approval', () => {
