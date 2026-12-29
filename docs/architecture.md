@@ -35,6 +35,8 @@ The [portal](runbooks/web-delivery.md#patient-identity) uses the existing protec
 
 JWT clients keep their existing endpoints. A bearer token alone cannot restore a browser session. Sign-out revokes the current digest before clearing the cookie. A failed request hides the account and offers a retry. Cross-tab notifications contain no identity and only trigger a fresh server check. Browser timers support presentation. PostgreSQL decides expiry. See [replica tests](../test/cloud.test.ts).
 
+[Hosted login](runbooks/hosted-login.md) is opt-in. CareFlow retains clinic authorization, portal roles and revocable SQL sessions.
+
 ## Returning patients
 
 The [record module](../apps/api/src/medical-records) runs in the API. The UI sends an appointment ID for a clinician. The service derives the patient from that locked appointment. A patient session supplies its own membership. No endpoint accepts an arbitrary patient lookup.
@@ -150,7 +152,7 @@ During a partition, linearizable operations and successful responses from every 
 
 - No real clinical, financial or messaging providers. The notification is simulated. Real external side effects need a provider idempotency strategy and reconciliation. Nest binds one payment provider at startup. Local exercises and Preview simulate payments by default. [Stripe Sandbox](decisions/0033-payment-provider.md) uses a signed webhook in the local exercise. [Private Dev](runbooks/operations.md#private-dev-payments) checks existing sessions from the API, even when the browser is closed.
 - Application-scoped tenancy, shared demo staff secrets, local HTTP, SQL sessions and limited audit coverage. Activity includes pseudonymous IDs and times. Audit includes successful chart/profile reads and workflow changes. Neither is a comprehensive access log.
-- Generic HTTP retries lack an idempotency key. The queue token covers only waiting-room assignment. No automatic repair, stream upcasting or guaranteed message order. Queue retention is finite.
+- [Appointment retries](decisions/0055-request-reliability.md) support a key. Other HTTP writes require their own recovery policy. The queue token covers only waiting-room assignment. No automatic repair, stream upcasting or guaranteed message order. Queue retention is finite.
 - A patient may check in early for the exercises. The assigned doctor can then call and start a future visit. See [the arrival protocol](decisions/0003-postgresql.md#scheduled-arrivals). Past completed relationships retain profile access in this model. Review both policies before expanding the domain.
 
 ## Appointment notification boundary

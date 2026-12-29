@@ -1,18 +1,20 @@
 import { useState, type FormEvent } from 'react';
 import { Alert, Button, SelectField, TextField } from '@careflow/ui';
 import { ArrowRight, Eye, EyeOff } from 'lucide-react';
-import { clinicFromUrl, clinics, login, register, type Clinic } from './identity';
+import { clinicFromUrl, clinics, startOidc, login, register, type Clinic } from './identity';
 
 type Problems = { name?: string; handle?: string; password?: string; form?: string };
 
 export function Credentials({
   clinician,
   support = false,
+  oidc = false,
   notice,
   signedIn,
 }: {
   clinician: boolean;
   support?: boolean;
+  oidc?: boolean;
   notice?: string;
   signedIn: (clinic: Clinic) => void;
 }) {
@@ -26,6 +28,16 @@ export function Credentials({
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
+    if (oidc) {
+      setBusy(true);
+      try {
+        await startOidc(clinic);
+      } catch {
+        show({ form: 'Unable to start sign-in. Try again.' });
+        setBusy(false);
+      }
+      return;
+    }
     const form = event.currentTarget;
     const values = new FormData(form);
     const name = String(values.get('name') ?? '').trim();
@@ -108,80 +120,92 @@ export function Credentials({
           </option>
         ))}
       </SelectField>
-      {create && (
-        <TextField
-          name="name"
-          label="Display name"
-          autoComplete="name"
-          maxLength={80}
-          required
-          placeholder="Jamie Davis"
-          disabled={busy}
-          error={problems.name}
-        />
-      )}
-      <TextField
-        name="handle"
-        label={
-          support ? 'Support username' : clinician ? 'Clinician username' : 'Patient username'
-        }
-        placeholder={support ? 'desk' : clinician ? 'dr_lee' : 'p_jamie'}
-        autoCapitalize="none"
-        spellCheck={false}
-        autoComplete="username"
-        maxLength={clinician ? 43 : 42}
-        required
-        disabled={busy}
-        hint={
-          create
-            ? 'Start with p_ and add 2–40 lowercase letters, numbers or underscores.'
-            : undefined
-        }
-        error={problems.handle}
-      />
-      <div className="password">
-        <TextField
-          key={String(create)}
-          name="password"
-          type={visible ? 'text' : 'password'}
-          label="Password"
-          autoComplete={create ? 'new-password' : 'current-password'}
-          maxLength={128}
-          required
-          disabled={busy}
-          hint={create ? 'Use 12–128 characters.' : undefined}
-          error={problems.password}
-        />
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label={visible ? 'Hide password' : 'Show password'}
-          disabled={busy}
-          onClick={() => reveal(!visible)}
-        >
-          {visible ? <EyeOff size={18} aria-hidden /> : <Eye size={18} aria-hidden />}
+      {oidc ? (
+        <Button type="submit" disabled={busy}>
+          {busy ? 'Please wait…' : 'Continue with Auth0'}
         </Button>
-      </div>
-      <Button type="submit" disabled={busy}>
-        {busy ? 'Please wait…' : create ? 'Create account' : 'Sign in'}
-        <ArrowRight size={18} aria-hidden />
-      </Button>
-      {!clinician && !support && (
-        <div className="switch-form">
-          {create ? 'Already registered?' : 'New to CareFlow?'}
-          <button
+      ) : (
+        <>
+          {create && (
+            <TextField
+              name="name"
+              label="Display name"
+              autoComplete="name"
+              maxLength={80}
+              required
+              placeholder="Jamie Davis"
+              disabled={busy}
+              error={problems.name}
+            />
+          )}
+          <TextField
+            name="handle"
+            label={
+              support
+                ? 'Support username'
+                : clinician
+                  ? 'Clinician username'
+                  : 'Patient username'
+            }
+            placeholder={support ? 'desk' : clinician ? 'dr_lee' : 'p_jamie'}
+            autoCapitalize="none"
+            spellCheck={false}
+            autoComplete="username"
+            maxLength={clinician ? 43 : 42}
+            required
             disabled={busy}
-            type="button"
-            onClick={() => {
-              setCreate(!create);
-              show({});
-              reveal(false);
-              setMessage(undefined);
-            }}
-          >
-            {create ? 'Sign in' : 'Create account'}
-          </button>
-        </div>
+            hint={
+              create
+                ? 'Start with p_ and add 2–40 lowercase letters, numbers or underscores.'
+                : undefined
+            }
+            error={problems.handle}
+          />
+          <div className="password">
+            <TextField
+              key={String(create)}
+              name="password"
+              type={visible ? 'text' : 'password'}
+              label="Password"
+              autoComplete={create ? 'new-password' : 'current-password'}
+              maxLength={128}
+              required
+              disabled={busy}
+              hint={create ? 'Use 12–128 characters.' : undefined}
+              error={problems.password}
+            />
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label={visible ? 'Hide password' : 'Show password'}
+              disabled={busy}
+              onClick={() => reveal(!visible)}
+            >
+              {visible ? <EyeOff size={18} aria-hidden /> : <Eye size={18} aria-hidden />}
+            </Button>
+          </div>
+          <Button type="submit" disabled={busy}>
+            {busy ? 'Please wait…' : create ? 'Create account' : 'Sign in'}
+            <ArrowRight size={18} aria-hidden />
+          </Button>
+          {!clinician && !support && (
+            <div className="switch-form">
+              {create ? 'Already registered?' : 'New to CareFlow?'}
+              <button
+                disabled={busy}
+                type="button"
+                onClick={() => {
+                  setCreate(!create);
+                  show({});
+                  reveal(false);
+                  setMessage(undefined);
+                }}
+              >
+                {create ? 'Sign in' : 'Create account'}
+              </button>
+            </div>
+          )}
+        </>
       )}
     </form>
   );

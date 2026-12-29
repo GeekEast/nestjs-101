@@ -61,8 +61,7 @@ export function Portal({
     setFailed(false);
     try {
       const next = await restore(clinicFromUrl(), ctrl.signal);
-      if (!ctrl.signal.aborted)
-        setAccess(next.state === 'guest' ? { state: 'guest', notice } : next);
+      if (!ctrl.signal.aborted) setAccess(next.state === 'guest' ? { ...next, notice } : next);
     } catch {
       if (!ctrl.signal.aborted) setAccess({ state: 'unavailable' });
     } finally {
@@ -127,6 +126,7 @@ export function Portal({
       if (!(await logout(clinicFromUrl()))) throw Error('Sign-out not confirmed');
       setFailed(false);
       setAccess({ state: 'guest', notice: 'You have signed out.' });
+      void check('You have signed out.');
       channel.current?.postMessage('changed');
     } catch {
       setFailed(true);
@@ -267,6 +267,7 @@ export function Portal({
             </>
           ) : access.state === 'guest' ? (
             <Credentials
+              oidc={access.oidc}
               support={support}
               clinician={clinician}
               notice={access.notice}

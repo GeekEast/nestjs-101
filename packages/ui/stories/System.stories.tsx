@@ -1054,3 +1054,17 @@ function VideoStates() {
     </Card>
   );
 }
+export const HostedLogin: Story = {
+  render: () => (
+    <Page title="Sign in">
+      <Card>
+        <SelectField label="Clinic" defaultValue="north">
+          <option value="north">North clinic</option>
+          <option value="south">South clinic</option>
+        </SelectField>
+        <Button>Continue with Auth0</Button>
+        <Alert tone="danger">Unable to start sign-in. Try again.</Alert>
+      </Card>
+    </Page>
+  ),
+};

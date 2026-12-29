@@ -352,6 +352,38 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/auth/oidc/callback': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['OidcController_callback'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/auth/oidc/start': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['OidcController_start'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/auth/session': {
     parameters: {
       query?: never;
@@ -1598,6 +1630,18 @@ export interface components {
       role: 'practitioner';
       specialty: string;
     };
+    ProblemDetails: {
+      code: string;
+      detail: string;
+      instance: string;
+      message?: string;
+      requestId: string;
+      retryable: boolean;
+      status: number;
+      statusCode?: number;
+      title: string;
+      type: string;
+    };
     Published: {
       count: number;
     };
@@ -1910,7 +1954,17 @@ export interface components {
       terms?: components['schemas']['TermsView'];
     };
   };
-  responses: never;
+  responses: {
+    /** @description Request failed */
+    Problem: {
+      headers: {
+        [name: string]: unknown;
+      };
+      content: {
+        'application/problem+json': components['schemas']['ProblemDetails'];
+      };
+    };
+  };
   parameters: never;
   requestBodies: never;
   headers: never;
@@ -1943,12 +1997,15 @@ export interface operations {
           'application/json': components['schemas']['AppointmentView'][];
         };
       };
+      default: components['responses']['Problem'];
     };
   };
   AppointmentsController_book: {
     parameters: {
       query?: never;
       header?: {
+        /** @description One authenticated intent for 24 hours. Mismatched reuse returns 409. */
+        'Idempotency-Key'?: string;
         /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
         'x-careflow-portal'?: 'patient' | 'clinician' | 'support';
         'x-clinic'?: 'north' | 'south';
@@ -1964,6 +2021,8 @@ export interface operations {
     responses: {
       201: {
         headers: {
+          /** @description Scheduling version */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
@@ -1975,8 +2034,11 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
       };
+      default: components['responses']['Problem'];
     };
   };
   AppointmentsController_history: {
@@ -1996,12 +2058,15 @@ export interface operations {
     responses: {
       200: {
         headers: {
+          /** @description Scheduling version */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
           'application/json': components['schemas']['HistoryView'];
         };
       };
+      default: components['responses']['Problem'];
     };
   };
   RoomController_call: {
@@ -2031,12 +2096,17 @@ export interface operations {
           'application/json': components['schemas']['Arrival'];
         };
       };
+      default: components['responses']['Problem'];
     };
   };
   AppointmentsController_cancel: {
     parameters: {
       query?: never;
       header?: {
+        /** @description One authenticated intent for 24 hours. Mismatched reuse returns 409. */
+        'Idempotency-Key'?: string;
+        /** @description Reviewed appointment ETag. Stale versions return 412. */
+        'If-Match'?: string;
         /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
         'x-careflow-portal'?: 'patient' | 'clinician' | 'support';
         'x-clinic'?: 'north' | 'south';
@@ -2050,12 +2120,24 @@ export interface operations {
     responses: {
       201: {
         headers: {
+          /** @description Scheduling version */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
           'application/json': components['schemas']['AppointmentView'];
         };
       };
+      /** @description The appointment changed */
+      412: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
+      };
+      default: components['responses']['Problem'];
     };
   };
   ConsultationsController_chart: {
@@ -2081,6 +2163,7 @@ export interface operations {
           'application/json': components['schemas']['ChartView'];
         };
       };
+      default: components['responses']['Problem'];
     };
   };
   RoomController_checkIn: {
@@ -2110,6 +2193,7 @@ export interface operations {
           'application/json': components['schemas']['Arrival'];
         };
       };
+      default: components['responses']['Problem'];
     };
   };
   ConsultationsController_complete: {
@@ -2136,6 +2220,7 @@ export interface operations {
         };
         content?: never;
       };
+      default: components['responses']['Problem'];
     };
   };
   ConsultationsController_issue: {
@@ -2163,6 +2248,7 @@ export interface operations {
         };
         content?: never;
       };
+      default: components['responses']['Problem'];
     };
   };
   DocumentsController_render: {
@@ -2186,6 +2272,7 @@ export interface operations {
         };
         content?: never;
       };
+      default: components['responses']['Problem'];
     };
   };
   IntakeController_read: {
@@ -2211,6 +2298,7 @@ export interface operations {
           'application/json': components['schemas']['PatientIntake'];
         };
       };
+      default: components['responses']['Problem'];
     };
   };
   IntakeController_save: {
@@ -2240,6 +2328,7 @@ export interface operations {
           'application/json': components['schemas']['PatientIntake'];
         };
       };
+      default: components['responses']['Problem'];
     };
   };
   RoomController_leave: {
@@ -2269,6 +2358,7 @@ export interface operations {
           'application/json': components['schemas']['Arrival'];
         };
       };
+      default: components['responses']['Problem'];
     };
   };
   RoomController_draft: {
@@ -2303,8 +2393,11 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
       };
+      default: components['responses']['Problem'];
     };
   };
   ConsultationsController_write: {
@@ -2334,6 +2427,7 @@ export interface operations {
           'application/json': components['schemas']['ChartView'];
         };
       };
+      default: components['responses']['Problem'];
     };
   };
   ConsultationsController_request: {
@@ -2359,6 +2453,7 @@ export interface operations {
           'application/json': components['schemas']['ChartView'];
         };
       };
+      default: components['responses']['Problem'];
     };
   };
   ConsultationsController_decide: {
@@ -2388,12 +2483,17 @@ export interface operations {
           'application/json': components['schemas']['ChartView'];
         };
       };
+      default: components['responses']['Problem'];
     };
   };
   AppointmentsController_move: {
     parameters: {
       query?: never;
       header?: {
+        /** @description One authenticated intent for 24 hours. Mismatched reuse returns 409. */
+        'Idempotency-Key'?: string;
+        /** @description Reviewed appointment ETag. Stale versions return 412. */
+        'If-Match'?: string;
         /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
         'x-careflow-portal'?: 'patient' | 'clinician' | 'support';
         'x-clinic'?: 'north' | 'south';
@@ -2411,6 +2511,8 @@ export interface operations {
     responses: {
       201: {
         headers: {
+          /** @description Scheduling version */
+          ETag?: string;
           [name: string]: unknown;
         };
         content: {
@@ -2422,8 +2524,20 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
       };
+      /** @description The appointment changed */
+      412: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
+      };
+      default: components['responses']['Problem'];
     };
   };
   RoomController_consent: {
@@ -2457,8 +2571,11 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
       };
+      default: components['responses']['Problem'];
     };
   };
   ConsultationsController_start: {
@@ -2484,6 +2601,7 @@ export interface operations {
         };
         content?: never;
       };
+      default: components['responses']['Problem'];
     };
   };
   VideoController_end: {
@@ -2511,6 +2629,7 @@ export interface operations {
         };
         content?: never;
       };
+      default: components['responses']['Problem'];
     };
   };
   VideoController_join: {
@@ -2540,6 +2659,7 @@ export interface operations {
           'application/json': components['schemas']['VideoCredentials'];
         };
       };
+      default: components['responses']['Problem'];
     };
   };
   VideoController_renew: {
@@ -2567,6 +2687,7 @@ export interface operations {
         };
         content?: never;
       };
+      default: components['responses']['Problem'];
     };
   };
   PrivacyController_audit: {
@@ -2591,6 +2712,57 @@ export interface operations {
         };
         content?: never;
       };
+      default: components['responses']['Problem'];
+    };
+  };
+  OidcController_callback: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
+        'x-careflow-portal'?: 'patient' | 'clinician' | 'support';
+        'x-clinic'?: 'north' | 'south';
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Return to the bound portal with a fresh application session */
+      303: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      default: components['responses']['Problem'];
+    };
+  };
+  OidcController_start: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
+        'x-careflow-portal'?: 'patient' | 'clinician' | 'support';
+        'x-clinic'?: 'north' | 'south';
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** Format: uri */
+            url: string;
+          };
+        };
+      };
+      default: components['responses']['Problem'];
     };
   };
   AuthController_current: {
@@ -2619,8 +2791,11 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
       };
+      default: components['responses']['Problem'];
     };
   };
   AuthController_session: {
@@ -2648,6 +2823,7 @@ export interface operations {
           'application/json': components['schemas']['LoginView'];
         };
       };
+      default: components['responses']['Problem'];
     };
   };
   AuthController_logout: {
@@ -2669,6 +2845,7 @@ export interface operations {
         };
         content?: never;
       };
+      default: components['responses']['Problem'];
     };
   };
   AuthController_token: {
@@ -2694,6 +2871,7 @@ export interface operations {
         };
         content?: never;
       };
+      default: components['responses']['Problem'];
     };
   };
   CatalogueController_list: {
@@ -2717,6 +2895,7 @@ export interface operations {
           'application/json': components['schemas']['CareCatalogue'];
         };
       };
+      default: components['responses']['Problem'];
     };
   };
   AvailabilityController_week: {
@@ -2743,6 +2922,7 @@ export interface operations {
           'application/json': components['schemas']['ScheduleEntry'][];
         };
       };
+      default: components['responses']['Problem'];
     };
   };
   AvailabilityController_publish: {
@@ -2775,8 +2955,11 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
       };
+      default: components['responses']['Problem'];
     };
   };
   AvailabilityController_withdraw: {
@@ -2805,8 +2988,11 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
       };
+      default: components['responses']['Problem'];
     };
   };
   RoomController_list: {
@@ -2830,6 +3016,7 @@ export interface operations {
           'application/json': components['schemas']['RoomEntry'][];
         };
       };
+      default: components['responses']['Problem'];
     };
   };
   BillingController_list: {
@@ -2856,6 +3043,7 @@ export interface operations {
           'application/json': components['schemas']['PatientInvoice'][];
         };
       };
+      default: components['responses']['Problem'];
     };
   };
   BillingController_get: {
@@ -2879,6 +3067,7 @@ export interface operations {
         };
         content?: never;
       };
+      default: components['responses']['Problem'];
     };
   };
   CheckoutController_start: {
@@ -2904,6 +3093,7 @@ export interface operations {
           'application/json': components['schemas']['CheckoutResult'];
         };
       };
+      default: components['responses']['Problem'];
     };
   };
   BillingController_pay: {
@@ -2931,6 +3121,7 @@ export interface operations {
         };
         content?: never;
       };
+      default: components['responses']['Problem'];
     };
   };
   BillingController_payment: {
@@ -2956,6 +3147,7 @@ export interface operations {
           'application/json': components['schemas']['CheckoutResult'];
         };
       };
+      default: components['responses']['Problem'];
     };
   };
   BillingController_refund: {
@@ -2979,6 +3171,7 @@ export interface operations {
         };
         content?: never;
       };
+      default: components['responses']['Problem'];
     };
   };
   BillingController_simulate: {
@@ -3007,6 +3200,7 @@ export interface operations {
         };
         content?: never;
       };
+      default: components['responses']['Problem'];
     };
   };
   TimelineController_list: {
@@ -3028,6 +3222,7 @@ export interface operations {
         };
         content?: never;
       };
+      default: components['responses']['Problem'];
     };
   };
   RecordController_overview: {
@@ -3053,6 +3248,7 @@ export interface operations {
           'application/json': components['schemas']['RecordOverview'];
         };
       };
+      default: components['responses']['Problem'];
     };
   };
   RecordController_review: {
@@ -3078,6 +3274,7 @@ export interface operations {
         };
         content?: never;
       };
+      default: components['responses']['Problem'];
     };
   };
   RecordController_edit: {
@@ -3103,6 +3300,7 @@ export interface operations {
         };
         content?: never;
       };
+      default: components['responses']['Problem'];
     };
   };
   RecordController_join: {
@@ -3128,6 +3326,7 @@ export interface operations {
         };
         content?: never;
       };
+      default: components['responses']['Problem'];
     };
   };
   RecordController_share: {
@@ -3153,6 +3352,7 @@ export interface operations {
         };
         content?: never;
       };
+      default: components['responses']['Problem'];
     };
   };
   RecordController_timeline: {
@@ -3183,6 +3383,7 @@ export interface operations {
           'application/json': components['schemas']['TimelinePage'];
         };
       };
+      default: components['responses']['Problem'];
     };
   };
   TemplatesController_list: {
@@ -3206,6 +3407,7 @@ export interface operations {
           'application/json': components['schemas']['PersonalTemplate'][];
         };
       };
+      default: components['responses']['Problem'];
     };
   };
   TemplatesController_create: {
@@ -3233,6 +3435,7 @@ export interface operations {
           'application/json': components['schemas']['PersonalTemplate'];
         };
       };
+      default: components['responses']['Problem'];
     };
   };
   TemplatesController_update: {
@@ -3262,6 +3465,7 @@ export interface operations {
           'application/json': components['schemas']['PersonalTemplate'];
         };
       };
+      default: components['responses']['Problem'];
     };
   };
   TemplatesController_remove: {
@@ -3286,6 +3490,7 @@ export interface operations {
         };
         content?: never;
       };
+      default: components['responses']['Problem'];
     };
   };
   TemplatesController_preferred: {
@@ -3309,6 +3514,7 @@ export interface operations {
           'application/json': components['schemas']['TemplateDefault'];
         };
       };
+      default: components['responses']['Problem'];
     };
   };
   TemplatesController_setDefault: {
@@ -3335,6 +3541,7 @@ export interface operations {
         };
         content?: never;
       };
+      default: components['responses']['Problem'];
     };
   };
   TemplatesController_system: {
@@ -3358,6 +3565,7 @@ export interface operations {
           'application/json': components['schemas']['LibraryTemplate'][];
         };
       };
+      default: components['responses']['Problem'];
     };
   };
   TemplatesController_sample: {
@@ -3385,6 +3593,7 @@ export interface operations {
           'application/json': components['schemas']['SampleResult'];
         };
       };
+      default: components['responses']['Problem'];
     };
   };
   NotificationController_list: {
@@ -3411,6 +3620,7 @@ export interface operations {
           'application/json': components['schemas']['NotificationFeed'];
         };
       };
+      default: components['responses']['Problem'];
     };
   };
   NotificationController_read: {
@@ -3434,6 +3644,7 @@ export interface operations {
         };
         content?: never;
       };
+      default: components['responses']['Problem'];
     };
   };
   NotificationController_save: {
@@ -3461,6 +3672,7 @@ export interface operations {
           'application/json': components['schemas']['NotificationPreferences'];
         };
       };
+      default: components['responses']['Problem'];
     };
   };
   NotificationController_readAll: {
@@ -3482,6 +3694,7 @@ export interface operations {
         };
         content?: never;
       };
+      default: components['responses']['Problem'];
     };
   };
   DirectoryController_patient: {
@@ -3514,8 +3727,11 @@ export interface operations {
         headers: {
           [name: string]: unknown;
         };
-        content?: never;
+        content: {
+          'application/problem+json': components['schemas']['ProblemDetails'];
+        };
       };
+      default: components['responses']['Problem'];
     };
   };
   PrivacyController_profile: {
@@ -3539,6 +3755,7 @@ export interface operations {
         };
         content?: never;
       };
+      default: components['responses']['Problem'];
     };
   };
   DirectoryController_practices: {
@@ -3566,6 +3783,7 @@ export interface operations {
           'application/json': components['schemas']['PracticeView'][];
         };
       };
+      default: components['responses']['Problem'];
     };
   };
   DirectoryController_list: {
@@ -3592,6 +3810,7 @@ export interface operations {
           'application/json': components['schemas']['PractitionerView'][];
         };
       };
+      default: components['responses']['Problem'];
     };
   };
   DirectoryController_practitioner: {
@@ -3617,6 +3836,7 @@ export interface operations {
         };
         content?: never;
       };
+      default: components['responses']['Problem'];
     };
   };
   DirectoryController_slots: {
@@ -3646,6 +3866,7 @@ export interface operations {
           'application/json': components['schemas']['SlotView'][];
         };
       };
+      default: components['responses']['Problem'];
     };
   };
   DirectoryController_publish: {
@@ -3671,6 +3892,7 @@ export interface operations {
         };
         content?: never;
       };
+      default: components['responses']['Problem'];
     };
   };
   SupportController_activity: {
@@ -3694,6 +3916,7 @@ export interface operations {
           'application/json': components['schemas']['DeskAction'][];
         };
       };
+      default: components['responses']['Problem'];
     };
   };
   SupportController_book: {
@@ -3719,6 +3942,7 @@ export interface operations {
         };
         content?: never;
       };
+      default: components['responses']['Problem'];
     };
   };
   SupportController_day: {
@@ -3744,6 +3968,7 @@ export interface operations {
           'application/json': components['schemas']['DeskSchedule'];
         };
       };
+      default: components['responses']['Problem'];
     };
   };
   SupportController_billing: {
@@ -3767,6 +3992,7 @@ export interface operations {
           'application/json': components['schemas']['DeskVisit'][];
         };
       };
+      default: components['responses']['Problem'];
     };
   };
   SupportController_refund: {
@@ -3794,6 +4020,7 @@ export interface operations {
         };
         content?: never;
       };
+      default: components['responses']['Problem'];
     };
   };
   SupportController_resolve: {
@@ -3817,6 +4044,7 @@ export interface operations {
         };
         content?: never;
       };
+      default: components['responses']['Problem'];
     };
   };
   SupportController_requestReview: {
@@ -3844,6 +4072,7 @@ export interface operations {
         };
         content?: never;
       };
+      default: components['responses']['Problem'];
     };
   };
   SupportController_retry: {
@@ -3867,6 +4096,7 @@ export interface operations {
         };
         content?: never;
       };
+      default: components['responses']['Problem'];
     };
   };
   SupportController_patient: {
@@ -3892,6 +4122,7 @@ export interface operations {
           'application/json': components['schemas']['DeskPatient'];
         };
       };
+      default: components['responses']['Problem'];
     };
   };
   SupportController_patients: {
@@ -3919,6 +4150,7 @@ export interface operations {
           'application/json': components['schemas']['DeskMember'][];
         };
       };
+      default: components['responses']['Problem'];
     };
   };
   SupportController_cancel: {
@@ -3946,6 +4178,7 @@ export interface operations {
         };
         content?: never;
       };
+      default: components['responses']['Problem'];
     };
   };
   SupportController_arrive: {
@@ -3973,6 +4206,7 @@ export interface operations {
         };
         content?: never;
       };
+      default: components['responses']['Problem'];
     };
   };
   SupportController_move: {
@@ -4000,6 +4234,7 @@ export interface operations {
         };
         content?: never;
       };
+      default: components['responses']['Problem'];
     };
   };
   VisitHistoryController_list: {
@@ -4026,6 +4261,7 @@ export interface operations {
           'application/json': components['schemas']['VisitRecord'][];
         };
       };
+      default: components['responses']['Problem'];
     };
   };
   CloudWaiting_join: {
@@ -4047,6 +4283,7 @@ export interface operations {
         };
         content?: never;
       };
+      default: components['responses']['Problem'];
     };
   };
   CloudWaiting_match: {
@@ -4072,6 +4309,7 @@ export interface operations {
         };
         content?: never;
       };
+      default: components['responses']['Problem'];
     };
   };
   CheckoutController_webhook: {
@@ -4094,6 +4332,7 @@ export interface operations {
         };
         content?: never;
       };
+      default: components['responses']['Problem'];
     };
   };
 }

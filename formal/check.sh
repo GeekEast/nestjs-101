@@ -70,6 +70,8 @@ if [ "$target" = all ] || [ "$target" = billing ]; then
   protocol Checkout noReplayGuard OneReceipt OneReceipt
 fi
 if [ "$target" = all ] || [ "$target" = scheduling ]; then
+  protocol Receipts atomic 'OneEffect Consistent' safe
+  protocol Receipts split OneEffect OneEffect
   scheduling TRUE TRUE TRUE safe
   protocol Reschedule guarded OneMovePerReview safe
   protocol Reschedule unchecked OneMovePerReview OneMovePerReview

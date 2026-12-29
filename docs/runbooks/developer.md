@@ -20,7 +20,9 @@ Start at the [environment directory](../generated/environments.md). It works wit
 
 ## Reusable test accounts
 
-In Dev choose North clinic. Use `doctor` or `second` on the clinician host. On the patient host register a fictional member once with a unique handle such as `p_river` and keep the test password in your own password manager. Both accounts survive application releases in the same database. Sessions expire separately. Use fresh patient credentials for each preview. Only the synthetic `doctor` may intentionally share a test password across these private labs.
+With [hosted login](hosted-login.md) enabled in Dev, choose the intended clinic and **Continue with Auth0** on the corresponding patient or clinician host. Use a provisioned synthetic identity. The password helpers below cannot authenticate a hosted session. Preview keeps its independent credentials.
+
+For password mode only, choose North clinic. Use `doctor` or `second` on the clinician host. On the patient host register a fictional member once with a unique handle such as `p_river` and keep the test password in your own password manager. Both accounts survive application releases in the same database. Sessions expire separately. Use fresh patient credentials for each preview. Only the synthetic `doctor` may intentionally share a test password across these private labs.
 
 On Windows an authorized operator can explicitly run `pnpm clinician:copy dev doctor` or `pnpm clinician:copy pr-59 doctor` (replace 59 with the current PR). Use `second` for the alternate practitioner. Check the target before pasting. Clear the clipboard afterwards. Dev reads one field from the synced API Secret. Preview needs pod exec access and reads the effective credential inside the API container. Replacing the API Pod resets generated credentials but preserves the [optional doctor override](private-previews.md#preview-doctor). A Web-only rollout preserves both. The command refuses CI and other contexts. Never grant cluster access for a login or publish any credential in a PR.
 

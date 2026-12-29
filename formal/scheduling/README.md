@@ -38,3 +38,7 @@ sequenceDiagram
 The availability check represents an optional client read. `Commit` abstracts the SQL outcome as one atomic decision. Cancellation removes a booking from the active set. The model assumes database atomicity and does not verify TypeScript, PostgreSQL internals, crash recovery, fairness, rescheduling or variable-length intervals. Keep the model and race tests aligned when changing either index.
 
 **Exercise** — Change the commit guard to trust the earlier read. Predict the shortest failing trace, run the checker and explain why a process-local lock would still leave a race. Restore the guard and run the database tests.
+
+## Receipt recovery
+
+[Receipts](Receipts.tla) models two replicas for the same scoped command within the receipt lifetime. Either may commit before the caller receives a reply. Atomic mode must preserve one effect and consistent replies. The split variant permits a crash between effect and receipt and must violate OneEffect. This safety model excludes expiry, digest collisions and progress assumptions. Run the scheduling group with the existing TLC image. See the [HTTP and SQL checks](../../test/reliability.test.ts) for mismatched commands and expiration.

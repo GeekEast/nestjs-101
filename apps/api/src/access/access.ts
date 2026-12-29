@@ -32,6 +32,7 @@ export type SessionRequest = Request & {
 };
 
 type Context = SessionRequest & { actor: Actor; selected: Clinic };
+export const LocalRegistration = () => SetMetadata('localRegistration', true);
 export const Public = () => SetMetadata('public', true);
 export const Roles = (...roles: Role[]) => SetMetadata('roles', roles);
 export const Needs = (claim: Claim) => SetMetadata('claim', claim);
@@ -138,6 +139,7 @@ export class Identity implements OnApplicationBootstrap {
   }
 
   async login(clinic: Clinic, handle: string, password: string): Promise<Actor> {
+    if (this.config.oidc) throw new UnauthorizedException();
     const member = await this.db
       .getRepository(Member)
       .createQueryBuilder('m')
@@ -173,13 +175,26 @@ export class Identity implements OnApplicationBootstrap {
   token(actor: Actor) {
     return this.jwt.sign(actor, { expiresIn: '15m' });
   }
-  async session(actor: Actor) {
+  async session(
+    actor: Pick<Actor, 'clinic' | 'id' | 'role'>,
+    previous?: string,
+    subject?: string,
+  ) {
     const id = randomUUID();
-    await this.db.query('DELETE FROM sessions WHERE expires_at <= now()');
-    await this.db.query(
-      "INSERT INTO sessions(digest,clinic,member_id,expires_at) VALUES ($1,$2,$3,now()+interval '15 minutes')",
-      [digest(id), actor.clinic, actor.id],
-    );
+    await this.db.transaction(async (tx) => {
+      await tx.query('DELETE FROM sessions WHERE expires_at <= now()');
+      if (previous)
+        await tx.query(
+          `DELETE FROM sessions s USING members m
+      WHERE s.digest=$1 AND m.clinic=s.clinic AND m.id=s.member_id
+      AND (m.role=$2 OR (m.role IN ('admin','receptionist') AND $2 IN ('admin','receptionist')))`,
+          [previous, actor.role],
+        );
+      await tx.query(
+        "INSERT INTO sessions(digest,clinic,member_id,expires_at,issuer,subject) VALUES ($1,$2,$3,now()+interval '15 minutes',$4,$5)",
+        [digest(id), actor.clinic, actor.id, this.config.oidc?.issuer ?? null, subject ?? null],
+      );
+    });
     return id;
   }
   async logout(req: Request) {
@@ -193,6 +208,7 @@ export class Identity implements OnApplicationBootstrap {
   async authenticate(req: SessionRequest): Promise<Actor> {
     const auth = req.header('authorization');
     if (auth) {
+      if (this.config.oidc) throw new UnauthorizedException();
       if (!auth.startsWith('Bearer ')) throw new UnauthorizedException();
       try {
         return this.jwt.verify<Actor>(auth.slice(7), { algorithms: ['HS256'] });
@@ -205,8 +221,10 @@ export class Identity implements OnApplicationBootstrap {
     const [member]: SessionRequest['currentSession'][] = await this.db.query(
       `SELECT m.clinic,m.id,m.role,m.name,m.handle,s.expires_at AS "expiresAt" FROM sessions s
        JOIN members m ON m.id=s.member_id AND m.clinic=s.clinic
-       WHERE s.digest=$1 AND s.expires_at>now()`,
-      [digest(id)],
+       WHERE s.digest=$1 AND s.expires_at>now() AND s.issuer IS NOT DISTINCT FROM $2::text
+         AND (s.issuer IS NULL OR EXISTS(SELECT 1 FROM oidc_members o WHERE o.clinic=s.clinic
+          AND o.member_id=s.member_id AND o.issuer=s.issuer AND o.subject=s.subject))`,
+      [digest(id), this.config.oidc?.issuer ?? null],
     );
     if (!member) throw new UnauthorizedException();
     if (member.role === 'practitioner')
@@ -244,6 +262,11 @@ export class AccessGuard implements CanActivate {
     if (clinic !== 'north' && (clinic !== 'south' || this.config.lab === 'secure'))
       throw new BadRequestException('Unknown clinic');
     req.selected = clinic;
+    if (this.config.oidc) {
+      if (this.reflector.get('sessionInfo', route))
+        ctx.switchToHttp().getResponse().set('X-CareFlow-Sign-In', 'oidc');
+      if (this.reflector.get('localRegistration', route)) throw new ForbiddenException();
+    }
     if (this.reflector.get('public', route)) return true;
     const actor = (req.actor = await this.identity.authenticate(req));
     const required = portalRole(req);

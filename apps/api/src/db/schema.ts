@@ -543,6 +543,30 @@ export class SupportDesk1780000000022 implements MigrationInterface {
   }
 }
 
+export class RequestReliability1780000000023 implements MigrationInterface {
+  async up(q: QueryRunner) {
+    await q.query(`CREATE TABLE request_receipts(
+    scope text PRIMARY KEY, fingerprint text NOT NULL, response jsonb NOT NULL,
+    expires_at timestamptz NOT NULL DEFAULT now()+interval '24 hours');
+ CREATE INDEX expired_receipts ON request_receipts(expires_at);
+ CREATE TABLE oidc_members (
+    issuer text NOT NULL, subject text NOT NULL, clinic text NOT NULL, member_id uuid NOT NULL,
+    PRIMARY KEY(issuer,subject,clinic), UNIQUE(clinic,member_id),
+    FOREIGN KEY(clinic,member_id) REFERENCES members(clinic,id) ON DELETE CASCADE);
+ CREATE TABLE oidc_pending (
+    binding text PRIMARY KEY, verifier text NOT NULL, nonce text NOT NULL,
+    clinic text NOT NULL, portal text NOT NULL, old_digest text,
+    expires_at timestamptz NOT NULL DEFAULT now()+interval '5 minutes');
+ CREATE INDEX expired_logins ON oidc_pending(expires_at);
+ ALTER TABLE sessions ADD COLUMN issuer text, ADD COLUMN subject text;`);
+  }
+  async down(q: QueryRunner) {
+    await q.query(`DELETE FROM sessions WHERE issuer IS NOT NULL;
+ ALTER TABLE sessions DROP COLUMN issuer,DROP COLUMN subject;
+ DROP TABLE oidc_pending,oidc_members,request_receipts;`);
+  }
+}
+
 export function databaseOptions(url: string) {
   return {
     type: 'postgres' as const,
@@ -572,6 +596,7 @@ export function databaseOptions(url: string) {
       MedicalRecords1780000000020,
       Notifications1780000000021,
       SupportDesk1780000000022,
+      RequestReliability1780000000023,
     ],
     poolSize: 5,
     connectTimeoutMS: 3000,

@@ -60,3 +60,4 @@ Keep accepted history. Record a replacement in a new [decision](template.md) and
 | 0052 | [Notify ApplicationSet through a private Dev queue](0052-dev-refresh.md) | Accepted |
 | 0053 | [Persist Dev orchestration and reconcile existing Stripe Sandbox sessions](0053-persistent-workflows.md) | Accepted |
 | 0054 | [Delegate clinic operations through a separate Support session](0054-support-portal.md) | Accepted |
+| 0055 | [Bind appointment retries and hosted sign-in to the original caller](0055-request-reliability.md) | Accepted |

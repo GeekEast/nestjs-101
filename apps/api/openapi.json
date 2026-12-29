@@ -36,6 +36,9 @@
         "responses": {
           "201": {
             "description": ""
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -88,6 +91,9 @@
         "responses": {
           "201": {
             "description": ""
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -140,6 +146,9 @@
         "responses": {
           "201": {
             "description": ""
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -192,7 +201,17 @@
             }
           },
           "401": {
-            "description": "An active browser session is required."
+            "description": "An active browser session is required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "security": [
@@ -255,6 +274,9 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -296,6 +318,117 @@
         "responses": {
           "204": {
             "description": ""
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "tags": [
+          "Identity"
+        ],
+        "security": []
+      }
+    },
+    "/auth/oidc/start": {
+      "post": {
+        "operationId": "OidcController_start",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-clinic",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "north",
+                "south"
+              ],
+              "default": "north"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-careflow-portal",
+            "required": false,
+            "description": "Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "patient",
+                "clinician",
+                "support"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "url"
+                  ],
+                  "properties": {
+                    "url": {
+                      "type": "string",
+                      "format": "uri"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "tags": [
+          "Identity"
+        ],
+        "security": []
+      }
+    },
+    "/auth/oidc/callback": {
+      "get": {
+        "operationId": "OidcController_callback",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-clinic",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "north",
+                "south"
+              ],
+              "default": "north"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-careflow-portal",
+            "required": false,
+            "description": "Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "patient",
+                "clinician",
+                "support"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "303": {
+            "description": "Return to the bound portal with a fresh application session"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -347,6 +480,9 @@
         "responses": {
           "200": {
             "description": ""
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -411,6 +547,9 @@
         "responses": {
           "200": {
             "description": ""
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -473,6 +612,9 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -532,7 +674,17 @@
             }
           },
           "409": {
-            "description": "Overlap. No changes applied."
+            "description": "Overlap. No changes applied.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -585,7 +737,17 @@
             "description": ""
           },
           "409": {
-            "description": "An active visit owns this time."
+            "description": "An active visit owns this time.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -636,6 +798,9 @@
         "responses": {
           "200": {
             "description": ""
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -678,6 +843,9 @@
         "responses": {
           "200": {
             "description": ""
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -739,7 +907,17 @@
             }
           },
           "409": {
-            "description": "Handle already registered at this clinic."
+            "description": "Handle already registered at this clinic.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -793,6 +971,9 @@
         "responses": {
           "201": {
             "description": ""
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -865,6 +1046,9 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -917,6 +1101,9 @@
         "responses": {
           "201": {
             "description": ""
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -1007,6 +1194,9 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -1076,6 +1266,9 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -1087,6 +1280,16 @@
       "post": {
         "operationId": "AppointmentsController_book",
         "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "One authenticated intent for 24 hours. Mismatched reuse returns 409.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9._:-]{1,128}$"
+            }
+          },
           {
             "in": "header",
             "name": "x-clinic",
@@ -1127,6 +1330,14 @@
         },
         "responses": {
           "201": {
+            "headers": {
+              "ETag": {
+                "description": "Scheduling version",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
             "description": "",
             "content": {
               "application/json": {
@@ -1137,7 +1348,17 @@
             }
           },
           "409": {
-            "description": "Practitioner or patient already booked"
+            "description": "Practitioner or patient already booked",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -1224,6 +1445,9 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -1273,6 +1497,14 @@
         ],
         "responses": {
           "200": {
+            "headers": {
+              "ETag": {
+                "description": "Scheduling version",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
             "description": "",
             "content": {
               "application/json": {
@@ -1281,6 +1513,9 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -1298,6 +1533,25 @@
             "in": "path",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "Reviewed appointment ETag. Stale versions return 412.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "One authenticated intent for 24 hours. Mismatched reuse returns 409.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9._:-]{1,128}$"
             }
           },
           {
@@ -1340,6 +1594,14 @@
         },
         "responses": {
           "201": {
+            "headers": {
+              "ETag": {
+                "description": "Scheduling version",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
             "description": "",
             "content": {
               "application/json": {
@@ -1350,7 +1612,27 @@
             }
           },
           "409": {
-            "description": "Appointment changed or the new time is unavailable"
+            "description": "Appointment changed or the new time is unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "The appointment changed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -1368,6 +1650,25 @@
             "in": "path",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "Reviewed appointment ETag. Stale versions return 412.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "One authenticated intent for 24 hours. Mismatched reuse returns 409.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9._:-]{1,128}$"
             }
           },
           {
@@ -1400,6 +1701,14 @@
         ],
         "responses": {
           "201": {
+            "headers": {
+              "ETag": {
+                "description": "Scheduling version",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
             "description": "",
             "content": {
               "application/json": {
@@ -1408,6 +1717,19 @@
                 }
               }
             }
+          },
+          "412": {
+            "description": "The appointment changed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -1457,6 +1779,9 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -1516,6 +1841,9 @@
         "responses": {
           "201": {
             "description": ""
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -1573,6 +1901,9 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -1640,6 +1971,9 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -1697,6 +2031,9 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -1764,6 +2101,9 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -1824,6 +2164,9 @@
         "responses": {
           "201": {
             "description": ""
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -1884,6 +2227,9 @@
         "responses": {
           "201": {
             "description": ""
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -1958,6 +2304,9 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -2015,6 +2364,9 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -2075,6 +2427,9 @@
         "responses": {
           "204": {
             "description": "This invoice is paid by simulated card, including retries."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -2125,6 +2480,9 @@
         "responses": {
           "200": {
             "description": ""
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -2185,6 +2543,9 @@
         "responses": {
           "201": {
             "description": ""
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -2235,6 +2596,9 @@
         "responses": {
           "201": {
             "description": ""
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -2292,6 +2656,9 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -2342,6 +2709,9 @@
         "responses": {
           "204": {
             "description": ""
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -2395,6 +2765,9 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -2457,7 +2830,17 @@
             "description": "Visit choice recorded or already current."
           },
           "409": {
-            "description": "Stale arrival, closed visit or invalid transition."
+            "description": "Stale arrival, closed visit or invalid transition.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "security": [
@@ -2532,7 +2915,17 @@
             }
           },
           "409": {
-            "description": "Speech unavailable or draft requested too recently."
+            "description": "Speech unavailable or draft requested too recently.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "security": [
@@ -2605,6 +2998,9 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -2672,6 +3068,9 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -2739,6 +3138,9 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -2791,6 +3193,9 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "security": [
@@ -2855,6 +3260,9 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "security": [
@@ -2912,6 +3320,9 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "security": [
@@ -2974,6 +3385,9 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "security": [
@@ -3028,6 +3442,9 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "security": [
@@ -3083,6 +3500,9 @@
         "responses": {
           "204": {
             "description": "Default saved for this clinician at this clinic."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "security": [
@@ -3155,6 +3575,9 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "security": [
@@ -3208,6 +3631,9 @@
         "responses": {
           "204": {
             "description": "Personal template removed. Saved notes are unchanged."
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "security": [
@@ -3280,6 +3706,9 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "security": [
@@ -3345,6 +3774,9 @@
         "responses": {
           "204": {
             "description": ""
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "security": [
@@ -3410,6 +3842,9 @@
         "responses": {
           "204": {
             "description": ""
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "security": [
@@ -3472,6 +3907,9 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -3537,6 +3975,9 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -3611,6 +4052,9 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -3682,6 +4126,9 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -3741,6 +4188,9 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -3791,6 +4241,9 @@
         "responses": {
           "204": {
             "description": ""
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -3833,6 +4286,9 @@
         "responses": {
           "204": {
             "description": ""
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -3889,6 +4345,9 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "security": [
@@ -3954,6 +4413,9 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "security": [
@@ -4014,6 +4476,9 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "security": [
@@ -4069,6 +4534,9 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "security": [
@@ -4124,6 +4592,9 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "security": [
@@ -4179,6 +4650,9 @@
         "responses": {
           "204": {
             "description": ""
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "security": [
@@ -4242,6 +4716,9 @@
         "responses": {
           "204": {
             "description": ""
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "security": [
@@ -4305,6 +4782,9 @@
         "responses": {
           "204": {
             "description": ""
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "security": [
@@ -4368,6 +4848,9 @@
         "responses": {
           "204": {
             "description": ""
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "security": [
@@ -4431,6 +4914,9 @@
         "responses": {
           "204": {
             "description": ""
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "security": [
@@ -4484,6 +4970,9 @@
         "responses": {
           "204": {
             "description": ""
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "security": [
@@ -4547,6 +5036,9 @@
         "responses": {
           "204": {
             "description": ""
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "security": [
@@ -4600,6 +5092,9 @@
         "responses": {
           "204": {
             "description": ""
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "security": [
@@ -4663,6 +5158,9 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -4770,6 +5268,9 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -4822,6 +5323,9 @@
         "responses": {
           "201": {
             "description": ""
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -4874,6 +5378,9 @@
         "responses": {
           "201": {
             "description": ""
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -4926,6 +5433,9 @@
         "responses": {
           "201": {
             "description": ""
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -4978,6 +5488,9 @@
         "responses": {
           "201": {
             "description": ""
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
           }
         },
         "tags": [
@@ -7640,6 +8153,63 @@
           "enabled",
           "expectedRevision"
         ]
+      },
+      "ProblemDetails": {
+        "type": "object",
+        "required": [
+          "type",
+          "title",
+          "status",
+          "detail",
+          "code",
+          "requestId",
+          "instance",
+          "retryable"
+        ],
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "retryable": {
+            "type": "boolean"
+          },
+          "message": {
+            "type": "string"
+          },
+          "statusCode": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    "responses": {
+      "Problem": {
+        "description": "Request failed",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/ProblemDetails"
+            }
+          }
+        }
       }
     }
   },

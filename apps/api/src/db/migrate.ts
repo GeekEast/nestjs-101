@@ -16,6 +16,9 @@ async function migrate() {
     });
     if (process.env.CLOUD_GRANTS === 'true')
       await db.query(`
+      GRANT SELECT,INSERT,DELETE ON request_receipts,oidc_pending TO careflow_api;
+      GRANT UPDATE(expires_at) ON request_receipts TO careflow_api;
+      GRANT SELECT ON oidc_members TO careflow_api;
       GRANT SELECT, INSERT, UPDATE ON members,slots,appointments,charts,invoices TO careflow_api;
       GRANT SELECT,INSERT,UPDATE,DELETE ON sessions,waiting_tickets,note_templates TO careflow_api;
       GRANT SELECT,INSERT,UPDATE ON note_template_defaults TO careflow_api;

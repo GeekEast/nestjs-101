@@ -117,7 +117,13 @@ export async function schedule(
 }
 
 export async function changeAppointment(patient: Session, change: Change) {
-  const header = { 'x-clinic': patient.clinic };
+  const reviewed =
+    'move' in change ? change.move : 'cancel' in change ? change.cancel : undefined;
+  const header = {
+    'x-clinic': patient.clinic,
+    'Idempotency-Key': crypto.randomUUID(),
+    ...(reviewed ? { 'If-Match': '"' + reviewed.id + ':' + reviewed.version + '"' } : {}),
+  };
   const signal = AbortSignal.timeout(10000);
   const { response, data, error } =
     'book' in change
@@ -144,7 +150,7 @@ export async function changeAppointment(patient: Session, change: Change) {
   checkAccess(response);
   if (response.status === 409 && (error as { code?: string } | undefined)?.code === 'quote')
     return 'quote';
-  if ([404, 409, 422].includes(response.status)) return 'conflict';
+  if ([404, 409, 412, 422].includes(response.status)) return 'conflict';
   if (
     response.status !== 201 ||
     !data ||

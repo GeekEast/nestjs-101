@@ -1,3 +1,5 @@
+import { reserve } from './receipts';
+import { tag } from '../appointments/conditions';
 import { SETTINGS, Settings } from '../settings';
 import { ForbiddenException, Injectable, Inject } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
@@ -62,6 +64,8 @@ export class SqlAppointments implements Appointments {
   commit(actor: Actor, change: Change) {
     return traced('appointment.commit', () =>
       this.db.transaction(async (tx) => {
+        const receipt = await reserve(tx, actor, change);
+        if (receipt?.reply) return receipt.reply;
         const { clinic } = actor;
         const previous =
           change.kind === 'booked' ? undefined : await visit(tx, actor, change.id, true);
@@ -74,6 +78,8 @@ export class SqlAppointments implements Appointments {
           if (!called) throw new RuleViolation('transition');
         }
         if (actor.role === 'patient' && actor.id !== patientId) throw new ForbiddenException();
+        if (change.match && previous && tag(previous) !== change.match)
+          throw new RuleViolation('precondition');
         // Compare under the visit lock, after checking access and before reading the new slot.
         if (
           (change.kind === 'rescheduled' || change.kind === 'cancelled') &&
@@ -199,6 +205,7 @@ export class SqlAppointments implements Appointments {
             event.eventId,
           ]);
         await audit(tx, actor, event.kind, id, 'reason' in change ? change.reason : undefined);
+        await receipt?.save?.(next);
         return next;
       }),
     );
