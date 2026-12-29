@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { checkAccount } from './account.mjs';
 
 async function open(page, role = 'receptionist') {
   const visit = {
@@ -72,7 +73,6 @@ test('Support keeps the clinic and heading in place across workspace layouts', a
     await expect(page.locator('.workspace-clinic')).toBeVisible();
     const profile = page.getByRole('button', { name: /support account/ });
     await expect(profile).toBeVisible();
-    await expect(profile.locator('.profile-mark ~ svg')).toHaveCount(0);
     const target = await profile.boundingBox();
     expect(Math.min(target.width, target.height)).toBeGreaterThanOrEqual(44);
     const bar = await nav.boundingBox();
@@ -127,14 +127,14 @@ for (const width of [1366, 390]) {
 for (const role of ['receptionist', 'admin']) {
   test('Support billing controls for ' + role, async ({ page }) => {
     await open(page, role);
-    const profile = page.getByRole('button', { name: /support account/ });
-    await expect(profile.locator('.profile-mark')).toHaveText(role === 'admin' ? 'A' : 'D');
-    await profile.click();
-    const account = page.getByRole('dialog', { name: 'Support account' });
-    await expect(account).toContainText(role === 'admin' ? 'Manager' : 'Reception');
-    await expect(account.getByRole('button', { name: 'Sign out' })).toBeVisible();
-    await page.keyboard.press('Escape');
-    await expect(profile).toBeFocused();
+    const handle = role === 'admin' ? 'admin' : 'desk';
+    await checkAccount(page, {
+      portal: 'Support',
+      initials: role === 'admin' ? 'A' : 'D',
+      name: handle + ' (north)',
+      handle,
+      role: role === 'admin' ? 'Manager' : 'Reception',
+    });
     await page.getByRole('button', { name: 'Billing', exact: true }).click();
     await page.getByRole('button', { name: /River Demo/ }).click();
     await expect(page.getByText(/Duplicate charge/).first()).toBeVisible();

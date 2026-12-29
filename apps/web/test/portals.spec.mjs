@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { checkAccount } from './account.mjs';
 
 test('patient and clinician bookmarks open independent same-profile sessions', async ({
   context,
@@ -61,16 +62,14 @@ test('patient and clinician bookmarks open independent same-profile sessions', a
   await expect(page).toHaveURL(baseURL + '/patient?clinic=north');
   await staff.goto(baseURL + '/app/clinician?clinic=north');
   await expect(staff).toHaveURL(baseURL + '/clinician?clinic=north');
-  for (const [tab, label, handle] of [
-    [page, 'Patient username', 'p_river'],
-    [staff, 'Clinician username', 'doctor'],
+  for (const [tab, portal, handle, name, initials] of [
+    [page, 'Patient', 'p_river', 'River Demo', 'RD'],
+    [staff, 'Clinician', 'doctor', 'Dr Mia Chen', 'MC'],
   ]) {
-    await tab.getByLabel(label).fill(handle);
+    await tab.getByLabel(portal + ' username').fill(handle);
     await tab.getByLabel('Password', { exact: true }).fill('synthetic-only');
     await tab.getByRole('button', { name: 'Sign in', exact: true }).click();
-    await expect(
-      tab.getByRole('button', { name: tab === page ? /patient account/ : /clinician account/ }),
-    ).toBeVisible();
+    await checkAccount(tab, { portal, initials, name, handle, role: portal });
   }
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Book a visit' })).toBeVisible();
@@ -99,12 +98,7 @@ test('patient and clinician bookmarks open independent same-profile sessions', a
     expect(dock.y + dock.height).toBeCloseTo(840, 0);
     expect((await link.locator('svg').boundingBox()).y - dock.y).toBeGreaterThanOrEqual(8);
   }
-  const account = staff.getByRole('button', { name: /clinician account/ });
-  await expect(account.locator('.profile-mark')).toHaveText('MC');
-  await account.click();
-  await expect(staff.getByRole('dialog', { name: 'Clinician account' })).toContainText(
-    'Dr Mia Chen',
-  );
+  await staff.getByRole('button', { name: /clinician account/ }).click();
   await staff.getByRole('button', { name: 'Sign out' }).click();
   await expect(staff.getByLabel('Clinician username')).toBeVisible();
 });

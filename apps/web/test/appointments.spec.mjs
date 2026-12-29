@@ -578,9 +578,11 @@ test('a verified change of patient discards an open review', async ({ page }) =>
     }),
   );
   await revisit(page);
-  await expect(page.getByText('Another patient')).toBeVisible();
+  await expect(button(page, 'Open patient account for AP')).toBeVisible();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(button(page, 'Select earliest')).toBeEnabled();
+  await button(page, 'Open patient account for AP').click();
+  await expect(page.getByRole('dialog').getByText('Another patient')).toBeVisible();
   expect(writes).toEqual([]);
 });
 
