@@ -4,6 +4,7 @@ import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
 import { catalog } from '../context/catalog.mjs';
 import { run, sandboxContext, selectedContext } from './developer.mjs';
+import { portals } from '../ci/components.mjs';
 import { targets } from './dev-promotion.mjs';
 
 const read = (file) => readFileSync(file, 'utf8');
@@ -30,7 +31,21 @@ export function architecture() {
 }
 
 // Resolve main once so API and Web can legitimately come from different promotions.
-export async function pins(call) {
+export function deployments(releases, split) {
+  if (!split) return releases;
+  const other = { ...releases };
+  delete other.web;
+  return {
+    ...other,
+    ...Object.fromEntries(
+      portals.map((portal) => [
+        portal,
+        { application: 'careflow-' + portal, deployments: [portal] },
+      ]),
+    ),
+  };
+}
+export async function pins(call, keys = ['api', 'web']) {
   const get = async (path) =>
     JSON.parse(
       await call('gh', [
@@ -43,7 +58,8 @@ export async function pins(call) {
   const { sha: main } = await get('commits/main');
   if (!hash.test(main)) throw Error();
   const release = {};
-  for (const [key, { file }] of Object.entries(targets)) {
+  for (const key of keys) {
+    const { file } = targets[key];
     const response = await get('contents/' + file + '?ref=' + main);
     const pin = JSON.parse(Buffer.from(response.content, 'base64').toString('utf8'));
     if (!hash.test(pin.revision) || !pin.digest || sha(pin.digest) !== pin.digest)
@@ -204,12 +220,13 @@ export async function report(command, role, call = run, context) {
     };
   }
   const list = async (ns, kind) => JSON.parse(await kube(ns, 'get', kind, '-o', 'json')).items;
+  const releases = deployments(data.releases, process.env.CAREFLOW_SPLIT_DEV === 'true');
   const [objects, apps, expected] = await Promise.all([
     list('careflow', 'deployments,jobs,pods'),
     list('argocd', 'applications.argoproj.io'),
-    command === 'release' ? pins(call) : undefined,
+    command === 'release' ? pins(call, Object.keys(releases)) : undefined,
   ]);
-  return summarize(data.releases, objects, apps, expected);
+  return summarize(releases, objects, apps, expected);
 }
 
 function display(data) {

@@ -1,6 +1,6 @@
 import { createApiClient, type components } from '@careflow/api-client';
 import { catalogue, SessionChanged, type Option } from '../booking';
-import type { Session } from './identity';
+import type { Session } from '../portal-core/identity';
 
 export type Slot = components['schemas']['SlotView'];
 export type Doctor = components['schemas']['PractitionerView'];

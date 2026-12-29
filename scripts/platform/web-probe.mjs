@@ -16,7 +16,10 @@ for (;;) {
     await get('/healthz', 204);
     break;
   } catch (error) {
-    if (Date.now() >= deadline || !['ECONNREFUSED', 'ECONNRESET'].includes(error.cause?.code))
+    if (
+      Date.now() >= deadline ||
+      !['ECONNREFUSED', 'ECONNRESET', 'UND_ERR_CONNECT_TIMEOUT'].includes(error.cause?.code)
+    )
       throw error;
     await delay(500);
   }

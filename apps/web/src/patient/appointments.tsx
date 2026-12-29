@@ -14,12 +14,12 @@ import {
   Video,
   Phone,
 } from 'lucide-react';
-import { clinics, type Session } from './identity';
+import { clinics, type Session } from '../portal-core/identity';
 import { BookingOptions, VisitTerms, titles, fee } from '../booking';
 import { PatientPreparation } from '../visits/intake';
 import { roomUrl } from '../room/room';
 import { HistoryLink, useRecentVisits } from '../visits/history';
-import { PatientHeading } from './patient-heading';
+import { PatientHeading } from '../portal-core/patient-heading';
 import {
   Clinicians,
   Clinician,

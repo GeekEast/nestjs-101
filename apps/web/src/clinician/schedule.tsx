@@ -20,8 +20,8 @@ import {
   RefreshCw,
   X,
 } from 'lucide-react';
-import { clinics, type Session } from '../patient/identity';
-import { SessionChanged } from '../patient/schedule';
+import { clinics, type Session } from '../portal-core/identity';
+import { SessionChanged } from '../booking';
 import { week, change, type Edit, type Entry } from './availability';
 import {
   boundaries,

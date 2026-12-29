@@ -14,5 +14,10 @@ case "${WEB_MODE:-standalone}" in
   preview) upstream='127.0.0.1:1';;
   *) exit 1;;
 esac
-sed "s|API_SERVICE|$upstream|g; s|ASSET_ORIGIN|$origin|g" /etc/web/nginx.conf > /tmp/nginx.conf
+case "${CAREFLOW_PORTAL:-web}" in
+  web) portal=web;;
+  patient|clinician|support) portal="$CAREFLOW_PORTAL";;
+  *) exit 1;;
+esac
+sed "s|PORTAL_BUILD|$portal|g; s|API_SERVICE|$upstream|g; s|ASSET_ORIGIN|$origin|g" /etc/web/nginx.conf > /tmp/nginx.conf
 exec nginx -g 'daemon off;' -c /tmp/nginx.conf

@@ -1,0 +1,43 @@
+# Stage the standalone portals
+
+[ADR 0059](../decisions/0059-portal-applications.md) describes the application boundaries. These instructions prepare two independent cutovers. A draft PR, its CI runs and a local render leave both environments unchanged.
+
+## Local evidence
+
+Run `pnpm dev:web` to work on all browser routes against one local API. For the standalone builds run `pnpm --filter @careflow/web build:portals`. The compatibility build remains `pnpm build:web`.
+
+| Role | Vite output under apps/web | Bazel bundle | Image target | Dev release under infra/environments/dev |
+|---|---|---|---|---|
+| Patient | patient-dist | `//apps/web:patient` | `//:patient_image` | patient-release.json |
+| Clinician | clinician-dist | `//apps/web:clinician` | `//:clinician_image` | clinician-release.json |
+| Support | support-dist | `//apps/web:support` | `//:support_image` | support-release.json |
+
+Run `pnpm storybook:build` and `pnpm test:ui`. The standalone browser tests use an explicit guest response to verify the session header, reload and asset links. The other portal journeys exercise the shared development server. Use synthetic accounts only.
+
+The following steps exercise local images and the two gateway layouts on a Linux image builder with Docker, Helm, OpenSSL and Bazelisk.
+
+```sh
+for role in patient clinician support; do
+  bash scripts/bazel/release.sh "//:${role}_image" "careflow-${role}:preflight"
+done
+node scripts/platform/portal-images.mjs
+node scripts/platform/preview-sessions.mjs
+node scripts/platform/preview-sessions.mjs --portals
+```
+
+Inspect a portal with `docker run --rm -e WEB_MODE=preview -p 127.0.0.1:8190:8080 careflow-support:preflight` at `/support`. In this mode the gateway owns API requests. A bare container can only test static routes.
+
+## Preview cutover after approval
+
+1. Wait for no active labelled PRs or in-flight publications. The directory patterns have different depths. Changing generators with active records can prune those previews. Keep selective publication enabled and preserve the current gateway values and ApplicationSet for rollback.
+2. Pass the same existing registry and region JSON used with `--records` to `node scripts/platform/preview-set.mjs --portals` on stdin. Review the generated four sources and render the shared edge chart with `splitPortals=true` and the existing private values. Inspect the diff before applying either. Use the existing private network, certificate and session policy.
+3. Switch the ApplicationSet and gateway together during the drained window, then enable the repository variable `CAREFLOW_SPLIT_PREVIEW=true`. Keep `CAREFLOW_SELECTIVE_PREVIEWS=true`. Do not opt a PR based on pre-migration sources into split publication.
+4. Test a fresh private PR. Its marker contains head, API, Patient, Clinician and Support digests in that order under the PR number. Verify the matching head and all four running images with the [demo check](pr-demos.md). Check the directory, the three sessions and sign-out isolation. A Support-only edit should rotate only Support. Check that the API pod, existing account and appointment survive. A docs push should only advance the head. Check removal of the record and workloads on close.
+5. To roll back, drain labelled previews and publisher runs first, disable the variable, restore the `--records` generator and previous gateway release, then republish affected PRs. Never mix marker depths during a live migration.
+
+## Dev cutover after separate approval
+
+1. Keep the existing Web service and release pin. With main stable, enable `CAREFLOW_SPLIT_DEV=true` and manually dispatch Publish CareFlow Web on main to seed all three real pins. Never commit example digests. Each workflow uses the existing registry, role and checked promotion path. Check that all three promotions merged. Dispatch again on a newer main if an unrelated change made the builds stale.
+2. Render `node scripts/platform/release.mjs --gitops --patient`, `--clinician` and `--support` separately using the existing sandbox outputs on stdin. Review the generated projects, sets and resource names. Bootstrap them and wait for the three new Services to be healthy before changing routes. With the same variable set locally, `pnpm dev:release` checks all three pinned digests and the API.
+3. Review the two Ingress backends produced by `node scripts/platform/portal-ingress.mjs`. Keep their Tailscale names. Follow the existing operator procedure with the reviewed manifest. For Support use `kubectl -n careflow port-forward service/careflow-support 8190:8080` in the verified Dev context and open `http://127.0.0.1:8190/support`. Check clinic selection, deep links, login, booking and sign-out across all portals before retiring any legacy resources.
+4. For a single app rollback, restore its previously promoted release file through a single-file PR. For a full rollback restore the original two ingress backends, disable the variable and confirm the original Web pin and application. Avoid deleting any application until its replacement has been verified. No database migration is required.

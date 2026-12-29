@@ -3,13 +3,13 @@ import { SessionChanged } from '../booking';
 import { Link } from 'react-router';
 import { VisitTerms } from '../booking';
 import { useEffect, useRef, useState } from 'react';
-import { PatientHeading, PatientTools } from '../patient/patient-heading';
+import { PatientHeading, PatientTools } from '../portal-core/patient-heading';
 import { createApiClient, type components } from '@careflow/api-client';
 import { Alert, Button, Skeleton } from '@careflow/ui';
 import { ArrowRight, ChevronDown } from 'lucide-react';
 import { IntakeDetails } from './intake';
 
-import { currentPortal, clinicFromUrl, type Session } from '../patient/identity';
+import { currentPortal, clinicFromUrl, type Session } from '../portal-core/identity';
 import './history.css';
 
 const api = createApiClient(currentPortal);

@@ -30,7 +30,7 @@ on:
 permissions: {}
 jobs:
   web:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && vars.CAREFLOW_SPLIT_DEV != 'true'
     permissions:
       contents: write
       actions: read
@@ -39,6 +39,46 @@ jobs:
     uses: ./.github/workflows/publish-cloud.yml
     with:
       web: true
+    secrets:
+      CAREFLOW_ACCOUNT_ID: ${{ secrets.CAREFLOW_ACCOUNT_ID }}
+      # Forward the names explicitly. Only the main-only proposal job resolves their values.
+      PROMOTION_CLIENT_ID: ${{ secrets.PROMOTION_CLIENT_ID }}
+      PROMOTION_PRIVATE_KEY: ${{ secrets.PROMOTION_PRIVATE_KEY }}
+
+  select:
+    if: github.ref == 'refs/heads/main' && vars.CAREFLOW_SPLIT_DEV == 'true'
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    outputs:
+      targets: ${{ steps.select.outputs.targets }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: select
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: node scripts/ci/dev-portals.mjs >> "$GITHUB_OUTPUT"
+
+  portals:
+    needs: select
+    if: needs.select.outputs.targets != '[]'
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        portal: ${{ fromJSON(needs.select.outputs.targets) }}
+    permissions:
+      contents: write
+      actions: read
+      pull-requests: write
+      id-token: write
+    uses: ./.github/workflows/publish-cloud.yml
+    with:
+      web: true
+      portal: ${{ matrix.portal }}
     secrets:
       CAREFLOW_ACCOUNT_ID: ${{ secrets.CAREFLOW_ACCOUNT_ID }}
       # Forward the names explicitly. Only the main-only proposal job resolves their values.

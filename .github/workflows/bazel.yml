@@ -9,6 +9,9 @@ on:
     paths-ignore:
       - infra/environments/dev/release.json
       - infra/environments/dev/web-release.json
+      - infra/environments/dev/patient-release.json
+      - infra/environments/dev/clinician-release.json
+      - infra/environments/dev/support-release.json
     # A label can change the selection, so it starts a new run.
     types: [opened, synchronize, reopened, labeled]
   workflow_dispatch:
@@ -59,8 +62,9 @@ jobs:
         with:
           node-version-file: package.json
       # Read only. Preview publication computes its own fingerprints.
-      - name: Report the inputs of both images
+      - name: Report the inputs of the configured images
         env:
+          SPLIT_PORTALS: ${{ vars.CAREFLOW_SPLIT_PREVIEW == 'true' }}
           HEAD: ${{ github.event.pull_request.head.sha }}
           BASE: ${{ github.event.pull_request.base.sha }}
           PREVIOUS: ${{ github.event.before }}

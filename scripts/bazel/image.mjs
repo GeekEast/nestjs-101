@@ -5,7 +5,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const [component, tag, ...extra] = process.argv.slice(2);
-if (!['api', 'web'].includes(component) || !tag || tag.startsWith('-') || extra.length)
+if (
+  !['api', 'web', 'patient', 'clinician', 'support'].includes(component) ||
+  !tag ||
+  tag.startsWith('-') ||
+  extra.length
+)
   throw Error('Expected one local image tag');
 const dir = mkdtempSync(join(tmpdir(), 'careflow-layer-'));
 try {
@@ -16,6 +21,7 @@ try {
       'build',
       '--platform',
       'linux/amd64',
+      ...(component === 'api' ? [] : ['--build-arg', 'PORTAL=' + component]),
       '--build-context',
       'artifacts=' + dir,
       '-f',

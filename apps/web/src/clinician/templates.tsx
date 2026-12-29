@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Bold, Brackets, Heading, List, Plus } from 'lucide-react';
 import { Alert, Badge, Button, Dialog, SelectField, Skeleton, TextField } from '@careflow/ui';
 import { createApiClient, type components } from '@careflow/api-client';
-import type { Session } from '../patient/identity';
+import type { Session } from '../portal-core/identity';
 import './templates.css';
 
 type Saved = components['schemas']['PersonalTemplate'];

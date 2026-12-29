@@ -132,9 +132,21 @@ data:
         proxy_set_header Cookie $forward_cookie;
         # Keep relative Web redirects on the external HTTPS port.
         absolute_redirect off;
+        {{- if .Values.splitPortals }}
+        {{- range $portal := list "patient" "clinician" "support" }}
+        location ~ ^/({{ $portal }}/?$|assets/{{ $portal }}-) {
+          proxy_pass http://$service-{{ $portal }}.careflow-previews.svc.cluster.local:8080;
+        }
+        {{- end }}
+        location ~ ^/($|app$|app/|portraits/|index[.]html$) {
+          proxy_pass http://$service-patient.careflow-previews.svc.cluster.local:8080;
+        }
+        location /assets/ { return 404; }
+        {{- else }}
         location ~ ^/($|app$|app/|(patient|clinician|support)/?$|portraits/|assets/|index[.]html$) {
           proxy_pass http://$service-web.careflow-previews.svc.cluster.local:8080;
         }
+        {{- end }}
         location ~ ^/rtc(/v1|/validate)?$ {
           if ($http_origin != $allowed_origin) { return 403; }
           proxy_http_version 1.1;

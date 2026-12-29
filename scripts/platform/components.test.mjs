@@ -504,6 +504,7 @@ test('the pull request job reports the inputs without building or writing anythi
   const { jobs } = parse(readFileSync('.github/workflows/bazel.yml', 'utf8'));
   const step = jobs.impact.steps.find((s) => s.run?.includes('scripts/ci/components.mjs'));
   assert.deepEqual(step.env, {
+    SPLIT_PORTALS: "${{ vars.CAREFLOW_SPLIT_PREVIEW == 'true' }}",
     HEAD: '${{ github.event.pull_request.head.sha }}',
     BASE: '${{ github.event.pull_request.base.sha }}',
     PREVIOUS: '${{ github.event.before }}',

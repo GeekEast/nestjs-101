@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Alert, Button, TextField } from '@careflow/ui';
-import { clinics, enroll, type Clinic } from './identity';
+import { clinics, enroll, type Clinic } from '../portal-core/identity';
 
 type Props = {
   clinic: Clinic;

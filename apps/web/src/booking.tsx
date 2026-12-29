@@ -2,7 +2,7 @@ import type { components } from '@careflow/api-client';
 import { createApiClient } from '@careflow/api-client';
 import { ChoiceGroup, Choice, SelectField } from '@careflow/ui';
 import { Video, Phone, MapPin } from 'lucide-react';
-import type { Clinic } from './patient/identity';
+import type { Clinic } from './portal-core/identity';
 import './booking.css';
 
 export class SessionChanged extends Error {}

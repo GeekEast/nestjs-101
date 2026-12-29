@@ -3,7 +3,7 @@ import { createApiClient, type components } from '@careflow/api-client';
 import { Alert, Button } from '@careflow/ui';
 import { Mic, MicOff } from 'lucide-react';
 import type { LocalAudioTrack, Room } from 'livekit-client';
-import type { Session } from '../patient/identity';
+import type { Session } from '../portal-core/identity';
 
 const api = createApiClient('clinician');
 type Entry = components['schemas']['RoomEntry'];

@@ -2,6 +2,9 @@ name: Publish CareFlow image
 on:
   workflow_call:
     inputs:
+      portal:
+        type: string
+        default: ''
       web:
         required: true
         type: boolean
@@ -37,7 +40,7 @@ on:
       - 'infra/chart/**'
 
 concurrency:
-  group: careflow-dev-publish-${{ inputs.web && 'web' || 'api' }}
+  group: careflow-dev-publish-${{ inputs.portal || inputs.web && 'web' || 'api' }}
   cancel-in-progress: false
 
 permissions:
@@ -54,8 +57,8 @@ jobs:
       contents: read
       id-token: write
     env:
-      IMAGE_PREFIX: ${{ inputs.web && 'web-' || '' }}
-      IMAGE_TARGET: ${{ inputs.web && '//:web_image' || '//:api_image' }}
+      IMAGE_PREFIX: ${{ inputs.portal && format('{0}-', inputs.portal) || inputs.web && 'web-' || '' }}
+      IMAGE_TARGET: ${{ inputs.portal && format('//:{0}_image', inputs.portal) || inputs.web && '//:web_image' || '//:api_image' }}
       AWS_REGION: ap-southeast-2
       REPOSITORY: ${{ secrets.CAREFLOW_ACCOUNT_ID }}.dkr.ecr.ap-southeast-2.amazonaws.com/careflow-sandbox
     steps:
@@ -111,7 +114,7 @@ jobs:
       cancel-in-progress: false
     timeout-minutes: 10
     env:
-      TARGET: ${{ inputs.web && 'web' || 'api' }}
+      TARGET: ${{ inputs.portal || inputs.web && 'web' || 'api' }}
       DIGEST: ${{ needs.publish.outputs.digest }}
     runs-on: ubuntu-latest
     permissions:
@@ -126,7 +129,7 @@ jobs:
           persist-credentials: false
       - name: Pin the published release
         env:
-          RELEASE: ${{ inputs.web && 'infra/environments/dev/web-release.json' || 'infra/environments/dev/release.json' }}
+          RELEASE: ${{ inputs.portal && format('infra/environments/dev/{0}-release.json', inputs.portal) || inputs.web && 'infra/environments/dev/web-release.json' || 'infra/environments/dev/release.json' }}
         run: |
           node scripts/platform/dev-promotion.mjs base
           [[ "$DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]
@@ -143,10 +146,10 @@ jobs:
         with:
           token: ${{ steps.app.outputs.token }}
           base: main
-          branch: ${{ inputs.web && 'automation/promote-web' || 'automation/promote-dev' }}
-          add-paths: ${{ inputs.web && 'infra/environments/dev/web-release.json' || 'infra/environments/dev/release.json' }}
-          commit-message: "chore(dev): promote ${{ inputs.web && 'web' || 'api' }} ${{ github.sha }}"
-          title: "chore(dev): promote ${{ inputs.web && 'web' || 'api' }} ${{ github.sha }}"
+          branch: ${{ inputs.portal && format('automation/promote-{0}', inputs.portal) || inputs.web && 'automation/promote-web' || 'automation/promote-dev' }}
+          add-paths: ${{ inputs.portal && format('infra/environments/dev/{0}-release.json', inputs.portal) || inputs.web && 'infra/environments/dev/web-release.json' || 'infra/environments/dev/release.json' }}
+          commit-message: "chore(dev): promote ${{ inputs.portal || inputs.web && 'web' || 'api' }} ${{ github.sha }}"
+          title: "chore(dev): promote ${{ inputs.portal || inputs.web && 'web' || 'api' }} ${{ github.sha }}"
           body: |
             Compare the revision and digest with [the build](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}).
             Dev auto-promotion requires the published digest, a single release file and all three required checks.

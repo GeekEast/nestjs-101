@@ -146,9 +146,8 @@ test('both release workflows and Preview fingerprints include every shared Bazel
     const docker = read(file);
     assert.ok(
       docker.includes(
-        'bazelisk --batch build --config=ci --repository_cache=/downloads //:' +
-          component +
-          '_layer',
+        'bazelisk --batch build --config=ci --repository_cache=/downloads ' +
+          (component === 'web' ? '"//:${PORTAL}_layer"' : '//:api_layer'),
       ),
     );
     assert.match(docker, /id=careflow-bazel-downloads-v1,target=\/downloads,sharing=locked/);

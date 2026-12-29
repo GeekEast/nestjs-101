@@ -5,6 +5,9 @@ on:
     paths:
       - infra/environments/dev/release.json
       - infra/environments/dev/web-release.json
+      - infra/environments/dev/patient-release.json
+      - infra/environments/dev/clinician-release.json
+      - infra/environments/dev/support-release.json
 
 permissions:
   contents: read
@@ -49,6 +52,7 @@ jobs:
       - name: Render the pinned Dev chart with synthetic inputs
         if: matrix.check == 'offline'
         env:
+          TARGET: ${{ steps.pin.outputs.target }}
           CHART: ${{ steps.pin.outputs.chart }}
           DIGEST: ${{ steps.pin.outputs.digest }}
         run: |
@@ -59,6 +63,7 @@ jobs:
           cd "$GITHUB_WORKSPACE"
           image="123456789012.dkr.ecr.ap-southeast-2.amazonaws.com/careflow-sandbox@$DIGEST"
           values=(--set-string "image=$image")
+          if [[ "$TARGET" =~ ^(patient|clinician|support)$ ]]; then values+=(--set-string "portal=$TARGET"); fi
           if [[ "$CHART" == infra/chart ]]; then
             values+=(--set devTelemetry=true,syncedSecrets=true --set-string queueURL=https://sqs.ap-southeast-2.amazonaws.com/123456789012/careflow-sandbox-activity)
           fi

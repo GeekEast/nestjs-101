@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { createApiClient, type components } from '@careflow/api-client';
 import { createContext, useContext, useEffect, useState } from 'react';
-import type { Clinic, Session } from '../patient/identity';
+import type { Clinic, Session } from '../portal-core/identity';
 import { SessionChanged } from '../booking';
 
 type Schema = components['schemas'];

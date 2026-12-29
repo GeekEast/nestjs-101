@@ -2,7 +2,7 @@ import { Link } from 'react-router';
 import type { ReactNode } from 'react';
 import { Brand, Button, Dialog } from '@careflow/ui';
 import { LogOut, type LucideIcon } from 'lucide-react';
-import { clinics, type Session } from './patient/identity';
+import { clinics, type Session } from './portal-core/identity';
 import './workspace-header.css';
 
 type Props = {

@@ -15,8 +15,8 @@ import {
   SlidersHorizontal,
 } from 'lucide-react';
 import { createApiClient, type components } from '@careflow/api-client';
-import type { Session } from './identity';
-import { PatientHeading, PatientTools } from './patient-heading';
+import type { Session } from '../portal-core/identity';
+import { PatientHeading, PatientTools } from '../portal-core/patient-heading';
 import './notifications.css';
 
 const api = createApiClient('patient');

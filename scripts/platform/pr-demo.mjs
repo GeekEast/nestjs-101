@@ -1,5 +1,6 @@
 import { pathToFileURL } from 'node:url';
 import { publication, run, sandboxContext, selectedContext } from './developer.mjs';
+import { namesFor } from '../ci/components.mjs';
 import { file, marker, serialize } from './preview-record.mjs';
 
 const repo = 'GeekEast/nestjs-101';
@@ -88,12 +89,16 @@ export async function checkPreview(number, sha, call, context) {
   const app = await get('argocd', 'applications.argoproj.io/' + name);
   const release = recorded(app) ? await readRelease(gh, number, sha) : undefined;
 
-  // Argo tracks the charts on main. Inspect both actual backends of the preview gateway.
+  // Argo tracks the charts on main. Inspect all actual backends of the preview gateway.
   const { items } = await get(
     'careflow-previews',
     'pods',
     '-l',
-    'app in (' + name + ',' + name + '-web)',
+    'app in (' +
+      namesFor(release)
+        .map((k) => (k === 'api' ? name : name + '-' + k))
+        .join(',') +
+      ')',
   );
   verifyRollout(number, sha, app, items, release);
   if (release && JSON.stringify(await readRelease(gh, number, sha)) !== JSON.stringify(release))
@@ -113,21 +118,24 @@ export function verifyRollout(number, sha, app, items, release) {
     throw Error('Waiting for Argo CD');
   const name = 'careflow-pr-' + number;
   const repository = app.spec.sources[0].helm.valuesObject.repository;
-  if (!registry.test(repository) || items.length !== 2) throw Error('Unexpected rollout');
+  const names = namesFor(release);
+  if (!registry.test(repository) || items.length !== names.length)
+    throw Error('Unexpected rollout');
   if (recorded(app) || release) {
     if (
       !release ||
       release.head !== sha ||
       release.number !== Number(number) ||
       app.metadata?.annotations?.[headKey] !== sha ||
-      app.spec.sources.length !== 2
+      app.spec.sources.length !== names.length
     )
       throw Error('Unexpected Argo CD release');
-    for (const [component, path] of [
-      ['api', 'infra/preview'],
-      ['web', 'infra/web'],
-    ]) {
-      const values = app.spec.sources.find((s) => s.path === path)?.helm?.valuesObject;
+    for (const component of names) {
+      const values = app.spec.sources.find((s) =>
+        component === 'api'
+          ? s.path === 'infra/preview'
+          : s.path === 'infra/web' && (s.helm?.valuesObject?.portal ?? 'web') === component,
+      )?.helm?.valuesObject;
       if (
         values?.repository !== repository ||
         values.revision !== sha ||
@@ -138,10 +146,9 @@ export function verifyRollout(number, sha, app, items, release) {
         throw Error('Unexpected Argo CD source for ' + component);
     }
   }
-  for (const [suffix, roles] of [
-    ['', ['api', 'relay', 'worker']],
-    ['-web', ['web']],
-  ]) {
+  for (const component of names) {
+    const suffix = component === 'api' ? '' : '-' + component;
+    const roles = suffix ? ['web'] : ['api', 'relay', 'worker'];
     const pod = items.find((p) => p.metadata.labels.app === name + suffix);
     if (
       !pod ||
@@ -149,7 +156,7 @@ export function verifyRollout(number, sha, app, items, release) {
       !pod.status?.conditions?.some((c) => c.type === 'Ready' && c.status === 'True')
     )
       throw Error('Waiting for ready pods');
-    const digest = release?.[suffix ? 'web' : 'api'].digest;
+    const digest = release?.[component].digest;
     const image = digest
       ? repository + '@' + digest
       : repository + ':preview' + suffix + '-' + number + '-' + sha;

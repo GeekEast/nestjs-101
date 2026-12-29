@@ -1,7 +1,7 @@
 import { useLocation } from 'react-router';
 import { useState, type ReactNode } from 'react';
 import { CalendarDays, CalendarPlus, CreditCard, HeartPulse } from 'lucide-react';
-import type { Session } from './identity';
+import type { Session } from '../portal-core/identity';
 import { WorkspaceHeader, WorkspaceLink } from '../workspace-header';
 import { Appointments } from './appointments';
 import { NotificationLink, useFeed } from './notifications';
