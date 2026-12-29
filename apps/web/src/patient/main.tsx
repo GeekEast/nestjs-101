@@ -4,6 +4,7 @@ import { Directory } from './directory';
 import { PatientWorkspace } from './workspace';
 import { Notifications } from './notifications';
 import { Billing } from './billing';
+import { FirstVisit } from './service-choices';
 import { PatientSetup } from './patient-setup';
 import { MedicalRecord } from '../record/record';
 import { WaitingRoom } from '../room/room';
@@ -43,4 +44,4 @@ function Patient({
 }
 if (location.pathname === '/')
   createRoot(document.getElementById('root')!).render(<Directory />);
-else mount('patient', Patient, PatientSetup);
+else mount('patient', Patient, PatientSetup, FirstVisit);

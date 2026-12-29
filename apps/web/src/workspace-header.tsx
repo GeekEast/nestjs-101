@@ -1,8 +1,8 @@
 import { Link } from 'react-router';
-import type { ReactNode } from 'react';
-import { Brand, Button, Dialog } from '@careflow/ui';
+import { useState, useContext, type ReactNode } from 'react';
+import { Alert, Brand, Button, Dialog } from '@careflow/ui';
 import { LogOut, type LucideIcon } from 'lucide-react';
-import { clinics, type Session } from './portal-core/identity';
+import { clinics, WorkspaceActions, type Session } from './portal-core/identity';
 import './workspace-header.css';
 
 type Props = {
@@ -14,6 +14,10 @@ type Props = {
 };
 
 export function WorkspaceHeader({ member, checking, busy, signOut, children }: Props) {
+  const switchTo = useContext(WorkspaceActions);
+  const [pending, setPending] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const destinations = member.workplaces?.filter((c) => c !== member.clinic) ?? [];
   const clinician = member.role === 'practitioner';
   const title = clinician
     ? 'Clinician account'
@@ -39,7 +43,51 @@ export function WorkspaceHeader({ member, checking, busy, signOut, children }: P
     <header className="workspace-header">
       <div className="workspace-bar">
         <Brand />
-        <span className="workspace-clinic">{clinics[member.clinic]}</span>
+        {destinations.length ? (
+          <Dialog
+            title={member.role === 'patient' ? 'Switch clinic' : 'Switch workplace'}
+            description={
+              'Currently at ' +
+              clinics[member.clinic] +
+              '. Switching closes this workspace and discards unsaved edits.'
+            }
+            trigger={
+              <button
+                className="workspace-clinic"
+                type="button"
+                disabled={checking || busy || pending}
+                aria-label={'Switch clinic, currently ' + clinics[member.clinic]}
+              >
+                {clinics[member.clinic]}
+              </button>
+            }
+          >
+            {failed && (
+              <Alert tone="danger">Unable to switch. Refresh to check your access.</Alert>
+            )}
+            {destinations.map((clinic) => (
+              <Button
+                key={clinic}
+                disabled={pending || busy || checking}
+                onClick={async () => {
+                  setPending(true);
+                  setFailed(false);
+                  try {
+                    await switchTo({ clinic, from: member.id });
+                  } catch {
+                    setFailed(true);
+                  } finally {
+                    setPending(false);
+                  }
+                }}
+              >
+                Switch to {clinics[clinic]}
+              </Button>
+            ))}
+          </Dialog>
+        ) : (
+          <span className="workspace-clinic">{clinics[member.clinic]}</span>
+        )}
         {children}
         {checking ? (
           <span className="workspace-profile" aria-hidden />

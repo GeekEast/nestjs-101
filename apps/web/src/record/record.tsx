@@ -248,7 +248,12 @@ export function MedicalRecord({ member, checking, recheck, visit }: Props) {
           back={() => navigate('Overview')}
         />
       ) : view === 'Sharing' ? (
-        <SharingSettings record={data} change={access} busy={busy} />
+        <SharingSettings
+          serviceFirst={!!member.workplaces}
+          record={data}
+          change={access}
+          busy={busy}
+        />
       ) : (
         <Summary
           record={data}

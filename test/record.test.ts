@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { clinic } from './clinic';
+import { clinic, startConsultation as start } from './clinic';
 
 test('[IAM-004] joining a second clinic does not conflate existing accounts or grant record sharing', async (t) => {
   const { http, register, staff, db } = await clinic(t, 'care');
@@ -87,58 +87,6 @@ test('[IAM-004] joining a second clinic does not conflate existing accounts or g
   assert.equal((await read({ ...north, Authorization: 'Bearer ' + token })).linked, false);
 });
 type User = { id: string; headers: Record<string, string> };
-async function start(
-  context: Awaited<ReturnType<typeof clinic>>,
-  doctor: User,
-  p: User,
-  time: string,
-) {
-  const { http, slot } = context;
-  const slotId = await slot(doctor, time);
-  const {
-    body: { id },
-  } = await http
-    .post('/appointments')
-    .set(p.headers)
-    .send({ slotId, patientId: p.id })
-    .expect(201);
-  const base = '/appointments/' + id;
-  const arrival = (
-    await http
-      .post(base + '/check-in')
-      .set(p.headers)
-      .send({ expectedVersion: 1 })
-      .expect(201)
-  ).body;
-  await http
-    .post(base + '/call')
-    .set(doctor.headers)
-    .send(arrival)
-    .expect(201);
-  await http
-    .post(base + '/start')
-    .set(doctor.headers)
-    .expect(201);
-  const complete = async () => {
-    await http
-      .post(base + '/notes')
-      .set(doctor.headers)
-      .send({
-        notes: 'Internal only',
-        summary: 'Shared text',
-        followUp: 'Review',
-        expectedRevision: 0,
-      })
-      .expect(201);
-    await http
-      .post(base + '/complete')
-      .set(doctor.headers)
-      .query({ expectedRevision: 1 })
-      .expect(201);
-  };
-  return { id: id as string, complete, base };
-}
-
 test('[IAM-005] a new treating clinician sees prior published summaries only during the current encounter', async (t) => {
   const c = await clinic(t, 'care');
   const { http, staff, patient } = c;

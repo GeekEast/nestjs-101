@@ -104,11 +104,14 @@ data:
       map $request_uri $session_endpoint {
         default 0;
         /api/auth/session 1;
+        /api/auth/register signup;
+        /api/auth/workspace switch;
       }
       map "$http_x_careflow_portal:$request_method:$session_endpoint:$upstream_status:$upstream_http_set_cookie" $issued_cookie {
         default "";
+        "~^patient:POST:(?:1:202|signup:204):__Host-careflow-patient=(?<issued_profile>{{ $uuid }});" "__Host-careflow-patient=$issued_profile; Path=/; Max-Age=900; Secure; HttpOnly; SameSite=Strict";
         {{- range $portal := list "patient" "clinician" "support" }}
-        "~^{{ $portal }}:POST:1:201:__Host-careflow-{{ $portal }}=(?<issued_{{ $portal }}>{{ $uuid }});" "__Host-careflow-{{ $portal }}=$issued_{{ $portal }}; Path=/; Max-Age=900; Secure; HttpOnly; SameSite=Strict";
+        "~^{{ $portal }}:POST:(?:1:201|switch:204):__Host-careflow-{{ $portal }}=(?<issued_{{ $portal }}>{{ $uuid }});" "__Host-careflow-{{ $portal }}=$issued_{{ $portal }}; Path=/; Max-Age=900; Secure; HttpOnly; SameSite=Strict";
         "~^{{ $portal }}:DELETE:1:204:" "__Host-careflow-{{ $portal }}=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Strict";
         {{- end }}
       }

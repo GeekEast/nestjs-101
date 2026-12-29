@@ -49,7 +49,9 @@ After the smoke test, follow [PR demos](pr-demos.md) for visible outcomes while 
 
 Keep a single `pr-<number>` host. Open `/patient`, `/clinician` and `/support` side by side in one browser profile. Use the [test doctor](developer.md#reusable-test-accounts). Refresh the tabs, sign out in one and confirm the others remain signed in. The gateway accepts one matching portal cookie on each scoped API request. The tabs share the same origin and database. Avoid untrusted scripts.
 
-For a patient identity change, open `/patient` on the current PR host. Create a new synthetic account, refresh, sign out and sign back in. Confirm a wrong clinic cannot use that account. The [host-only session](../decisions/0023-portal-sessions.md) is disposable. Local and Dev logins do not carry over. Record the tested commit and outcome without credentials. Ask for user acceptance before merge. Repeat the journey independently in Dev after promotion.
+Before rolling out [clinic-free sign-in](../decisions/0064-clinic-free-sign-in.md), test both variants of `scripts/platform/preview-sessions.mjs` and update the shared edge under separate deployment approval. The edge must accept a patient cookie on registration (204) or a pre-visit login (202), and the matching portal cookie on workspace changes (204). It still discards unrelated cookies. The API preserves the original session deadline on rotation.
+
+For a patient identity change, open `/patient` on the current PR host. Create a new synthetic account, refresh, sign out and sign back in. Verify that a new account can return to the service chooser. Confirm a provider, switch to another authorized clinic and verify that editing the clinic URL cannot grant access. The [host-only session](../decisions/0023-portal-sessions.md) is disposable. Local and Dev logins do not carry over. Record the tested commit and outcome without credentials. Ask for user acceptance before merge. Repeat the journey independently in Dev after promotion.
 
 For [patient booking](web-delivery.md#patient-booking), compare all three clinician rows and their available times. Review the earliest time across the clinic, book it, reload and cancel. A new API rollout replaces the preview database. Create a fresh synthetic account after the update.
 
@@ -104,7 +106,7 @@ Each API Pod runs a headless Temporal CLI development server (7233) and a Mailpi
 
 ## Support acceptance
 
-On the verified PR host open `/support`. Choose North clinic. On a Windows machine with sandbox access run `pnpm support:copy pr-N desk` and paste the disposable password for `desk`. Replace N with the PR number. For manager controls sign out of Support, use `pnpm support:copy pr-N admin` and sign in as `admin`. These are independent per-Preview secrets. Keep passwords off the PR.
+On the verified PR host open `/support`. Verify the active clinic after sign-in. On a Windows machine with sandbox access run `pnpm support:copy pr-N desk` and paste the disposable password for `desk`. Replace N with the PR number. For manager controls sign out of Support, use `pnpm support:copy pr-N admin` and sign in as `admin`. These are independent per-Preview secrets. Keep passwords off the PR.
 
 1. Register a fictional patient and publish openings as the test clinician if the day is empty. Use an in-person option less than 30 minutes away to test arrival.
 2. In Schedule select an opening, choose a patient and confirm. Find the booking in Today or Patients. Reschedule before check-in and verify Activity.

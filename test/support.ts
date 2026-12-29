@@ -26,7 +26,11 @@ export async function api(config: Settings): Promise<INestApplication> {
   return app;
 }
 
-export async function isolatedDatabase(t: TestContext, lab: Lab) {
+export async function isolatedDatabase(
+  t: TestContext,
+  lab: Lab,
+  profile?: 'authorization-lab',
+) {
   const config = fixture(lab);
   const admin = await new DataSource({
     type: 'postgres',
@@ -37,7 +41,7 @@ export async function isolatedDatabase(t: TestContext, lab: Lab) {
   } finally {
     await admin.destroy();
   }
-  const db = await new DataSource(databaseOptions(config.database)).initialize();
+  const db = await new DataSource(databaseOptions(config.database, profile)).initialize();
   const cleanups: (() => Promise<unknown>)[] = [];
   t.after(async () => {
     try {

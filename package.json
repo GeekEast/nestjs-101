@@ -62,6 +62,8 @@
     "migrate": "pnpm --filter @careflow/api migrate",
     "reconcile": "pnpm --filter @careflow/api reconcile",
     "test": "pnpm --filter @careflow/api test",
+    "test:authorization:sync": "tsc -b test && node --test test/dist/authorization-sync.e2e.js",
+    "test:authorization": "tsc -b test && node --test test/dist/spicedb.e2e.js",
     "test:db": "pnpm --filter @careflow/integration test:db",
     "test:property": "pnpm --filter @careflow/integration test:property",
     "test:system": "pnpm --filter @careflow/integration test:system",

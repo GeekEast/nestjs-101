@@ -1,3 +1,4 @@
+import { AuthorizationModule } from '../access/authorization';
 import { CommandBus, QueryBus } from '@nestjs/cqrs';
 import {
   JoinClinic,
@@ -65,5 +66,9 @@ class RecordController {
   }
 }
 
-@Module({ controllers: [RecordController], providers: [MedicalRecords, ...recordHandlers] })
+@Module({
+  imports: [AuthorizationModule],
+  controllers: [RecordController],
+  providers: [MedicalRecords, ...recordHandlers],
+})
 export class MedicalRecordsModule {}

@@ -168,6 +168,9 @@ const config = objects
       add_header Set-Cookie "tracking=api" always;
       if ($request_method = DELETE) { return 204; }
       if ($http_x_denied) { return 401 'denied'; }
+      if ($http_x_pending) { return 202; }
+      if ($uri = /auth/workspace) { return 204; }
+      if ($uri = /auth/register) { return 204; }
       if ($request_method = POST) { return 201 "$uri"; }
       return 200 "api:$http_cookie";
     }`,
@@ -318,6 +321,25 @@ try {
   const opsCookie = ops + '=' + id;
   const all = both + '; ' + opsCookie;
   const support = { 'x-careflow-portal': 'support', cookie: all };
+  const issued = (key) => [key + '=' + id + '; Path=/; Max-Age=900' + attrs];
+  assert.deepEqual((await send(session, 'POST', { 'x-pending': '1' }))[2], issued(name));
+  assert.deepEqual((await send(session, 'POST', { ...doctor, 'x-pending': '1' }))[2], []);
+  for (const [headers, key] of [
+    [{ cookie: all }, name],
+    [doctor, staff],
+    [support, ops],
+  ]) {
+    const swap = '/api/auth/workspace';
+    assert.deepEqual(
+      (await send('/api/auth/register', 'POST', headers))[2],
+      key === name ? issued(name) : [],
+    );
+    assert.deepEqual((await send(swap, 'POST', headers))[2], issued(key));
+    assert.deepEqual((await send(swap + '?extra=1', 'POST', headers))[2], []);
+    assert.deepEqual((await send(swap, 'GET', headers))[2], []);
+    assert.deepEqual((await send(swap, 'POST', { ...headers, 'x-denied': '1' }))[2], []);
+  }
+  assert.deepEqual((await send('/api/auth/workspace', 'POST', { 'x-wrong': '1' }))[2], []);
   assert.deepEqual(await send(session, 'GET', support), [200, 'api:' + opsCookie, []]);
   assert.deepEqual(await send(session, 'POST', support), [
     201,

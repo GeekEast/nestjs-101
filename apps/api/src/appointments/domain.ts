@@ -130,7 +130,7 @@ export function canSee(actor: Actor, appt: Appointment) {
       ? actor.id === appt.patientId
       : actor.role === 'practitioner'
         ? actor.id === appt.doctorId
-        : true)
+        : actor.role === 'receptionist' || actor.role === 'admin')
   );
 }
 

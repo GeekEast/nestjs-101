@@ -1,0 +1,54 @@
+.care-start {
+  width: min(92%, 680px);
+  margin: 0 auto 48px;
+  overflow-wrap: anywhere;
+}
+.care-start header,
+.care-choice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.care-start header {
+  padding-block: 18px;
+  border-bottom: 1px solid var(--color-border);
+}
+.care-start main {
+  display: grid;
+  gap: 16px;
+  padding-block: clamp(24px, 5vw, 52px);
+}
+.care-options,
+.care-choice > span {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.care-choice {
+  padding: 14px 16px;
+  min-height: 56px;
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+  text-align: left;
+  background: var(--color-paper);
+  cursor: pointer;
+}
+.care-choice > span {
+  gap: 4px;
+}
+.care-choice > span span {
+  font-size: 0.92rem;
+  color: var(--color-muted);
+}
+.care-choice > svg {
+  flex: none;
+}
+.care-choice:is(:hover, :focus-visible) {
+  border-color: var(--color-selected);
+  background: var(--color-tint);
+}
+
+.care-start .care-options-card {
+  padding: clamp(16px, 4vw, 32px);
+}

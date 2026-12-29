@@ -5,6 +5,27 @@ import { AppModule } from './app.module';
 import { configureHttp } from './http';
 import type { Settings } from './settings';
 
+export {
+  AccountDirectory,
+  PlatformAccount,
+  type OrganizationMembership,
+} from './access/accounts';
+export {
+  Authorization,
+  claimsFor,
+  type PermissionCheck,
+  type AuthorizationPort,
+} from './access/authorization';
+export { SpiceDB, ref, member, tuple } from './access/projection/graph';
+export { AuthorizationProjection } from './access/projection/sync';
+export async function startAuthorizationWorker(
+  address: string,
+  projection: import('./access/projection/sync').AuthorizationProjection,
+) {
+  const { startAuthorizationWorker: start } = await import('./access/projection/worker');
+  return start(address, projection);
+}
+export type { Actor, Appointment } from './appointments/domain';
 export { VideoConferencePort, LiveKitAdapter } from './video/conference';
 export { VideoVisits } from './video/video';
 export { Scribe } from './video/scribe';

@@ -1,3 +1,4 @@
+import { ServiceChoices } from './service-choices';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { useEffect, useRef, useState } from 'react';
 import { Alert, Button, Card, Dialog, Skeleton } from '@careflow/ui';
@@ -722,6 +723,23 @@ export function Appointments({
               }}
             >
               <div className="calendar-column">
+                {!moving && patient.workplaces && (
+                  <Dialog
+                    title="Services and locations"
+                    description="Choose a service across all clinics. Your current appointment won’t change."
+                    trigger={
+                      <Button variant="ghost" disabled={saving || loading || checking}>
+                        All services and locations
+                      </Button>
+                    }
+                  >
+                    <ServiceChoices
+                      from={patient.id}
+                      workplaces={patient.workplaces}
+                      recheck={recheck}
+                    />
+                  </Dialog>
+                )}
                 {!moving && data.services && selected && (
                   <BookingOptions
                     services={data.services}

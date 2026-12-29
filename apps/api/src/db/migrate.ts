@@ -18,6 +18,10 @@ async function migrate() {
       await db.query(`
       GRANT SELECT,INSERT,DELETE ON request_receipts,oidc_pending TO careflow_api;
       GRANT UPDATE(expires_at) ON request_receipts TO careflow_api;
+      GRANT SELECT ON staff_workplaces TO careflow_api;
+      GRANT SELECT, INSERT(name,handle,password) ON patient_accounts TO careflow_api;
+      GRANT SELECT, INSERT, DELETE, UPDATE ON account_sessions TO careflow_api;
+      GRANT EXECUTE ON FUNCTION prepare_patient(text,text,text),open_patient_membership(text,text) TO careflow_api;
       GRANT SELECT ON oidc_members TO careflow_api;
       GRANT INSERT,DELETE ON oidc_signup TO careflow_api;
       GRANT SELECT(expires_at) ON oidc_signup TO careflow_api;

@@ -80,6 +80,9 @@ if [ "$target" = all ] || [ "$target" = scheduling ]; then
   scheduling TRUE FALSE TRUE UniquePatient
 fi
 if [ "$target" = all ] || [ "$target" = delivery ]; then
+  protocol Authorization normal 'NoResurrection NoSilentLoss' safe
+  protocol Authorization noFence NoResurrection NoResurrection
+  protocol Authorization clearAll NoSilentLoss NoSilentLoss
   protocol Lease normal 'Fenced OneEffect' safe
   protocol Lease noFence 'Fenced OneEffect' Fenced
   protocol Lease noInbox 'Fenced OneEffect' OneEffect

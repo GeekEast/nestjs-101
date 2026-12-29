@@ -1,3 +1,4 @@
+import { Authorization } from '../access/authorization';
 import {
   Body,
   Controller,
@@ -44,7 +45,6 @@ import { Current, Needs, Roles } from '../access/access';
 import { ClinicPolicy } from '../access/clinic';
 import {
   Actor,
-  canReadChart,
   Chart,
   RuleViolation,
   chartFor,
@@ -114,10 +114,14 @@ class DocumentInput {
 
 @Injectable()
 export class Charts {
-  constructor(private readonly db: DataSource) {}
+  constructor(
+    private readonly db: DataSource,
+    private readonly authorization: Authorization,
+  ) {}
   async read(actor: Actor, id: string) {
     const appointment = await visit(this.db.manager, actor, id);
-    if (!canReadChart(actor, appointment)) throw new ForbiddenException();
+    if (!this.authorization.check(actor, { permission: 'chart.read', visit: appointment }))
+      throw new ForbiddenException();
     const [{ chart, submitted }]: { chart: Chart; submitted: SubmittedIntake | null }[] =
       await this.db.query(
         `SELECT chart, intake->'submitted' AS submitted FROM charts WHERE clinic=$1 AND "appointmentId"=$2`,
@@ -133,7 +137,8 @@ export class Charts {
     return this.db.transaction(async (tx) => {
       // All writers use the visit lock, including completion, so late notes cannot slip in.
       const appt = await visit(tx, actor, id, true);
-      if (!canReadChart(actor, appt)) throw new ForbiddenException();
+      if (!this.authorization.check(actor, { permission: 'chart.read', visit: appt }))
+        throw new ForbiddenException();
       if (appt.status !== 'in_progress') throw new RuleViolation('transition');
       const key = { clinic: actor.clinic, appointmentId: id };
       const { chart } = await tx.findOneByOrFail(ChartRow, key);

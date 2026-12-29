@@ -42,7 +42,9 @@ async function mock(context) {
     const req = r.request(),
       url = new URL(req.url());
     const who = req.headers()['x-careflow-portal'];
-    expect(req.headers()['x-clinic']).toBe('north');
+    if (new URL(req.url()).pathname !== '/api/auth/session')
+      expect(req.headers()['x-clinic']).toBe('north');
+    else if (req.method() === 'POST') expect(req.headers()['x-clinic']).toBeUndefined();
     const member = who === 'patient' ? patient : doctor;
     const send = (json, status = 200) => r.fulfill({ json, status });
     const path = url.pathname.split('/').pop();
@@ -412,7 +414,9 @@ test('patients review a simulated payment and recover a lost response without re
   await page.route(/\/api\/invoices[/?]/, (route) => {
     const req = route.request();
     expect(req.headers()['x-careflow-portal']).toBe('patient');
-    expect(req.headers()['x-clinic']).toBe('north');
+    if (new URL(req.url()).pathname !== '/api/auth/session')
+      expect(req.headers()['x-clinic']).toBe('north');
+    else if (req.method() === 'POST') expect(req.headers()['x-clinic']).toBeUndefined();
     if (req.method() === 'GET') {
       if (offline) return route.abort();
       return route.fulfill({ json: [invoice] });
@@ -1503,7 +1507,9 @@ test('a patient can review unread notifications, recover stale preferences and s
   let stale = true;
   await page.route('**/api/**', async (r) => {
     const req = r.request();
-    expect(req.headers()['x-clinic']).toBe('north');
+    if (new URL(req.url()).pathname !== '/api/auth/session')
+      expect(req.headers()['x-clinic']).toBe('north');
+    else if (req.method() === 'POST') expect(req.headers()['x-clinic']).toBeUndefined();
     const path = new URL(req.url()).pathname;
     if (path.endsWith('/auth/session'))
       return r.fulfill({

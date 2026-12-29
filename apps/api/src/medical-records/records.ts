@@ -1,3 +1,4 @@
+import { Authorization } from '../access/authorization';
 import type { AllergyReview, EditRecord } from './models';
 import {
   BadRequestException,
@@ -7,7 +8,7 @@ import {
 } from '@nestjs/common';
 import { DataSource, EntityManager } from 'typeorm';
 import { randomUUID } from 'node:crypto';
-import type { Actor } from '../appointments/domain';
+import type { Actor, Appointment } from '../appointments/domain';
 import { visit } from '../db/appointments';
 import { audit } from '../db/audit';
 import type { RecordOverview, RecordScope, Sharing, Site, TimelineQuery } from './models';
@@ -24,15 +25,23 @@ const opposite = (clinic: string): Site => (clinic === 'north' ? 'south' : 'nort
 
 @Injectable()
 export class MedicalRecords {
-  constructor(private readonly db: DataSource) {}
+  constructor(
+    private readonly db: DataSource,
+    private readonly authorization: Authorization,
+  ) {}
 
-  private async scope(tx: EntityManager, actor: Actor, appointmentId?: string): Promise<Scope> {
+  private async scope(
+    tx: EntityManager,
+    actor: Actor,
+    appointmentId?: string,
+  ): Promise<Scope & { visit?: Appointment }> {
     if (actor.role === 'patient' && !appointmentId)
       return { clinic: actor.clinic, patient: actor.id };
     if (actor.role !== 'practitioner' || !appointmentId) throw new ForbiddenException();
     const appointment = await visit(tx, actor, appointmentId, true);
-    if (appointment.status !== 'in_progress') throw new ForbiddenException();
-    return { clinic: actor.clinic, patient: appointment.patientId };
+    if (!this.authorization.check(actor, { permission: 'record.treat', visit: appointment }))
+      throw new ForbiddenException();
+    return { clinic: actor.clinic, patient: appointment.patientId, visit: appointment };
   }
 
   // Covers patients registered by older replicas during a rolling upgrade.
@@ -61,8 +70,8 @@ export class MedicalRecords {
       const { account, allergyStatus, allergyRevision, sharing, sharingRevision } =
         await this.membership(tx, s);
       const clinic = s.clinic as Site;
-      const [other]: { patient: string; sharing: boolean }[] = await tx.query(
-        'SELECT patient_id AS patient,sharing FROM medical_records WHERE account_id=$1 AND clinic=$2 FOR SHARE',
+      const [other]: { patient: string; account: string; sharing: boolean }[] = await tx.query(
+        'SELECT patient_id AS patient,account_id AS account,sharing FROM medical_records WHERE account_id=$1 AND clinic=$2 FOR SHARE',
         [account, opposite(clinic)],
       );
       const items = await latest(tx, s);
@@ -77,7 +86,21 @@ export class MedicalRecords {
       };
       if (actor.role === 'patient') {
         Object.assign(view, { linked: !!other, sharing, sharingRevision });
-      } else if (other?.sharing) {
+      } else if (
+        s.visit &&
+        other &&
+        this.authorization.check(actor, {
+          permission: 'record.read_shared',
+          visit: s.visit,
+          account,
+          source: {
+            clinic: opposite(clinic),
+            patientId: other.patient,
+            account: other.account,
+            sharing: other.sharing,
+          },
+        })
+      ) {
         // Only active verified facts. Never pass another clinic's identifiers or correction notes.
         const source = await latest(tx, { clinic: opposite(clinic), patient: other.patient });
         view.shared = source
@@ -109,6 +132,17 @@ export class MedicalRecords {
     return this.db.transaction(async (tx) => {
       const s = await this.scope(tx, actor);
       if (opposite(s.clinic) !== destination) throw new BadRequestException();
+      // Hosted enrollment needs a fresh, verified subject binding. The
+      // legacy record-only operation cannot grant access at a new clinic.
+      if (
+        (
+          await tx.query('SELECT 1 FROM oidc_members WHERE clinic=$1 AND member_id=$2', [
+            s.clinic,
+            s.patient,
+          ])
+        ).length
+      )
+        throw new ForbiddenException();
       const { account } = await this.membership(tx, s, true);
       const id = randomUUID();
       const rows = await tx.query(
