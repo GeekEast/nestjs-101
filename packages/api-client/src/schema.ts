@@ -368,6 +368,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/auth/oidc/enroll': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['OidcController_enroll'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/auth/oidc/start': {
     parameters: {
       query?: never;
@@ -1589,6 +1605,12 @@ export interface components {
     PatientSearch: {
       text: string;
     };
+    PatientSetup: {
+      /** Format: uuid */
+      flow: string;
+      /** @example River Demo */
+      name: string;
+    };
     Payment: {
       /** @enum {string} */
       channel: 'card' | 'medicare';
@@ -2738,9 +2760,38 @@ export interface operations {
       default: components['responses']['Problem'];
     };
   };
-  OidcController_start: {
+  OidcController_enroll: {
     parameters: {
       query?: never;
+      header?: {
+        /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
+        'x-careflow-portal'?: 'patient' | 'clinician' | 'support';
+        'x-clinic'?: 'north' | 'south';
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PatientSetup'];
+      };
+    };
+    responses: {
+      /** @description Consume the verified patient setup and issue a clinic session. */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      default: components['responses']['Problem'];
+    };
+  };
+  OidcController_start: {
+    parameters: {
+      query?: {
+        connection?: 'google-oauth2';
+      };
       header?: {
         /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
         'x-careflow-portal'?: 'patient' | 'clinician' | 'support';

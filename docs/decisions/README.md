@@ -62,3 +62,4 @@ Keep accepted history. Record a replacement in a new [decision](template.md) and
 | 0054 | [Delegate clinic operations through a separate Support session](0054-support-portal.md) | Accepted |
 | 0055 | [Bind appointment retries and hosted sign-in to the original caller](0055-request-reliability.md) | Accepted |
 | 0056 | [Keep one verified workspace per portal](0056-portal-navigation.md) | Accepted |
+| 0057 | [Enroll a patient after verified hosted sign-in](0057-patient-onboarding.md) | Accepted |

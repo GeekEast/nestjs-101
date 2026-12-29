@@ -19,6 +19,9 @@ async function migrate() {
       GRANT SELECT,INSERT,DELETE ON request_receipts,oidc_pending TO careflow_api;
       GRANT UPDATE(expires_at) ON request_receipts TO careflow_api;
       GRANT SELECT ON oidc_members TO careflow_api;
+      GRANT INSERT,DELETE ON oidc_signup TO careflow_api;
+      GRANT SELECT(expires_at) ON oidc_signup TO careflow_api;
+      GRANT EXECUTE ON FUNCTION enroll_patient(text,text,text,text) TO careflow_api;
       GRANT SELECT, INSERT, UPDATE ON members,slots,appointments,charts,invoices TO careflow_api;
       GRANT SELECT,INSERT,UPDATE,DELETE ON sessions,waiting_tickets,note_templates TO careflow_api;
       GRANT SELECT,INSERT,UPDATE ON note_template_defaults TO careflow_api;

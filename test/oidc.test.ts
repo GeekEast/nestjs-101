@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
@@ -8,7 +8,7 @@ import { api } from './support';
 import { clinic } from './clinic';
 import { settings } from '@careflow/api';
 
-test('[IAM-008] only the original browser can redeem a bound login once, on either replica', async (t) => {
+async function hosted(t: TestContext, signup = false) {
   const { db, register, config, cleanups } = await clinic(t, 'care');
   const patient = await register();
   const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
@@ -65,7 +65,7 @@ test('[IAM-008] only the original browser can redeem a bound login once, on eith
       '.' +
       encode({
         iss: issuer,
-        sub,
+        sub: params.get('testSubject') ?? sub,
         aud: params.get('testAudience') ?? client,
         iat,
         exp: iat + 90,
@@ -101,6 +101,8 @@ test('[IAM-008] only the original browser can redeem a bound login once, on eith
     CAREFLOW_OIDC_CLIENT_SECRET: secret,
     CAREFLOW_OIDC_ISSUER: issuer,
     CAREFLOW_OIDC_ORIGIN: origin,
+    CAREFLOW_OIDC_PATIENT_SIGNUP: String(signup),
+    CAREFLOW_OIDC_GOOGLE: String(signup),
   };
   const opts = settings('care', env, []);
   const hosts = await Promise.all([api(opts), api(opts)]);
@@ -125,17 +127,29 @@ test('[IAM-008] only the original browser can redeem a bound login once, on eith
     'INSERT INTO oidc_members (issuer,subject,clinic,member_id) VALUES($1,$2,$3,$4)',
     [issuer, sub, 'north', patient.id],
   );
-  const launch = async (portal = 'patient', site = 'north') => {
-    const entry = await start(portal, site).expect(201);
+  const launch = async (portal = 'patient', site = 'north', google = false) => {
+    const entry = await start(portal, site)
+      .query(google ? { connection: 'google-oauth2' } : {})
+      .expect(201);
     const params = new URL(entry.body.url).searchParams;
     assert.equal(params.get('code_challenge_method'), 'S256');
     assert.equal(params.get('scope'), 'openid');
     const code = randomUUID();
     codes.set(code, params);
-    const cookie = entry.headers['set-cookie'][0].split(';')[0];
+    const cookie = (entry.headers['set-cookie'] as unknown as string[])
+      .find((c) => c.startsWith('careflow-login='))!
+      .split(';')[0];
     const url = '/auth/oidc/callback?code=' + code + '&state=' + params.get('state');
     return { cookie, url, params, finish: () => peer.get(url).set('Cookie', cookie) };
   };
+  return { db, http, peer, header, patient, origin, start, launch };
+}
+test('[IAM-008] only the original browser can redeem a bound login once, on either replica', async (t) => {
+  const { db, http, peer, header, patient, origin, start, launch } = await hosted(t);
+  await start().query({ connection: 'google-oauth2' }).expect(403);
+  const unknown = await launch();
+  unknown.params.set('testSubject', randomUUID());
+  await unknown.finish().expect(403);
   const bad = await launch();
   bad.params.set('nonce', randomUUID());
   await bad.finish().expect(401);
@@ -171,4 +185,98 @@ test('[IAM-008] only the original browser can redeem a bound login once, on eith
   assert.equal(user.body.id, patient.id);
   await db.query('DELETE FROM oidc_members WHERE member_id=$1', [patient.id]);
   await read().expect(401);
+});
+
+test('[IAM-009] only a verified new patient can finish once across replicas', async (t) => {
+  const { db, http, peer, header, patient, origin, start, launch } = await hosted(t, true);
+  await (await launch('patient', 'south')).finish().expect(403);
+  await http
+    .get('/auth/session')
+    .set(header, 'patient')
+    .expect('X-CareFlow-Signup', 'patient')
+    .expect('X-CareFlow-Google', 'enabled')
+    .expect(401);
+  await start('clinician').query({ connection: 'google-oauth2' }).expect(403);
+  await start().query({ connection: 'unknown' }).expect(403);
+  const fresh = 'google-oauth2|' + randomUUID();
+  for (const portal of ['clinician', 'support']) {
+    const staff = await launch(portal);
+    staff.params.set('testSubject', fresh);
+    await staff.finish().expect(403);
+  }
+  const begin = async (subject: string) => {
+    const attempt = await launch('patient', 'north', true);
+    assert.equal(attempt.params.get('connection'), 'google-oauth2');
+    attempt.params.set('testSubject', subject);
+    const response = await attempt.finish().expect(303);
+    const location = new URL(response.headers.location);
+    const flow = location.searchParams.get('setup');
+    assert.ok(flow);
+    assert.equal(location.pathname, '/patient');
+    assert.equal(location.searchParams.get('clinic'), 'north');
+    const cookies = response.headers['set-cookie'] as unknown as string[];
+    assert.ok(!cookies.some((c) => c.startsWith('sid-patient=')));
+    const cookie = cookies.find((c) => c.startsWith('careflow-setup='))!;
+    assert.match(cookie, /HttpOnly/);
+    assert.match(cookie, /SameSite=Strict/);
+    return { cookie: cookie.split(';')[0], flow };
+  };
+  const submit = (proof: { cookie: string; flow: string }, host = http) =>
+    host
+      .post('/auth/oidc/enroll')
+      .set('Origin', origin)
+      .set(header, 'patient')
+      .set('x-clinic', 'north')
+      .set('Cookie', proof.cookie);
+  const a = await begin(fresh),
+    b = await begin(fresh);
+  const body = { flow: a.flow, name: '  River Demo  ' };
+  await submit(a).set('Origin', 'https://wrong.invalid').send(body).expect(403);
+  await submit(a).set(header, 'clinician').send(body).expect(403);
+  await submit(a).set('x-clinic', 'south').send(body).expect(401);
+  await submit(a)
+    .send({ ...body, role: 'admin' })
+    .expect(400);
+  await submit(a)
+    .send({ ...body, name: '   ' })
+    .expect(400);
+  await submit(b).send(body).expect(401);
+  const count = async () =>
+    Number((await db.query("SELECT count(*) AS n FROM members WHERE role='patient'"))[0].n);
+  const prior = await count();
+  const results = await Promise.all([
+    submit(a).send(body),
+    submit(b, peer).send({ ...body, flow: b.flow }),
+  ]);
+  assert.deepEqual(results.map((r) => r.status).sort(), [204, 401]);
+  assert.equal(await count(), prior + 1);
+  const cookie = (
+    results.find((r) => r.status === 204)!.headers['set-cookie'] as unknown as string[]
+  )
+    .find((c) => c.startsWith('sid-patient='))!
+    .split(';')[0];
+  const profile = await peer
+    .get('/auth/session')
+    .set(header, 'patient')
+    .set('Cookie', cookie)
+    .expect(200);
+  assert.equal(profile.body.name, 'River Demo');
+  assert.equal(profile.body.role, 'patient');
+  assert.notEqual(profile.body.id, patient.id);
+  await submit(a).send(body).expect(401);
+  await submit(b)
+    .send({ ...body, flow: b.flow })
+    .expect(401);
+  const returning = await launch();
+  returning.params.set('testSubject', fresh);
+  await returning
+    .finish()
+    .expect('Location', origin + '/patient?clinic=north')
+    .expect(303);
+  const expired = await begin(randomUUID());
+  await db.query("UPDATE oidc_signup SET expires_at=now()-interval '1 minute'");
+  await submit(expired)
+    .send({ ...body, flow: expired.flow })
+    .expect(401);
+  assert.equal(await count(), prior + 1);
 });

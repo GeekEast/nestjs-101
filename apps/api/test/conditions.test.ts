@@ -18,7 +18,16 @@ test('OIDC is opt-in and never uses preview hosts or cloud cleartext', () => {
     CAREFLOW_OIDC_CLIENT_SECRET: randomUUID(),
     CAREFLOW_OIDC_ORIGIN: 'https://careflow-dev-web.example.ts.net',
   };
-  assert.ok(oidcSettings(env, 'cloud'));
+  assert.equal(oidcSettings(env, 'cloud')?.signup, false);
+  assert.equal(oidcSettings(env, 'cloud')?.google, false);
+  assert.throws(() => oidcSettings({ ...env, CAREFLOW_OIDC_GOOGLE: 'yes' }, 'cloud'));
+  assert.throws(() => oidcSettings({ CAREFLOW_OIDC_PATIENT_SIGNUP: 'true' }, 'cloud'));
+  assert.throws(() =>
+    oidcSettings(
+      { ...env, CAREFLOW_OIDC_PATIENT_SIGNUP: 'true', PREVIEW_HOST: 'example.invalid' },
+      'cloud',
+    ),
+  );
   assert.equal(oidcSettings({}, 'cloud'), undefined);
   assert.throws(() => oidcSettings({ ...env, PREVIEW_ROLE: 'api' }, 'cloud'));
   assert.throws(() => oidcSettings({ ...env, CAREFLOW_OIDC_CLIENT_SECRET: '' }, 'cloud'));

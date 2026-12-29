@@ -9,12 +9,16 @@ export function Credentials({
   clinician,
   support = false,
   oidc = false,
+  google = false,
+  signup = false,
   notice,
   signedIn,
 }: {
   clinician: boolean;
   support?: boolean;
   oidc?: boolean;
+  google?: boolean;
+  signup?: boolean;
   notice?: string;
   signedIn: (clinic: Clinic) => void;
 }) {
@@ -31,7 +35,8 @@ export function Credentials({
     if (oidc) {
       setBusy(true);
       try {
-        await startOidc(clinic);
+        const action = (event.nativeEvent as SubmitEvent).submitter;
+        await startOidc(clinic, action?.getAttribute('value') === 'google');
       } catch {
         show({ form: 'Unable to start sign-in. Try again.' });
         setBusy(false);
@@ -121,9 +126,22 @@ export function Credentials({
         ))}
       </SelectField>
       {oidc ? (
-        <Button type="submit" disabled={busy}>
-          {busy ? 'Please wait…' : 'Continue with Auth0'}
-        </Button>
+        <>
+          {signup && (
+            <p>
+              New to this clinic? Sign in first, then confirm your display name to create a
+              patient profile.
+            </p>
+          )}
+          {google && (
+            <Button type="submit" value="google" disabled={busy}>
+              Continue with Google
+            </Button>
+          )}
+          <Button type="submit" variant={google ? 'secondary' : 'primary'} disabled={busy}>
+            {busy ? 'Please wait…' : 'Continue with Auth0'}
+          </Button>
+        </>
       ) : (
         <>
           {create && (
