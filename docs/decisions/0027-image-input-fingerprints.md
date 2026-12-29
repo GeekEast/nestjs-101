@@ -2,6 +2,8 @@
 
 Status · Accepted
 
+The failure table below describes the original experiment. [ADR 0030](0030-preview-record-rehearsal.md) isolates corrupt records by PR. [ADR 0049](0049-bazel-release.md) includes Bazel inputs in the fingerprints.
+
 ## Context
 
 Under the original [private preview](0014-private-previews.md) design, every push replaces everything. The [publisher](../../.github/workflows/private-preview.yml) builds both images again, removes `preview-ready` so that Argo CD deletes the Application, and tags the API pod with the PR head. A change to one button or one document therefore gives the reviewer a new database, new accounts and an empty queue. Five recent publications spent 46 to 66 seconds building and 98 to 133 seconds publishing after a Cloud preflight of about eight minutes. Keeping the review data matters more than the time.

@@ -21,7 +21,7 @@ Use these defaults in new work. The [baseline review](baseline.md) separates cur
 | Architecture as code | Keep one descriptor per shipping workspace. Declare runtime roles on their owning components, validate dependency directions and keep live data out of Git. | [Directory and live checks](../runbooks/developer.md) and `pnpm context:check` |
 | UI | Use [@careflow/ui](../../packages/ui/src/index.ts), semantic tokens and accessible names on Web. Keep scheduling logic in the application. Cover new controls with stories and verify keyboard, narrow screens and error states. | [Design system](design-system.md), `pnpm storybook:build` and `pnpm test:ui` |
 | API contracts | Generate the Cloud OpenAPI file and client types from the same Nest graph. Review compatibility before changing the provider or consumer. | [Contract workflow](api-design.md#cloud-contract-workflow), `pnpm api:check` and `pnpm api:diff` |
-| Dev delivery | Review compatibility in the feature PR. Require `verify` and Cloud preflight (`offline`). Auto-merge only the validated single-record Dev promotion for the published chart revision and digest. Keep cluster credentials out of CI. Require approval for live Terraform changes. | [ADR 0011](../decisions/0011-dev-delivery.md) and [operator guide](../runbooks/dev-delivery.md) |
+| Dev delivery | Review compatibility in the feature PR. Require `verify`, Cloud preflight (`offline`) and `bazel-gate`. Auto-merge only the validated single-record Dev promotion for the published chart revision and digest. Keep cluster credentials out of CI. Require approval for live Terraform changes. | [ADR 0011](../decisions/0011-dev-delivery.md) and [operator guide](../runbooks/dev-delivery.md) |
 | Changes | Prefer focused Conventional Commits such as `feat(scheduling): enforce slot ownership`. Link changed rule IDs and decisions in review. | [PR template](../../.github/pull_request_template.md) |
 
 Start with [architecture principles](architecture-principles.md), [API design](api-design.md), [database rules](database.md), [testing](testing.md) and [observability](observability.md) as relevant. Run `pnpm check` before the full Docker suite.
@@ -82,6 +82,8 @@ Keep [transcript corrections](../decisions/0047-transcript-review.md) in the act
 - Run [the two-browser exercise](../runbooks/video.md) for transport changes. Include denial, stale access, concurrent termination, session expiry and disabled-provider checks. Browser mocks alone do not verify media. Drain rooms and verify the target before changing provider credentials or endpoints.
 
 ## Product feature acceptance
+
+Use the [product roadmap](../product/roadmap.md) to agree on scope. When a milestone changes, [review its evidence and decision status](context.md#product-roadmap-and-decisions). Keep user acceptance separate from implementation status.
 
 1. Exercise the user journey locally with synthetic data. Cover a happy path and a failure or isolation boundary. Open a draft PR and review CI, including the disposable kind check.
 2. For trusted owner branches, follow the [private preview runbook](../runbooks/private-previews.md). Smoke-test the current head over Tailscale. For visible changes, capture a [PR demo](../runbooks/pr-demos.md) against that revision or report the blocker. Obtain explicit user acceptance on that revision before merging. Repeat after a push. Keep untrusted changes in kind and arrange a supervised local review instead.

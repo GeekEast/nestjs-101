@@ -56,6 +56,11 @@ export function guidance(prompt, registry) {
   for (const topic of relevant)
     for (const id of topic.ids) if (Object.hasOwn(registry, id)) ids.add(id);
   const lines = [];
+  if (/\b(?:roadmap|product milestones?|P\d+-\d+[a-z]?|ADRs?)\b/i.test(prompt)) {
+    lines.push(
+      'Review docs/product/roadmap.md and docs/decisions/README.md. Verify changes against merged work and keep product acceptance separate from ADR status.',
+    );
+  }
   if (buildTopic.test(prompt)) {
     lines.push(
       'CareFlow build references: docs/engineering/conventions.md (Build and release boundaries), docs/generated/workspaces.md, docs/engineering/bazel.md and docs/decisions/0015-web-delivery.md. Check clean build time, dependency fan-out and cache misses. Preserve independent Web and backend releases.',

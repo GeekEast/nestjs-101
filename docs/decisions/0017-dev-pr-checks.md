@@ -2,6 +2,8 @@
 
 Status · Accepted
 
+[ADR 0049](0049-bazel-release.md) adds `bazel-gate` to `verify` and `offline` for both ordinary and promotion PRs.
+
 ## Context
 
 The validation runs in [ADR 0016](0016-dev-auto-promotion.md) passed on the correct commit, yet GitHub rejected both merges. [Manually dispatched checks are ineligible for PR rulesets](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks). Using the repository token for PR creation also held CI for approval.

@@ -2,6 +2,8 @@
 
 Status · Accepted
 
+[ADR 0054](0054-support-portal.md) activates the reserved Support role selector and third cookie. The two private Dev origins keep their original role restrictions.
+
 ## Context
 
 Booking and scheduling are two views of the same visit. With one host cookie, a clinician login displaced the patient in the other tab. The old role warning prevented displaying the wrong account but made a two-sided review require separate browser profiles.

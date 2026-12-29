@@ -2,6 +2,8 @@
 
 Status · Accepted
 
+Later decisions extend draft requests with [personal template revisions](0045-personal-note-templates.md) and [reviewed transcript ranges](0047-transcript-review.md). [ADR 0044](0044-in-person-notes.md) requires separate consent for a shared room microphone.
+
 ## Context
 
 The private video lab needs live transcription with speaker changes inside a microphone and a structured draft that clinicians can check. Local speech consent covers neither external audio processing nor overseas text processing. Different visit types may later need different note layouts.

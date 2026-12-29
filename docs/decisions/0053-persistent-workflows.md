@@ -1,6 +1,8 @@
 # Persist Dev orchestration and reconcile existing Stripe Sandbox sessions
 
-Status · Proposed
+Status · Accepted
+
+[PR #183](https://github.com/GeekEast/nestjs-101/pull/183) implemented the persistent worker platform for [appointment notifications](0050-temporal-notifications.md) and the shared Stripe Sandbox sweep. The [Dev application](../../infra/environments/dev/workflows.yaml) has its own rollout and recovery procedure.
 
 ## Context
 
