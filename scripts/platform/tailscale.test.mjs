@@ -7,11 +7,12 @@ const dir = 'infra/tailscale/ingress';
 const routes = read(dir + '/services.yaml');
 
 function check(items) {
-  assert.equal(items.length, 4);
+  assert.equal(items.length, 5);
   for (const [id, name, number] of [
     ['api', 'careflow-api', 3100],
     ['clinician', 'careflow-clinician', 8080],
     ['web', 'careflow-patient', 8080],
+    ['support', 'careflow-support', 8080],
     ['grafana', 'grafana', 3000],
   ]) {
     const host = 'careflow-dev-' + id;
@@ -28,7 +29,7 @@ function check(items) {
   }
 }
 
-test('private Dev ingress routes Patient and Clinician separately alongside Grafana and the API', () => {
+test('private Dev ingress routes all three portals separately alongside Grafana and the API', () => {
   assert.deepEqual(readdirSync(dir), ['services.yaml']);
   check(routes);
   for (const patch of [

@@ -168,6 +168,13 @@ export function settings(
   };
 }
 export type Settings = ReturnType<typeof settings>;
+// The configured, validated Patient origin is the only source of the tailnet suffix.
+export function portalOrigin(origin: string, portal: string) {
+  if (portal === 'patient') return origin;
+  if (portal !== 'clinician' && portal !== 'support') throw Error('Invalid login portal');
+  return origin.replace('https://careflow-dev-web.', 'https://careflow-dev-' + portal + '.');
+}
+
 export function oidcSettings(env: NodeJS.ProcessEnv, lab: Lab) {
   const issuer = env.CAREFLOW_OIDC_ISSUER;
   const client = env.CAREFLOW_OIDC_CLIENT_ID,

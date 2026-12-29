@@ -33,7 +33,7 @@ CareFlow is an online-first clinic with video and in-person consultations. A pat
 | P0-21 | Clinical workspace | Implemented | Switch between Split view, Video focus and Chart focus during a video consultation. [#160](https://github.com/GeekEast/nestjs-101/pull/160) |
 | P0-22 | Patient medical record | Implemented | Review clinic history and grant or revoke [limited sharing](../decisions/0048-medical-records.md). [#163](https://github.com/GeekEast/nestjs-101/pull/163) |
 | P0-23 | Notifications | Implemented | [A–F](../decisions/0050-temporal-notifications.md) cover booking changes, pre-visit reminders and captured mail. [G–H](../decisions/0053-persistent-workflows.md) add persistent Dev workflows and Stripe reconciliation. [#173](https://github.com/GeekEast/nestjs-101/pull/173), [#183](https://github.com/GeekEast/nestjs-101/pull/183) |
-| P0-24 | Support portal | Implemented | Reception manages visits and requests billing review. Managers resolve reviews and refund simulated payments only. [Dev access](../runbooks/web-delivery.md#support-in-dev) uses a local tunnel. [#191](https://github.com/GeekEast/nestjs-101/pull/191) |
+| P0-24 | Support portal | Implemented | Reception manages visits and requests billing review. Managers resolve reviews and refund simulated payments only. [Dev access](../runbooks/web-delivery.md#support-in-dev) uses a dedicated private host and clinic-scoped staff access. [#191](https://github.com/GeekEast/nestjs-101/pull/191) |
 
 ## P1 · Continuity of care
 

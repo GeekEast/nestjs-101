@@ -25,6 +25,18 @@ spec:
 ---
 apiVersion: networking.k8s.io/v1
 kind: Ingress
+metadata: {name: careflow-dev-support}
+spec:
+  ingressClassName: tailscale
+  tls:
+    - hosts: [careflow-dev-support]
+  defaultBackend:
+    service:
+      name: careflow-support
+      port: {number: 8080}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
 metadata:
   name: careflow-dev-api
 spec:

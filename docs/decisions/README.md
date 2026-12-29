@@ -66,3 +66,4 @@ Keep accepted history. Record a replacement in a new [decision](template.md) and
 | 0058 | [Dispatch business intents inside the modular monolith](0058-application-use-cases.md) | Accepted |
 | 0059 | [Require Google for patients when the hosted Google option is enabled](0059-patient-provider.md) | Accepted |
 | 0060 | [Release each portal as an independent browser application](0060-portal-applications.md) | Accepted |
+| 0061 | [Use a dedicated private origin for Dev Support](0061-support-origin.md) | Accepted |

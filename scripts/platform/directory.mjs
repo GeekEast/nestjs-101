@@ -11,6 +11,7 @@ const grafana = ['Grafana', '/d/careflow', '/api/health'];
 const endpoints = {
   'careflow-patient': [web, ['Patient', '/patient']],
   'careflow-clinician': [['Clinician', '/clinician']],
+  'careflow-support': [['Support', '/support']],
   'careflow-api': [...api, ['API readiness', '/health/ready']],
   grafana: [grafana],
   'careflow-temporal-ui': [['Temporal', '/namespaces/default/workflows', '/']],
