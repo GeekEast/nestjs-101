@@ -35,6 +35,8 @@ This builds every migrated package and runs its tests. Use `bazelisk build //pac
 
 ## Build release images
 
+The [standalone portal targets](../runbooks/portal-apps.md) use independent inputs and output directories. Keep the existing Web target during the transition.
+
 On a Linux amd64 host with Docker BuildKit, run from the root:
 
 ```sh

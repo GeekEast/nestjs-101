@@ -49,7 +49,7 @@
     "dev:web": "pnpm --filter @careflow/web dev",
     "storybook": "pnpm --filter @careflow/ui storybook",
     "storybook:build": "pnpm --filter @careflow/ui storybook:build",
-    "test:ui": "playwright test -c playwright.config.mjs",
+    "test:ui": "pnpm --filter @careflow/web build:portals && playwright test -c playwright.config.mjs",
     "dev:links": "node scripts/platform/developer.mjs links",
     "dev:doctor": "node scripts/platform/developer.mjs doctor",
     "support:copy": "node scripts/platform/clinician-password.mjs --support",

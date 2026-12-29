@@ -11,6 +11,24 @@ export const components = {
   web: { name: 'Web image', dockerfile: 'apps/web/Dockerfile' },
 };
 
+export const portals = ['patient', 'clinician', 'support'];
+export const splitComponents = {
+  api: components.api,
+  ...Object.fromEntries(
+    portals.map((portal) => [portal, { ...components.web, portal, name: portal + ' image' }]),
+  ),
+};
+export const namesFor = (value) =>
+  Object.keys(value && Object.hasOwn(value, 'patient') ? splitComponents : components);
+
+// Matches the isolated checkout in the trusted preview build job and the Bazel inputs.
+export function serves(portal, path) {
+  const area = /^apps\/web\/src\/([^/]+)/.exec(path)?.[1];
+  if (portals.includes(area)) return portal === area;
+  if (area === 'main.tsx') return false;
+  return portal !== 'support' || !['record', 'room', 'video', 'visits'].includes(area);
+}
+
 // Read an ignore file that excludes everything and then allows paths. Any other form throws, so
 // an unknown rule ends in a rebuild.
 export function allowlist(text) {
@@ -48,7 +66,7 @@ export function recipe(workflow) {
 // `entries` lists every file of one commit as { mode, blob, path }. `read` returns the text of a
 // blob. The Dockerfile and the ignore file that applies to it are inputs too. `workflow` is the
 // text of the publisher workflow that builds the image. Without it the commit's own copy counts.
-export function inputs(entries, read, { dockerfile }, workflow) {
+export function inputs(entries, read, { dockerfile, portal }, workflow) {
   const find = (path) => entries.find((entry) => entry.path === path);
   const own = find(publisher);
   if (workflow === undefined && !own) throw Error('Missing the build job of the publisher');
@@ -59,10 +77,13 @@ export function inputs(entries, read, { dockerfile }, workflow) {
   if (!rules || !find(dockerfile)) throw Error('Missing ' + dockerfile + ' or its ignore file');
   const allow = allowlist(read(rules.blob));
   return entries
+    .filter(({ path }) => !portal || serves(portal, path))
     .filter(({ path }) => path === dockerfile || path === rules.path || allow(path))
     .concat({
       mode: 'job',
-      blob: createHash('sha256').update(job).digest('hex'),
+      blob: createHash('sha256')
+        .update(portal ? portal + '\n' + job : job)
+        .digest('hex'),
       path: publisher + ' build job',
     })
     .sort((a, b) => (a.path < b.path ? -1 : 1));
@@ -89,17 +110,17 @@ function tree(commit) {
 const blob = (id) => execFileSync('git', ['cat-file', 'blob', id], { encoding: 'utf8' });
 
 // One commit's inputs per component. A commit that cannot be read or parsed has no fingerprint.
-export function snapshot(commit, list = tree, read = blob, workflow) {
+export function snapshot(commit, list = tree, read = blob, workflow, targets = components) {
   let entries;
   try {
     entries = list(commit);
   } catch {
     return Object.fromEntries(
-      Object.keys(components).map((key) => [key, { error: 'not available' }]),
+      Object.keys(targets).map((key) => [key, { error: 'not available' }]),
     );
   }
   return Object.fromEntries(
-    Object.entries(components).map(([key, component]) => {
+    Object.entries(targets).map(([key, component]) => {
       try {
         const files = inputs(entries, read, component, workflow);
         return [key, { files, fingerprint: fingerprint(files) }];
@@ -142,7 +163,7 @@ function cell({ state, reason, files }) {
   return 'changed: ' + shown.join(', ') + (files.length > 3 ? ' and more' : '');
 }
 
-export function report({ head, base, previous }, snapshots) {
+export function report({ head, base, previous }, snapshots, targets = components) {
   const lines = [
     '### Image inputs',
     '',
@@ -157,7 +178,7 @@ export function report({ head, base, previous }, snapshots) {
       ' | Within this pull request |',
     '|---|---|---|---|---|',
   ];
-  for (const [key, { name }] of Object.entries(components)) {
+  for (const [key, { name }] of Object.entries(targets)) {
     const now = snapshots.head[key];
     const earlier = compare(now, snapshots.previous?.[key]);
     const verdict =
@@ -188,14 +209,17 @@ if (import.meta.main) {
   // A first push has no previous head, and GitHub then sends zeros.
   const earlier =
     /^[0-9a-f]{40}$/.test(previous ?? '') && !/^0+$/.test(previous) ? previous : '';
+  const targets = process.env.SPLIT_PORTALS === 'true' ? splitComponents : components;
+  const inspect = (revision) => snapshot(revision, tree, blob, undefined, targets);
   console.log(
     report(
       { head, base, previous: earlier },
       {
-        head: snapshot(head),
-        base: snapshot(base),
-        previous: earlier ? snapshot(earlier) : undefined,
+        head: inspect(head),
+        base: inspect(base),
+        previous: earlier ? inspect(earlier) : undefined,
       },
+      targets,
     ),
   );
 }

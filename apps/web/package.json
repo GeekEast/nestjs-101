@@ -7,6 +7,10 @@
   "scripts": {
     "test": "node --test booking.test.mjs",
     "dev": "tsc -b ../../packages/api-client ../../packages/ui && vite --host 127.0.0.1",
+    "build:patient": "vite build --mode patient",
+    "build:clinician": "vite build --mode clinician",
+    "build:support": "vite build --mode support",
+    "build:portals": "tsc -b && pnpm build:patient && pnpm build:clinician && pnpm build:support",
     "build": "tsc -b && vite build"
   },
   "dependencies": {

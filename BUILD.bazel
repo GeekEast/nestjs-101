@@ -32,6 +32,17 @@ genrule(
 )
 
 [
+    genrule(
+        name = portal + "_layer",
+        srcs = ["//apps/web:" + portal],
+        outs = [portal + ".tar"],
+        cmd = "tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner --mode=u+rwX,go+rX,go-w -chf $@ -C $(BINDIR)/apps/web/" + portal + "-dist .",
+        tags = ["manual"],
+    )
+    for portal in ["patient", "clinician", "support"]
+]
+
+[
     js_binary(
         name = component + "_image",
         entry_point = "scripts/bazel/image.mjs",
@@ -39,5 +50,5 @@ genrule(
         fixed_args = [component],
         tags = ["manual"],
     )
-    for component in ["api", "web"]
+    for component in ["api", "web", "patient", "clinician", "support"]
 ]

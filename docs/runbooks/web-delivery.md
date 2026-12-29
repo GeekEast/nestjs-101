@@ -1,5 +1,7 @@
 # Build and release the Web client
 
+For independent portal images, checks and gated migration see [Stage the standalone portals](portal-apps.md). The instructions below keep the combined Web deployment working during the transition.
+
 ## Patient identity
 
 After installing dependencies, run `pnpm lab:patient` and start `pnpm dev:web` in another terminal. The first command keeps existing local settings, starts Compose PostgreSQL, migrates the lab database and runs the protected care lab. Stop an existing API on port 3100 first. The introductory `pnpm lab` is anonymous and has no session routes.

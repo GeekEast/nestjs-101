@@ -2,8 +2,8 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { createApiClient, type components } from '@careflow/api-client';
 import { Alert, Button, Skeleton, TextField } from '@careflow/ui';
 import { ChevronDown, Check } from 'lucide-react';
-import { currentPortal, type Session } from '../patient/identity';
-import type { Visit } from '../patient/schedule';
+import { currentPortal, type Session } from '../portal-core/identity';
+type Visit = components['schemas']['AppointmentView'];
 import './intake.css';
 
 type Answers = components['schemas']['IntakeAnswers'];

@@ -57,10 +57,15 @@ function sample(target) {
 }
 
 test('Dev promotions can follow a peer release and only a peer release', () => {
-  for (const key of ['web', 'api']) {
+  for (const key of Object.keys(targets)) {
     const { state, check } = sample(key);
     check();
     state.since = targets[key === 'web' ? 'api' : 'web'].file + '\0';
+    check();
+    state.since = Object.keys(targets)
+      .filter((name) => name !== key)
+      .map((name) => targets[name].file + '\0')
+      .join('');
     check();
     for (const file of [
       targets[key].file,
@@ -124,7 +129,7 @@ test('successful dispatches, unrelated actors, forks and other revisions cannot 
 
 test('only single-record PRs use the focused pull request checks. Infrastructure still needs approval', () => {
   const workflow = (name) => parse(readFileSync('.github/workflows/' + name + '.yml', 'utf8'));
-  const pins = [targets.api.file, targets.web.file];
+  const pins = ['api', 'web', 'patient', 'clinician', 'support'].map((k) => targets[k].file);
   for (const name of ['verify', 'cloud', 'bazel'])
     assert.deepEqual(workflow(name).on.pull_request['paths-ignore'], pins);
   const checks = workflow('dev-promotion');
@@ -163,4 +168,18 @@ test('only single-record PRs use the focused pull request checks. Infrastructure
     '${{ steps.proposal.outputs.pull-request-head-sha }}',
   );
   assert.equal(workflow('dev-terraform').jobs.apply.environment, 'dev-apply');
+});
+
+test('the Preview-only merge title holds only Dev publication for that push', () => {
+  const load = (name) => parse(readFileSync('.github/workflows/' + name + '.yml', 'utf8'));
+  const web = load('publish-web').jobs;
+  const hold =
+    "(github.event_name != 'push' || (github.event.head_commit.message && !startsWith(github.event.head_commit.message, '[preview-only] ')))";
+  for (const entry of [load('publish-cloud').jobs.publish, web.web, web.select]) {
+    assert.ok(entry.if.startsWith("github.ref == 'refs/heads/main' && " + hold));
+  }
+  assert.equal(web.portals.needs, 'select');
+  for (const workflow of ['verify', 'cloud', 'bazel', 'private-preview']) {
+    assert.doesNotMatch(JSON.stringify(load(workflow)), /\[preview-only\]/);
+  }
 });

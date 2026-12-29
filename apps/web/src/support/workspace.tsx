@@ -19,7 +19,7 @@ import {
   X,
 } from 'lucide-react';
 import { WorkspaceHeader } from '../workspace-header';
-import type { Session } from '../patient/identity';
+import type { Session } from '../portal-core/identity';
 import {
   localDay,
   SupportContext,

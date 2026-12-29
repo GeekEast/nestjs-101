@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ArrowLeft, ChevronRight, History } from 'lucide-react';
 import { Badge, Button, Card } from '@careflow/ui';
-import { PatientHeading } from '../patient/patient-heading';
+import { PatientHeading } from '../portal-core/patient-heading';
 import { fee, VisitTerms } from '../booking';
 import {
   billingState,

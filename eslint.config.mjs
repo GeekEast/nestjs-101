@@ -97,7 +97,7 @@ export default defineConfig(
   },
   {
     files: ['apps/web/src/**/*.{ts,tsx}'],
-    ignores: ['apps/web/src/main.tsx'],
+    ignores: ['apps/web/src/patient/directory.tsx'],
     rules: { 'careflow/portal-navigation': 'error' },
   },
   {

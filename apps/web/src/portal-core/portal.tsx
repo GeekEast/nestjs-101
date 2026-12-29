@@ -1,21 +1,10 @@
-import { useLocation, useNavigate } from 'react-router';
+import { createBrowserRouter, RouterProvider, useLocation, useNavigate } from 'react-router';
+import { createRoot } from 'react-dom/client';
 import { SessionProvider } from '../session-provider';
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { type ComponentType, useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Badge, Brand, Button, Card, Skeleton } from '@careflow/ui';
-import { WorkspaceHeader, WorkspaceLink } from '../workspace-header';
-import {
-  CalendarDays,
-  UsersRound,
-  History,
-  NotebookText,
-  LogOut,
-  ShieldCheck,
-} from 'lucide-react';
+import { LogOut, ShieldCheck } from 'lucide-react';
 import { Hills } from '../design/art';
-import { PatientWorkspace } from './workspace';
-import { Notifications } from './notifications';
-import { Billing } from './billing';
-import { PatientSetup } from './patient-setup';
 import { Credentials } from './credentials';
 import {
   currentPortal,
@@ -24,25 +13,50 @@ import {
   clinicPath,
   type Access,
   type Clinic,
+  type Session,
 } from './identity';
-import { Templates } from '../clinician/templates';
-import { ClinicianSchedule } from '../clinician/schedule';
-import { WaitingRoom } from '../room/room';
-import { VisitHistory } from '../visits/history';
-import { MedicalRecord } from '../record/record';
 import './portal.css';
 
-const Support = lazy(() => import('../support/workspace'));
-const clinicianLinks = [
-  ['', 'My schedule', 'Schedule', CalendarDays],
-  ['waiting', 'Waiting room', 'Waiting', UsersRound],
-  ['history', 'Visit history', 'History', History],
-  ['templates', 'Note templates', 'Templates', NotebookText],
-] as const;
-
-type PortalProps = { clinician: boolean; support: boolean };
-
-export function Portal(props: PortalProps) {
+export type WorkspaceProps = {
+  member: Session;
+  view: string | null;
+  checking: boolean;
+  recheck: () => void;
+  signOut: () => Promise<void>;
+};
+type Setup = ComponentType<{
+  flow: string;
+  clinic: Clinic;
+  signedIn: (clinic: Clinic) => void;
+  restart: () => void;
+}>;
+type PortalProps = { Workspace: ComponentType<WorkspaceProps>; PatientSetup?: Setup };
+export function mount(
+  role: typeof currentPortal,
+  Workspace: PortalProps['Workspace'],
+  PatientSetup?: Setup,
+) {
+  const path = '/' + role;
+  if (location.pathname.replace(/\/$/, '') !== path || currentPortal !== role)
+    throw Error('Unexpected portal route');
+  document.title =
+    'CareFlow · ' +
+    (role === 'clinician'
+      ? 'Clinician workspace'
+      : role === 'support'
+        ? 'Support portal'
+        : 'Patient portal');
+  createRoot(document.getElementById('root')!).render(
+    <RouterProvider
+      router={createBrowserRouter([
+        { path, element: <Portal Workspace={Workspace} PatientSetup={PatientSetup} /> },
+      ])}
+    />,
+  );
+}
+const clinician = currentPortal === 'clinician';
+const support = currentPortal === 'support';
+function Portal(props: PortalProps) {
   const { search } = useLocation();
   const params = new URLSearchParams(search);
   const clinic = params.get('clinic') === 'south' ? 'south' : 'north';
@@ -50,8 +64,8 @@ export function Portal(props: PortalProps) {
 }
 
 function ClinicPortal({
-  clinician,
-  support,
+  Workspace,
+  PatientSetup,
   clinic,
   view,
 }: PortalProps & { clinic: Clinic; view: string | null }) {
@@ -150,20 +164,13 @@ function ClinicPortal({
   }
 
   const session = 'session' in access && !failed && !ending ? access.session : undefined;
-  const patient = !clinician && !support && session?.role === 'patient' ? session : undefined;
-  const practitioner = clinician && session?.role === 'practitioner' ? session : undefined;
+
   // A different actor, role or clinic must never inherit in-memory drafts.
   const actor = session && JSON.stringify([session.clinic, session.role, session.id]);
   const account = useCallback(() => {
     void check('Your session has ended. Sign in again.');
   }, [check]);
-  function workspace(content: React.ReactNode) {
-    return (
-      <SessionProvider key={actor} checking={checking} recheck={account}>
-        {content}
-      </SessionProvider>
-    );
-  }
+
   if (access.state === 'checking')
     return (
       <main className="session-opening">
@@ -171,78 +178,18 @@ function ClinicPortal({
         <Skeleton label="Checking your session" />
       </main>
     );
-  if (support && session && access.state === 'support')
-    return workspace(
-      <Suspense fallback={<Skeleton label="Opening support portal" />}>
-        <Support member={session} checking={checking} recheck={account} signOut={signOut} />
-      </Suspense>,
-    );
 
-  const footer = (
-    <footer>
-      <span>
-        {support ? 'Support portal' : clinician ? 'Clinician workspace' : 'Patient portal'}
-      </span>
-      <span>Training only · Sydney time</span>
-    </footer>
-  );
-
-  const Page =
-    view === 'notifications' && patient?.notifications
-      ? Notifications
-      : view === 'waiting'
-        ? WaitingRoom
-        : view === 'history'
-          ? VisitHistory
-          : view === 'health' && patient
-            ? MedicalRecord
-            : view === 'templates' && practitioner
-              ? Templates
-              : view === 'billing' && patient
-                ? Billing
-                : undefined;
-  if (patient) {
-    return workspace(
-      <PatientWorkspace
-        member={patient}
-        view={view}
-        checking={checking}
-        recheck={account}
-        signOut={signOut}
-      >
-        {Page && <Page member={patient} checking={checking} recheck={account} />}
-      </PatientWorkspace>,
-    );
-  }
-  if (practitioner) {
-    const root = '/clinician?clinic=' + practitioner.clinic;
-    return workspace(
-      <div className={Page ? 'portal workspace' : 'portal workspace staff'}>
-        <WorkspaceHeader member={practitioner} checking={checking} signOut={signOut}>
-          <nav className="workspace-nav" aria-label="Clinician portal">
-            {clinicianLinks.map(([id, title, short, Icon]) => (
-              <WorkspaceLink
-                key={id}
-                href={id ? root + '&view=' + id : root}
-                current={Page ? view === id : id === ''}
-                title={title}
-                short={short}
-                icon={Icon}
-              />
-            ))}
-          </nav>
-        </WorkspaceHeader>
-        {Page ? (
-          <Page member={practitioner} checking={checking} recheck={account} />
-        ) : (
-          <ClinicianSchedule
-            practitioner={practitioner}
-            checking={checking}
-            recheck={account}
-          />
-        )}
-        {footer}
-      </div>,
+  if (session && access.state === (clinician ? 'practitioner' : currentPortal)) {
+    return (
+      <SessionProvider key={actor} checking={checking} recheck={account}>
+        <Workspace
+          member={session}
+          view={view}
+          checking={checking}
+          recheck={account}
+          signOut={signOut}
+        />
+      </SessionProvider>
     );
   }
   return (
@@ -283,7 +230,11 @@ function ClinicPortal({
               </Alert>
               <Button onClick={() => void check()}>Try again</Button>
             </>
-          ) : access.state === 'guest' && access.oidc && access.signup && setup ? (
+          ) : access.state === 'guest' &&
+            access.oidc &&
+            access.signup &&
+            setup &&
+            PatientSetup ? (
             <PatientSetup
               key={setup}
               flow={setup}

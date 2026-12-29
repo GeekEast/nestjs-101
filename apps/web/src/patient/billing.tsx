@@ -1,10 +1,9 @@
-import { Link } from 'react-router';
 import { useEffect, useRef, useState } from 'react';
 import { createApiClient, type components } from '@careflow/api-client';
 import { Alert, Badge, Button, Dialog, Skeleton } from '@careflow/ui';
-import { ArrowRight, RefreshCw } from 'lucide-react';
-import { PatientHeading, PatientTools } from './patient-heading';
-import { clinicFromUrl, type Session } from './identity';
+import { RefreshCw } from 'lucide-react';
+import { PatientHeading, PatientTools } from '../portal-core/patient-heading';
+import { type Session } from '../portal-core/identity';
 import './billing.css';
 
 const api = createApiClient('patient');
@@ -17,14 +16,6 @@ const visitDate = new Intl.DateTimeFormat('en-AU', {
   timeStyle: 'short',
   timeZone: 'Australia/Sydney',
 });
-
-export function BillingLink() {
-  return (
-    <Link className="room-link" to={'/patient?clinic=' + clinicFromUrl() + '&view=billing'}>
-      Billing <ArrowRight size={16} aria-hidden />
-    </Link>
-  );
-}
 
 function valid(row: Invoice) {
   return (

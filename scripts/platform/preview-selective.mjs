@@ -3,18 +3,23 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { appendFileSync, readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
-import { components, publisher, snapshot } from '../ci/components.mjs';
+import {
+  components,
+  namesFor,
+  splitComponents,
+  publisher,
+  snapshot,
+} from '../ci/components.mjs';
 import { file, marker, publish, serialize } from './preview-record.mjs';
 import { branch, current } from './preview-shadow.mjs';
 
-const names = Object.keys(components);
-const images = { api: 'review:app', web: 'review:web' };
+const image = (name) => (name === 'api' ? 'review:app' : 'review:' + name);
 const validDigest = (value) => typeof value === 'string' && /^sha256:[a-f0-9]{64}$/.test(value);
 
 // A legacy head tag alone cannot prove which recipe produced its digest. Bind the
 // immutable tag to the PR, component, original build revision and trusted inputs.
 export const tag = (number, name, entry) =>
-  (name === 'api' ? 'preview-' : 'preview-web-') +
+  (name === 'api' ? 'preview-' : 'preview-' + (name === 'web' ? name : name[0]) + '-') +
   number +
   '-' +
   entry.revision +
@@ -23,7 +28,10 @@ export const tag = (number, name, entry) =>
 
 export function fingerprints(inputs) {
   return Object.fromEntries(
-    names.map((name) => [name, inputs[name].fingerprint ?? randomBytes(32).toString('hex')]),
+    namesFor(inputs).map((name) => [
+      name,
+      inputs[name].fingerprint ?? randomBytes(32).toString('hex'),
+    ]),
   );
 }
 
@@ -42,7 +50,7 @@ function baseline(state, number) {
 export function plan(state, number, head, hashes, lookup) {
   const previous = baseline(state, number);
   const result = { number, head };
-  for (const name of names) {
+  for (const name of namesFor(hashes)) {
     const entry = previous?.[name];
     const fingerprint = hashes[name];
     if (!/^[a-f0-9]{64}$/.test(fingerprint)) throw Error('Invalid ' + name + ' fingerprint');
@@ -58,13 +66,16 @@ export function plan(state, number, head, hashes, lookup) {
 }
 
 export function selection(plan) {
+  const names = namesFor(plan);
   const build = names.filter((name) => !plan[name].digest);
+  if (plan.patient) return build.length ? 'split:' + build.join(',') : 'none';
   return build.length === names.length ? 'both' : (build[0] ?? 'none');
 }
 
 // A missing immutable tag can be filled only if this run built its image.
 // Recheck all tags after pushing. Never advance the record on a partial publication.
 export function deliver(plan, emulator, lookup, push) {
+  const names = namesFor(plan);
   const { number, head } = plan;
   const release = { number, head };
   const sqs = 'preview-sqs-' + emulator;
@@ -72,7 +83,7 @@ export function deliver(plan, emulator, lookup, push) {
   for (const name of names) {
     const entry = plan[name];
     const key = tag(number, name, entry);
-    if (!entry.digest && !lookup(key)) push(key, images[name]);
+    if (!entry.digest && !lookup(key)) push(key, image(name));
   }
   if (!validDigest(lookup(sqs))) throw Error('Missing emulator');
   for (const name of names) {
@@ -145,13 +156,21 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     GITHUB_OUTPUT: output,
     GITHUB_STEP_SUMMARY: summary,
   } = process.env;
+  const targets = process.env.SPLIT_PORTALS === 'true' ? splitComponents : components;
+  const names = Object.keys(targets);
   const number = Number(NUMBER);
   if (!/^[1-9][0-9]{0,8}$/.test(NUMBER) || !/^[a-f0-9]{40}$/.test(head))
     throw Error('Invalid preview identity');
   const emit = (key, value) => appendFileSync(output, key + '=' + value + '\n');
   switch (process.argv[2]) {
     case 'fingerprints': {
-      const inputs = snapshot(head, undefined, undefined, readFileSync(publisher, 'utf8'));
+      const inputs = snapshot(
+        head,
+        undefined,
+        undefined,
+        readFileSync(publisher, 'utf8'),
+        targets,
+      );
       for (const name of names)
         if (!inputs[name].fingerprint)
           console.warn('Unknown inputs for ' + name + '. Forcing a fresh build.');

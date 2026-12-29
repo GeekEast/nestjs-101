@@ -5,14 +5,20 @@
 // formal/preview/Release.tla checks the order of the steps.
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
-import { components } from '../ci/components.mjs';
+import { namesFor } from '../ci/components.mjs';
 
 export const file = (number) => 'previews/pr-' + number + '.json';
-// The Git directory generator consumes only these three validated identifiers.
+// The Git directory generator consumes only these validated identifiers.
 // The empty file makes the directory visible to Git. Never parse a previous
 // JSON file to find it, even during repair or cleanup.
-export const marker = ({ number, head, api, web }) =>
-  ['rollouts', number, head, api.digest.slice(7), web.digest.slice(7), 'ready'].join('/');
+export const marker = (release) =>
+  [
+    'rollouts',
+    release.number,
+    release.head,
+    ...namesFor(release).map((name) => release[name].digest.slice(7)),
+    'ready',
+  ].join('/');
 const owner = (path) => /^rollouts\/([1-9][0-9]{0,8})\//.exec(path)?.[1];
 
 const exact = (value, keys) =>
@@ -20,12 +26,13 @@ const exact = (value, keys) =>
   typeof value === 'object' &&
   !Array.isArray(value) &&
   Object.keys(value).sort().join() === [...keys].sort().join();
-const images = Object.keys(components);
+
 // `RegExp.test()` turns its input into text, so a list with one valid entry would pass.
 const matches = (pattern, value) => typeof value === 'string' && pattern.test(value);
 
 // Both the audit record and the rollout marker originate from this checked value.
 export function serialize(record) {
+  const images = namesFor(record?.release);
   if (!exact(record, ['release']) || !exact(record.release, ['number', 'head', ...images]))
     throw Error('Expected a release with a number, a head and one entry per image');
   const { number, head } = record.release;

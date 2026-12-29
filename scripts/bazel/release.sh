@@ -4,7 +4,7 @@ set -euo pipefail
 target=${1:?image target}
 tag=${2:?local tag}
 case "$target" in
-  //:api_image|//:web_image) ;;
+  //:api_image|//:web_image|//:patient_image|//:clinician_image|//:support_image) ;;
   *) exit 2 ;;
 esac
 scratch=$(mktemp -d)

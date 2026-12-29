@@ -1,3 +1,4 @@
+portal: web
 image: ""
 replicas: 1
 cdnHost: ""

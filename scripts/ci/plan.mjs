@@ -59,7 +59,15 @@ function feeds(label) {
   return [
     'bazel',
     ...(/^(apps\/web|packages\/ui|packages\/api-client)$/.test(pkg) ? ['browser'] : []),
-    ...(['apps/api:api', 'apps/web:web'].includes(pkg + ':' + name) ? ['cluster'] : []),
+    ...([
+      'apps/api:api',
+      'apps/web:web',
+      'apps/web:patient',
+      'apps/web:clinician',
+      'apps/web:support',
+    ].includes(pkg + ':' + name)
+      ? ['cluster']
+      : []),
   ];
 }
 

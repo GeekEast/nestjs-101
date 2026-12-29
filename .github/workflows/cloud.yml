@@ -7,11 +7,17 @@ on:
     paths-ignore:
       - infra/environments/dev/release.json
       - infra/environments/dev/web-release.json
+      - infra/environments/dev/patient-release.json
+      - infra/environments/dev/clinician-release.json
+      - infra/environments/dev/support-release.json
   pull_request:
     # Single release records have their own pull_request workflow in dev-promotion.yml.
     paths-ignore:
       - infra/environments/dev/release.json
       - infra/environments/dev/web-release.json
+      - infra/environments/dev/patient-release.json
+      - infra/environments/dev/clinician-release.json
+      - infra/environments/dev/support-release.json
     types: [opened, synchronize, reopened, labeled]
 
 permissions:
@@ -115,7 +121,9 @@ jobs:
         run: node scripts/platform/media-check.mjs
       - name: Check private preview session isolation
         if: steps.plan.outputs.cluster != 'false'
-        run: node scripts/platform/preview-sessions.mjs
+        run: |
+          node scripts/platform/preview-sessions.mjs
+          node scripts/platform/preview-sessions.mjs --portals
       - name: Start private preview and exercise booking, upgrade and recovery
         id: preview
         if: steps.plan.outputs.cluster != 'false'
@@ -125,6 +133,10 @@ jobs:
           export PATH="$RUNNER_TEMP/bin:$PATH"
           bash scripts/bazel/release.sh //:api_image careflow:preflight
           bash scripts/bazel/release.sh //:web_image careflow-web:preflight
+          for portal in patient clinician support; do
+            bash scripts/bazel/release.sh "//:${portal}_image" "careflow-${portal}:preflight"
+          done
+          node scripts/platform/portal-images.mjs
           bazelisk shutdown
           node scripts/platform/kind.mjs preview --built
       - name: Retain a credential-free preview report

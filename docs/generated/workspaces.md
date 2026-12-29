@@ -22,7 +22,7 @@ flowchart TD
 | Workspace | Entry | Scripts |
 |---|---|---|
 | [@careflow/api](../../apps/api/package.json) | `./dist/src/index.js` | `build`, `start`, `notifications:worker`, `test:notifications`, `intro`, `migrate`, `reconcile`, `test` |
-| [@careflow/web](../../apps/web/package.json) | `dist/index.html` | `test`, `dev`, `build` |
+| [@careflow/web](../../apps/web/package.json) | `dist/index.html` | `test`, `dev`, `build:patient`, `build:clinician`, `build:support`, `build:portals`, `build` |
 | [@careflow/api-client](../../packages/api-client/package.json) | `./dist/index.js` | `build`, `test` |
 | [@careflow/contracts](../../packages/contracts/package.json) | `./dist/src/index.js` | `build` |
 | [@careflow/ui](../../packages/ui/package.json) | `./dist/index.js` | `build`, `storybook`, `storybook:build` |

@@ -4,7 +4,7 @@
 
 ## Workspace boundaries
 
-The [Web workspace](../apps/web) uses a browser-only client to read the API contract and manage patient identity. Nginx serves the SPA independently of NestJS. API, migrations, relay and worker still share one backend release. See [delivery boundaries](decisions/0015-web-delivery.md) and [the rollout diagram](runbooks/web-delivery.md).
+The [Web workspace](../apps/web) uses a browser-only client to read the API contract and manage patient identity. Nginx serves the [three portal entry points](decisions/0060-portal-applications.md) independently of NestJS. The combined Web image remains the default pending a separate cutover. API, migrations, relay and worker still share one backend release. See [delivery boundaries](decisions/0015-web-delivery.md) and [the rollout diagram](runbooks/web-delivery.md).
 
 The [generated workspace graph](generated/workspaces.md) shows internal package dependencies. The integration suite uses the public app entry point. See the [decision log](decisions/README.md) for alternatives and review triggers.
 
@@ -73,7 +73,7 @@ flowchart LR
 
 A directory read is a conventional controller → service → repository path. Scheduling uses an application port because the persistence contract includes concurrency and multiple writes. The domain imports no Nest or ORM types. Nest decorators sit on handlers. The SQL adapter owns transaction sequencing and invokes pure transitions. Chart and billing code uses TypeORM directly. A port per CRUD operation would add little here.
 
-**Change axis.** Hexagonal architecture explains who drives the operation and who implements persistence. Onion architecture explains the inward source dependencies. Neither requires deploying the domain separately. [Application handlers](decisions/0058-application-use-cases.md) separate intent and reads in one process. Both portals share scheduling commands, while queries return purpose-specific views. The patient activity view uses a separate inbox table in the same database.
+**Change axis.** Hexagonal architecture explains who drives the operation and who implements persistence. Onion architecture explains the inward source dependencies. Neither requires deploying the domain separately. [Application handlers](decisions/0058-application-use-cases.md) separate intent and reads in one process. The portals share scheduling commands, while queries return purpose-specific views. The patient activity view uses a separate inbox table in the same database.
 
 | Invariant | Authority | Contention behavior |
 |---|---|---|

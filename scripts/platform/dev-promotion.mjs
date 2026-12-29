@@ -10,8 +10,19 @@ const git = (...args) => {
   const output = execFileSync('git', args, { encoding: 'utf8' });
   return args[0] === 'cat-file' ? output : output.trimEnd();
 };
+import { portals } from '../ci/components.mjs';
 const dir = 'infra/environments/dev/';
 export const targets = {
+  ...Object.fromEntries(
+    portals.map((name) => [
+      name,
+      {
+        file: dir + name + '-release.json',
+        branch: 'automation/promote-' + name,
+        chart: 'infra/web',
+      },
+    ]),
+  ),
   api: { file: dir + 'release.json', branch: 'automation/promote-dev', chart: 'infra/chart' },
   web: { file: dir + 'web-release.json', branch: 'automation/promote-web', chart: 'infra/web' },
 };
@@ -21,9 +32,20 @@ export function validateBase(target, revision, base, read = git) {
   assert.match(base, /^[0-9a-f]{40}$/);
   read('merge-base', '--is-ancestor', revision, base);
   // A peer may have won the promotion lock after both builds started.
-  const peer = targets[target === 'web' ? 'api' : 'web'].file;
+  assert.ok(Object.hasOwn(targets, target));
+  const peers = Object.entries(targets)
+    .filter(([k]) => k !== target)
+    .map(([, v]) => v.file);
   const changes = read('diff', '--no-renames', '--name-only', '-z', revision, base);
-  assert.ok(!changes || changes === peer + '\0', 'Stale build. Publish the latest main.');
+  assert.ok(
+    !changes ||
+      (changes.endsWith('\0') &&
+        changes
+          .slice(0, -1)
+          .split('\0')
+          .every((path) => peers.includes(path))),
+    'Stale build. Publish the latest main.',
+  );
 }
 
 export function validatePR(
@@ -137,7 +159,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     assert.equal(pr.base.ref, 'main');
     assert.equal(pr.base.sha, base);
     const changes = git('diff', '--no-renames', '--name-only', '-z', base, head);
-    const target = changes === targets.web.file + '\0' ? 'web' : 'api';
+    const target = Object.keys(targets).find((k) => changes === targets[k].file + '\0');
+    assert.ok(target, 'Expected one known Dev release file');
     const { file, chart } = targets[target];
     assert.equal(changes, file + '\0');
     const { revision, digest } = JSON.parse(readFileSync(file, 'utf8'));
@@ -156,6 +179,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
         'Use a previously promoted release',
       );
     }
-    appendFileSync(GITHUB_OUTPUT, 'chart=' + chart + '\ndigest=' + digest + '\n');
+    appendFileSync(
+      GITHUB_OUTPUT,
+      'target=' + target + '\nchart=' + chart + '\ndigest=' + digest + '\n',
+    );
   } else await promote();
 }

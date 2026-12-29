@@ -1,7 +1,7 @@
 import { Link } from 'react-router';
 import type { ReactNode, Ref } from 'react';
-import { ArrowLeft } from 'lucide-react';
-import type { Clinic } from './identity';
+import { ArrowLeft, ArrowRight } from 'lucide-react';
+import { clinicFromUrl, type Clinic } from './identity';
 
 export function PatientTools({ clinic, children }: { clinic: Clinic; children?: ReactNode }) {
   return (
@@ -117,5 +117,13 @@ export function PatientHeading({ title, children, headingRef }: HeadingProps) {
         <rect width="500" height="116" fill="url(#cf-fog)" />
       </svg>
     </div>
+  );
+}
+
+export function BillingLink() {
+  return (
+    <Link className="room-link" to={'/patient?clinic=' + clinicFromUrl() + '&view=billing'}>
+      Billing <ArrowRight size={16} aria-hidden />
+    </Link>
   );
 }

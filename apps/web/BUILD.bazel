@@ -36,6 +36,48 @@ vite.vite(
     visibility = ["//visibility:public"],
 )
 
+# Each production entry owns a disjoint output tree. Never let sibling role
+# sources enter an action, even on a runner with a warm Vite cache.
+[
+    vite.vite(
+        name = portal,
+        srcs = [
+            "index.html",
+            "package.json",
+            "vite.bazel.mjs",
+            "vite.config.mjs",
+            ":tsconfig",
+        ] + PACKAGES + glob([
+            "public/**",
+            "src/*.*",
+            "src/design/**",
+            "src/portal-core/**",
+            "src/" + portal + "/**",
+        ] + ([] if portal == "support" else [
+            "src/record/**",
+            "src/room/**",
+            "src/video/**",
+            "src/visits/**",
+        ]), exclude = ["src/main.tsx"]),
+        args = [
+            "build",
+            "--config",
+            "vite.bazel.mjs",
+            "--mode",
+            portal,
+            "--outDir",
+            portal + "-dist",
+        ],
+        chdir = package_name(),
+        out_dirs = [portal + "-dist"],
+        visibility = ["//visibility:public"],
+    )
+    for portal in ["patient", "clinician", "support"]
+    # A standalone Preview checkout omits both sibling source trees. Bazel
+    # evaluates the whole package, including globs on unrequested targets.
+    if glob(["src/" + portal + "/main.tsx"], allow_empty = True)
+]
+
 ts_config(
     name = "tsconfig",
     src = "tsconfig.json",
