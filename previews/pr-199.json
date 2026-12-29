@@ -1,16 +1,16 @@
 {
   "release": {
     "number": 199,
-    "head": "832f7c144976254c72fedf3a4891f5729cd755b7",
+    "head": "05b66a5d4e45f4978886af3ce6c2f88779dbb026",
     "api": {
-      "revision": "832f7c144976254c72fedf3a4891f5729cd755b7",
-      "fingerprint": "6643546e7b87346b1c8aa7ee908c89c782fa26f7b31dddcbc02eb74fc459926a",
-      "digest": "sha256:1bcd27d6d671d9d2596a084c096e1efc793da57fd1299832e79129349fe93a92"
+      "revision": "05b66a5d4e45f4978886af3ce6c2f88779dbb026",
+      "fingerprint": "d430a29874c4063d958b68eadd053f81165ec875d1a691c78e3192a67bdcd9e5",
+      "digest": "sha256:466f62181eac1fdf4ea06e66a49a033bcdac71c1379900837522ec3fbc10c4f5"
     },
     "web": {
-      "revision": "832f7c144976254c72fedf3a4891f5729cd755b7",
-      "fingerprint": "e81bad28c15c8756ec92aa2bda35633fed5f05fa52440dc1c65a31f91daec3eb",
-      "digest": "sha256:d21cd667d0d5daa1de1c9610c8f64e3290e18f052e9922340defa05b79f11ca7"
+      "revision": "05b66a5d4e45f4978886af3ce6c2f88779dbb026",
+      "fingerprint": "c82c1cb108e7b8303203a829178d478e28019265c53c25c53bf123f336f97307",
+      "digest": "sha256:9561223ef1c9ac25a05e099b044c0a7f429e85863746085cf78b1fe82799451f"
     }
   }
 }
