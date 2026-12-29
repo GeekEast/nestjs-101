@@ -53,13 +53,52 @@ const boundaries = {
   },
 };
 
+// The public directory owns document-level, cross-portal navigation.
+const portalNavigation = {
+  meta: { type: 'problem', schema: [] },
+  create(context) {
+    const report = (node) =>
+      context.report({
+        node,
+        message:
+          'Use Link or useNavigate inside a portal so the verified workspace stays mounted.',
+      });
+    const location = (node) => node?.name === 'location' || node?.property?.name === 'location';
+    return {
+      JSXOpeningElement(node) {
+        if (node.name.name !== 'a') return;
+        const href = node.attributes.find((attribute) => attribute.name?.name === 'href');
+        if (href && !/^(?:#|https?:\/\/|mailto:|tel:)/.test(href.value?.value ?? ''))
+          report(node);
+      },
+      CallExpression({ callee }) {
+        if (
+          location(callee.object) &&
+          ['assign', 'replace', 'reload'].includes(callee.property?.name)
+        )
+          report(callee);
+        if (['pushState', 'replaceState'].includes(callee.property?.name)) report(callee);
+      },
+      AssignmentExpression({ left }) {
+        if (location(left) || (location(left.object) && left.property?.name === 'href'))
+          report(left);
+      },
+    };
+  },
+};
+
 export default defineConfig(
   { ignores: ['**/dist/**', '**/coverage/**'] },
   {
     files: ['apps/**/*.{ts,tsx}', 'packages/**/*.{ts,tsx}', 'test/**/*.ts'],
     extends: [js.configs.recommended, tseslint.configs.recommended],
-    plugins: { careflow: { rules: { boundaries } } },
+    plugins: { careflow: { rules: { boundaries, 'portal-navigation': portalNavigation } } },
     rules: { 'careflow/boundaries': 'error' },
+  },
+  {
+    files: ['apps/web/src/**/*.{ts,tsx}'],
+    ignores: ['apps/web/src/patient/directory.tsx'],
+    rules: { 'careflow/portal-navigation': 'error' },
   },
   {
     files: ['apps/api/src/appointments/domain.ts'],

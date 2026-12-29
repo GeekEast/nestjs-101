@@ -2,6 +2,9 @@
 {{- if not (regexMatch "^.+@sha256:[0-9a-f]{64}$" .Values.image) }}{{ fail "Use an immutable image digest" }}{{ end }}
 {{- if not (hasPrefix "https://" .Values.queueURL) }}{{ fail "Supply a TLS queue URL" }}{{ end }}
 {{- end }}
+{{- if and .Values.devWorkflows (or .Values.local (not .Values.syncedSecrets) (not .Values.devTelemetry) (not (hasSuffix "/careflow-sandbox-activity" .Values.queueURL))) }}
+{{- fail "Persistent workflows require private Dev operations" }}
+{{- end }}
 {{- range $role := list "api" "relay" "worker" }}
 ---
 apiVersion: v1
@@ -28,17 +31,21 @@ spec:
       labels:
         app: careflow-{{ $role }}
     spec:
-      {{- include "careflow.pod" (dict "mediaTrust" (and (eq $role "api") $.Values.syncedSecrets)) | nindent 6 }}
+      {{- $workflows := and (eq $role "api") $.Values.devWorkflows }}
+      {{- include "careflow.pod" (dict "workflows" $workflows "mediaTrust" (and (eq $role "api") $.Values.syncedSecrets)) | nindent 6 }}
       serviceAccountName: careflow-{{ $role }}
       containers:
         - name: {{ $role }}
-          {{- include "careflow.container" $ | nindent 10 }}
+          {{- include "careflow.container" (dict "Values" $.Values "workflows" $workflows) | nindent 10 }}
           envFrom:
             - secretRef:
                 name: careflow-{{ $role }}{{ if $.Values.syncedSecrets }}-synced{{ end }}
           {{- $observe := or $.Values.devTelemetry (and $.Values.local $.Values.tracesURL) }}
           {{- if or $observe (ne $role "api") }}
           env:
+          {{- if $workflows }}
+            - {name: CAREFLOW_NOTIFICATIONS, value: "dev"}
+          {{- end }}
           {{- if $.Values.devTelemetry }}
             {{- if and (eq $role "api") $.Values.syncedSecrets (not $.Values.local) $.Values.devSpeech (hasSuffix "/careflow-sandbox-activity" $.Values.queueURL) }}
             - {name: CAREFLOW_DEV_SPEECH, value: "enabled"}

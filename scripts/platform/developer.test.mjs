@@ -35,6 +35,16 @@ test('partial discovery works without Kubernetes, Docker or GitHub access and hi
 });
 test('only declared Dev ingresses are used and unhealthy or missing deployments fail diagnosis', async () => {
   const result = await discover(config, 'dev', mock);
+  for (const [name, path] of [
+    ['Temporal', '/namespaces/default/workflows'],
+    ['Mailpit', '/'],
+    ['Support', '/support'],
+  ]) {
+    const label = 'careflow-dev-' + name.toLowerCase();
+    assert(
+      result.links.some((l) => l.name === name && l.url === 'https://' + fqdn(label) + path),
+    );
+  }
   const dashboard = result.links.find((l) => l.name === 'Argo CD');
   const origin = 'https://' + fqdn('careflow-dev-argocd');
   assert.equal(dashboard.url, origin + '/applications');
@@ -56,6 +66,9 @@ test('only declared Dev ingresses are used and unhealthy or missing deployments 
   });
   assert.ok(checks.some((c) => c.status === 503 && !c.ok));
   assert.ok(checks.some((c) => c.name === 'careflow-api' && !c.ok));
+  for (const portal of ['patient', 'clinician', 'support'])
+    assert.ok(checks.some((c) => c.name === 'careflow-' + portal && !c.ok));
+  assert.ok(!checks.some((c) => c.name === 'careflow-web'));
 });
 
 test('generated host labels track the ingress and cannot contain private DNS names', () => {
@@ -97,7 +110,7 @@ test('unknown Kubernetes contexts are never queried and matching peers can still
   assert.deepEqual(calls.at(-1), ['kubectl', 'config', 'current-context']);
   assert.equal(r.links.length, 2);
   assert.equal(r.links[0].source, 'tailscale');
-  assert.equal(r.missing.length, 4);
+  assert.equal(r.missing.length, 5);
 });
 
 test('the Argo namespace can fail independently without losing Grafana or accepting a lookalike', async () => {

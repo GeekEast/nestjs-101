@@ -11,18 +11,22 @@ flowchart LR
   N0["careflow-postgres"]
   N1["careflow-sqs"]
   N2["careflow-secrets"]
-  N3["careflow-api"]
-  N4["careflow-rest"]
-  N5["careflow-web"]
-  N6["careflow-api-client"]
-  N7["careflow-ui"]
-  N8["careflow-contracts"]
-  N3 -->|uses| N0
-  N3 -->|uses| N1
-  N3 -->|uses| N2
-  N3 -->|provides| N4
-  N3 -->|imports| N8
-  N5 -->|consumes| N4
-  N5 -->|imports| N6
-  N5 -->|imports| N7
+  N3["careflow-temporal"]
+  N4["careflow-mailpit"]
+  N5["careflow-api"]
+  N6["careflow-rest"]
+  N7["careflow-web"]
+  N8["careflow-api-client"]
+  N9["careflow-ui"]
+  N10["careflow-contracts"]
+  N5 -->|uses| N0
+  N5 -->|uses| N1
+  N5 -->|uses| N2
+  N5 -->|uses| N3
+  N5 -->|uses| N4
+  N5 -->|provides| N6
+  N5 -->|imports| N10
+  N7 -->|consumes| N6
+  N7 -->|imports| N8
+  N7 -->|imports| N9
 ```

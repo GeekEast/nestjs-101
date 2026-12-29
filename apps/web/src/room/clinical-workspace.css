@@ -10,9 +10,6 @@
 .has-workspace .room-navigation button {
   margin-left: auto;
 }
-.has-workspace .room-navigation .room-link {
-  font-size: 0.9rem;
-}
 .has-workspace > section.clinical {
   margin-top: 2px;
   padding-top: 16px;
@@ -441,7 +438,6 @@
   .has-workspace .room-navigation {
     gap: 10px;
   }
-  .has-workspace .room-navigation .room-link,
   .has-workspace .room-navigation button {
     font-size: 0.81rem;
   }

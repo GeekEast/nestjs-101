@@ -4,6 +4,7 @@ These are responsibility boundaries within a modular monolith. The [workspace gr
 
 | Context | Authoritative writes | Collaborates through | Does not decide |
 |---|---|---|---|
+| [Support](../decisions/0054-support-portal.md) | Clinic billing review requests and resolution | Scheduling commands, waiting room arrival, simulated billing, delivery receipts and staff audit | Clinical decisions, consent, cross-clinic records or Stripe refunds |
 | Identity and directory | Clinic membership, account credentials, roles and intake profile | Verified actor and scoped profile lookup | Appointment capacity or payment |
 | [Longitudinal care](../decisions/0048-medical-records.md) | Patient-authorized links, sharing preferences, clinician-attested changes and allergy reviews | Membership, locked assigned visit, published summaries and transactional audit | Chart edits, prescribing, AI consent or cross-clinic account matching |
 | [Practice discovery](../decisions/0036-practice-discovery.md) | Scheduling query over active service options, openings and the current patient’s completed visits | Next opening and most recent visit per site | Capacity reservation, cross-clinic identity, or patient coordinates |
@@ -12,7 +13,8 @@ These are responsibility boundaries within a modular monolith. The [workspace gr
 | Clinical care | Visit intake, scheduled arrivals, video admission and closure, consent, transient speech, personal note formats and reviewed notes, calls, chart contents, patient summaries, mock decisions and document markers | Appointment lock, scoped visit history and completion preconditions | Patient identity, fee settlement or queue order |
 | Billing | Invoice at completion using the agreed fee or legacy clinic policy, payment and refund transitions | Completion transaction, patient self-service, verified Stripe test sessions and finance claim for staff simulations | Whether a request is clinically approved |
 | Walk-in waiting room | Pending queue entries and the head ticket for a clinic | Join, select by sequence and consume in SQL | Final appointment uniqueness, which belongs to SQL |
-| Activity and notification | Inbox and patient timeline | Appointment facts, local projection or SQS ID | Whether a booking committed |
+| Notifications | Appointment updates, reminders, patient read state, delivery preferences and simulated email | Locked scheduling version, Temporal signals and patient scope | Scheduling or real contact details |
+| Activity | Inbox and patient timeline | Appointment facts, local projection or SQS ID | Whether a booking committed |
 | Audit | Append-only application evidence of selected successful operations | Local writes with actor and target | Current appointment status |
 
 ## Deliberate seams

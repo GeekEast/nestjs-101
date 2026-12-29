@@ -1,6 +1,13 @@
 name: Publish CareFlow Web
 on:
   workflow_dispatch:
+    inputs:
+      portal:
+        description: Dev portal to publish
+        type: choice
+        options: [all, patient, clinician, support]
+        default: all
+        required: true
   push:
     branches: [main]
     paths:
@@ -12,6 +19,7 @@ on:
       - '.bazelversion'
       - 'scripts/bazel/install.sh'
       - 'scripts/bazel/image.mjs'
+      - 'scripts/bazel/release.sh'
       - 'apps/web/**'
       - 'packages/api-client/**'
       - 'packages/ui/**'
@@ -28,8 +36,33 @@ on:
 
 permissions: {}
 jobs:
-  web:
-    if: github.ref == 'refs/heads/main'
+  select:
+    # The merge title can hold just this push for a Preview rehearsal.
+    if: github.ref == 'refs/heads/main' && (github.event_name != 'push' || (github.event.head_commit.message && !startsWith(github.event.head_commit.message, '[preview-only] ')))
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    outputs:
+      targets: ${{ steps.select.outputs.targets }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: select
+        env:
+          BEFORE: ${{ github.event.before }}
+          REQUESTED_PORTAL: ${{ inputs.portal }}
+        run: node scripts/ci/dev-portals.mjs >> "$GITHUB_OUTPUT"
+
+  portals:
+    needs: select
+    if: needs.select.outputs.targets != '[]'
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        portal: ${{ fromJSON(needs.select.outputs.targets) }}
     permissions:
       contents: write
       actions: read
@@ -37,7 +70,7 @@ jobs:
       id-token: write
     uses: ./.github/workflows/publish-cloud.yml
     with:
-      web: true
+      portal: ${{ matrix.portal }}
     secrets:
       CAREFLOW_ACCOUNT_ID: ${{ secrets.CAREFLOW_ACCOUNT_ID }}
       # Forward the names explicitly. Only the main-only proposal job resolves their values.

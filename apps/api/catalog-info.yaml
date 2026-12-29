@@ -11,7 +11,7 @@ spec:
   lifecycle: experimental
   owner: group:careflow-maintainers
   system: careflow
-  dependsOn: [resource:careflow-postgres, resource:careflow-sqs, resource:careflow-secrets]
+  dependsOn: [resource:careflow-postgres, resource:careflow-sqs, resource:careflow-secrets, resource:careflow-temporal, resource:careflow-mailpit]
   providesApis: [careflow-rest]
 ---
 apiVersion: backstage.io/v1alpha1

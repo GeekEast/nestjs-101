@@ -7,6 +7,7 @@ on:
 permissions: {}
 env:
   REVISION: ${{ github.event.workflow_run.head_sha }}
+  SPLIT_PORTALS: ${{ vars.CAREFLOW_SPLIT_PREVIEW == 'true' }}
 
 jobs:
   gate:
@@ -123,6 +124,7 @@ jobs:
           case "$BUILD_IMAGES" in
             none) exit 0 ;;
             api|web|both) ;;
+            split:*) [[ "$BUILD_IMAGES" =~ ^split:(api|patient|clinician|support)(,(api|patient|clinician|support))*$ ]] ;;
             *) exit 1 ;;
           esac
           git init -q head && cd head
@@ -130,11 +132,32 @@ jobs:
           git -c core.hooksPath=/dev/null checkout -q FETCH_HEAD
           [[ "$(git rev-parse HEAD)" == "$REVISION" ]]
           images=()
-          if [[ "$BUILD_IMAGES" != web ]]; then
+          if [[ "$BUILD_IMAGES" == split:* ]]; then
+            IFS=, read -ra targets <<< "${BUILD_IMAGES#split:}"
+            for target in "${targets[@]}"; do
+              if [[ "$target" == api ]]; then
+                docker build --platform linux/amd64 -t review:app .
+                images+=(review:app)
+                continue
+              fi
+              # Build only from tracked inputs. Never execute scripts from the PR on the host.
+              omit=(':(exclude)apps/web/src/main.tsx')
+              for other in patient clinician support; do
+                if [[ "$other" != "$target" ]]; then omit+=(":(exclude)apps/web/src/$other"); fi
+              done
+              if [[ "$target" == support ]]; then
+                for area in record room visits video; do omit+=(":(exclude)apps/web/src/$area"); done
+              fi
+              dir=$(mktemp -d)
+              git ls-files -z -- . "${omit[@]}" | git checkout-index -z --stdin --prefix="$dir/"
+              docker build --platform linux/amd64 --build-arg "PORTAL=$target" -f "$dir/apps/web/Dockerfile" -t "review:$target" "$dir"
+              images+=("review:$target")
+            done
+          elif [[ "$BUILD_IMAGES" != web ]]; then
             docker build --platform linux/amd64 -t review:app .
             images+=(review:app)
           fi
-          if [[ "$BUILD_IMAGES" != api ]]; then
+          if [[ "$BUILD_IMAGES" == both || "$BUILD_IMAGES" == web ]]; then
             docker build --platform linux/amd64 -f apps/web/Dockerfile -t review:web .
             images+=(review:web)
           fi

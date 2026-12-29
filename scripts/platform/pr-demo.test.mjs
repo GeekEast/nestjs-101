@@ -7,7 +7,7 @@ const sha = 'a'.repeat(40);
 const repo = { full_name: 'GeekEast/nestjs-101' };
 const context = 'arn:aws:eks:ap-southeast-2:123456789012:cluster/careflow-sandbox';
 
-function preview() {
+function preview(split = false) {
   const pr = {
     number: 42,
     state: 'open',
@@ -60,7 +60,11 @@ function preview() {
     }
     assert.ok(
       args.includes('careflow-previews') &&
-        args.includes('app in (careflow-pr-42,careflow-pr-42-web)'),
+        args.includes(
+          split
+            ? 'app in (careflow-pr-42,careflow-pr-42-patient,careflow-pr-42-clinician,careflow-pr-42-support)'
+            : 'app in (careflow-pr-42,careflow-pr-42-web)',
+        ),
     );
     return JSON.stringify({ items });
   };
@@ -99,8 +103,8 @@ test('detects a push during inspection even when the short SHA is unchanged', as
   await assert.rejects(checkPreview('42', sha, race, context), /changed during verification/);
 });
 
-function recordedPreview() {
-  const f = preview();
+function recordedPreview(split = false) {
+  const f = preview(split);
   const repository = f.app.spec.sources[0].helm.valuesObject.repository;
   const entry = (hash, revision) => ({
     digest: 'sha256:' + hash.repeat(64),
@@ -114,37 +118,50 @@ function recordedPreview() {
     web: entry('2', sha),
   };
   f.app.metadata = { annotations: { 'careflow.dev/release-head': sha } };
-  f.app.spec.sources = ['api', 'web'].map((key, i) => {
-    const digest = release[key].digest;
-    const image = repository + '@' + digest;
-    const pod = f.items[i];
-    pod.spec = {
-      containers: pod.status.containerStatuses.map((c) => {
-        c.imageID = i ? digest : 'docker-pullable://' + image;
-        c.image = image;
-        return { name: c.name, image };
-      }),
-    };
-    if (!i) {
-      pod.spec.initContainers = ['initialize', 'migrate'].map((name) => ({ name, image }));
-      pod.status.initContainerStatuses = pod.spec.initContainers.map((c) => ({
-        ...c,
-        imageID: image,
-        state: { terminated: { exitCode: 0 } },
-      }));
+  if (split) {
+    delete release.web;
+    const web = f.items.pop();
+    for (const [i, name] of ['patient', 'clinician', 'support'].entries()) {
+      const pod = globalThis.structuredClone(web);
+      pod.metadata.labels.app = 'careflow-pr-42-' + name;
+      f.items.push(pod);
+      release[name] = entry(String(i + 2), sha);
     }
-    return {
-      path: i ? 'infra/web' : 'infra/preview',
-      helm: {
-        valuesObject: {
-          repository,
-          number: '42',
-          revision: sha,
-          record: { number: '42', digest },
+  }
+  f.app.spec.sources = Object.keys(release)
+    .slice(2)
+    .map((key, i) => {
+      const digest = release[key].digest;
+      const image = repository + '@' + digest;
+      const pod = f.items[i];
+      pod.spec = {
+        containers: pod.status.containerStatuses.map((c) => {
+          c.imageID = i ? digest : 'docker-pullable://' + image;
+          c.image = image;
+          return { name: c.name, image };
+        }),
+      };
+      if (!i) {
+        pod.spec.initContainers = ['initialize', 'migrate'].map((name) => ({ name, image }));
+        pod.status.initContainerStatuses = pod.spec.initContainers.map((c) => ({
+          ...c,
+          imageID: image,
+          state: { terminated: { exitCode: 0 } },
+        }));
+      }
+      return {
+        path: i ? 'infra/web' : 'infra/preview',
+        helm: {
+          valuesObject: {
+            repository,
+            number: '42',
+            revision: sha,
+            ...(split && i ? { portal: key } : {}),
+            record: { number: '42', digest },
+          },
         },
-      },
-    };
-  });
+      };
+    });
   let tip = 0;
   const files = new Map([
     [file(42), serialize({ release })],
@@ -168,6 +185,13 @@ function recordedPreview() {
   };
   return { ...f, files, release, call, check: () => checkPreview('42', sha, call, context) };
 }
+
+test('a split preview must match all three recorded UI digests before a demo', async () => {
+  const f = recordedPreview(true);
+  await f.check();
+  f.items[3].status.containerStatuses[0].imageID = f.release.patient.digest;
+  await assert.rejects(f.check);
+});
 
 test('a current release can reuse an earlier API build while unrelated state writes continue', async () => {
   assert.equal(await recordedPreview().check(), 'Intent\n');

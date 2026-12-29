@@ -97,6 +97,15 @@ test('Claude design hooks skip absent installs and pass each event to the shared
   }
 });
 
+test('milestone and decision prompts point to both hand-maintained scope and decision history', () => {
+  for (const topic of ['roadmap', 'P0-23G', 'P1-01', 'review ADRs']) {
+    const hint = guidance(topic + ' SYNTHETIC_INPUT', registry);
+    assert.match(hint, /docs\/product\/roadmap\.md/);
+    assert.match(hint, /docs\/decisions\/README\.md/);
+    assert.doesNotMatch(hint, /SYNTHETIC_INPUT/);
+  }
+});
+
 test('build guidance points to the decision and preserves explicit domain matches', () => {
   for (const keyword of ['Bazel', 'monorepo', 'build system', 'CI', 'pnpm', 'GitHub Actions']) {
     const hint = guidance(keyword + ' SYNTHETIC_INPUT', registry);

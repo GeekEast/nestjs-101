@@ -21,11 +21,11 @@ flowchart TD
 
 | Workspace | Entry | Scripts |
 |---|---|---|
-| [@careflow/api](../../apps/api/package.json) | `./dist/src/index.js` | `build`, `start`, `intro`, `migrate`, `reconcile`, `test` |
-| [@careflow/web](../../apps/web/package.json) | `dist/index.html` | `test`, `dev`, `build` |
+| [@careflow/api](../../apps/api/package.json) | `./dist/src/index.js` | `build`, `start`, `notifications:worker`, `test:notifications`, `intro`, `migrate`, `reconcile`, `test` |
+| [@careflow/web](../../apps/web/package.json) | `dist/index.html` | `test`, `dev`, `build:patient`, `build:clinician`, `build:support`, `build:portals`, `build` |
 | [@careflow/api-client](../../packages/api-client/package.json) | `./dist/index.js` | `build`, `test` |
 | [@careflow/contracts](../../packages/contracts/package.json) | `./dist/src/index.js` | `build` |
 | [@careflow/ui](../../packages/ui/package.json) | `./dist/index.js` | `build`, `storybook`, `storybook:build` |
-| [@careflow/integration](../../test/package.json) | Test suite | `build`, `test`, `test:db`, `test:property`, `test:system` |
+| [@careflow/integration](../../test/package.json) | Test suite | `build`, `test`, `test:db`, `test:notifications`, `test:property`, `test:system` |
 
 See [dependency policy](../../scripts/workspaces.mjs) and [architecture](../architecture.md).

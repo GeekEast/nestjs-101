@@ -4,7 +4,7 @@ import { createApiClient, type components } from '@careflow/api-client';
 import { ArrowRight, Check, LocateFixed, MapPin, Search } from 'lucide-react';
 import { fee, type Option, type Service } from '../booking';
 import { areas, kilometres, isToday, type Origin } from './places';
-import { clinics, type Clinic } from './identity';
+import { clinics, type Clinic } from '../portal-core/identity';
 import './practice-picker.css';
 
 type Practice = components['schemas']['PracticeView'];

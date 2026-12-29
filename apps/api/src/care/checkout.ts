@@ -1,3 +1,4 @@
+import { CommandBus, CommandHandler, ICommandHandler } from '@nestjs/cqrs';
 import {
   BadRequestException,
   Controller,
@@ -42,6 +43,10 @@ export class SandboxGateway {
 
   get enabled() {
     return !!this.client;
+  }
+
+  get orchestrated() {
+    return this.config.durable;
   }
 
   get polling() {
@@ -107,7 +112,7 @@ export class CheckoutService implements OnApplicationBootstrap, OnModuleDestroy 
   private running?: Promise<void>;
 
   onApplicationBootstrap() {
-    if (!this.gateway.polling) return;
+    if (!this.gateway.polling || this.gateway.orchestrated) return;
     this.timer = setInterval(() => {
       if (this.running) return;
       this.running = this.reconcileDue()
@@ -146,6 +151,8 @@ export class CheckoutService implements OnApplicationBootstrap, OnModuleDestroy 
     await Promise.all(
       due.map(async (row) => {
         try {
+          if (!row.session.startsWith('cs_test_') || !row.attempt)
+            throw Error('Invalid reservation');
           const session = await this.gateway.checkout(row, row.clinic);
           if (session.id !== row.session || session.client_reference_id !== row.attempt)
             throw new Error('Mismatched checkout');
@@ -284,13 +291,16 @@ export class CheckoutService implements OnApplicationBootstrap, OnModuleDestroy 
 @ApiTags('Sandbox checkout')
 @Controller()
 export class CheckoutController {
-  constructor(private readonly checkout: CheckoutService) {}
+  constructor(
+    private readonly commands: CommandBus,
+    private readonly checkout: CheckoutService,
+  ) {}
   @Post('invoices/:id/checkout')
   @Roles('patient')
   @HttpCode(200)
   @ApiOkResponse({ type: CheckoutResult })
   start(@Current() actor: Actor, @Param('id', ParseUUIDPipe) id: string) {
-    return this.checkout.start(actor, id);
+    return this.commands.execute(new OpenCheckout(actor, id));
   }
 
   // Stripe authenticates the exact request bytes instead of using a patient cookie.
@@ -305,3 +315,18 @@ export class CheckoutController {
     return this.checkout.receive(req.rawBody, signature);
   }
 }
+
+export class OpenCheckout {
+  constructor(
+    readonly actor: Actor,
+    readonly id: string,
+  ) {}
+}
+@CommandHandler(OpenCheckout)
+export class OpenCheckoutHandler implements ICommandHandler<OpenCheckout> {
+  constructor(private readonly checkout: CheckoutService) {}
+  execute({ actor, id }: OpenCheckout) {
+    return this.checkout.start(actor, id);
+  }
+}
+export const checkoutHandlers = [OpenCheckoutHandler];

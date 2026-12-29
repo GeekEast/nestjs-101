@@ -1,6 +1,6 @@
 # Private Dev access
 
-Keep [port-forward](operations.md#investigate-delivery) available while enrolling. The standard routes are `careflow-dev-web` and `careflow-dev-clinician` to `careflow-web:8080`, `careflow-dev-api` to `careflow-api:3100` and `careflow-dev-grafana` to `grafana:3000`. No Funnel, subnet routes, exit node, database or Kubernetes API proxy. Only the [separate media opt-in](media.md#private-transport) needs additional security group rules and a dedicated ICE grant.
+Keep [port-forward](operations.md#investigate-delivery) available while enrolling. The standard routes are `careflow-dev-web`, `careflow-dev-clinician` and `careflow-dev-support` to their respective `careflow-patient`, `careflow-clinician` and `careflow-support` Services on port 8080, `careflow-dev-api` to `careflow-api:3100` and `careflow-dev-grafana` to `grafana:3000`. No Funnel, subnet routes, exit node, database or Kubernetes API proxy. Only the [separate media opt-in](media.md#private-transport) needs additional security group rules and a dedicated ICE grant.
 
 The [Argo CD dashboard](argocd-dashboard.md) uses the same private grant and a separate proxy. Bootstrap its Ingress in `argocd` under operator control. Remove that route separately before uninstalling the operator.
 
@@ -45,8 +45,8 @@ kubectl --context "$CTX" apply -f infra/environments/dev/tailscale.yaml
 kubectl --context "$CTX" -n careflow get ingress -w
 ```
 
-Use the four assigned HTTPS addresses on the enrolled client. Check `/patient` on Web, `/clinician` on the clinician origin, `/health/ready` and `/docs` on the API, and `/d/careflow` on Grafana. Require a valid certificate, authenticated dashboard access and an anonymous 401 on `/api/dashboards/uid/careflow`. Confirm a different principal cannot connect. Verify no public load balancer appeared. DNS or certificate issuance can lag registration. Inspect operator events and effective permissions before retrying.
+Use the five assigned HTTPS addresses on the enrolled client. Check `/patient` on Web, `/clinician` on the clinician origin, `/support` on the Support origin, `/health/ready` and `/docs` on the API, and `/d/careflow` on Grafana. Require a valid certificate, authenticated dashboard access and an anonymous 401 on `/api/dashboards/uid/careflow`. Confirm a different principal cannot connect. Verify no public load balancer appeared. DNS or certificate issuance can lag registration. Inspect operator events and effective permissions before retrying.
 
 ## Revoke and remove
 
-For urgent revocation, remove the relevant grants first and verify the effective policy. Keep the controller running during cleanup. Remove the Argo Application without cascading, delete the four Ingress resources explicitly, wait for all four ingress proxy devices to disappear and remove the AppProject. Uninstall the Helm release `tailscale-operator` in `tailscale`. Remove the operator device, federated identity and unused dedicated tags. Check for shared CRDs before any removal. Finish this before the [Dev teardown](dev-delivery.md#promote-and-recover). Recreating EKS requires a fresh issuer binding.
+For urgent revocation, remove the relevant grants first and verify the effective policy. Keep the controller running during cleanup. Remove the Argo Application without cascading, delete the five Ingress resources explicitly, wait for all five ingress proxy devices to disappear and remove the AppProject. Uninstall the Helm release `tailscale-operator` in `tailscale`. Remove the operator device, federated identity and unused dedicated tags. Check for shared CRDs before any removal. Finish this before the [Dev teardown](dev-delivery.md#promote-and-recover). Recreating EKS requires a fresh issuer binding.

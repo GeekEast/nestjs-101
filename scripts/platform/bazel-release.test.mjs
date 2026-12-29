@@ -52,13 +52,17 @@ test('only trusted pushes save Bazel actions and publishers only restore them', 
     job.steps.filter((s) => s.uses?.startsWith('actions/cache/' + mode + '@'));
   const [restore] = find(bazel, 'restore');
   const [save] = find(bazel, 'save');
+  assert.equal(restore.if, "runner.os == 'Linux'");
   assert.equal(save.with.path, '~/.cache/careflow-bazel');
   assert.equal(save.with.path, restore.with.path);
   assert.deepEqual(find(publish, 'restore')[0].with, restore.with);
   assert.deepEqual(find(publish, 'save'), []);
+  const { cluster } = workflow('cloud').jobs;
+  assert.deepEqual(find(cluster, 'restore')[0].with, restore.with);
+  assert.deepEqual(find(cluster, 'save'), []);
   assert.match(
     save.if,
-    /^github.event_name == 'push' && github.ref == 'refs\/heads\/main' && steps.actions-cache.outputs.cache-hit != 'true'$/,
+    /^runner.os == 'Linux' && github.event_name == 'push' && github.ref == 'refs\/heads\/main' && steps.actions-cache.outputs.cache-hit != 'true'$/,
   );
   assert.equal(save.with.key, '${{ steps.actions-cache.outputs.cache-primary-key }}');
   assert.ok(
@@ -72,8 +76,42 @@ test('only trusted pushes save Bazel actions and publishers only restore them', 
     'pnpm-lock.yaml',
   ])
     assert.ok(restore.with['restore-keys'].includes(field));
+  const [, downloads] = find(bazel, 'restore');
+  const [, keep] = find(bazel, 'save');
+  assert.equal(downloads.with.path, '~/.cache/careflow-downloads/content_addressable');
+  assert.ok(
+    read('.bazelrc').includes('common:ci --repository_cache=~/.cache/careflow-downloads'),
+  );
+  assert.deepEqual(downloads.with, find(cluster, 'restore')[1].with);
+  assert.deepEqual(downloads.with, find(publish, 'restore')[1].with);
+  assert.match(downloads.with.key, /runner.os.*runner.arch.*MODULE.bazel.lock.*pnpm-lock.yaml/);
+  assert.equal(downloads.with['restore-keys'], undefined);
+  assert.equal(keep.with.path, downloads.with.path);
+  assert.equal(keep.with.key, '${{ steps.downloads.outputs.cache-primary-key }}');
+  assert.equal(
+    keep.if,
+    "github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.downloads.outputs.cache-hit != 'true'",
+  );
+  assert.ok(
+    bazel.steps.indexOf(keep) > bazel.steps.findIndex((s) => s.run?.includes('offline.sh')),
+  );
   assert.ok(!JSON.stringify(bazel.steps).includes('pnpm install'));
   assert.ok(!JSON.stringify(workflow('verify')).includes('pnpm build &&'));
+});
+
+test('Windows fetches on a clean runner and executes the whole suite without action reuse', () => {
+  const windows = bazel.steps
+    .filter((s) => s.if === "runner.os == 'Windows'")
+    .map((s) => s.run);
+  assert.deepEqual(windows, [
+    'bazelisk fetch --config=ci --disk_cache= //apps/... //packages/...',
+    'bazelisk test --config=ci --nofetch --disk_cache= //apps/... //packages/...',
+  ]);
+  assert.equal(
+    bazel.steps.find((s) => s.run?.startsWith('bazelisk test --config=ci //apps')).if,
+    "runner.os == 'Linux'",
+  );
+  assert.match(bazel.steps.find((s) => s.run?.includes('offline.sh')).run, /unshare --net/);
 });
 
 test('both release workflows and Preview fingerprints include every shared Bazel input', () => {
@@ -106,14 +144,69 @@ test('both release workflows and Preview fingerprints include every shared Bazel
     assert.ok(!includes('user.bazelrc'));
     assert.ok(!includes('.local/secrets'));
     const docker = read(file);
-    assert.ok(docker.includes('bazelisk --batch build --config=ci //:' + component + '_layer'));
+    assert.ok(
+      docker.includes(
+        'bazelisk --batch build --config=ci --repository_cache=/downloads ' +
+          (component === 'web' ? '"//:${PORTAL}_layer"' : '//:api_layer'),
+      ),
+    );
+    assert.match(docker, /id=careflow-bazel-downloads-v1,target=\/downloads,sharing=locked/);
+    assert.ok(docker.indexOf('COPY .bazelversion') < docker.indexOf('RUN bazelisk --version'));
+    assert.ok(docker.indexOf('RUN bazelisk --version') < docker.indexOf('COPY . .'));
+    assert.doesNotMatch(docker, /type=cache[^\n]*(?:careflow-bazel,|\.cache|output_base)/);
     assert.ok(docker.includes('from=artifacts'));
     assert.doesNotMatch(docker, /pnpm .*build/);
   }
   assert.ok(allowlist(read('apps/web/Dockerfile.dockerignore'))('apps/web/vite.bazel.mjs'));
-  assert.match(publish.env.IMAGE_TARGET, /web_image.*api_image/);
-  assert.ok(
-    publish.steps.some((s) => s.run?.includes('bazelisk run --config=ci "$IMAGE_TARGET"')),
+  assert.equal(
+    publish.env.IMAGE_TARGET,
+    "${{ inputs.portal && format('//:{0}_image', inputs.portal) || '//:api_image' }}",
   );
+  assert.ok(
+    publish.steps.some((s) => s.run?.includes('bash scripts/bazel/release.sh "$IMAGE_TARGET"')),
+  );
+  const release = read('scripts/bazel/release.sh');
+  assert.match(release, /--target dependencies --output type=cacheonly \. &/);
+  assert.match(release, /bazelisk run --config=ci/);
+  assert.ok(release.indexOf('buildx build') < release.indexOf('bazelisk run'));
+  assert.doesNotMatch(release, /--push|registry-password/);
+  for (const job of [bazel, workflow('cloud').jobs.cluster])
+    assert.ok(
+      job.steps.some((s) => s.run?.includes('bash scripts/bazel/release.sh //:api_image')),
+    );
+  for (const path of ['scripts/bazel/release.sh', 'scripts/bazel/timing.mjs']) {
+    assert.ok(select([path]).needed.cluster.length);
+    assert.ok(select([path]).needed.bazel.length);
+  }
   assert.ok(!publish.steps.some((s) => s.run?.includes('docker build')));
 });
+
+test(
+  'offline gate fails closed on missing or contradictory rehearsal evidence',
+  { skip: process.platform === 'win32' },
+  () => {
+    const { offline } = workflow('cloud').jobs;
+    const run = (overrides) =>
+      spawnSync('bash', ['-e', '-c', offline.steps[0].run], {
+        env: {
+          CLUSTER: 'success',
+          TERRAFORM: 'success',
+          SELECTED: 'true',
+          REHEARSAL: 'success',
+          ...overrides,
+        },
+      }).status;
+    assert.equal(run({}), 0);
+    assert.equal(run({ SELECTED: 'false', REHEARSAL: 'skipped' }), 0);
+    for (const invalid of [
+      { TERRAFORM: 'failure' },
+      { TERRAFORM: 'cancelled' },
+      { CLUSTER: 'skipped' },
+      { REHEARSAL: 'skipped' },
+      { REHEARSAL: 'failure' },
+      { SELECTED: 'false' },
+      { SELECTED: '' },
+    ])
+      assert.notEqual(run(invalid), 0);
+  },
+);

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Button, SelectField, TextField, Alert, Skeleton } from '@careflow/ui';
 import { ArrowLeft, ArrowRight, History } from 'lucide-react';
 import { createApiClient, type components } from '@careflow/api-client';
-import { currentPortal, type Clinic } from '../patient/identity';
+import { currentPortal, type Clinic } from '../portal-core/identity';
 import { words } from './entry-form';
 const api = createApiClient(currentPortal);
 const date = new Intl.DateTimeFormat('en-AU', {

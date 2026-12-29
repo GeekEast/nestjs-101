@@ -9,7 +9,16 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
-import { CommandBus } from '@nestjs/cqrs';
+import {
+  CommandBus,
+  Command,
+  CommandHandler,
+  ICommandHandler,
+  Query as ReadQuery,
+  QueryHandler,
+  IQueryHandler,
+  QueryBus,
+} from '@nestjs/cqrs';
 import {
   ApiProperty,
   ApiPropertyOptional,
@@ -42,7 +51,7 @@ import {
   checkRevision,
   prescriptionStates,
 } from '../appointments/domain';
-import { ChangeAppointment } from '../appointments/handlers';
+import { StartConsultation, CompleteConsultation } from '../appointments/handlers';
 import { visit } from '../db/appointments';
 import { audit } from '../db/audit';
 import { SubmittedIntake } from './intake';
@@ -140,7 +149,7 @@ export class Charts {
 @Controller('appointments/:id')
 export class ConsultationsController {
   constructor(
-    private readonly charts: Charts,
+    private readonly queries: QueryBus,
     private readonly commands: CommandBus,
     private readonly policy: ClinicPolicy,
   ) {}
@@ -152,18 +161,76 @@ export class ConsultationsController {
     @Query() query: StartQuery,
   ) {
     return this.commands.execute(
-      new ChangeAppointment(actor, { id, kind: 'started', arrivalId: query.arrivalId }),
+      new StartConsultation(actor, { id, arrivalId: query.arrivalId }),
     );
   }
   @Get('chart')
   @ApiOkResponse({ type: ChartView })
   chart(@Current() actor: Actor, @Param('id', ParseUUIDPipe) id: string) {
-    return this.charts.read(actor, id);
+    return this.queries.execute(new GetConsultationChart(actor, id));
   }
   @Post('notes')
   @ApiCreatedResponse({ type: ChartView })
   @Needs('consult')
   write(@Current() actor: Actor, @Param('id', ParseUUIDPipe) id: string, @Body() body: Notes) {
+    return this.commands.execute(new SaveConsultationNotes(actor, id, body));
+  }
+  @Post('prescription')
+  @ApiCreatedResponse({ type: ChartView })
+  @Roles('patient')
+  request(@Current() actor: Actor, @Param('id', ParseUUIDPipe) id: string) {
+    return this.commands.execute(new RequestPrescription(actor, id));
+  }
+  @Post('prescription/decision')
+  @ApiCreatedResponse({ type: ChartView })
+  @Roles('practitioner')
+  @Needs('consult')
+  decide(
+    @Current() actor: Actor,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: Decision,
+  ) {
+    return this.commands.execute(new DecidePrescription(actor, id, body));
+  }
+  @Post('documents')
+  @Needs('consult')
+  issue(
+    @Current() actor: Actor,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: DocumentInput,
+  ) {
+    return this.commands.execute(new IssueDocument(actor, id, body));
+  }
+  @Post('complete')
+  @Needs('consult')
+  complete(
+    @Current() actor: Actor,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query() query: Review,
+  ) {
+    return this.commands.execute(
+      new CompleteConsultation(actor, {
+        id,
+        cents: this.policy.cents,
+        expectedRevision: query.expectedRevision,
+      }),
+    );
+  }
+}
+
+export class SaveConsultationNotes extends Command<Chart> {
+  constructor(
+    readonly actor: Actor,
+    readonly id: string,
+    readonly body: Notes,
+  ) {
+    super();
+  }
+}
+@CommandHandler(SaveConsultationNotes)
+export class SaveConsultationNotesHandler implements ICommandHandler<SaveConsultationNotes> {
+  constructor(private readonly charts: Charts) {}
+  execute({ actor, id, body }: SaveConsultationNotes) {
     return this.charts.edit(actor, id, 'notes.write', (chart) => {
       checkRevision(chart, body.expectedRevision);
       chart.notes = body.notes;
@@ -179,55 +246,85 @@ export class ConsultationsController {
       }
     });
   }
-  @Post('prescription')
-  @ApiCreatedResponse({ type: ChartView })
-  @Roles('patient')
-  request(@Current() actor: Actor, @Param('id', ParseUUIDPipe) id: string) {
+}
+
+export class RequestPrescription extends Command<Chart> {
+  constructor(
+    readonly actor: Actor,
+    readonly id: string,
+  ) {
+    super();
+  }
+}
+@CommandHandler(RequestPrescription)
+export class RequestPrescriptionHandler implements ICommandHandler<RequestPrescription> {
+  constructor(private readonly charts: Charts) {}
+  execute({ actor, id }: RequestPrescription) {
     return this.charts.edit(actor, id, 'prescription.request', (chart) => {
       if (chart.prescription !== 'none') throw new RuleViolation('transition');
       chart.prescription = 'pending';
     });
   }
-  @Post('prescription/decision')
-  @ApiCreatedResponse({ type: ChartView })
-  @Roles('practitioner')
-  @Needs('consult')
-  decide(
-    @Current() actor: Actor,
-    @Param('id', ParseUUIDPipe) id: string,
-    @Body() body: Decision,
+}
+
+export class DecidePrescription extends Command<Chart> {
+  constructor(
+    readonly actor: Actor,
+    readonly id: string,
+    readonly body: Decision,
   ) {
+    super();
+  }
+}
+@CommandHandler(DecidePrescription)
+export class DecidePrescriptionHandler implements ICommandHandler<DecidePrescription> {
+  constructor(private readonly charts: Charts) {}
+  execute({ actor, id, body }: DecidePrescription) {
     return this.charts.edit(actor, id, 'prescription.decide', (chart) => {
       if (chart.prescription !== 'pending') throw new RuleViolation('transition');
       chart.prescription = body.decision;
     });
   }
-  @Post('documents')
-  @Needs('consult')
-  issue(
-    @Current() actor: Actor,
-    @Param('id', ParseUUIDPipe) id: string,
-    @Body() body: DocumentInput,
+}
+
+export class IssueDocument extends Command<Chart> {
+  constructor(
+    readonly actor: Actor,
+    readonly id: string,
+    readonly body: DocumentInput,
   ) {
+    super();
+  }
+}
+@CommandHandler(IssueDocument)
+export class IssueDocumentHandler implements ICommandHandler<IssueDocument> {
+  constructor(private readonly charts: Charts) {}
+  execute({ actor, id, body }: IssueDocument) {
     return this.charts.edit(actor, id, 'document.issue', (chart) => {
       if (chart.documents.includes(body.type)) throw new RuleViolation('transition');
       chart.documents.push(body.type);
     });
   }
-  @Post('complete')
-  @Needs('consult')
-  complete(
-    @Current() actor: Actor,
-    @Param('id', ParseUUIDPipe) id: string,
-    @Query() query: Review,
+}
+export class GetConsultationChart extends ReadQuery<ChartView> {
+  constructor(
+    readonly actor: Actor,
+    readonly id: string,
   ) {
-    return this.commands.execute(
-      new ChangeAppointment(actor, {
-        id,
-        kind: 'completed',
-        cents: this.policy.cents,
-        expectedRevision: query.expectedRevision,
-      }),
-    );
+    super();
   }
 }
+@QueryHandler(GetConsultationChart)
+class GetConsultationChartHandler implements IQueryHandler<GetConsultationChart> {
+  constructor(private readonly charts: Charts) {}
+  execute({ actor, id }: GetConsultationChart) {
+    return this.charts.read(actor, id);
+  }
+}
+export const chartHandlers = [
+  GetConsultationChartHandler,
+  SaveConsultationNotesHandler,
+  RequestPrescriptionHandler,
+  DecidePrescriptionHandler,
+  IssueDocumentHandler,
+];

@@ -18,7 +18,7 @@
   padding-block: 24px 60px;
   overflow-wrap: anywhere;
 }
-.visit-history .cf-title {
+.visit-history > .cf-title {
   font-size: clamp(2.25rem, 5vw, 3.25rem);
   letter-spacing: -0.035em;
   margin-top: 22px;

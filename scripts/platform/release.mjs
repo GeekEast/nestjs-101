@@ -4,9 +4,15 @@ import { stringify } from 'yaml';
 // Render a pinned lab release or the one-time Dev reconciliation resources.
 const { repository, queue, region } = JSON.parse(readFileSync(0, 'utf8'));
 const [targetRevision, digest] = process.argv.slice(2);
-const web = targetRevision === '--gitops' && digest === '--web' && process.argv.length === 4;
+import { portals } from '../ci/components.mjs';
+const portal = portals.find((name) => digest === '--' + name);
+const webName = 'careflow-' + portal;
+const web = targetRevision === '--gitops' && Boolean(portal) && process.argv.length === 4;
+const workflows =
+  targetRevision === '--gitops' && digest === '--workflows' && process.argv.length === 4;
 const operations =
-  targetRevision === '--gitops' && digest === '--operations' && process.argv.length === 4;
+  workflows ||
+  (targetRevision === '--gitops' && digest === '--operations' && process.argv.length === 4);
 const gitops =
   web || operations || (targetRevision === '--gitops' && process.argv.length === 3);
 if (
@@ -30,7 +36,7 @@ if (
 const repoURL = 'https://github.com/GeekEast/nestjs-101.git';
 const destination = { server: 'https://kubernetes.default.svc', namespace: 'careflow' };
 const spec = {
-  project: web ? 'careflow-web' : gitops ? 'careflow-dev' : 'default',
+  project: web ? webName : gitops ? 'careflow-dev' : 'default',
   source: {
     repoURL,
     targetRevision: gitops ? '{{ .revision }}' : targetRevision,
@@ -38,8 +44,10 @@ const spec = {
     helm: {
       valuesObject: {
         image: repository + '@' + (gitops ? '{{ .digest }}' : digest),
+        ...(portal && { portal }),
         ...(web ? {} : { region, queueURL: queue }),
         local: false,
+        ...(workflows ? { devWorkflows: true } : {}),
         ...(operations ? { devTelemetry: true, syncedSecrets: true } : {}),
       },
     },
@@ -95,14 +103,14 @@ if (!gitops) {
             files: [
               {
                 path: web
-                  ? 'infra/environments/dev/web-release.json'
+                  ? 'infra/environments/dev/' + portal + '-release.json'
                   : 'infra/environments/dev/release.json',
               },
             ],
           },
         },
       ],
-      template: { metadata: { name: web ? 'careflow-web' : 'careflow' }, spec },
+      template: { metadata: { name: web ? webName : 'careflow' }, spec },
       syncPolicy: { applicationsSync: 'create-update', preserveResourcesOnDeletion: true },
     },
   };

@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { checkAccount } from './account.mjs';
 
 test('patient and clinician bookmarks open independent same-profile sessions', async ({
   context,
@@ -15,7 +16,19 @@ test('patient and clinician bookmarks open independent same-profile sessions', a
     const doctor = portal === 'clinician';
     const key = 'sid-' + portal + '=';
     if (pathname === '/api/care-catalogue') return route.fulfill({ status: 404, json: {} });
-    if (pathname === '/api/clinician/availability') return route.fulfill({ json: [] });
+    if (
+      [
+        '/api/clinician/availability',
+        '/api/consultation-room',
+        '/api/visits',
+        '/api/note-templates',
+        '/api/note-templates/library',
+        '/api/note-templates/default',
+      ].includes(pathname)
+    ) {
+      expect(doctor).toBe(true);
+      return route.fulfill({ json: pathname.endsWith('/default') ? { templateId: null } : [] });
+    }
     if (['/api/appointments', '/api/practitioners', '/api/slots'].includes(pathname)) {
       expect(doctor).toBe(false);
       return route.fulfill({ json: [] });
@@ -49,21 +62,43 @@ test('patient and clinician bookmarks open independent same-profile sessions', a
   await expect(page).toHaveURL(baseURL + '/patient?clinic=north');
   await staff.goto(baseURL + '/app/clinician?clinic=north');
   await expect(staff).toHaveURL(baseURL + '/clinician?clinic=north');
-  for (const [tab, label, handle] of [
-    [page, 'Patient username', 'p_river'],
-    [staff, 'Clinician username', 'doctor'],
+  for (const [tab, portal, handle, name, initials] of [
+    [page, 'Patient', 'p_river', 'River Demo', 'RD'],
+    [staff, 'Clinician', 'doctor', 'Dr Mia Chen', 'MC'],
   ]) {
-    await tab.getByLabel(label).fill(handle);
+    await tab.getByLabel(portal + ' username').fill(handle);
     await tab.getByLabel('Password', { exact: true }).fill('synthetic-only');
     await tab.getByRole('button', { name: 'Sign in', exact: true }).click();
-    await expect(tab.getByRole('button', { name: 'Sign out' })).toBeVisible();
+    await checkAccount(tab, { portal, initials, name, handle, role: portal });
   }
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'Choose a time' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Book a visit' })).toBeVisible();
+  await page.getByRole('button', { name: /patient account/ }).click();
   await page.getByRole('button', { name: 'Sign out' }).click();
   await expect(page.getByLabel('Patient username')).toBeVisible();
   await staff.reload();
   await expect(staff.getByRole('button', { name: 'Add availability' })).toBeVisible();
+  await staff.setViewportSize({ width: 430, height: 840 });
+  const nav = staff.getByRole('navigation', { name: 'Clinician portal' });
+  await expect(nav.getByRole('link')).toHaveCount(4);
+  for (const [title, view] of [
+    ['Waiting room', 'waiting'],
+    ['Visit history', 'history'],
+    ['Note templates', 'templates'],
+    ['My schedule', ''],
+  ]) {
+    const link = nav.getByRole('link', { name: title });
+    await link.click();
+    await expect(staff).toHaveURL(
+      baseURL + '/clinician?clinic=north' + (view ? '&view=' + view : ''),
+    );
+    await expect(staff.getByRole('heading', { name: title, level: 1 })).toBeVisible();
+    await expect(link).toHaveAttribute('aria-current', 'page');
+    const dock = await nav.boundingBox();
+    expect(dock.y + dock.height).toBeCloseTo(840, 0);
+    expect((await link.locator('svg').boundingBox()).y - dock.y).toBeGreaterThanOrEqual(8);
+  }
+  await staff.getByRole('button', { name: /clinician account/ }).click();
   await staff.getByRole('button', { name: 'Sign out' }).click();
   await expect(staff.getByLabel('Clinician username')).toBeVisible();
 });

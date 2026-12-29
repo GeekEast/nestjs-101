@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { parse } from 'yaml';
 import { readFileSync } from 'node:fs';
-import { readmeViolations, violations } from './policy.mjs';
+import { readmeViolations, roadmap, roadmapViolations, violations } from './policy.mjs';
 import { eligible, packet, report, request } from './semantic.mjs';
 
 test('README points to the owners of exact runtime versions and image digests', () => {
@@ -45,6 +45,37 @@ function snapshot(entries) {
   };
 }
 const check = (edits) => violations(snapshot(original), snapshot({ ...original, ...edits }));
+
+test('roadmap checks evidence and stable IDs without requiring a PR for future work', () => {
+  const proposal = '| P1-01 | Recall | Proposed | Remind a patient. |';
+  const shipped =
+    '| P0-24 | Support | Implemented | [#191](https://github.com/GeekEast/nestjs-101/pull/191) |';
+  const table = '| ID | Capability | Status | Scope |\n|---|---|---|---|\n';
+  const text = table + shipped + '\n' + proposal;
+  assert.deepEqual(roadmapViolations(text), []);
+  assert.deepEqual(roadmapViolations(proposal.replace('Proposed', 'Deferred')), []);
+  assert.deepEqual(roadmapViolations(proposal.replace('Proposed', 'In progress')), []);
+  assert.match(roadmapViolations(table)[0], /milestone rows/);
+  assert.match(roadmapViolations(text.replace('P1-01', ''))[0], /needs an ID/);
+  assert.match(roadmapViolations(text.replace('P1-01', 'P1-1'))[0], /needs an ID/);
+  assert.match(roadmapViolations(proposal + '\n' + proposal)[0], /repeats P1-01/);
+  assert.match(roadmapViolations(proposal.replace('Proposed', 'Done'))[0], /unknown status/);
+  assert.match(roadmapViolations(proposal.replace('Proposed', 'Implemented'))[0], /PR link/);
+  assert.match(roadmapViolations(shipped.replace('GeekEast', 'another'))[0], /PR link/);
+  const withRoadmap = (value) => snapshot({ ...original, [roadmap]: value });
+  assert.deepEqual(violations(withRoadmap(proposal), withRoadmap(text)), []);
+  assert.deepEqual(violations(withRoadmap(text), withRoadmap(shipped)), []);
+  assert.deepEqual(violations(withRoadmap(text), withRoadmap(proposal)), [
+    'Preserve roadmap ID P0-24',
+  ]);
+});
+
+test('review roadmap changes without treating proposals as policy', () => {
+  const item = '| P1-01 | Recall | Proposed | Remind a patient. |';
+  const data = packet([roadmap], () => '+' + item, [{ file: roadmap, text: item }]);
+  assert.equal(data.changes[0].file, roadmap);
+  assert.ok(!data.context.some((line) => line.file === roadmap));
+});
 
 test('rule IDs survive refactors and locators stay in production source', () => {
   assert.match(check({ [registry]: '{}' })[0], /SCH-001 was removed/);

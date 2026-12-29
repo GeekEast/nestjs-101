@@ -25,7 +25,7 @@ provider "aws" {
 
 locals {
   cluster = "careflow-sandbox"
-  roles   = toset(["api", "relay", "worker", "migrate", "grafana"])
+  roles   = toset(["api", "relay", "worker", "migrate", "grafana", "temporal"])
 }
 
 resource "aws_secretsmanager_secret" "runtime" {

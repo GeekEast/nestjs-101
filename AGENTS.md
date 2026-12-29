@@ -6,6 +6,7 @@ Use this file as the shared project instructions for Codex and Claude Code. Revi
 
 ## Before editing
 
+- For product or roadmap work, read the [product roadmap](docs/product/roadmap.md). Check the linked implementation and decisions. Update affected milestones and review [ADR status](docs/engineering/context.md#product-roadmap-and-decisions) when scope changes. Proposed work requires a product decision.
 - For Claude Design and Codex, use the [Design Handoff Kit](docs/design-handoff/README.md). Pair Desktop and Mobile in one private Studio and use the attached native CareFlow Design System. Address both widths together unless the request explicitly targets one. Preserve the baseline and implement only approved changes.
 - Read [CONTRIBUTING](CONTRIBUTING.md) and the [conventions](docs/engineering/conventions.md). Check [the baseline](docs/engineering/baseline.md) before interpreting a limitation as an intended production requirement.
 - For workflow changes consult the [glossary](docs/domain/glossary.md), [ontology](docs/domain/ontology.md), [ownership map](docs/domain/bounded-contexts.md) and [business rules](docs/domain/business-rules.md). Verify behavior in the owning source and tests.
@@ -13,7 +14,7 @@ Use this file as the shared project instructions for Codex and Claude Code. Revi
 
 ## Boundaries
 
-- `apps/web` owns the React SPA and Nginx. Keep its image, chart and release record independent of the backend. Use `packages/api-client` for browser requests. Follow [Web delivery](docs/runbooks/web-delivery.md) for hashed assets and CDN validation.
+- `apps/web` owns three [portal entry points](docs/decisions/0060-portal-applications.md) and Nginx. Keep private sources separate and release images independent of the backend. Preserve the compatibility image until each environment migrates. Use `packages/api-client` for browser requests. Follow [Web delivery](docs/runbooks/web-delivery.md) for hashed assets and CDN validation.
 
 - `apps/api` owns HTTP, identity, schedules, consultations, mock finance, TypeORM migrations and the relay. The same workspace owns the waiting room, queue consumption and migrations. Build one image and pin all process roles to it.
 - `packages/contracts` holds dependency-free wire definitions. The API serves both timelines from PostgreSQL. Only the local timeline lab projects directly from the outbox. Integration tests import the app through its package entry point.

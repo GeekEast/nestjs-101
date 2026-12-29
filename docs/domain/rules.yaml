@@ -8,7 +8,7 @@ SCH-002:
   source: apps/api/src/db/schema.ts
   anchor: CREATE UNIQUE INDEX one_per_patient
 SCH-003:
-  rule: Cancelling a scheduled appointment frees the slot. A second cancellation fails.
+  rule: Cancelling a scheduled appointment frees the slot. A distinct second cancellation fails.
   source: apps/api/src/db/schema.ts
   anchor: CREATE UNIQUE INDEX one_per_slot
 SCH-004:
@@ -36,7 +36,7 @@ IAM-002:
   source: apps/api/src/appointments/domain.ts
   anchor: function canReadChart
 IAM-003:
-  rule: A browser portal may issue, use and revoke sessions only for its designated role. Patient and clinician sessions have independent lifetimes.
+  rule: A browser portal may issue, use and revoke sessions only for its designated roles. Patient, clinician and support sessions have independent lifetimes.
   source: apps/api/src/access/access.ts
   anchor: function portalRole
 IAM-004:
@@ -99,6 +99,10 @@ BIL-005:
   rule: The API selects one payment provider per environment. Stripe rejects patient and staff simulation even before reservation. Private reconciliation can read an existing session but never starts checkout or pays by simulation.
   source: apps/api/src/care/checkout.ts
   anchor: async reconcileDue()
+BIL-006:
+  rule: In persistent Dev a single Temporal clock coordinates Stripe Sandbox scans across API replicas. Each scan leases existing pending sessions and retries cannot settle an invoice twice.
+  source: apps/api/src/notifications/worker.ts
+  anchor: "workflowId: 'careflow-stripe-sandbox-v1'"
 EVT-001:
   rule: A stream starts at version 1, increments by one and retains clinic, appointment, patient and practitioner identity.
   source: apps/api/src/appointments/domain.ts
@@ -159,3 +163,39 @@ CAT-003:
   rule: Only the signed-in patient's own completed in-person visits can supply a recent practice. Next times exclude occupied slots and patient conflicts within the organization.
   source: apps/api/src/directory.ts
   anchor: "AND status='completed' AND terms->>'mode'='in_person'"
+EVT-005:
+  rule: Only the current appointment version may reserve a patient notification. Each appointment, version and kind has at most one receipt. Only that patient in the same clinic may read it.
+  source: apps/api/src/notifications/activities.ts
+  anchor: ON CONFLICT (appointment_id,version,kind) DO NOTHING
+SUP-001:
+  rule: Support operations require a clinic-scoped reception or manager browser session. Its cookie cannot authorize other portal operations.
+  source: apps/api/src/access/access.ts
+  anchor: supportOnly && required
+SUP-002:
+  rule: Support must supply the current version for a move or cancellation and cannot displace a checked-in patient.
+  source: apps/api/src/db/appointments.ts
+  anchor: change.expectedVersion !== undefined
+SCH-008:
+  rule: During the 24-hour receipt window an appointment command with the same clinic, actor, role and key can commit once. A replay of the same intent returns its original reply and a different intent conflicts.
+  source: apps/api/src/db/receipts.ts
+  anchor: pg_advisory_xact_lock
+SCH-009:
+  rule: A conditional cancellation or reschedule must match the locked appointment ID and version before any side effect, except for a replay of an already committed command.
+  source: apps/api/src/db/appointments.ts
+  anchor: tag(previous)
+IAM-007:
+  rule: Successful reauthentication replaces the presented session for the same portal role within one transaction. Another replica cannot restore the replaced session.
+  source: apps/api/src/access/access.ts
+  anchor: "[previous, actor.role]"
+IAM-008:
+  rule: A hosted sign-in requires one browser-bound pending grant and an explicit issuer and subject binding to the selected clinic and portal role. Removing the binding denies further session use.
+  source: apps/api/src/access/oidc.controller.ts
+  anchor: DELETE FROM oidc_pending WHERE binding
+IAM-009:
+  rule: Only an unknown verified patient identity with a valid browser proof can create a new clinic profile. Concurrent enrollment creates at most one patient and never grants staff access.
+  source: apps/api/src/db/schema.ts
+  anchor: CREATE FUNCTION enroll_patient
+IAM-010:
+  rule: With Google-only patient login enabled, the API pins the Google connection and rejects other patient subjects at callback, enrollment and session restore. Staff keep their existing sign-in.
+  source: apps/api/src/access/oidc.controller.ts
+  anchor: "const googleOnly = portal === 'patient' && options.google;"

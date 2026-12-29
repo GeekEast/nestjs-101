@@ -1,3 +1,4 @@
+import { CommandBus, CommandHandler, ICommandHandler } from '@nestjs/cqrs';
 import {
   BadRequestException,
   Body,
@@ -205,7 +206,10 @@ export class PersonalTemplates {
 @ApiCookieAuth()
 @Controller('note-templates')
 export class TemplatesController {
-  constructor(private readonly templates: PersonalTemplates) {}
+  constructor(
+    private readonly commands: CommandBus,
+    private readonly templates: PersonalTemplates,
+  ) {}
   private clinician(req: SessionRequest, actor: Actor) {
     if (
       !req.currentSession ||
@@ -249,7 +253,7 @@ export class TemplatesController {
     @Req() req: SessionRequest,
     @Body() body: TemplateDefinition,
   ) {
-    return this.templates.save(this.clinician(req, actor), body);
+    return this.commands.execute(new SaveTemplate(this.clinician(req, actor), body));
   }
   @Get('default')
   @Roles('practitioner')
@@ -268,7 +272,9 @@ export class TemplatesController {
     @Req() req: SessionRequest,
     @Body() body: TemplateDefault,
   ) {
-    return this.templates.setDefault(this.clinician(req, actor), body.templateId);
+    return this.commands.execute(
+      new SetDefaultTemplate(this.clinician(req, actor), body.templateId),
+    );
   }
   @Put(':id')
   @Roles('practitioner')
@@ -280,7 +286,7 @@ export class TemplatesController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body() body: TemplateDefinition,
   ) {
-    return this.templates.save(this.clinician(req, actor), body, id);
+    return this.commands.execute(new SaveTemplate(this.clinician(req, actor), body, id));
   }
   @Delete(':id')
   @HttpCode(204)
@@ -294,6 +300,54 @@ export class TemplatesController {
     @Req() req: SessionRequest,
     @Param('id', ParseUUIDPipe) id: string,
   ) {
-    return this.templates.remove(this.clinician(req, actor), id);
+    return this.commands.execute(new RemoveTemplate(this.clinician(req, actor), id));
   }
 }
+
+export class SaveTemplate {
+  constructor(
+    readonly actor: Actor,
+    readonly body: TemplateDefinition,
+    readonly id?: string,
+  ) {}
+}
+@CommandHandler(SaveTemplate)
+export class SaveTemplateHandler implements ICommandHandler<SaveTemplate> {
+  constructor(private readonly templates: PersonalTemplates) {}
+  execute({ actor, body, id }: SaveTemplate) {
+    return this.templates.save(actor, body, id);
+  }
+}
+
+export class SetDefaultTemplate {
+  constructor(
+    readonly actor: Actor,
+    readonly templateId: string,
+  ) {}
+}
+@CommandHandler(SetDefaultTemplate)
+export class SetDefaultTemplateHandler implements ICommandHandler<SetDefaultTemplate> {
+  constructor(private readonly templates: PersonalTemplates) {}
+  execute({ actor, templateId }: SetDefaultTemplate) {
+    return this.templates.setDefault(actor, templateId);
+  }
+}
+
+export class RemoveTemplate {
+  constructor(
+    readonly actor: Actor,
+    readonly id: string,
+  ) {}
+}
+@CommandHandler(RemoveTemplate)
+export class RemoveTemplateHandler implements ICommandHandler<RemoveTemplate> {
+  constructor(private readonly templates: PersonalTemplates) {}
+  execute({ actor, id }: RemoveTemplate) {
+    return this.templates.remove(actor, id);
+  }
+}
+export const templateHandlers = [
+  SaveTemplateHandler,
+  SetDefaultTemplateHandler,
+  RemoveTemplateHandler,
+];

@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process';
 import { readFileSync, existsSync } from 'node:fs';
 import { parseEnv, promisify, parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
+import { portals } from '../ci/components.mjs';
 import { directory } from './directory.mjs';
 
 export function kubectlEnvironment() {
@@ -126,6 +127,9 @@ async function devLinks(config, report, call, context) {
     const assigned = item?.status?.loadBalancer?.ingress?.map((i) => i.hostname).find(matches);
     const host = assigned ?? peers.find(matches);
     if (!host) {
+      // The workflow platform is bootstrapped separately. Keep plain Dev discovery usable.
+      if (!item && ['careflow-temporal-ui', 'careflow-mailpit'].includes(route.service))
+        continue;
       report.warnings.push('No private address for ' + route.host);
       report.missing.push(route.host);
       continue;
@@ -262,7 +266,7 @@ export async function diagnose(report, env, call = run, fetch = globalThis.fetch
       if (!report.context) throw Error();
       const { items } = await kube(call, report.context, 'deployments');
       checks.push({ name: 'Kubernetes', ok: true, status: 'reachable' });
-      for (const role of ['api', 'web', 'relay', 'worker', 'grafana']) {
+      for (const role of ['api', ...portals, 'relay', 'worker', 'grafana']) {
         const name = 'careflow-' + role;
         const item = items.find((d) => d.metadata.name === name);
         const desired = item?.spec.replicas ?? 0;

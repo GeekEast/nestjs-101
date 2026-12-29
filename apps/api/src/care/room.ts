@@ -1,4 +1,12 @@
 import {
+  CommandBus,
+  QueryBus,
+  CommandHandler,
+  QueryHandler,
+  ICommandHandler,
+  IQueryHandler,
+} from '@nestjs/cqrs';
+import {
   Body,
   ServiceUnavailableException,
   Controller,
@@ -449,6 +457,12 @@ export class ConsultationRoom {
         key,
       );
       if (action.kind === 'check-in') {
+        if (
+          actor.role !== 'patient' &&
+          (appointment.terms?.mode !== 'in_person' ||
+            Math.abs(+appointment.startsAt - Date.now()) >= 30 * 60_000)
+        )
+          throw new RuleViolation('transition');
         if (appointment.version !== action.expectedVersion) throw new RuleViolation('stale');
         if (current.arrival_id) return { arrivalId: current.arrival_id };
         const arrivalId = randomUUID();
@@ -483,12 +497,17 @@ export class ConsultationRoom {
 @ApiTags('Consultation room')
 @Controller()
 export class RoomController {
-  constructor(private readonly room: ConsultationRoom) {}
+  constructor(
+    private readonly commands: CommandBus,
+    private readonly queries: QueryBus,
+  ) {}
   @Get('consultation-room')
   @Roles('patient', 'practitioner')
   @ApiOkResponse({ type: [RoomEntry] })
   list(@Current() actor: Actor, @Req() req: SessionRequest) {
-    return this.room.list(actor, !!req.currentSession && portalRole(req) === actor.role);
+    return this.queries.execute(
+      new ListRoomEntries(actor, !!req.currentSession && portalRole(req) === actor.role),
+    );
   }
 
   @Post('appointments/:id/scribe-consent')
@@ -505,7 +524,7 @@ export class RoomController {
   ) {
     if (!req.currentSession || portalRole(req) !== actor.role)
       throw new UnauthorizedException();
-    return this.room.consent(actor, id, body);
+    return this.commands.execute(new ChangeScribeConsent(actor, id, body));
   }
 
   @Post('appointments/:id/note-drafts')
@@ -523,7 +542,7 @@ export class RoomController {
   ) {
     if (!req.currentSession || portalRole(req) !== 'practitioner')
       throw new UnauthorizedException();
-    return this.room.draft(actor, id, body);
+    return this.commands.execute(new DraftConsultationNote(actor, id, body));
   }
 
   @Post('appointments/:id/check-in')
@@ -534,10 +553,7 @@ export class RoomController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body() body: CheckIn,
   ) {
-    return this.room.change(actor, id, {
-      kind: 'check-in',
-      expectedVersion: body.expectedVersion,
-    });
+    return this.commands.execute(new CheckInVisit(actor, id, body.expectedVersion));
   }
 
   @Post('appointments/:id/call')
@@ -545,7 +561,7 @@ export class RoomController {
   @Needs('consult')
   @ApiCreatedResponse({ type: Arrival })
   call(@Current() actor: Actor, @Param('id', ParseUUIDPipe) id: string, @Body() body: Arrival) {
-    return this.room.change(actor, id, { kind: 'call', arrivalId: body.arrivalId });
+    return this.commands.execute(new CallPatient(actor, id, body.arrivalId));
   }
 
   @Post('appointments/:id/leave')
@@ -556,6 +572,103 @@ export class RoomController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body() body: Arrival,
   ) {
-    return this.room.change(actor, id, { kind: 'leave', arrivalId: body.arrivalId });
+    return this.commands.execute(new LeaveRoom(actor, id, body.arrivalId));
   }
 }
+
+export class CheckInVisit {
+  constructor(
+    readonly actor: Actor,
+    readonly id: string,
+    readonly expectedVersion: number,
+  ) {}
+}
+@CommandHandler(CheckInVisit)
+export class CheckInVisitHandler implements ICommandHandler<CheckInVisit> {
+  constructor(private readonly room: ConsultationRoom) {}
+  execute({ actor, id, expectedVersion }: CheckInVisit) {
+    return this.room.change(actor, id, { kind: 'check-in', expectedVersion });
+  }
+}
+
+export class CallPatient {
+  constructor(
+    readonly actor: Actor,
+    readonly id: string,
+    readonly arrivalId: string,
+  ) {}
+}
+@CommandHandler(CallPatient)
+export class CallPatientHandler implements ICommandHandler<CallPatient> {
+  constructor(private readonly room: ConsultationRoom) {}
+  execute({ actor, id, arrivalId }: CallPatient) {
+    return this.room.change(actor, id, { kind: 'call', arrivalId });
+  }
+}
+
+export class LeaveRoom {
+  constructor(
+    readonly actor: Actor,
+    readonly id: string,
+    readonly arrivalId: string,
+  ) {}
+}
+@CommandHandler(LeaveRoom)
+export class LeaveRoomHandler implements ICommandHandler<LeaveRoom> {
+  constructor(private readonly room: ConsultationRoom) {}
+  execute({ actor, id, arrivalId }: LeaveRoom) {
+    return this.room.change(actor, id, { kind: 'leave', arrivalId });
+  }
+}
+
+export class ChangeScribeConsent {
+  constructor(
+    readonly actor: Actor,
+    readonly id: string,
+    readonly choice: ConsentChoice,
+  ) {}
+}
+@CommandHandler(ChangeScribeConsent)
+export class ChangeScribeConsentHandler implements ICommandHandler<ChangeScribeConsent> {
+  constructor(private readonly room: ConsultationRoom) {}
+  execute({ actor, id, choice }: ChangeScribeConsent) {
+    return this.room.consent(actor, id, choice);
+  }
+}
+
+export class DraftConsultationNote {
+  constructor(
+    readonly actor: Actor,
+    readonly id: string,
+    readonly input: DraftRequest,
+  ) {}
+}
+@CommandHandler(DraftConsultationNote)
+export class DraftConsultationNoteHandler implements ICommandHandler<DraftConsultationNote> {
+  constructor(private readonly room: ConsultationRoom) {}
+  execute({ actor, id, input }: DraftConsultationNote) {
+    return this.room.draft(actor, id, input);
+  }
+}
+
+export class ListRoomEntries {
+  constructor(
+    readonly actor: Actor,
+    readonly portalSession: boolean,
+  ) {}
+}
+@QueryHandler(ListRoomEntries)
+export class ListRoomEntriesHandler implements IQueryHandler<ListRoomEntries> {
+  constructor(private readonly room: ConsultationRoom) {}
+  execute({ actor, portalSession }: ListRoomEntries) {
+    return this.room.list(actor, portalSession);
+  }
+}
+export const roomHandlers = [
+  CheckInVisitHandler,
+  CallPatientHandler,
+  LeaveRoomHandler,
+  ChangeScribeConsentHandler,
+  DraftConsultationNoteHandler,
+  ListRoomEntriesHandler,
+];

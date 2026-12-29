@@ -8,7 +8,9 @@ on:
     # Single release records have their own pull_request workflow in dev-promotion.yml.
     paths-ignore:
       - infra/environments/dev/release.json
-      - infra/environments/dev/web-release.json
+      - infra/environments/dev/patient-release.json
+      - infra/environments/dev/clinician-release.json
+      - infra/environments/dev/support-release.json
     # A label can change the selection, so it starts a new run.
     types: [opened, synchronize, reopened, labeled]
   workflow_dispatch:
@@ -59,8 +61,9 @@ jobs:
         with:
           node-version-file: package.json
       # Read only. Preview publication computes its own fingerprints.
-      - name: Report the inputs of both images
+      - name: Report the inputs of the configured images
         env:
+          SPLIT_PORTALS: ${{ vars.CAREFLOW_SPLIT_PREVIEW == 'true' }}
           HEAD: ${{ github.event.pull_request.head.sha }}
           BASE: ${{ github.event.pull_request.base.sha }}
           PREVIOUS: ${{ github.event.before }}
@@ -125,20 +128,28 @@ jobs:
         working-directory: ${{ runner.temp }}
       - name: Restore Bazel actions from main
         id: actions-cache
+        if: runner.os == 'Linux'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/careflow-bazel
           key: careflow-actions-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.bazelversion', 'MODULE.bazel', 'MODULE.bazel.lock', 'pnpm-lock.yaml') }}-${{ github.sha }}
           restore-keys: |
             careflow-actions-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.bazelversion', 'MODULE.bazel', 'MODULE.bazel.lock', 'pnpm-lock.yaml') }}-
+      - name: Restore pinned Bazel downloads
+        id: downloads
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/careflow-downloads/content_addressable
+          key: careflow-downloads-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.bazelversion', 'MODULE.bazel', 'MODULE.bazel.lock', 'pnpm-lock.yaml') }}
       # Runs before any pnpm install so host packages and dist output cannot help.
       - name: Build and test from a clean checkout
+        if: runner.os == 'Linux'
         run: bazelisk test --config=ci //apps/... //packages/...
       - name: Exercise the release entry points without registry credentials
         if: runner.os == 'Linux'
         run: |
-          bazelisk run --config=ci //:api_image -- careflow-bazel:api
-          bazelisk run --config=ci //:web_image -- careflow-bazel:web
+          bash scripts/bazel/release.sh //:api_image careflow-bazel:api
+          bash scripts/bazel/release.sh //:web_image careflow-bazel:web
           docker run --rm careflow-bazel:api -e "require('@careflow/contracts');require.resolve('./dist/src/main.js')"
           docker run --rm --entrypoint sh careflow-bazel:web -c 'test -s /site/index.html'
       # Bazel keeps using its own Node.js. This one runs the repository scripts.
@@ -153,17 +164,27 @@ jobs:
           bazelisk shutdown
           sudo unshare --net -- bash -c 'ip link set lo up && exec sudo -u "$0" env "HOME=$1" "PATH=$2" bash scripts/bazel/offline.sh' "$USER" "$HOME" "$PATH"
       # Windows has no such isolation here. This only shows that Bazel needs no further fetches.
-      - name: Compile and test again from downloaded dependencies
+      - name: Fetch Windows test dependencies
         if: runner.os == 'Windows'
-        run: |
-          bazelisk clean
-          bazelisk test --config=ci --nofetch --disk_cache= //apps/... //packages/...
+        run: bazelisk fetch --config=ci --disk_cache= //apps/... //packages/...
+      - name: Compile and test Windows from downloaded dependencies
+        if: runner.os == 'Windows'
+        run: bazelisk test --config=ci --nofetch --disk_cache= //apps/... //packages/...
+      - name: Compare cold and warm API dependency downloads
+        if: runner.os == 'Linux' && github.event_name == 'workflow_dispatch'
+        run: bash scripts/bazel/compare-downloads.sh
       - name: Save actions only after a successful protected main build
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.actions-cache.outputs.cache-hit != 'true'
+        if: runner.os == 'Linux' && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.actions-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/careflow-bazel
           key: ${{ steps.actions-cache.outputs.cache-primary-key }}
+      - name: Save downloads only after a successful protected main build
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.downloads.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/careflow-downloads/content_addressable
+          key: ${{ steps.downloads.outputs.cache-primary-key }}
 
   gate:
     name: bazel-gate

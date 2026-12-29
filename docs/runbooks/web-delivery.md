@@ -1,5 +1,7 @@
 # Build and release the Web client
 
+For independent portal images, checks and gated migration see [Stage the standalone portals](portal-apps.md). The instructions below keep the combined Web deployment working during the transition.
+
 ## Patient identity
 
 After installing dependencies, run `pnpm lab:patient` and start `pnpm dev:web` in another terminal. The first command keeps existing local settings, starts Compose PostgreSQL, migrates the lab database and runs the protected care lab. Stop an existing API on port 3100 first. The introductory `pnpm lab` is anonymous and has no session routes.
@@ -23,7 +25,9 @@ The weekly view reads seven Sydney dates from PostgreSQL. The API takes the prac
 
 ### Returning to a portal
 
-Switch to a calendar tab during a booking review or while editing a range, then return. Both portals hide protected details while verifying the session. Drafts live in memory only. The same clinic, role and member must be verified before the schedule is reloaded. A stale move or unavailable slot requires a fresh selection. The range editor checks overlaps again on refresh. Switching weeks discards its draft. Sign-out, a failed session check or a changed actor clears the workspace. Reloading the page starts over.
+Run `pnpm test:ui navigation.spec.mjs`. The browser checks Patient, Clinician and Support with delayed reads on desktop and mobile. Switch sections, use Back and Forward and reload the destination. Only the reload should request another document or restore the session. During navigation the current tab, header position and address should agree. A cached list can refresh in place. A different signed-in member must never see it.
+
+Switch to a calendar tab during a booking review or while editing a range, then return. All three portals hide protected details while verifying the session. Drafts live in memory only. The same clinic, role and member must be verified before the schedule is reloaded. A stale move or unavailable slot requires a fresh selection. The range editor checks overlaps again on refresh. Switching weeks discards its draft. Sign-out, a failed session check or a changed actor clears the workspace. Reloading the page starts over.
 
 ## Consultation waiting room
 
@@ -113,9 +117,11 @@ For [practice discovery](../decisions/0036-practice-discovery.md), select **In p
 For a shared-capacity exercise, publish Video, Phone and one practice on a single interval in the clinician portal. Book an in-person appointment and check that the same start disappears from both remote lists for that clinician. Move to another time at that practice. Confirm the appointment keeps its price and address. Cancel to release all offered modes. Legacy visits can only move to unspecified openings.
 
 1. Run the patient lab above or open a disposable PR preview. Each clinic starts with three fictional clinicians and five openings per clinician across two days. One time overlaps to exercise the patient conflict rule. In Dev, publish a future hybrid opening with **Add availability** in the clinician portal.
-2. Sign in. The home screen shows the next scheduled visit first, or the earliest opening when there is no visit. Saved links with `view=appointments` open this same workspace. Open **Choose a clinician** and select a row. **View times** loads a filtered schedule when the current page has no matching opening. Check that switching clinicians clears the time selection. Try **Any available clinician** and **Select earliest** to compare across the clinic. Select a time. Tab once to review the patient, clinic, clinician and Sydney time before confirming. On a phone the review action stays visible while scrolling the list. Reload and check **Next appointment**. Use **Book another visit** for a separate booking. Only scheduled visits appear here.
+2. Sign in. Home and saved links with `view=appointments` open **My visits** when an appointment is scheduled. Otherwise they open **Book a visit**. Use `view=book` and `view=visits` to open either directly. Search **By clinician**, select a row, then change clinicians and check the selected time clears. **View times** loads a filtered schedule even when the current page has no match. Return to **By time**, pick a Sydney day and try **Select earliest**. Week arrows move within the loaded times. Use the paging buttons to fetch more. Review the patient, clinic, clinician, date and fee before confirming. On a phone the review action stays above navigation while scrolling. Reload and check **Next appointment**, then try **Book another visit**. Completed consultations appear under **Past visits** with a shortcut to book again.
 3. In separate browser profiles, have two synthetic patients review the same opening. Confirm one first. The other must see a conflict and fresh availability. The database decides who booked the slot. A lost response triggers a fresh read without resubmitting the change. If the read fails, retry the read and check the scheduled visits before taking further action.
 4. Cancel the scheduled appointment and refresh the other profile. Check that the slot returns. Repeat with a different clinic and verify no appointments carry over.
+
+In environments with patient notifications, open the bell to check unread changes. Turn off reminders, return to booking and check the review reflects that preference. Confirmations and cancellations still appear in the inbox. Email copies stay in the demo mail sink. A missing inbox must not prevent booking.
 
 The API prepares sample schedules only with a loopback database and `care --sample-schedule` (the patient lab), `clinics --sample-schedule` (scheduling only) or `cloud` with `PREVIEW_ROLE=api` (the preview). Startup skips clinicians with future slots, including booked ones. The third clinician has no staff login. Schedules and bookings remain in PostgreSQL.
 
@@ -162,6 +168,7 @@ Use `pnpm build:web` for static output and `pnpm image:web` for a clean containe
 | API directory | `/` | `/app`, `/app/`, `/app/directory` |
 | Patient portal | `/patient` | `/app/patient` |
 | Clinician workspace | `/clinician` | `/app/clinician` |
+| [Support portal](#support-in-dev) | `/support` | None |
 | Synthetic portraits | `/portraits/practitioners.webp` | `/app/portraits/practitioners.webp` |
 
 Vite and Nginx return relative HTTP 308 redirects with `Cache-Control: no-store`. The original query string is preserved. Browsers keep the fragment when the redirect has none. Check `/app/patient?clinic=south&view=appointments#my-visits` and a clinician bookmark with a `week` parameter. Reload the resulting short URL and confirm the selected clinic.
@@ -172,19 +179,22 @@ Match the exact portal paths with an optional trailing slash. Keep `/clinician/a
 
 Run `pnpm cloud:check` with Docker, Helm, kind and kubectl. It deploys both charts and switches Web from a synthetic CDN hostname to local URLs. It checks that the backend Deployment generation stays fixed. `pnpm cloud:preview` also exercises the isolated PR database and opens the local Web tunnel. Review [private PR access](private-previews.md) before enabling an owner preview.
 
-1. Use the Dev backend and the verified cluster context from [Dev delivery](dev-delivery.md). Render the additional Web project and ApplicationSet with the same registry input. Inspect the destination, image template and Git file path before applying. Keep rendered data out of Git.
-2. Install the updated [preview edge](../../infra/preview-edge) using its existing private values, then reconcile the two-source preview ApplicationSet using [the preview procedure](private-previews.md). Preserve the owner-only Tailscale tag and the existing API and Grafana routes.
-3. [Publish Web](../../.github/workflows/publish-web.yml) runs for Web sources, chart and shared build inputs. It creates a PR for `infra/environments/dev/web-release.json`. The [Dev publisher](dev-delivery.md) checks the ancestor, registry digest and exact diff and automatically merges after both checks pass. The backend record stays untouched. Revert the Web record alone to roll back.
-4. Check the application, Deployment, API directory and authenticated boundary. Verify the API generation and image digest stayed fixed. For private access use `careflow-dev-web` on the tailnet. Fall back to a loopback tunnel if needed.
+Use the [standalone portal procedure](portal-apps.md) for initial bootstrap, checks and rollback. Dev and Preview both run separate Patient, Clinician and Support images. Dev keeps one release record per portal. The [publisher](../../.github/workflows/publish-web.yml) selects affected portals on push. A manual dispatch can target one portal for recovery. Each portal has its own stable private hostname.
 
 ```sh
-terraform -chdir=infra/environments/dev output -json sandbox | node scripts/platform/release.mjs --gitops --web | kubectl --context "$CTX" apply -f -
-kubectl --context "$CTX" -n argocd get application careflow-web
-kubectl --context "$CTX" -n careflow rollout status deployment/careflow-web
-kubectl --context "$CTX" -n careflow port-forward --address=127.0.0.1 svc/careflow-web 18080:8080
+pnpm dev:release
+kubectl --context "$CTX" -n careflow port-forward --address=127.0.0.1 svc/careflow-support 8190:8080
 ```
 
-Stop the Web ApplicationSet before the Application during teardown. Check for preserved resources and the separate Web ingress before removing workloads. Never remove the shared registry as part of a Web rollback.
+Stop each portal ApplicationSet before its Application during teardown. Check for preserved resources and private ingress before removing workloads. Never remove the shared registry as part of a portal rollback.
+
+### Support in Dev
+
+For the [dedicated private origin](../decisions/0061-support-origin.md), use an enrolled device. Run `pnpm dev:links` and open the Support URL. Choose the intended clinic and continue with the separately provisioned [staff identity](hosted-login.md). Verify the day book, a synthetic booking and sign-out. Keep the hostname and identity out of public reports.
+
+For a connectivity check only, set `CTX` to the verified Dev context and run the port-forward above. Open [Support](http://127.0.0.1:8190/support?clinic=north) on the same machine. Verify its dedicated bundle, clinic selection and unauthenticated boundary. Stop the tunnel with Ctrl+C.
+
+The tunnel does not create an approved [hosted login callback](hosted-login.md). Use the private Support origin for sign-in. Do not enable a password fallback. The dedicated Patient and Clinician hosts reject Support login. Run the [authenticated Support exercise](private-previews.md#support-acceptance) in a private PR Preview with synthetic data. Keep preview passwords in that environment.
 
 ## Optional production CDN
 

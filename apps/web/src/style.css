@@ -28,6 +28,7 @@ main {
   margin-left: auto;
 }
 .patient-link,
+.support-link,
 .patient-link + a {
   color: var(--color-primary);
   font-weight: 600;

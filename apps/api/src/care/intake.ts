@@ -1,3 +1,4 @@
+import { CommandBus, CommandHandler, ICommandHandler } from '@nestjs/cqrs';
 import { Body, Controller, Get, Injectable, Param, ParseUUIDPipe, Post } from '@nestjs/common';
 import {
   ApiCreatedResponse,
@@ -96,7 +97,10 @@ export class IntakeService {
 @ApiTags('Pre-consultation intake')
 @Controller('appointments/:id/intake')
 export class IntakeController {
-  constructor(private readonly intake: IntakeService) {}
+  constructor(
+    private readonly commands: CommandBus,
+    private readonly intake: IntakeService,
+  ) {}
 
   @Get()
   @Roles('patient')
@@ -113,6 +117,22 @@ export class IntakeController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body() input: SaveIntake,
   ) {
+    return this.commands.execute(new SavePatientIntake(actor, id, input));
+  }
+}
+
+export class SavePatientIntake {
+  constructor(
+    readonly actor: Actor,
+    readonly id: string,
+    readonly input: SaveIntake,
+  ) {}
+}
+@CommandHandler(SavePatientIntake)
+export class SavePatientIntakeHandler implements ICommandHandler<SavePatientIntake> {
+  constructor(private readonly intake: IntakeService) {}
+  execute({ actor, id, input }: SavePatientIntake) {
     return this.intake.save(actor, id, input);
   }
 }
+export const intakeHandlers = [SavePatientIntakeHandler];

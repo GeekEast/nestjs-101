@@ -39,3 +39,21 @@ spec:
   type: secret-store
   owner: group:careflow-maintainers
   system: careflow
+---
+apiVersion: backstage.io/v1alpha1
+kind: Resource
+metadata:
+  name: careflow-temporal
+spec:
+  type: workflow
+  owner: group:careflow-maintainers
+  system: careflow
+---
+apiVersion: backstage.io/v1alpha1
+kind: Resource
+metadata:
+  name: careflow-mailpit
+spec:
+  type: email-capture
+  owner: group:careflow-maintainers
+  system: careflow

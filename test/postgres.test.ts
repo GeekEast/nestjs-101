@@ -1406,7 +1406,7 @@ test('[BIL-004 BIL-001 IAM-002] sandbox checkout binds one owned invoice to one 
   );
 });
 
-test('[BIL-005 BIL-004 BIL-003] private Stripe billing excludes simulation and reconciles across replicas', async (t) => {
+test('[BIL-006 BIL-005 BIL-004 BIL-003] private Stripe billing excludes simulation and reconciles across replicas', async (t) => {
   const { config, db, http, patient, staff, slot, cleanups } = await clinic(t, 'care');
   const owner = await patient();
   const doctor = await staff('doctor');

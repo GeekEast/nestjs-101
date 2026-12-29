@@ -8,7 +8,7 @@ Start at the [environment directory](../generated/environments.md). It works wit
 |---|---|---|
 | Inspect architecture offline | `pnpm dev:catalog` | Owners, workspace imports, API and resource edges |
 | Inspect current Dev | `pnpm dev:status` | Argo CD revision and health, ready replicas, restarts, migration and image digests |
-| Verify a promotion | `pnpm dev:release` | Compare both GitHub main release pins with Argo CD, workload templates and running image IDs |
+| Verify a promotion | `pnpm dev:release` | Compare API, Patient, Clinician and Support release pins on main with Argo CD, workload templates and running image IDs |
 | Read structured events | `pnpm dev:logs api` | Selected fields from the last 15 minutes, up to 50 lines per pod. Also accepts `worker` and `relay` |
 | Find available links | `pnpm dev:links` | Local, Dev and published previews, grouped by source |
 | Inspect GitOps | `pnpm dev:links --env dev` then `pnpm exec node scripts/platform/argocd-viewer.mjs copy` | [Read-only Argo CD](argocd-dashboard.md) with the enrolled Windows profile |
@@ -20,18 +20,20 @@ Start at the [environment directory](../generated/environments.md). It works wit
 
 ## Reusable test accounts
 
-In Dev choose North clinic. Use `doctor` or `second` on the clinician host. On the patient host register a fictional member once with a unique handle such as `p_river` and keep the test password in your own password manager. Both accounts survive application releases in the same database. Sessions expire separately. Use fresh patient credentials for each preview. Only the synthetic `doctor` may intentionally share a test password across these private labs.
+With [hosted login](hosted-login.md) enabled in Dev, choose the intended clinic. On the patient host select **Continue with Google** and use a synthetic Google identity. On the clinician or Support host select **Continue with Auth0** and use a provisioned staff identity. The password helpers below cannot authenticate a hosted session. Preview keeps its independent credentials.
+
+For password mode only, choose North clinic. Use `doctor` or `second` on the clinician host. On the patient host register a fictional member once with a unique handle such as `p_river` and keep the test password in your own password manager. Both accounts survive application releases in the same database. Sessions expire separately. Use fresh patient credentials for each preview. Only the synthetic `doctor` may intentionally share a test password across these private labs.
 
 On Windows an authorized operator can explicitly run `pnpm clinician:copy dev doctor` or `pnpm clinician:copy pr-59 doctor` (replace 59 with the current PR). Use `second` for the alternate practitioner. Check the target before pasting. Clear the clipboard afterwards. Dev reads one field from the synced API Secret. Preview needs pod exec access and reads the effective credential inside the API container. Replacing the API Pod resets generated credentials but preserves the [optional doctor override](private-previews.md#preview-doctor). A Web-only rollout preserves both. The command refuses CI and other contexts. Never grant cluster access for a login or publish any credential in a PR.
 
 ## How to read the results
 
-Run `pnpm --silent dev:release --json` for machine-readable output. The four commands above support `--json`. For status and release, exit 0 means healthy, 1 means observed drift or incomplete rollout, and 2 means inspection failed. A clean status alone cannot establish that the deployment matches main. The release command uses the GitHub CLI to read both pins at one main commit. API and Web can have different source revisions. It never dispatches a workflow, changes a pin or syncs Argo CD.
+Run `pnpm --silent dev:release --json` for machine-readable output. The four commands above support `--json`. For status and release, exit 0 means healthy, 1 means observed drift or incomplete rollout, and 2 means inspection failed. A clean status alone cannot establish that the deployment matches main. The release command uses the GitHub CLI to read all four pins at one main commit. The API and each portal can have different source revisions. It never dispatches a workflow, changes a pin or syncs Argo CD.
 
 Use a trusted sandbox kubeconfig. For non-default host settings keep only `KUBECONFIG`, `AWS_PROFILE` and `CAREFLOW_KUBE_CONTEXT` in the ignored root `.local/discovery.env`. Process variables win. CI ignores this file. Live status needs list access for Pods, Deployments and Jobs in `careflow` and Applications in `argocd`. Logs additionally require pod log access. The CLI omits free text, tokens, unrecognized paths and identifiers. Empty output can mean no supported structured events. Nginx access logs are disabled.
 
 - **Configured** links are candidates. The local API uses `PORT`, then the root `.env`, then the [example](../../.env.example). If Vite chooses another port, set `CAREFLOW_WEB_PORT` to the port it printed. Run `pnpm cloud:observe` to exercise a disposable dashboard. Docker discovery selects loopback bindings for active lab projects.
-- **Ingress** links come from the three [approved routes](../../infra/tailscale/ingress/services.yaml) in the careflow namespace. The CLI accepts the Sydney sandbox EKS ARN from the current context or `CAREFLOW_KUBE_CONTEXT`. Point `KUBECONFIG` at your existing private file if needed. Without cluster access, the Tailscale CLI can resolve matching peer names. A working HTTPS endpoint does not prove the workload is fully replicated.
+- **Ingress** links come from the [approved routes](../../infra/tailscale/ingress/services.yaml) in the careflow namespace. The CLI accepts the Sydney sandbox EKS ARN from the current context or `CAREFLOW_KUBE_CONTEXT`. Point `KUBECONFIG` at your existing private file if needed. Without cluster access, the Tailscale CLI can resolve matching peer names. A working HTTPS endpoint does not prove the workload is fully replicated.
 - **Preview** discovery uses the signed-in GitHub CLI. It checks the open PR, owner, repository, labels and current revision against the [bot comment](../../scripts/platform/preview-comment.mjs). A published link may need time to become ready. The doctor never probes comment URLs.
 - **Doctor** defaults to Dev and also accepts `--json`. HTTP probes require 200 within five seconds and do not follow redirects. Grafana uses its health endpoint. A successful response does not verify an authenticated dashboard or booking. Exit 1 means a required check failed or could not be verified. Exit 2 indicates invalid input or configuration. Link discovery stays usable when a tool is missing.
 
@@ -43,7 +45,7 @@ Use a trusted sandbox kubeconfig. For non-default host settings keep only `KUBEC
 
 ## Updating the directory
 
-For an app, set `careflow.dev/deployments` to comma-separated role suffixes and `careflow.dev/argocd` to its Application name. Declare a migration role only on its owning release. Inspect `pnpm dev:catalog --json` before running `pnpm context:sync`. Duplicate providers, repeated roles and cycles in imports or declared dependencies fail validation.
+For the shared Web workspace, list the independently deployed portal names in `careflow.dev/portals` in the order defined by the [image components](../../scripts/ci/components.mjs). Each has a `careflow-` Application and one matching Deployment. For other apps, set `careflow.dev/deployments` to comma-separated role suffixes and `careflow.dev/argocd` to its Application name. Declare a migration role only on its owning release. Inspect `pnpm dev:catalog --json` before running `pnpm context:sync`. Duplicate providers, repeated roles and cycles in imports or declared dependencies fail validation.
 
 The [link definitions](../../scripts/platform/directory.mjs) join checked-in Ingress labels, API defaults and Compose mappings with stable service paths. Update the source when a service moves. Use [context maintenance](../engineering/context.md) to regenerate and review the result.
 

@@ -4,6 +4,7 @@ Use these terms in discussions, DTOs and reviews. [The ontology](ontology.md) re
 
 | Term | Meaning in this lab | Code or storage |
 |---|---|---|
+| Hosted enrollment | A verified new identity confirms a display name to join the selected clinic as a patient. A pending setup cannot access patient data. | `oidc_signup`, `oidc_members` |
 | Patient account | The original patient member anchors one credential. Joining another clinic creates a separate local member explicitly. | `medical_records.account_id` |
 | Medical record | Longitudinal history for one patient membership at one clinic, including completed summaries and versioned clinical entries. | `medical_records`, `medical_record_revisions` |
 | Allergy review | Unknown until a clinician records a positive entry or explicitly confirms no known allergies. Retiring the last active allergy returns to unknown. | `allergy_status` |
@@ -18,7 +19,7 @@ Use these terms in discussions, DTOs and reviews. [The ontology](ontology.md) re
 | Member | One account in one clinic. A handle is unique within that clinic. | `Member` |
 | Actor | Request identity with member ID, clinic, role and grants. The sandbox supplies a synthetic administrator. | `Actor` |
 | Patient | Member receiving care. Their intake profile spans their appointments in this clinic. | `role = patient`, `profile` |
-| Portal | A browser workspace for a designated role. Patient and Clinician are active. Support is reserved for future operational workflows and grants no privileges. | [Portal boundaries](../decisions/0023-portal-sessions.md) |
+| Portal | A browser workspace scoped to a role or role group. [Support](../decisions/0054-support-portal.md) groups reception and manager sessions for clinic operations. | [Portal boundaries](../decisions/0023-portal-sessions.md) |
 | Practitioner | Member who publishes availability and conducts assigned consultations. | `role = practitioner`. Existing wire and column name `doctorId` identifies this member. |
 | Slot | One practitioner start on a UTC half-hour boundary. Withdrawal hides a future opening but preserves its ID and cancelled history. | `Slot`, SQL `slots.published` |
 | Booking terms | Server snapshot of the agreed service, mode, physical site when required, duration and AUD fee. Only hybrid bookings have terms. | `appointments.terms`, v2 booking fact |
@@ -43,6 +44,8 @@ Use these terms in discussions, DTOs and reviews. [The ontology](ontology.md) re
 | Arrival | One check-in for an already scheduled visit. A new arrival gets a fresh ID even if the appointment stays the same. | `appointments.arrival_id`, `arrived_at`, `called_at` |
 | Ticket | Server-issued waiting-room identity reused as appointment ID on successful matching. | `waiting_tickets.id` |
 | Fact | One accepted appointment lifecycle event in a versioned stream. | `Fact`, SQL `facts` |
+| Notification | Patient-owned update or time-limited reminder with read state and a simulated email receipt. | SQL `notifications` checked against the current appointment version |
+| Notification intent | Independent, leased request for Temporal to process an appointment fact. | SQL `notification_outbox` |
 | Activity | A patient's projected event with a simulated notification. It may arrive later than the SQL commit. | SQL `activity_inbox` joined to `facts` |
 | Audit entry | Actor, action, target and time for selected reads and changes. The source of appointment replay is the fact stream. | SQL `audit` |
 
