@@ -142,7 +142,7 @@ async function hosted(t: TestContext, signup = false) {
     const url = '/auth/oidc/callback?code=' + code + '&state=' + params.get('state');
     return { cookie, url, params, finish: () => peer.get(url).set('Cookie', cookie) };
   };
-  return { db, http, peer, header, patient, origin, start, launch };
+  return { db, http, peer, header, patient, origin, start, launch, issuer, sub };
 }
 test('[IAM-008] only the original browser can redeem a bound login once, on either replica', async (t) => {
   const { db, http, peer, header, patient, origin, start, launch } = await hosted(t);
@@ -273,10 +273,81 @@ test('[IAM-009] only a verified new patient can finish once across replicas', as
     .finish()
     .expect('Location', origin + '/patient?clinic=north')
     .expect(303);
-  const expired = await begin(randomUUID());
+  const otherClinic = await launch('patient', 'south');
+  otherClinic.params.set('testSubject', fresh);
+  await otherClinic.finish().expect(403);
+  const expired = await begin('google-oauth2|' + randomUUID());
   await db.query("UPDATE oidc_signup SET expires_at=now()-interval '1 minute'");
   await submit(expired)
     .send({ ...body, flow: expired.flow })
     .expect(401);
   assert.equal(await count(), prior + 1);
+});
+
+test('[IAM-010] Google-only patients cannot fall back to passwords, staff retain hosted access', async (t) => {
+  const { db, http, header, patient, origin, launch, issuer, sub } = await hosted(t, true);
+  const mapped = await launch();
+  assert.equal(mapped.params.get('connection'), 'google-oauth2');
+  await mapped.finish().expect(403);
+  const unknown = await launch('patient', 'north', true);
+  unknown.params.set('testSubject', 'auth0|' + randomUUID());
+  await unknown.finish().expect(403);
+  const prior = randomUUID();
+  const hash = (v: string) => createHash('sha256').update(v).digest('hex');
+  await db.query(
+    "INSERT INTO sessions(digest,clinic,member_id,expires_at,issuer,subject) VALUES ($1,'north',$2,now()+interval '10 minutes',$3,$4)",
+    [hash(prior), patient.id, issuer, sub],
+  );
+  await http
+    .get('/auth/session')
+    .set(header, 'patient')
+    .set('Cookie', 'sid-patient=' + prior)
+    .expect(401);
+  const proof = randomUUID(),
+    flow = randomUUID();
+  const legacy = 'auth0|' + randomUUID();
+  await db.query(
+    "INSERT INTO oidc_signup(binding,issuer,subject,clinic) VALUES ($1,$2,$3,'north')",
+    [hash(proof + ':' + flow), issuer, legacy],
+  );
+  const count = async () =>
+    Number((await db.query("SELECT count(*) AS n FROM members WHERE role='patient'"))[0].n);
+  const before = await count();
+  await http
+    .post('/auth/oidc/enroll')
+    .set(header, 'patient')
+    .set('Origin', origin)
+    .set('Cookie', 'careflow-setup=' + proof)
+    .send({ flow, name: 'River Demo' })
+    .expect(403);
+  assert.equal(await count(), before);
+  assert.deepEqual(
+    await db.query("SELECT member_id FROM oidc_members WHERE issuer=$1 AND clinic='north'", [
+      issuer,
+    ]),
+    [{ member_id: patient.id }],
+  );
+  for (const [portal, handle] of [
+    ['clinician', 'doctor'],
+    ['support', 'desk'],
+  ]) {
+    const staffSub = 'auth0|' + randomUUID();
+    await db.query(
+      "INSERT INTO oidc_members(issuer,subject,clinic,member_id) SELECT $1,$2,clinic,id FROM members WHERE clinic='north' AND handle=$3",
+      [issuer, staffSub, handle],
+    );
+    const staff = await launch(portal);
+    assert.equal(staff.params.has('connection'), false);
+    staff.params.set('testSubject', staffSub);
+    const result = await staff.finish().expect(303);
+    const cookie = (result.headers['set-cookie'] as unknown as string[])
+      .find((v) => v.startsWith('sid-' + portal + '='))!
+      .split(';')[0];
+    const session = await http
+      .get('/auth/session')
+      .set(header, portal)
+      .set('Cookie', cookie)
+      .expect(200);
+    assert.equal(session.body.handle, handle);
+  }
 });

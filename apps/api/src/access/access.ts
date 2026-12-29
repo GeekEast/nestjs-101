@@ -89,6 +89,12 @@ export function sid(req: Request, config: Settings) {
 
 export const digest = (id: string) => createHash('sha256').update(id).digest('hex');
 
+// This dedicated Auth0 tenant uses unlinked, provider-prefixed subjects.
+const googlePrefix = 'google-oauth2|';
+export function googlePatientSubject(subject: string) {
+  return subject.startsWith(googlePrefix) && subject.length > googlePrefix.length;
+}
+
 const claims: Record<Role, Claim[]> = {
   patient: ['schedule'],
   practitioner: ['consult'],
@@ -181,6 +187,13 @@ export class Identity implements OnApplicationBootstrap {
     subject?: string,
     manager: EntityManager = this.db.manager,
   ) {
+    // Also covers a setup proof issued before Google-only mode was enabled.
+    if (
+      actor.role === 'patient' &&
+      this.config.oidc?.google &&
+      !googlePatientSubject(subject ?? '')
+    )
+      throw new ForbiddenException();
     const id = randomUUID();
     await manager.transaction(async (tx) => {
       await tx.query('DELETE FROM sessions WHERE expires_at <= now()');
@@ -223,9 +236,14 @@ export class Identity implements OnApplicationBootstrap {
       `SELECT m.clinic,m.id,m.role,m.name,m.handle,s.expires_at AS "expiresAt" FROM sessions s
        JOIN members m ON m.id=s.member_id AND m.clinic=s.clinic
        WHERE s.digest=$1 AND s.expires_at>now() AND s.issuer IS NOT DISTINCT FROM $2::text
+         AND ($3::text IS NULL OR m.role <> 'patient' OR s.subject LIKE $3)
          AND (s.issuer IS NULL OR EXISTS(SELECT 1 FROM oidc_members o WHERE o.clinic=s.clinic
           AND o.member_id=s.member_id AND o.issuer=s.issuer AND o.subject=s.subject))`,
-      [digest(id), this.config.oidc?.issuer ?? null],
+      [
+        digest(id),
+        this.config.oidc?.issuer ?? null,
+        this.config.oidc?.google ? googlePrefix + '_%' : null,
+      ],
     );
     if (!member) throw new UnauthorizedException();
     if (member.role === 'practitioner')

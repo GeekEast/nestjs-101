@@ -1,6 +1,6 @@
 # Stage the standalone portals
 
-[ADR 0059](../decisions/0059-portal-applications.md) describes the application boundaries. These instructions prepare two independent cutovers. A draft PR, its CI runs and a local render leave both environments unchanged.
+[ADR 0060](../decisions/0060-portal-applications.md) describes the application boundaries. These instructions prepare two independent cutovers. A draft PR, its CI runs and a local render leave both environments unchanged.
 
 ## Local evidence
 

@@ -10,7 +10,7 @@ CareFlow is an online-first clinic with video and in-person consultations. A pat
 
 | ID | Capability | Status | Scope and evidence |
 |---|---|---|---|
-| P0-01 | Patient identity | Implemented | Register locally or in Preview. [Hosted enrollment](../decisions/0057-patient-onboarding.md) supports Google sign-in and a first patient profile. Staff mappings remain explicit. [#196](https://github.com/GeekEast/nestjs-101/pull/196), [#43](https://github.com/GeekEast/nestjs-101/pull/43) |
+| P0-01 | Patient identity | Implemented | Register locally or in Preview. [Hosted enrollment](../decisions/0057-patient-onboarding.md) supports [Google-only patient sign-in](../decisions/0059-patient-provider.md) and first profile setup. Staff mappings remain explicit. [#196](https://github.com/GeekEast/nestjs-101/pull/196), [#43](https://github.com/GeekEast/nestjs-101/pull/43) |
 | P0-02 | Booking | Implemented | Find an opening, choose a clinician, book and cancel. Replay a keyed command safely and reject a stale conditional cancellation. [#196](https://github.com/GeekEast/nestjs-101/pull/196), [#47](https://github.com/GeekEast/nestjs-101/pull/47) |
 | P0-03 | Clinician availability | Implemented | Publish and withdraw appointment times. [#50](https://github.com/GeekEast/nestjs-101/pull/50) |
 | P0-04 | Rescheduling | Implemented | Move a visit with the same clinician, check the reviewed version and keep portal sessions separate. [#196](https://github.com/GeekEast/nestjs-101/pull/196), [#56](https://github.com/GeekEast/nestjs-101/pull/56), [#59](https://github.com/GeekEast/nestjs-101/pull/59) |

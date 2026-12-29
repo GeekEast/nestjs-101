@@ -4,7 +4,7 @@
 
 ## Workspace boundaries
 
-The [Web workspace](../apps/web) uses a browser-only client to read the API contract and manage patient identity. Nginx serves the [three portal entry points](decisions/0059-portal-applications.md) independently of NestJS. The combined Web image remains the default pending a separate cutover. API, migrations, relay and worker still share one backend release. See [delivery boundaries](decisions/0015-web-delivery.md) and [the rollout diagram](runbooks/web-delivery.md).
+The [Web workspace](../apps/web) uses a browser-only client to read the API contract and manage patient identity. Nginx serves the [three portal entry points](decisions/0060-portal-applications.md) independently of NestJS. The combined Web image remains the default pending a separate cutover. API, migrations, relay and worker still share one backend release. See [delivery boundaries](decisions/0015-web-delivery.md) and [the rollout diagram](runbooks/web-delivery.md).
 
 The [generated workspace graph](generated/workspaces.md) shows internal package dependencies. The integration suite uses the public app entry point. See the [decision log](decisions/README.md) for alternatives and review triggers.
 

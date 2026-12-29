@@ -14,7 +14,7 @@ Use this file as the shared project instructions for Codex and Claude Code. Revi
 
 ## Boundaries
 
-- `apps/web` owns three [portal entry points](docs/decisions/0059-portal-applications.md) and Nginx. Keep private sources separate and release images independent of the backend. Preserve the compatibility image until each environment migrates. Use `packages/api-client` for browser requests. Follow [Web delivery](docs/runbooks/web-delivery.md) for hashed assets and CDN validation.
+- `apps/web` owns three [portal entry points](docs/decisions/0060-portal-applications.md) and Nginx. Keep private sources separate and release images independent of the backend. Preserve the compatibility image until each environment migrates. Use `packages/api-client` for browser requests. Follow [Web delivery](docs/runbooks/web-delivery.md) for hashed assets and CDN validation.
 
 - `apps/api` owns HTTP, identity, schedules, consultations, mock finance, TypeORM migrations and the relay. The same workspace owns the waiting room, queue consumption and migrations. Build one image and pin all process roles to it.
 - `packages/contracts` holds dependency-free wire definitions. The API serves both timelines from PostgreSQL. Only the local timeline lab projects directly from the outbox. Integration tests import the app through its package entry point.

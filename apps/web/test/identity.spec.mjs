@@ -269,6 +269,8 @@ for (const width of [390, 1440]) {
       });
       await page.goto(portal);
       await page.getByLabel('Clinic').selectOption('south');
+      await expect(button(page, 'Continue with Auth0')).toHaveCount(0);
+      await expect(page.getByLabel('Password', { exact: true })).toHaveCount(0);
       await button(page, 'Continue with Google').click();
       const create = button(page, 'Create patient profile');
       await expect(create).toBeVisible();
@@ -308,10 +310,27 @@ test('Expired setup offers a new login and staff never see patient registration'
   await expect(page.getByText(/no longer valid/)).toBeVisible();
   await button(page, 'Back to sign in').click();
   await expect(button(page, 'Continue with Google')).toBeVisible();
+  await expect(button(page, 'Continue with Auth0')).toHaveCount(0);
   for (const staff of ['/clinician', '/support']) {
     await page.goto(staff + query);
     await expect(button(page, 'Continue with Auth0')).toBeVisible();
     await expect(button(page, 'Continue with Google')).toHaveCount(0);
     await expect(button(page, 'Create patient profile')).toHaveCount(0);
   }
+});
+
+test('An expired patient session keeps the Google-only method even with clock skew', async ({
+  page,
+}) => {
+  await page.route('**/api/auth/session', (route) =>
+    route.fulfill({
+      headers: { 'X-CareFlow-Sign-In': 'oidc', 'X-CareFlow-Google': 'enabled' },
+      json: { ...person, expiresAt: new Date(Date.now() - 10000).toISOString() },
+    }),
+  );
+  await page.goto(portal + '?clinic=south');
+  await expect(page.getByLabel('Clinic')).toHaveValue('south');
+  await expect(button(page, 'Continue with Google')).toBeVisible();
+  await expect(button(page, 'Continue with Auth0')).toHaveCount(0);
+  await expect(page.getByLabel('Password', { exact: true })).toHaveCount(0);
 });

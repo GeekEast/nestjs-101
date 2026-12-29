@@ -64,4 +64,5 @@ Keep accepted history. Record a replacement in a new [decision](template.md) and
 | 0056 | [Keep one verified workspace per portal](0056-portal-navigation.md) | Accepted |
 | 0057 | [Enroll a patient after verified hosted sign-in](0057-patient-onboarding.md) | Accepted |
 | 0058 | [Dispatch business intents inside the modular monolith](0058-application-use-cases.md) | Accepted |
-| 0059 | [Release each portal as an independent browser application](0059-portal-applications.md) | Proposed |
+| 0059 | [Require Google for patients when the hosted Google option is enabled](0059-patient-provider.md) | Accepted |
+| 0060 | [Release each portal as an independent browser application](0060-portal-applications.md) | Proposed |
