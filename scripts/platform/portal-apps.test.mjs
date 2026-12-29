@@ -7,7 +7,7 @@ import { portals, publisher, splitComponents, snapshot } from '../ci/components.
 import { affected, selectPortals } from '../ci/dev-portals.mjs';
 import { file, marker, serialize } from './preview-record.mjs';
 import { fingerprints, plan, selection, deliver, tag } from './preview-selective.mjs';
-import { deployments, pins } from './dev-state.mjs';
+import { architecture, pins } from './dev-state.mjs';
 import { lookup } from './publish.mjs';
 
 const read = (path) => readFileSync(path, 'utf8');
@@ -190,7 +190,7 @@ test('Dev keeps exact independent pins and a dedicated private host per portal',
       role + '-',
     );
   }
-  const keys = Object.keys(deployments({ api: {}, web: {} }, true));
+  const keys = Object.keys(architecture().releases);
   assert.deepEqual(keys, names);
   const state = await pins(async (_, args) => {
     if (args.at(-1).endsWith('commits/main')) return JSON.stringify({ sha: head });
@@ -201,7 +201,11 @@ test('Dev keeps exact independent pins and a dedicated private host per portal',
   }, keys);
   assert.deepEqual(Object.keys(state.release), names);
   const workflow = parse(read('.github/workflows/publish-web.yml'));
-  assert.match(workflow.jobs.web.if, /SPLIT_DEV != 'true'/);
-  assert.match(workflow.jobs.select.if, /SPLIT_DEV == 'true'/);
+  assert.deepEqual(Object.keys(workflow.jobs), ['select', 'portals']);
+  assert.doesNotMatch(JSON.stringify(workflow), /SPLIT_DEV/);
+  assert.doesNotMatch(
+    read('.github/workflows/publish-cloud.yml'),
+    /inputs\.web|web-release|promote-web|:web_image/,
+  );
   assert.equal(workflow.jobs.portals.strategy['max-parallel'], 1);
 });

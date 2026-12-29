@@ -45,7 +45,7 @@ Use a trusted sandbox kubeconfig. For non-default host settings keep only `KUBEC
 
 ## Updating the directory
 
-For an app, set `careflow.dev/deployments` to comma-separated role suffixes and `careflow.dev/argocd` to its Application name. Declare a migration role only on its owning release. Inspect `pnpm dev:catalog --json` before running `pnpm context:sync`. Duplicate providers, repeated roles and cycles in imports or declared dependencies fail validation.
+For the shared Web workspace, list the independently deployed portal names in `careflow.dev/portals` in the order defined by the [image components](../../scripts/ci/components.mjs). Each has a `careflow-` Application and one matching Deployment. For other apps, set `careflow.dev/deployments` to comma-separated role suffixes and `careflow.dev/argocd` to its Application name. Declare a migration role only on its owning release. Inspect `pnpm dev:catalog --json` before running `pnpm context:sync`. Duplicate providers, repeated roles and cycles in imports or declared dependencies fail validation.
 
 The [link definitions](../../scripts/platform/directory.mjs) join checked-in Ingress labels, API defaults and Compose mappings with stable service paths. Update the source when a service moves. Use [context maintenance](../engineering/context.md) to regenerate and review the result.
 

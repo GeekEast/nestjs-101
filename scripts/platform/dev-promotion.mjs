@@ -24,7 +24,6 @@ export const targets = {
     ]),
   ),
   api: { file: dir + 'release.json', branch: 'automation/promote-dev', chart: 'infra/chart' },
-  web: { file: dir + 'web-release.json', branch: 'automation/promote-web', chart: 'infra/web' },
 };
 
 export function validateBase(target, revision, base, read = git) {

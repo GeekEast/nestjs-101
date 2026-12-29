@@ -30,22 +30,8 @@ export function architecture() {
   };
 }
 
-// Resolve main once so API and Web can legitimately come from different promotions.
-export function deployments(releases, split) {
-  if (!split) return releases;
-  const other = { ...releases };
-  delete other.web;
-  return {
-    ...other,
-    ...Object.fromEntries(
-      portals.map((portal) => [
-        portal,
-        { application: 'careflow-' + portal, deployments: [portal] },
-      ]),
-    ),
-  };
-}
-export async function pins(call, keys = ['api', 'web']) {
+// Read the API and each portal at one main revision, even across concurrent promotions.
+export async function pins(call, keys = ['api', ...portals]) {
   const get = async (path) =>
     JSON.parse(
       await call('gh', [
@@ -195,8 +181,8 @@ export function safeLogs(text, role, paths) {
 
 export async function report(command, role, call = run, context) {
   const data = architecture();
-  const releases = deployments(data.releases, process.env.CAREFLOW_SPLIT_DEV !== 'false');
-  if (command === 'catalog') return { ...data, releases };
+  const { releases } = data;
+  if (command === 'catalog') return data;
   const ctx = await sandboxContext(call, context);
   const kube = (namespace, ...args) =>
     call('kubectl', ['--context', ctx, '--request-timeout=10s', '-n', namespace, ...args]);

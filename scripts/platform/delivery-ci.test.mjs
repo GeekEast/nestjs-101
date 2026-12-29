@@ -1,3 +1,4 @@
+import { targets } from './dev-promotion.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
@@ -78,7 +79,11 @@ test('publication and promotion do not share write authority or trigger a releas
   assert.equal(propose.needs, 'publish');
   const proposal = propose.steps.find((s) => s.id === 'proposal');
   const files = proposal.with['add-paths'];
-  assert.ok(files.includes(path) && files.includes('infra/environments/dev/web-release.json'));
+  assert.ok(
+    files.includes(path) &&
+      files.includes('infra/environments/dev/{0}-release.json') &&
+      !files.includes('web-release'),
+  );
   assert.equal(propose.steps.find((s) => s.env?.RELEASE).env.RELEASE, files);
   assert.equal(proposal.with.base, 'main');
   assert.ok(!JSON.stringify(delivery).includes('kubectl'));
@@ -106,7 +111,7 @@ test('a promoted revision belongs to the reviewed base history', () => {
   if (!base) return;
   assert.match(base, /^[0-9a-f]{40}$/);
   const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim();
-  for (const file of [path, 'infra/environments/dev/web-release.json']) {
+  for (const { file } of Object.values(targets)) {
     if (!existsSync(file)) {
       assert.equal(git('ls-tree', base, '--', file), '');
       continue;

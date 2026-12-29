@@ -25,6 +25,8 @@ Register the [root location](../../catalog-info.yaml) to discover these descript
 | Component | Argo CD application | Deployments | Migration job |
 |---|---|---|---|
 | careflow-api | careflow | api, relay, worker | migrate |
-| careflow-web | careflow-web | web | — |
+| careflow-patient | careflow-patient | patient | — |
+| careflow-clinician | careflow-clinician | clinician | — |
+| careflow-support | careflow-support | support | — |
 
 Read the [Cloud OpenAPI contract](../../apps/api/openapi.json) or use the running lab’s OpenAPI JSON. Check live digests with `pnpm dev:release`. The integration workspace is test-only.

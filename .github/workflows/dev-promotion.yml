@@ -4,7 +4,6 @@ on:
     types: [opened, synchronize, reopened]
     paths:
       - infra/environments/dev/release.json
-      - infra/environments/dev/web-release.json
       - infra/environments/dev/patient-release.json
       - infra/environments/dev/clinician-release.json
       - infra/environments/dev/support-release.json

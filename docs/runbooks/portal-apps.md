@@ -1,6 +1,6 @@
 # Stage the standalone portals
 
-[ADR 0060](../decisions/0060-portal-applications.md) describes the application boundaries. These instructions prepare two independent cutovers. A draft PR, its CI runs and a local render leave both environments unchanged.
+[ADR 0060](../decisions/0060-portal-applications.md) describes the application boundaries. Dev and Preview have independent release controls. A draft PR, its CI runs and a local render leave both environments unchanged.
 
 ## Local evidence
 
@@ -37,9 +37,9 @@ For a Preview-only rollout of shared build changes, prefix the **merge commit ti
 4. Test a fresh private PR. Its marker contains head, API, Patient, Clinician and Support digests in that order under the PR number. Verify the matching head and all four running images with the [demo check](pr-demos.md). Check the directory, the three sessions and sign-out isolation. A Support-only edit should rotate only Support. Check that the API pod, existing account and appointment survive. A docs push should only advance the head. Check removal of the record and workloads on close.
 5. To roll back, drain labelled previews and publisher runs first, disable the variable, restore the `--records` generator and previous gateway release, then republish affected PRs. Never mix marker depths during a live migration.
 
-## Dev cutover after separate approval
+## Dev bootstrap
 
-1. Keep the existing Web service and release pin. With main stable, enable `CAREFLOW_SPLIT_DEV=true` and manually dispatch Publish CareFlow Web on main to seed all three real pins. Never commit example digests. Each workflow uses the existing registry, role and checked promotion path. Check that all three promotions merged. Dispatch again on a newer main if an unrelated change made the builds stale.
+1. On an initial installation use the existing main pins. If a pin is missing, manually dispatch Publish CareFlow Web for that portal on main. Never commit example digests. Each workflow uses the existing registry, role and checked promotion path. Check that all three promotions merged. Dispatch again on a newer main if an unrelated change made the builds stale.
 2. Render `node scripts/platform/release.mjs --gitops --patient`, `--clinician` and `--support` separately using the existing sandbox outputs on stdin. Review the generated projects, sets and resource names. Bootstrap them and wait for the three new Services to be healthy before changing routes. By default, `pnpm dev:release` checks all three pinned digests and the API.
 3. Review the [private routes](../../infra/tailscale/ingress/services.yaml). Argo CD tracks this directory on main with self-healing. Route each private host to its matching standalone Service only after it is healthy. Preserve the Patient and Clinician names. Provision the [Support callback and staff binding](hosted-login.md) before relying on its private route. Verify clinic selection, deep links, session isolation, login, a synthetic booking and sign-out before retiring legacy resources.
 
@@ -47,4 +47,10 @@ For a Preview-only rollout of shared build changes, prefix the **merge commit ti
 
 - For normal pushes the Web workflow selects portals by changed inputs. To retry a single release, choose **Publish CareFlow Web**, **Run workflow**, **main** and the portal name. The default **all** seeds all three. Manual selection uses the same immutable registry lookup, promotion PR and required checks. Confirm the chosen pin changed and other pins remained stable.
 - To roll back one portal, branch from the latest main. Restore only its exact release file from a previously promoted main commit, for example `git restore --source=<known-good-commit> -- infra/environments/dev/support-release.json`. Submit a single-file PR. The validation job checks the historical file, revision and digest. Merge after checks, wait for Argo reconciliation and verify the route and running digest with `pnpm dev:release`. Restore the previous tip the same way to roll forward. A deployment restart or manual Argo change will not update Git.
-- For full fallback, first confirm the original Web pin and application with `CAREFLOW_SPLIT_DEV=false pnpm dev:release`. Restore both ingress backends to `careflow-web` by reverting the cutover in Git and disable the repository variable. Keep the legacy application available until the replacement and rollback are verified. No database migration is required.
+- If multiple portals fail, check common dependencies first. Restore each affected portal with its own reviewed record. Keep the private hosts, callbacks and clinic bindings unchanged. The compatibility image is for local tooling and does not receive Dev promotions.
+
+## Retire an earlier shared Web installation
+
+1. Confirm the private routes point only to standalone Services. Verify all four releases, a single-portal rollback and recovery, and the signed-in staff journey. Check any remaining cluster consumers before removing resources.
+2. Check the old `careflow-web` Application owns only the legacy Service and Deployment. Stop its ApplicationSet with orphan propagation before removing the old release file. Keep the Git revision and registry artifact for recovery.
+3. Remove only that Application, its two resources and its unused project. Remove the obsolete split flag after the standalone-only publisher is active. Verify all portal endpoints, health and running digests again. Keep the operator, registry, charts, Preview and API unchanged.

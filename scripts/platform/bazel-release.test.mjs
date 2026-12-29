@@ -158,7 +158,10 @@ test('both release workflows and Preview fingerprints include every shared Bazel
     assert.doesNotMatch(docker, /pnpm .*build/);
   }
   assert.ok(allowlist(read('apps/web/Dockerfile.dockerignore'))('apps/web/vite.bazel.mjs'));
-  assert.match(publish.env.IMAGE_TARGET, /web_image.*api_image/);
+  assert.equal(
+    publish.env.IMAGE_TARGET,
+    "${{ inputs.portal && format('//:{0}_image', inputs.portal) || '//:api_image' }}",
+  );
   assert.ok(
     publish.steps.some((s) => s.run?.includes('bash scripts/bazel/release.sh "$IMAGE_TARGET"')),
   );
