@@ -1,3 +1,4 @@
+import { CommandBus, CommandHandler, ICommandHandler } from '@nestjs/cqrs';
 import {
   Body,
   ConflictException,
@@ -221,6 +222,7 @@ export class VideoVisits implements OnModuleInit, OnModuleDestroy {
 @Controller('appointments/:id/video')
 export class VideoController {
   constructor(
+    private readonly commands: CommandBus,
     private readonly visits: VideoVisits,
     private readonly sessions: VideoSessions,
   ) {}
@@ -237,7 +239,7 @@ export class VideoController {
     @Body() ticket: VideoTicket,
   ) {
     this.browser(req);
-    return this.visits.join(actor, id, ticket.arrivalId, ticket.roomNotice);
+    return this.commands.execute(new JoinVideoVisit(actor, id, ticket));
   }
   @Post('end')
   @HttpCode(204)
@@ -249,7 +251,7 @@ export class VideoController {
     @Body() ticket: VideoTicket,
   ) {
     this.browser(req);
-    return this.visits.end(actor, id, ticket.arrivalId, ticket.roomNotice);
+    return this.commands.execute(new EndVideoVisit(actor, id, ticket));
   }
   @Post('renew')
   @HttpCode(204)
@@ -272,3 +274,34 @@ export class VideoController {
     await this.sessions.renew(req, res, room);
   }
 }
+
+export class JoinVideoVisit {
+  constructor(
+    readonly actor: Actor,
+    readonly id: string,
+    readonly ticket: VideoTicket,
+  ) {}
+}
+@CommandHandler(JoinVideoVisit)
+export class JoinVideoVisitHandler implements ICommandHandler<JoinVideoVisit> {
+  constructor(private readonly visits: VideoVisits) {}
+  execute({ actor, id, ticket }: JoinVideoVisit) {
+    return this.visits.join(actor, id, ticket.arrivalId, ticket.roomNotice);
+  }
+}
+
+export class EndVideoVisit {
+  constructor(
+    readonly actor: Actor,
+    readonly id: string,
+    readonly ticket: VideoTicket,
+  ) {}
+}
+@CommandHandler(EndVideoVisit)
+export class EndVideoVisitHandler implements ICommandHandler<EndVideoVisit> {
+  constructor(private readonly visits: VideoVisits) {}
+  execute({ actor, id, ticket }: EndVideoVisit) {
+    return this.visits.end(actor, id, ticket.arrivalId, ticket.roomNotice);
+  }
+}
+export const videoHandlers = [JoinVideoVisitHandler, EndVideoVisitHandler];

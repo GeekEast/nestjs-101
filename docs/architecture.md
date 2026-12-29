@@ -73,7 +73,7 @@ flowchart LR
 
 A directory read is a conventional controller → service → repository path. Scheduling uses an application port because the persistence contract includes concurrency and multiple writes. The domain imports no Nest or ORM types. Nest decorators sit on handlers. The SQL adapter owns transaction sequencing and invokes pure transitions. Chart and billing code uses TypeORM directly. A port per CRUD operation would add little here.
 
-**Change axis.** Hexagonal architecture explains who drives the operation and who implements persistence. Onion architecture explains the inward source dependencies. Neither requires deploying the domain separately. CQRS separates intent and reads in one process. The patient activity view uses a separate inbox table in the same database.
+**Change axis.** Hexagonal architecture explains who drives the operation and who implements persistence. Onion architecture explains the inward source dependencies. Neither requires deploying the domain separately. [Application handlers](decisions/0058-application-use-cases.md) separate intent and reads in one process. Both portals share scheduling commands, while queries return purpose-specific views. The patient activity view uses a separate inbox table in the same database.
 
 | Invariant | Authority | Contention behavior |
 |---|---|---|

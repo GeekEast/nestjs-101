@@ -26,8 +26,13 @@ import { kinds } from '@careflow/contracts';
 import type { Response } from 'express';
 import { conditions, tag } from './conditions';
 import { Actor, Appointment } from './domain';
-import { AppointmentHistory, ChangeAppointment } from './handlers';
-import { Appointments } from './port';
+import {
+  AppointmentHistory,
+  ListAppointments,
+  BookAppointment,
+  RescheduleAppointment,
+  CancelAppointment,
+} from './handlers';
 import { TermsView } from '../terms-view';
 
 const keyHeader = () =>
@@ -82,9 +87,11 @@ export class AppointmentsController {
   constructor(
     private readonly commands: CommandBus,
     private readonly queries: QueryBus,
-    private readonly appointments: Appointments,
   ) {}
-  private async commit(res: Response, command: ChangeAppointment) {
+  private async commit(
+    res: Response,
+    command: BookAppointment | RescheduleAppointment | CancelAppointment,
+  ) {
     const row: Appointment = await this.commands.execute(command);
     res.set('ETag', tag(row));
     return row;
@@ -102,8 +109,7 @@ export class AppointmentsController {
   ) {
     return this.commit(
       res,
-      new ChangeAppointment(actor, {
-        kind: 'booked',
+      new BookAppointment(actor, {
         ...conditions(key),
         patientId: body.patientId,
         optionId: body.optionId,
@@ -115,7 +121,7 @@ export class AppointmentsController {
   @ApiOkResponse({ type: [AppointmentView] })
   @Get()
   list(@Current() actor: Actor, @Query() filter: AppointmentFilter) {
-    return this.appointments.list(actor, filter);
+    return this.queries.execute(new ListAppointments(actor, filter));
   }
   @ApiOkResponse({ type: HistoryView, headers: versionHeaders })
   @Get(':id')
@@ -145,8 +151,7 @@ export class AppointmentsController {
   ) {
     return this.commit(
       res,
-      new ChangeAppointment(actor, {
-        kind: 'rescheduled',
+      new RescheduleAppointment(actor, {
         ...conditions(key, match),
         id,
         slotId: body.slotId,
@@ -167,9 +172,6 @@ export class AppointmentsController {
     @Current() actor: Actor,
     @Param('id', ParseUUIDPipe) id: string,
   ) {
-    return this.commit(
-      res,
-      new ChangeAppointment(actor, { kind: 'cancelled', id, ...conditions(key, match) }),
-    );
+    return this.commit(res, new CancelAppointment(actor, { id, ...conditions(key, match) }));
   }
 }
