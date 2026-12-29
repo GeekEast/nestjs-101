@@ -8,7 +8,7 @@ spec:
     - hosts: [careflow-dev-web]
   defaultBackend:
     service:
-      name: careflow-web
+      name: careflow-patient
       port: {number: 8080}
 ---
 apiVersion: networking.k8s.io/v1
@@ -20,7 +20,7 @@ spec:
     - hosts: [careflow-dev-clinician]
   defaultBackend:
     service:
-      name: careflow-web
+      name: careflow-clinician
       port: {number: 8080}
 ---
 apiVersion: networking.k8s.io/v1

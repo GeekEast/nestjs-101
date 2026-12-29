@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { parse, parseAllDocuments } from 'yaml';
 import { portals, publisher, splitComponents, snapshot } from '../ci/components.mjs';
-import { affected } from '../ci/dev-portals.mjs';
+import { affected, selectPortals } from '../ci/dev-portals.mjs';
 import { file, marker, serialize } from './preview-record.mjs';
 import { fingerprints, plan, selection, deliver, tag } from './preview-selective.mjs';
 import { deployments, pins } from './dev-state.mjs';
@@ -26,6 +26,22 @@ const render = (script, ...args) =>
       encoding: 'utf8',
     }),
   ).map((d) => d.toJS());
+
+test('a targeted Dev dispatch can only promote the chosen standalone', () => {
+  const workflow = parse(read('.github/workflows/publish-web.yml'));
+  const input = workflow.on.workflow_dispatch.inputs.portal;
+  assert.deepEqual(input.options, ['all', ...portals]);
+  assert.equal(input.default, 'all');
+  assert.equal(
+    workflow.jobs.select.steps.find((s) => s.id === 'select').env.REQUESTED_PORTAL,
+    '${{ inputs.portal }}',
+  );
+  for (const portal of portals) assert.deepEqual(selectPortals(portal), [portal]);
+  assert.deepEqual(selectPortals('all'), portals);
+  assert.deepEqual(selectPortals(''), portals);
+  for (const unexpected of ['api', 'web', 'patient,clinician', '*'])
+    assert.throws(() => selectPortals(unexpected), /Unknown Dev portal/);
+});
 
 test('Dev and Preview select the same standalones and never leave an uncovered shared input', () => {
   const hashes = (path) => {
@@ -140,7 +156,9 @@ test('one preview names four sources in release marker order with a single backe
 });
 
 test('Dev keeps exact independent pins and existing private hosts without a support ingress', async () => {
-  const routes = render('portal-ingress');
+  const routes = parseAllDocuments(read('infra/tailscale/ingress/services.yaml'))
+    .map((doc) => doc.toJS())
+    .filter((r) => ['careflow-dev-web', 'careflow-dev-clinician'].includes(r.metadata.name));
   assert.deepEqual(
     routes.map((r) => r.spec.defaultBackend.service.name),
     ['careflow-patient', 'careflow-clinician'],

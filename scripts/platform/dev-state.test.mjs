@@ -113,7 +113,13 @@ test('Offline catalog and wrong contexts never touch a cluster', async () => {
     called = true;
     throw Error();
   };
-  await report('catalog', undefined, call);
+  const catalog = await report('catalog', undefined, call);
+  assert.deepEqual(
+    Object.keys(catalog.releases),
+    process.env.CAREFLOW_SPLIT_DEV === 'false'
+      ? ['api', 'web']
+      : ['api', 'patient', 'clinician', 'support'],
+  );
   await assert.rejects(report('status', undefined, call, 'production'));
   await assert.rejects(
     report(

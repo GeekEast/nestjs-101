@@ -9,7 +9,8 @@ const api = [
 const web = ['Web', '/'];
 const grafana = ['Grafana', '/d/careflow', '/api/health'];
 const endpoints = {
-  'careflow-web': [web, ['Patient', '/patient']],
+  'careflow-patient': [web, ['Patient', '/patient']],
+  'careflow-clinician': [['Clinician', '/clinician']],
   'careflow-api': [...api, ['API readiness', '/health/ready']],
   grafana: [grafana],
   'careflow-temporal-ui': [['Temporal', '/namespaces/default/workflows', '/']],
@@ -37,16 +38,13 @@ export function directory(read) {
         namespace: metadata.namespace ?? 'careflow',
         host,
         service,
-        links:
-          host === 'careflow-dev-clinician'
-            ? [['Clinician', '/clinician']]
-            : endpoints[service],
+        links: endpoints[service],
       };
     }),
   );
   assert.deepEqual(
     routes.map((r) => r.service).sort(),
-    [...Object.keys(endpoints), 'careflow-web'].sort(),
+    Object.keys(endpoints).sort(),
     'Review the Dev ingress directory',
   );
   assert.equal(

@@ -10,8 +10,8 @@ function check(items) {
   assert.equal(items.length, 4);
   for (const [id, name, number] of [
     ['api', 'careflow-api', 3100],
-    ['clinician', 'careflow-web', 8080],
-    ['web', 'careflow-web', 8080],
+    ['clinician', 'careflow-clinician', 8080],
+    ['web', 'careflow-patient', 8080],
     ['grafana', 'grafana', 3000],
   ]) {
     const host = 'careflow-dev-' + id;
@@ -28,7 +28,7 @@ function check(items) {
   }
 }
 
-test('private Dev ingress covers only Web, Grafana and the API', () => {
+test('private Dev ingress routes Patient and Clinician separately alongside Grafana and the API', () => {
   assert.deepEqual(readdirSync(dir), ['services.yaml']);
   check(routes);
   for (const patch of [

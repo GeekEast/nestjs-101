@@ -179,25 +179,20 @@ Match the exact portal paths with an optional trailing slash. Keep `/clinician/a
 
 Run `pnpm cloud:check` with Docker, Helm, kind and kubectl. It deploys both charts and switches Web from a synthetic CDN hostname to local URLs. It checks that the backend Deployment generation stays fixed. `pnpm cloud:preview` also exercises the isolated PR database and opens the local Web tunnel. Review [private PR access](private-previews.md) before enabling an owner preview.
 
-1. Use the Dev backend and the verified cluster context from [Dev delivery](dev-delivery.md). Render the additional Web project and ApplicationSet with the same registry input. Inspect the destination, image template and Git file path before applying. Keep rendered data out of Git.
-2. Install the updated [preview edge](../../infra/preview-edge) using its existing private values, then reconcile the two-source preview ApplicationSet using [the preview procedure](private-previews.md). Preserve the owner-only Tailscale tag and the existing API and Grafana routes.
-3. [Publish Web](../../.github/workflows/publish-web.yml) runs for Web sources, chart and shared build inputs. It creates a PR for `infra/environments/dev/web-release.json`. The [Dev publisher](dev-delivery.md) checks the ancestor, registry digest and exact diff and automatically merges after all required checks pass. The backend record stays untouched. Revert the Web record alone to roll back.
-4. Check the application, Deployment, API directory and authenticated boundary. Verify the API generation and image digest stayed fixed. For private access use `careflow-dev-web` on the tailnet. Fall back to a loopback tunnel if needed.
+Use the [standalone portal procedure](portal-apps.md) for initial bootstrap, checks and rollback. Dev and Preview both run separate Patient, Clinician and Support images. Dev keeps one release record per portal. The [publisher](../../.github/workflows/publish-web.yml) selects affected portals on push. A manual dispatch can target one portal for recovery. The private Patient and Clinician hostnames are stable. Support uses a local tunnel.
 
 ```sh
-terraform -chdir=infra/environments/dev output -json sandbox | node scripts/platform/release.mjs --gitops --web | kubectl --context "$CTX" apply -f -
-kubectl --context "$CTX" -n argocd get application careflow-web
-kubectl --context "$CTX" -n careflow rollout status deployment/careflow-web
-kubectl --context "$CTX" -n careflow port-forward --address=127.0.0.1 svc/careflow-web 18080:8080
+pnpm dev:release
+kubectl --context "$CTX" -n careflow port-forward --address=127.0.0.1 svc/careflow-support 8190:8080
 ```
 
-Stop the Web ApplicationSet before the Application during teardown. Check for preserved resources and the separate Web ingress before removing workloads. Never remove the shared registry as part of a Web rollback.
+Stop each portal ApplicationSet before its Application during teardown. Check for preserved resources and private ingress before removing workloads. Never remove the shared registry as part of a portal rollback.
 
 ### Support in Dev
 
-Set `CTX` to the verified Dev context and run only the `kubectl` port-forward command above. Keep the process running and open [Support](http://127.0.0.1:18080/support?clinic=north) on the same machine. Use the Dev reception or manager account. The preview password command only targets temporary PR accounts. Stop the tunnel with Ctrl+C.
+Set `CTX` to the verified Dev context and run the port-forward above. Open [Support](http://127.0.0.1:8190/support?clinic=north) on the same machine. Verify its dedicated bundle, clinic selection and unauthenticated boundary. Stop the tunnel with Ctrl+C.
 
-The dedicated Patient and Clinician hosts reject Support login. If the login page loads but authorization fails, check the origin and role before changing credentials. Repeat the [Support exercise](private-previews.md#support-acceptance) with synthetic data. For Dev use [Stripe Sandbox](#stripe-sandbox), request a review as reception and close it as a manager. The invoice must remain paid. Exercise simulated refunds only in a simulation environment.
+The tunnel does not create an approved [hosted login callback](hosted-login.md). With Auth0 enabled in Dev, Support sign-in requires a separately approved origin and staff binding. Do not enable a password fallback. The dedicated Patient and Clinician hosts reject Support login. Run the [authenticated Support exercise](private-previews.md#support-acceptance) in a private PR Preview with synthetic data. Keep preview passwords in that environment.
 
 ## Optional production CDN
 
