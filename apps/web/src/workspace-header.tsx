@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Brand, Button, Dialog } from '@careflow/ui';
-import { ChevronDown, LogOut, type LucideIcon } from 'lucide-react';
+import { LogOut, type LucideIcon } from 'lucide-react';
 import { clinics, type Session } from './patient/identity';
 import './workspace-header.css';
 
@@ -59,7 +59,6 @@ export function WorkspaceHeader({ member, checking, busy, signOut, children }: P
                   {initials}
                 </span>
                 <span className="sr-only">{title.toLowerCase()}</span>
-                <ChevronDown size={15} aria-hidden />
               </button>
             }
           >

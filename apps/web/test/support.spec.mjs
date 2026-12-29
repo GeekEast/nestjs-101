@@ -72,6 +72,9 @@ test('Support keeps the clinic and heading in place across workspace layouts', a
     await expect(page.locator('.workspace-clinic')).toBeVisible();
     const profile = page.getByRole('button', { name: /support account/ });
     await expect(profile).toBeVisible();
+    await expect(profile.locator('.profile-mark ~ svg')).toHaveCount(0);
+    const target = await profile.boundingBox();
+    expect(Math.min(target.width, target.height)).toBeGreaterThanOrEqual(44);
     const bar = await nav.boundingBox();
     if (width <= 800) {
       const clinic = await page.locator('.workspace-clinic').boundingBox();

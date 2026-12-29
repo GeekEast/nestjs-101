@@ -121,7 +121,9 @@
     font-size: 0.75rem;
   }
   .workspace-profile {
+    min-width: 44px;
     max-width: none;
+    justify-content: center;
   }
 }
 @media (max-width: 800px) {
@@ -149,13 +151,6 @@
     margin-right: auto;
     padding-left: 9px;
     font-size: 0.75rem;
-  }
-  .workspace-profile {
-    min-width: 44px;
-    justify-content: center;
-  }
-  .workspace-profile svg {
-    display: none;
   }
   .workspace-nav {
     margin: 0;
