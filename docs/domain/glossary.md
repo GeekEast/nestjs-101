@@ -4,6 +4,7 @@ Use these terms in discussions, DTOs and reviews. [The ontology](ontology.md) re
 
 | Term | Meaning in this lab | Code or storage |
 |---|---|---|
+| Hosted enrollment | A verified new identity confirms a display name to join the selected clinic as a patient. A pending setup cannot access patient data. | `oidc_signup`, `oidc_members` |
 | Patient account | The original patient member anchors one credential. Joining another clinic creates a separate local member explicitly. | `medical_records.account_id` |
 | Medical record | Longitudinal history for one patient membership at one clinic, including completed summaries and versioned clinical entries. | `medical_records`, `medical_record_revisions` |
 | Allergy review | Unknown until a clinician records a positive entry or explicitly confirms no known allergies. Retiring the last active allergy returns to unknown. | `allergy_status` |

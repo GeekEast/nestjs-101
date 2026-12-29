@@ -233,3 +233,85 @@ for (const width of [390, 1366]) {
     },
   );
 }
+for (const width of [390, 1440]) {
+  test(
+    'Google sign-in and first patient setup stay clinic bound at ' + width,
+    async ({ page }) => {
+      await page.setViewportSize({ width, height: width === 390 ? 844 : 1000 });
+      const headers = {
+        'X-CareFlow-Sign-In': 'oidc',
+        'X-CareFlow-Google': 'enabled',
+        'X-CareFlow-Signup': 'patient',
+      };
+      let active = false;
+      await page.route('**/api/**', (route) => route.fulfill({ status: 404, json: {} }));
+      await page.route('**/api/auth/session', (route) =>
+        active
+          ? route.fulfill({
+              json: { ...person, expiresAt: new Date(Date.now() + 900000).toISOString() },
+            })
+          : route.fulfill({ status: 401, headers, json: {} }),
+      );
+      const flow = '7abad33f-984d-4ca0-9a20-000000000098';
+      await page.route('**/api/auth/oidc/start*', (route) => {
+        const req = route.request();
+        expect(req.headers()['x-clinic']).toBe('south');
+        expect(new URL(req.url()).searchParams.get('connection')).toBe('google-oauth2');
+        return route.fulfill({ json: { url: '/patient?clinic=south&setup=' + flow } });
+      });
+      await page.route('**/api/auth/oidc/enroll', (route) => {
+        const req = route.request();
+        expect(req.headers()['x-clinic']).toBe('south');
+        expect(req.headers()['x-careflow-portal']).toBe('patient');
+        expect(req.postDataJSON()).toEqual({ flow, name: person.name });
+        active = true;
+        return route.fulfill({ status: 204 });
+      });
+      await page.goto(portal);
+      await page.getByLabel('Clinic').selectOption('south');
+      await button(page, 'Continue with Google').click();
+      const create = button(page, 'Create patient profile');
+      await expect(create).toBeVisible();
+      await expect(page.getByText('South clinic', { exact: true })).toBeVisible();
+      await expect(page.getByLabel('Password', { exact: true })).toHaveCount(0);
+      await expect(page.getByLabel('Clinic')).toHaveCount(0);
+      await create.click();
+      await expect(page.getByLabel('Display name', { exact: false })).toBeFocused();
+      await page.getByLabel('Display name').fill(person.name);
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+      ).toBe(true);
+      await create.click();
+      await expect(page).toHaveURL(/patient\?clinic=south$/);
+      await expect(button(page, 'Open patient account for RD')).toBeVisible();
+    },
+  );
+}
+test('Expired setup offers a new login and staff never see patient registration', async ({
+  page,
+}) => {
+  const headers = {
+    'X-CareFlow-Sign-In': 'oidc',
+    'X-CareFlow-Google': 'enabled',
+    'X-CareFlow-Signup': 'patient',
+  };
+  await page.route('**/api/auth/session', (route) =>
+    route.fulfill({ status: 401, headers, json: {} }),
+  );
+  await page.route('**/api/auth/oidc/enroll', (route) =>
+    route.fulfill({ status: 401, json: {} }),
+  );
+  const query = '?clinic=north&setup=7abad33f-984d-4ca0-9a20-000000000098';
+  await page.goto(portal + query);
+  await page.getByLabel('Display name').fill(person.name);
+  await button(page, 'Create patient profile').click();
+  await expect(page.getByText(/no longer valid/)).toBeVisible();
+  await button(page, 'Back to sign in').click();
+  await expect(button(page, 'Continue with Google')).toBeVisible();
+  for (const staff of ['/clinician', '/support']) {
+    await page.goto(staff + query);
+    await expect(button(page, 'Continue with Auth0')).toBeVisible();
+    await expect(button(page, 'Continue with Google')).toHaveCount(0);
+    await expect(button(page, 'Create patient profile')).toHaveCount(0);
+  }
+});

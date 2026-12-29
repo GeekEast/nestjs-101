@@ -61,6 +61,39 @@ function RecordExample() {
     </Page>
   );
 }
+export const HostedPatientSetup: Story = {
+  render: () => (
+    <Page title="Patient sign-in">
+      <Card>
+        <h2 className="cf-heading">Sign in</h2>
+        <SelectField label="Clinic">
+          <option>North clinic</option>
+          <option>South clinic</option>
+        </SelectField>
+        <Button>Continue with Google</Button>
+        <Button variant="secondary">Continue with Auth0</Button>
+      </Card>
+      <Card>
+        <h2 className="cf-heading">Create your patient profile</h2>
+        <p>
+          You’re joining <strong>North clinic</strong>. Your care team will see this name.
+        </p>
+        <TextField
+          label="Display name"
+          hint="Use a fictional name for this training clinic."
+          required
+        />
+        <Button>Create patient profile</Button>
+        <Button variant="secondary">Back to sign in</Button>
+      </Card>
+      <Card>
+        <Alert tone="warning">This setup is no longer valid. Sign in again to continue.</Alert>
+        <Button variant="secondary">Back to sign in</Button>
+      </Card>
+    </Page>
+  ),
+};
+
 export const PatientBooking: Story = {
   render: () => (
     <Page title="Book a visit">

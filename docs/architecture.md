@@ -35,7 +35,7 @@ The [portal](runbooks/web-delivery.md#patient-identity) uses the existing protec
 
 JWT clients keep their existing endpoints. A bearer token alone cannot restore a browser session. Sign-out revokes the current digest before clearing the cookie. A failed request hides the account and offers a retry. Cross-tab notifications contain no identity and only trigger a fresh server check. Browser timers support presentation. PostgreSQL decides expiry. See [replica tests](../test/cloud.test.ts).
 
-[Hosted login](runbooks/hosted-login.md) is opt-in. CareFlow retains clinic authorization, portal roles and revocable SQL sessions.
+[Hosted login](runbooks/hosted-login.md) is opt-in. CareFlow retains clinic authorization, portal roles and revocable SQL sessions. [Patient enrollment](decisions/0057-patient-onboarding.md) creates a new patient, identity mapping and session in a single SQL transaction after the callback and display name confirmation.
 
 ## Returning patients
 

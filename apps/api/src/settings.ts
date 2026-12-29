@@ -173,7 +173,11 @@ export function oidcSettings(env: NodeJS.ProcessEnv, lab: Lab) {
   const client = env.CAREFLOW_OIDC_CLIENT_ID,
     secret = env.CAREFLOW_OIDC_CLIENT_SECRET;
   const origin = env.CAREFLOW_OIDC_ORIGIN;
-  if ([issuer, client, secret, origin].every((v) => v === undefined)) return;
+  const signup = env.CAREFLOW_OIDC_PATIENT_SIGNUP;
+  const google = env.CAREFLOW_OIDC_GOOGLE;
+  if ([signup, google].some((v) => v !== undefined && v !== 'true' && v !== 'false'))
+    throw Error('Invalid OIDC option');
+  if ([issuer, client, secret, origin, signup, google].every((v) => v === undefined)) return;
   if (
     !issuer ||
     !client ||
@@ -197,5 +201,12 @@ export function oidcSettings(env: NodeJS.ProcessEnv, lab: Lab) {
       : !/^https:\/\/careflow-dev-web\.[a-z0-9-]+\.ts\.net$/.test(origin)
   )
     throw Error('Invalid OIDC origin');
-  return { issuer, client, secret, origin };
+  return {
+    issuer,
+    client,
+    secret,
+    origin,
+    signup: signup === 'true',
+    google: google === 'true',
+  };
 }

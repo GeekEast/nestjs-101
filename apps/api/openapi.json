@@ -334,6 +334,17 @@
         "operationId": "OidcController_start",
         "parameters": [
           {
+            "name": "connection",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "google-oauth2"
+              ],
+              "type": "string"
+            }
+          },
+          {
             "in": "header",
             "name": "x-clinic",
             "required": false,
@@ -426,6 +437,62 @@
         "responses": {
           "303": {
             "description": "Return to the bound portal with a fresh application session"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "tags": [
+          "Identity"
+        ],
+        "security": []
+      }
+    },
+    "/auth/oidc/enroll": {
+      "post": {
+        "operationId": "OidcController_enroll",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-clinic",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "north",
+                "south"
+              ],
+              "default": "north"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-careflow-portal",
+            "required": false,
+            "description": "Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "patient",
+                "clinician",
+                "support"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PatientSetup"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Consume the verified patient setup and issue a clinic session."
           },
           "default": {
             "$ref": "#/components/responses/Problem"
@@ -5636,6 +5703,24 @@
           "clinic",
           "role",
           "claims"
+        ]
+      },
+      "PatientSetup": {
+        "type": "object",
+        "properties": {
+          "flow": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 80,
+            "example": "River Demo"
+          }
+        },
+        "required": [
+          "flow",
+          "name"
         ]
       },
       "CareLocation": {

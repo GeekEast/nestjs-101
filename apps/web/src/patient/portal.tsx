@@ -15,6 +15,7 @@ import { Hills } from '../design/art';
 import { PatientWorkspace } from './workspace';
 import { Notifications } from './notifications';
 import { Billing } from './billing';
+import { PatientSetup } from './patient-setup';
 import { Credentials } from './credentials';
 import {
   currentPortal,
@@ -55,6 +56,7 @@ function ClinicPortal({
   view,
 }: PortalProps & { clinic: Clinic; view: string | null }) {
   const navigate = useNavigate();
+  const setup = new URLSearchParams(useLocation().search).get('setup');
   const [access, setAccess] = useState<Access>({ state: 'checking' });
   const [checking, setChecking] = useState(false);
   const [ending, setEnding] = useState(false);
@@ -288,8 +290,18 @@ function ClinicPortal({
               </Alert>
               <Button onClick={() => void check()}>Try again</Button>
             </>
+          ) : access.state === 'guest' && access.oidc && access.signup && setup ? (
+            <PatientSetup
+              key={setup}
+              flow={setup}
+              clinic={clinic}
+              signedIn={signedIn}
+              restart={() => void navigate(clinicPath(clinic), { replace: true })}
+            />
           ) : access.state === 'guest' ? (
             <Credentials
+              google={access.google}
+              signup={access.signup}
               oidc={access.oidc}
               support={support}
               clinician={clinician}

@@ -1,5 +1,8 @@
 import {
   Controller,
+  Body,
+  Query,
+  HttpCode,
   Redirect,
   Get,
   Post,
@@ -11,7 +14,16 @@ import {
   BadGatewayException,
   NotFoundException,
 } from '@nestjs/common';
-import { ApiCreatedResponse, ApiTags, ApiResponse } from '@nestjs/swagger';
+import { randomUUID } from 'node:crypto';
+import { IsString, IsUUID, Matches, MaxLength } from 'class-validator';
+import {
+  ApiCreatedResponse,
+  ApiTags,
+  ApiResponse,
+  ApiQuery,
+  ApiProperty,
+  ApiNoContentResponse,
+} from '@nestjs/swagger';
 import type { Request, Response } from 'express';
 import { DataSource } from 'typeorm';
 import type { Clinic } from '@careflow/contracts';
@@ -28,6 +40,15 @@ import {
 } from './access';
 import type { Actor } from '../appointments/domain';
 import { SETTINGS, Settings } from '../settings';
+
+class PatientSetup {
+  @ApiProperty({ format: 'uuid' }) @IsUUID('4') flow!: string;
+  @ApiProperty({ maxLength: 80, example: 'River Demo' })
+  @IsString()
+  @MaxLength(80)
+  @Matches(/\S/)
+  name!: string;
+}
 
 type Pending = {
   portal: string;
@@ -82,8 +103,21 @@ export class OidcController {
   private cookie() {
     return this.config.lab === 'cloud' ? '__Host-careflow-login' : 'careflow-login';
   }
+  private signupCookie() {
+    return this.config.lab === 'cloud' ? '__Host-careflow-setup' : 'careflow-setup';
+  }
+  private signedIn(req: Request, res: Response, session: string) {
+    res.cookie(sessionName(req, this.config), session, {
+      httpOnly: true,
+      sameSite: 'strict',
+      secure: this.config.lab === 'cloud',
+      path: '/',
+      maxAge: 900000,
+    });
+  }
   @Public()
   @Post('start')
+  @ApiQuery({ name: 'connection', required: false, enum: ['google-oauth2'] })
   @ApiCreatedResponse({
     schema: {
       type: 'object',
@@ -95,11 +129,24 @@ export class OidcController {
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
     @Site() clinic: Clinic,
+    @Query('connection') connection?: string,
   ) {
-    this.settings();
+    const options = this.settings();
     const portal = req.header('x-careflow-portal');
     if (!portal || !portalRole(req) || req.header('origin') !== this.origin(portal))
       throw new ForbiddenException();
+    if (
+      connection !== undefined &&
+      (connection !== 'google-oauth2' || !options.google || portal !== 'patient')
+    )
+      throw new ForbiddenException();
+    if (portal === 'patient')
+      res.clearCookie(this.signupCookie(), {
+        httpOnly: true,
+        path: '/',
+        sameSite: 'strict',
+        secure: this.config.lab === 'cloud',
+      });
     const client = await this.connection();
     const verifier = oidc.randomPKCECodeVerifier(),
       nonce = oidc.randomNonce(),
@@ -110,6 +157,7 @@ export class OidcController {
     const url = oidc.buildAuthorizationUrl(client, {
       redirect_uri: this.origin(portal) + path,
       scope: 'openid',
+      ...(connection ? { connection: 'google-oauth2' } : {}),
       response_type: 'code',
       code_challenge: challenge,
       code_challenge_method: 'S256',
@@ -190,19 +238,81 @@ export class OidcController {
     );
     // Use the original server-bound selector. Provider profile attributes never grant roles.
     req.headers['x-careflow-portal'] = portal;
+    if (!member && portal === 'patient' && this.settings().signup) {
+      const known = await this.db.query(
+        'SELECT 1 FROM oidc_members WHERE issuer=$1 AND subject=$2 LIMIT 1',
+        [issuer, subject],
+      );
+      if (known.length) throw new ForbiddenException();
+      // The public flow ID distinguishes tabs. Only this browser has the other half.
+      const flow = randomUUID(),
+        proof = oidc.randomState();
+      await this.db.query('DELETE FROM oidc_signup WHERE expires_at<=now()');
+      await this.db.query(
+        'INSERT INTO oidc_signup(binding,issuer,subject,clinic) VALUES ($1,$2,$3,$4)',
+        [digest(proof + ':' + flow), issuer, subject, clinic],
+      );
+      res.cookie(this.signupCookie(), proof, {
+        httpOnly: true,
+        secure,
+        sameSite: 'strict',
+        path: '/',
+        maxAge: 300000,
+      });
+      return { url: origin + '/patient?clinic=' + clinic + '&setup=' + flow };
+    }
     if (!member || !portalAllows(portalRole(req), member.role)) throw new ForbiddenException();
     const session = await this.identity.session(
       member,
       pending.old_digest ?? undefined,
       subject,
     );
-    res.cookie(sessionName(req, this.config), session, {
-      httpOnly: true,
-      sameSite: 'strict',
-      secure,
-      path: '/',
-      maxAge: 900000,
-    });
+    this.signedIn(req, res, session);
     return { url: origin + '/' + portal + '?clinic=' + clinic };
+  }
+  @Public()
+  @Post('enroll')
+  @HttpCode(204)
+  @ApiNoContentResponse({
+    description: 'Consume the verified patient setup and issue a clinic session.',
+  })
+  async enroll(
+    @Body() input: PatientSetup,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+    @Site() clinic: Clinic,
+  ) {
+    const { issuer, origin, signup } = this.settings();
+    if (!signup || portalRole(req) !== 'patient' || req.header('origin') !== origin)
+      throw new ForbiddenException();
+    const name = this.signupCookie();
+    const proof = req.headers.cookie
+      ?.split(';')
+      .map((s) => s.trim())
+      .find((s) => s.startsWith(name + '='))
+      ?.slice(name.length + 1);
+    if (!proof) throw new UnauthorizedException();
+    const previous = sid(req, this.config);
+    const session = await this.db.transaction(async (tx) => {
+      const [member]: { id: string; subject: string }[] = await tx.query(
+        'SELECT id,subject FROM enroll_patient($1,$2,$3,$4)',
+        [digest(proof + ':' + input.flow), issuer, clinic, input.name.trim()],
+      );
+      if (!member) return;
+      return this.identity.session(
+        { id: member.id, clinic, role: 'patient' },
+        previous && digest(previous),
+        member.subject,
+        tx,
+      );
+    });
+    if (!session) throw new UnauthorizedException();
+    res.clearCookie(name, {
+      httpOnly: true,
+      secure: this.config.lab === 'cloud',
+      sameSite: 'strict',
+      path: '/',
+    });
+    this.signedIn(req, res, session);
   }
 }

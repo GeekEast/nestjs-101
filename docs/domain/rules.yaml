@@ -191,3 +191,7 @@ IAM-008:
   rule: A hosted sign-in requires one browser-bound pending grant and an explicit issuer and subject binding to the selected clinic and portal role. Removing the binding denies further session use.
   source: apps/api/src/access/oidc.controller.ts
   anchor: DELETE FROM oidc_pending WHERE binding
+IAM-009:
+  rule: Only an unknown verified patient identity with a valid browser proof can create a new clinic profile. Concurrent enrollment creates at most one patient and never grants staff access.
+  source: apps/api/src/db/schema.ts
+  anchor: CREATE FUNCTION enroll_patient

@@ -35,6 +35,7 @@ erDiagram
 
 ## Interpret the relationships
 
+- A hosted identity is the verified issuer and subject. [First sign-in](../decisions/0057-patient-onboarding.md) can create a new patient at one clinic. Provider email and profile claims never link accounts or grant a role.
 - One patient account can anchor a membership at each participating clinic. Each clinic owns its record. An authenticated patient can join a second clinic explicitly, with sharing initially off. Matching names and handles never link records.
 - A clinician can record an allergy, condition or medication during an assigned consultation. Each correction adds a revision. Recent visits come from published summaries. Sharing reads a live subset of confirmed active entries without copying the history. See [ADR 0048](../decisions/0048-medical-records.md).
 

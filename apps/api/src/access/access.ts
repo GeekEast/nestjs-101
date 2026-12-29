@@ -16,7 +16,7 @@ import { JwtService } from '@nestjs/jwt';
 import { createHash, randomUUID, scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import { Request } from 'express';
-import { DataSource } from 'typeorm';
+import { DataSource, type EntityManager } from 'typeorm';
 import { Member } from '../db/schema';
 import { sampleClinicians, seedSampleSchedule } from '../db/sample-schedule';
 import type { Clinic } from '@careflow/contracts';
@@ -179,9 +179,10 @@ export class Identity implements OnApplicationBootstrap {
     actor: Pick<Actor, 'clinic' | 'id' | 'role'>,
     previous?: string,
     subject?: string,
+    manager: EntityManager = this.db.manager,
   ) {
     const id = randomUUID();
-    await this.db.transaction(async (tx) => {
+    await manager.transaction(async (tx) => {
       await tx.query('DELETE FROM sessions WHERE expires_at <= now()');
       if (previous)
         await tx.query(
@@ -263,8 +264,14 @@ export class AccessGuard implements CanActivate {
       throw new BadRequestException('Unknown clinic');
     req.selected = clinic;
     if (this.config.oidc) {
-      if (this.reflector.get('sessionInfo', route))
-        ctx.switchToHttp().getResponse().set('X-CareFlow-Sign-In', 'oidc');
+      if (this.reflector.get('sessionInfo', route)) {
+        const res = ctx.switchToHttp().getResponse();
+        res.set('X-CareFlow-Sign-In', 'oidc');
+        if (portalRole(req) === 'patient') {
+          if (this.config.oidc.google) res.set('X-CareFlow-Google', 'enabled');
+          if (this.config.oidc.signup) res.set('X-CareFlow-Signup', 'patient');
+        }
+      }
       if (this.reflector.get('localRegistration', route)) throw new ForbiddenException();
     }
     if (this.reflector.get('public', route)) return true;
