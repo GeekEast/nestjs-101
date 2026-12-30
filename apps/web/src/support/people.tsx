@@ -237,6 +237,10 @@ const actions: Record<string, string> = {
   'billing.resolved': 'Invoice reviewed',
   'refund.simulate': 'Simulated refund',
   'email.check': 'Email check requested',
+  'follow_up.callback': 'Callback agreed',
+  'follow_up.unreachable': 'Unable to reach patient',
+  'follow_up.review': 'Clinician review requested',
+  'follow_up.decline': 'Patient declined follow-up',
 };
 export function Activity() {
   const { data, error } = useRead('activity'),

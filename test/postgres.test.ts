@@ -1647,12 +1647,18 @@ test('[EVT-001] catalogue migration preserves existing appointments without inve
           .expect(200)
       ).body;
     const before = await history();
+    const followUps = db.migrations.find(
+      (m) => m.constructor.name === 'FollowUps1780000000029',
+    );
+    assert.ok(followUps);
+    await followUps.down(runner);
     await discovery.down(runner);
     await hybrid.down(runner);
     await migration.down(runner);
     await migration.up(runner);
     await hybrid.up(runner);
     await discovery.up(runner);
+    await followUps.up(runner);
     assert.deepEqual(await history(), before);
     assert.deepEqual(await reconcile(db), {
       appointments: 1,

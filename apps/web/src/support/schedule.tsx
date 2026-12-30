@@ -58,9 +58,6 @@ export function Queue({ calendar }: { calendar: () => void }) {
   return (
     <div className={'split queue ' + (id && selected ? 'push' : '')}>
       <div className="listzone">
-        <Heading title="Today’s queue" sub={dateLabel(today) + ' · Sydney time'}>
-          <Book />
-        </Heading>
         <div className="rowline">
           <Find
             value={query}

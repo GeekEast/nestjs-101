@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { Alert, Button, Card, SelectField } from '@careflow/ui';
 import { ArrowLeft, Check, MapPin } from 'lucide-react';
+import { outside } from '../portal-core/follow-ups';
 import { BookingOptions, fee, SessionChanged, VisitTerms } from '../booking';
 import { PatientList } from './people';
 import { Doctor, Empty, Find, Heading, Person, State, Week } from './shared';
@@ -192,6 +193,14 @@ export function Editor({ task, back, done, busy, setBusy }: Props) {
                 <div className="held">
                   <b>Current visit · {stamp(v.startsAt)}</b>
                   <VisitTerms terms={v.terms ?? undefined} />
+                  {v.followFrom &&
+                    v.followTo &&
+                    selected &&
+                    outside({ from: v.followFrom, to: v.followTo }, selected.startsAt) && (
+                      <Alert tone="warning">
+                        Outside the recommended dates. Confirm the change with the patient.
+                      </Alert>
+                    )}
                 </div>
               )}
               {data && booking && option && (

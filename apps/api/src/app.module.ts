@@ -1,3 +1,5 @@
+import { followUpHandlers } from './follow-ups/application';
+import { FollowUpController, RecallController } from './follow-ups/controller';
 import { StaffAccess } from './support/staff';
 import { Workspaces } from './access/workspaces';
 import { AuthorizationModule } from './access/authorization';
@@ -89,6 +91,8 @@ class SchedulingModule {}
     VisitHistoryController,
     NotificationController,
     SupportController,
+    FollowUpController,
+    RecallController,
   ],
   providers: [
     Catalogue,
@@ -97,6 +101,7 @@ class SchedulingModule {}
     SupportDesk,
     StaffAccess,
     ...supportHandlers,
+    ...followUpHandlers,
     SimulatedPayment,
     SandboxGateway,
     IntakeService,

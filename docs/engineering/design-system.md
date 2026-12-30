@@ -64,6 +64,8 @@ Review [prescription states](http://127.0.0.1:6006/?path=/story/careflow-system-
 
 Review [visit preparation](http://127.0.0.1:6006/?path=/story/careflow-system--visit-preparation) on a narrow screen. Keep check-in optionality visible, distinguish private drafts from shared answers and show the reason before the clinician expands the details.
 
+For follow-ups keep the patient summary separate from the structured request. Use the existing portal header and navigation. On a phone, open the selected recall as a detail view with a return action. Show the suggested dates, price and location before confirmation. See [reception](http://127.0.0.1:6006/?path=/story/careflow-support--recall) and [outside dates](http://127.0.0.1:6006/?path=/story/careflow-support--outside-dates).
+
 Review [visit history](http://127.0.0.1:6006/?path=/story/careflow-system--visit-history) alongside the [two-portal exercise](../runbooks/product-acceptance.md#visit-history-and-consultation-summary). Keep the patient preview and published text on the same renderer. Separate internal notes from shared text. Test long paragraphs, older records, empty pages, keyboard expansion and a stale draft.
 
 Review [video states](http://127.0.0.1:6006/?path=/story/careflow-system--video-consultation) with a keyboard. Keep the device check separate from joining. Distinguish leaving from ending for everyone. Recheck actual media at both widths in the [video lab](../runbooks/video.md).

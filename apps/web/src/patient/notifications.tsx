@@ -29,6 +29,7 @@ const titles = {
   cancelled: ['Appointment cancelled', CalendarX],
   day: ['Coming up in the next day', Clock3],
   soon: ['Starting soon', Clock3],
+  recall: ['Time to book a follow-up', CalendarClock],
 } as const;
 const mail = {
   off: 'Email off',
@@ -60,10 +61,13 @@ export function useFeed({ member, checking }: Props, limit: number, offset: numb
     enabled: !checking,
     refetchInterval: 15000,
     queryFn: async ({ signal }) => {
-      const { data, response } = await api.GET('/notifications', {
+      const input = {
         params: { header: headers(member), query: { limit, offset } },
         signal: AbortSignal.any([signal, AbortSignal.timeout(8000)]),
-      });
+      };
+      const inbox = await api.GET('/notifications/inbox', input);
+      const { response, data } =
+        inbox.response.status === 404 ? await api.GET('/notifications', input) : inbox;
       if ([401, 403].includes(response.status)) throw new SessionChanged();
       if (!response.ok || !data) throw Error('Could not load notifications');
       return data;
@@ -279,7 +283,16 @@ export function Notifications(props: Props) {
                           {!item.read && <b>Unread</b>}
                         </div>
                         <h2>{title}</h2>
-                        <p>{visit.format(new Date(item.startsAt))}</p>
+                        {item.kind === 'recall' ? (
+                          <Link
+                            className="room-link"
+                            to={'/patient?clinic=' + props.member.clinic + '&view=visits'}
+                          >
+                            Review dates in My visits
+                          </Link>
+                        ) : (
+                          <p>{visit.format(new Date(item.startsAt))}</p>
+                        )}
                         <div className="notice-actions">
                           <span>
                             <Mail size={15} aria-hidden />

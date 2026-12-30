@@ -1,7 +1,8 @@
 import { request, type RequestOptions } from 'node:https';
 import type { Notice } from './timing';
 
-const titles: Record<Notice, string> = {
+const titles: Record<Notice | 'recall', string> = {
+  recall: 'Time to book a follow-up',
   booked: 'Appointment confirmed',
   rescheduled: 'Appointment rescheduled',
   cancelled: 'Appointment cancelled',
@@ -10,7 +11,7 @@ const titles: Record<Notice, string> = {
 };
 const tag = (id: string) => 'cf-' + id;
 
-export function envelope(id: string, patient: string, kind: Notice, startsAt: Date) {
+export function envelope(id: string, patient: string, kind: Notice | 'recall', startsAt: Date) {
   const time = new Intl.DateTimeFormat('en-AU', {
     dateStyle: 'full',
     timeStyle: 'long',
@@ -18,7 +19,9 @@ export function envelope(id: string, patient: string, kind: Notice, startsAt: Da
   }).format(startsAt);
   const title = titles[kind];
   const detail =
-    (kind === 'cancelled' ? 'Cancelled time' : 'Appointment time') + ' (Sydney): ' + time;
+    kind === 'recall'
+      ? 'Open My visits to review the suggested dates. No time has been reserved.'
+      : (kind === 'cancelled' ? 'Cancelled time' : 'Appointment time') + ' (Sydney): ' + time;
   const footer = 'Sign in to CareFlow for the latest details. This is a simulated email.';
   return {
     From: { Email: 'careflow@example.invalid' },

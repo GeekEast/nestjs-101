@@ -14,7 +14,7 @@ import { ApiOkResponse, ApiTags, ApiNoContentResponse } from '@nestjs/swagger';
 import { Current, Roles } from '../access/access';
 import type { Actor } from '../appointments/domain';
 import { Page } from '../dto';
-import { NotificationPreferences, NotificationFeed } from './views';
+import { NotificationPreferences, NotificationFeed, PatientInbox } from './views';
 import {
   GetNotificationFeed,
   MarkNotificationRead,
@@ -33,6 +33,12 @@ export class NotificationController {
   @ApiOkResponse({ type: NotificationFeed })
   async list(@Current() actor: Actor, @Query() page: Page): Promise<NotificationFeed> {
     return this.queries.execute(new GetNotificationFeed(actor, page));
+  }
+  @Get('inbox')
+  @Roles('patient')
+  @ApiOkResponse({ type: PatientInbox })
+  inbox(@Current() actor: Actor, @Query() page: Page) {
+    return this.queries.execute(new GetNotificationFeed(actor, page, true));
   }
   @Put('preferences')
   @Roles('patient')

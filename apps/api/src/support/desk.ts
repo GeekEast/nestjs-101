@@ -36,13 +36,14 @@ export class SupportDesk {
           ? `a.status IN ('completed','cancelled'), CASE WHEN a.status IN ('scheduled','in_progress') THEN a."startsAt" END,a."startsAt" DESC`
           : '(i.review_reason IS NOT NULL AND i.reviewed_at IS NULL) DESC,a."startsAt" DESC';
     const visits = await this.db.query<DeskVisit[]>(
-      `SELECT a.id,a.status,a.version,a."startsAt",a.terms, a.arrival_id IS NOT NULL AS arrived,a.called_at IS NOT NULL AS called,
+      `SELECT a.id,a.status,a.version,a."startsAt",a.terms, to_char(f.first_day,'YYYY-MM-DD') AS "followFrom",to_char(f.last_day,'YYYY-MM-DD') AS "followTo", a.arrival_id IS NOT NULL AS arrived,a.called_at IS NOT NULL AS called,
  ${person} AS patient,jsonb_build_object('id',d.id,'handle',d.handle,'name',d.name) AS doctor,
  CASE WHEN i.appointment_id IS NOT NULL THEN jsonb_build_object('status',i.status,'cents',i.cents,'stripe',i.stripe_attempt IS NOT NULL,'review',i.review_reason,'reviewedAt',i.reviewed_at) END AS invoice,
  COALESCE((SELECT jsonb_agg(jsonb_build_object('id',n.id,'kind',n.kind,'createdAt',n.created_at,'email',n.email) ORDER BY n.created_at DESC)
  FROM notifications n WHERE n.clinic=a.clinic AND n.appointment_id=a.id AND n.patient_id=a."patientId" AND n.version=a.version),'[]') AS messages
  FROM appointments a JOIN members p ON p.clinic=a.clinic AND p.id=a."patientId"
  JOIN members d ON d.clinic=a.clinic AND d.id=a."doctorId"
+ LEFT JOIN follow_ups f ON f.clinic=a.clinic AND f.booking=a.id
  LEFT JOIN invoices i ON i.clinic=a.clinic AND i.appointment_id=a.id
  WHERE a.clinic=$1 AND ${where} ORDER BY ${order},a.id ${scope === 'day' ? '' : 'LIMIT 100'}`,
       param ? [actor.clinic, param] : [actor.clinic],
@@ -104,6 +105,10 @@ export class SupportDesk {
           'billing.review',
           'billing.resolved',
           'email.check',
+          'follow_up.callback',
+          'follow_up.unreachable',
+          'follow_up.review',
+          'follow_up.decline',
         ],
       ],
     );

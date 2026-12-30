@@ -148,6 +148,7 @@ async function mock(context) {
       return send(value, 201);
     }
     if (path === 'care-catalogue') return send({}, 404);
+    if (path === 'follow-ups') return send([]);
     if (path === 'appointments') return send([visit]);
     if (path === 'practitioners') return send([doctor]);
     if (['slots', 'availability'].includes(path)) return send([]);
@@ -269,6 +270,130 @@ async function mock(context) {
   return state;
 }
 
+test('follow-up plan moves between clinician, patient and reception at both widths', async ({
+  context,
+  page,
+}, info) => {
+  const state = await mock(context);
+  state.phase = 'in_progress';
+  let plan;
+  let booked = false;
+  await context.route('**/api/**', async (route) => {
+    const req = route.request(),
+      path = new URL(req.url()).pathname;
+    const who = req.headers()['x-careflow-portal'];
+    const send = (json) => route.fulfill({ json });
+    if (path.endsWith('/complete-with-follow-up')) {
+      expect(who).toBe('clinician');
+      expect(req.postDataJSON().anyDoctor).toBe(false);
+      plan = {
+        ...req.postDataJSON(),
+        service: 'General consultation',
+        doctorId: doctor.id,
+        doctor: doctor.name,
+        patient: patient.name,
+        patientId: patient.id,
+        source: 'original',
+        revision: 1,
+        help: false,
+        review: false,
+        state: 'open',
+        events: [],
+      };
+      state.done = true;
+      state.phase = null;
+      return send({});
+    }
+    if (who === 'support') {
+      if (path.endsWith('/session'))
+        return send({
+          ...patient,
+          role: 'receptionist',
+          name: 'Reception',
+          handle: 'desk',
+          expiresAt: new Date(Date.now() + 900000).toISOString(),
+        });
+      if (path.endsWith('/day')) return send({ visits: [], doctors: [], openings: [] });
+    }
+    if (path.endsWith('/follow-ups'))
+      return send(plan && (who !== 'support' || plan.help) ? [plan] : []);
+    if (path.endsWith('/follow-ups/original')) {
+      expect(who).toBe('patient');
+      expect(req.postDataJSON().action).toBe('help');
+      plan.help = true;
+      plan.revision++;
+      return route.fulfill({ status: 204 });
+    }
+    if (path.endsWith('/original/times'))
+      return send(
+        who === 'patient'
+          ? []
+          : [
+              {
+                slotId: 'slot',
+                doctorId: doctor.id,
+                doctor: doctor.name,
+                startsAt: plan.from + 'T01:00:00Z',
+                mode: 'video',
+                cents: 8000,
+                optionId: 'video',
+                quote: 'test',
+              },
+            ],
+      );
+    if (path.endsWith('/original/book')) {
+      expect(who).toBe('support');
+      expect(req.postDataJSON()).toMatchObject({
+        slotId: 'slot',
+        revision: 2,
+        patientId: patient.id,
+        acceptOutside: false,
+      });
+      plan.help = false;
+      booked = true;
+      return route.fulfill({ status: 204 });
+    }
+    return route.fallback();
+  });
+  await page.goto('/clinician?clinic=north&view=waiting');
+  await page.getByLabel('Internal notes').fill('Private');
+  await button(page, 'Patient summary').click();
+  await page.getByLabel('Consultation summary').fill('Review');
+  await button(page, 'Save draft').click();
+  await button(page, 'Complete consultation').click();
+  await page.getByRole('switch', { name: 'Request a follow-up' }).click();
+  await button(page, '1 week').click();
+  await inspect(page, info, 'return-plan-desktop');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await inspect(page, info, 'return-plan-mobile');
+  await button(page, 'Patient preview').click();
+  await expect(page.getByRole('dialog')).not.toContainText('Private');
+  await button(page, 'Yes, complete consultation').click();
+  await expect.poll(() => !!plan).toBe(true);
+  await page.goto('/patient?clinic=north&view=visits');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(button(page, 'Book follow-up')).toBeVisible();
+  await inspect(page, info, 'return-patient');
+  await button(page, 'Book follow-up').click();
+  await expect(page.getByText('No times available this week')).toBeVisible();
+  await page.getByRole('dialog').getByRole('button', { name: 'Get booking help' }).click();
+  await button(page, 'Request help').click();
+  await expect(page.getByText('Request sent to reception.')).toBeVisible();
+  await page.goto('/support?clinic=north');
+  await button(page, 'Follow-ups (1)').click();
+  await page.getByRole('button', { name: /River Demo/ }).click();
+  await expect(page.getByText('Contact history')).toBeVisible();
+  await inspect(page, info, 'return-reception');
+  await button(page, 'Find a time').click();
+  await page.locator('.fu-slots button').first().click();
+  await expect(page.getByRole('dialog')).toContainText('$80.00 AUD');
+  await inspect(page, info, 'return-booking');
+  await button(page, 'Review booking').click();
+  await button(page, 'Confirm booking').click();
+  await expect.poll(() => booked).toBe(true);
+  await expect(page.getByText('No patients need a call right now.')).toBeVisible();
+  await inspect(page, info, 'recall-queue');
+});
 const bill = {
   appointmentId: visit.id,
   clinician: doctor.name,
@@ -1519,7 +1644,7 @@ test('a patient can review unread notifications, recover stale preferences and s
           expiresAt: new Date(Date.now() + 900000).toISOString(),
         },
       });
-    if (path.endsWith('/notifications')) return r.fulfill({ json: feed });
+    if (path.endsWith('/notifications/inbox')) return r.fulfill({ json: feed });
     if (path.endsWith('/notifications/notice/read')) {
       feed.items[0].read = true;
       feed.unread = 0;

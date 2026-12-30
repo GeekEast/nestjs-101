@@ -29,6 +29,8 @@ Use these terms in discussions, DTOs and reviews. [The ontology](ontology.md) re
 | Consultation | The clinical phase between starting and completing the appointment. It shares the appointment ID. | `in_progress` and `completed` |
 | Chart | Appointment-scoped internal notes, summary draft, simulated prescription decision and document markers. | `ChartRow` |
 | Visit intake | Optional answers for one appointment. The patient can keep a private draft alongside the version shared with their clinician. | `charts.intake` |
+| Follow-up plan | A clinician's structured request for one return after a consultation, with a recommended date range and eligible appointment options. | `follow_ups.source` |
+| Recall queue | Open plans needing booking help, clinical review or contact after the suggested dates. Future callbacks remain visible separately. | [Follow-ups](../decisions/0070-follow-up-recall.md) |
 | Consultation summary | Patient-facing text and optional follow-up published at completion. The revision identifies the clinician's saved draft. | `chart.summary`, `chart.followUp`, `chart.revision` |
 | Prescription request | One optional simulated review during an active visit. The assigned clinician's decision is final and issues no prescription. | `chart.prescription` |
 | Invoice | Amount owed for a completed appointment, in integer AUD cents for this lab. | `invoices.appointment_id` |

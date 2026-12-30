@@ -156,6 +156,12 @@ During a partition, linearizable operations and successful responses from every 
 - [Appointment retries](decisions/0055-request-reliability.md) support a key. Other HTTP writes require their own recovery policy. The queue token covers only waiting-room assignment. No automatic repair, stream upcasting or guaranteed message order. Queue retention is finite.
 - A patient may check in early for the exercises. The assigned doctor can then call and start a future visit. See [the arrival protocol](decisions/0003-postgresql.md#scheduled-arrivals). Past completed relationships retain profile access in this model. Review both policies before expanding the domain.
 
+## Follow-up and recall
+
+A [return plan](decisions/0070-follow-up-recall.md) can exist without a future slot. Request it inside consultation completion. The appointment transaction locks the plan when attaching, moving, cancelling or completing a linked visit. Contact outcomes use the same lock and a reviewed revision. Only the booking participant can publish a patient decline directly. Reception records a reported decision through its separate portal. The clinician owns plan changes.
+
+PostgreSQL owns overdue and callback visibility. The notification worker periodically claims open, due plans and creates deduplicated receipts against the completed visit. Routing and delivery preferences are checked before email reservation. When the worker is offline, plans stay actionable and the next scan catches up. The existing appointment signal protocol and event schema are unchanged.
+
 ## Appointment notification boundary
 
 ```mermaid

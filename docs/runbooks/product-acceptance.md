@@ -20,6 +20,17 @@ For first enrollment use a fresh identity. Local and Preview use passwords. On D
 
 Local and Preview separate [portal cookies](../decisions/0023-portal-sessions.md) on one host. Dev uses a dedicated origin for each portal. Confirm that a saved clinician bookmark on the Dev patient host redirects to the private clinician origin. The API enforces the [clinic boundary](../decisions/0002-multi-tenancy.md).
 
+## Follow-up and recall
+
+Use three sessions at one clinic and fictional details. Keep appointment bookings and plan requests distinct.
+
+1. Publish at least two future openings for the clinician. Book one as a patient, check in, call and start the visit. Save a draft with separate internal notes and patient instructions.
+2. Choose **Complete consultation**, enable **Request a follow-up** and review the dates and options. Confirm once. Check **Visit history → Follow-ups**. Verify the new plan has no reserved slot.
+3. Open **My visits** as the patient. Check that only shared instructions appear. Ask for booking help. In **Support → Today → Follow-ups**, confirm that reception sees operational details only. Log a callback or a request for clinician review.
+4. Choose **Find a time**. Review the fee, clinic, clinician and location. Verify the warning when choosing a time outside the window. Confirm once and refresh the patient view. Reschedule the appointment and then cancel it. The plan must reopen.
+5. Decline the reopened plan. Check that reminders stop and only the requesting clinician can reopen it by confirming patient agreement. Withdraw it there. Confirm an unrelated clinic cannot see the plan.
+6. Run `pnpm notifications:infra` and `pnpm test:notifications` locally for worker recovery and captured mail. Test a due plan using a custom range starting today. No production recipients or calls.
+
 ## Patient booking
 
 In care and cloud, start with **General consultation**. Check the AUD fee. Choose **Video**, **Phone** or **In person** and a location. North offers Harbour and Park. South offers River. Only compatible openings appear. A specific clinician stays selected when changing type. The history shortcut preselects the original doctor and active option. Review the latest fee and practice address. Booking a remote visit does not start a media session.

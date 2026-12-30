@@ -1,0 +1,432 @@
+/* The same controls are used in the workspace and in portalled dialogs. */
+.fu,
+.fu-card,
+.fu-board > * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.fu {
+  color: var(--color-ink);
+  font-size: 1rem;
+  line-height: 1.45;
+}
+.fu button,
+.fu select,
+.fu input,
+.fu-tabs button,
+.fu-field select {
+  cursor: pointer;
+}
+.fu button:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+.fu-tabs,
+.fu-line,
+.fu-between,
+.fu-service,
+.fu-end,
+.fu-dates,
+.fu-check,
+.fu-event,
+.fu-line label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.fu-tabs {
+  border-bottom: 1px solid var(--color-border);
+  gap: 22px;
+  margin-bottom: 24px;
+}
+.fu-tabs button {
+  padding: 10px 0 12px;
+  color: var(--color-muted);
+  font-weight: 600;
+  min-height: 46px;
+  border-bottom: 3px solid transparent;
+}
+.fu-tabs button[aria-pressed='true'] {
+  color: var(--color-primary);
+  border-color: currentColor;
+}
+.fu-feedback:empty {
+  display: none;
+}
+.fu-feedback:not(:empty) {
+  margin-block: 10px;
+}
+.fu-between,
+.fu-end {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.fu-line {
+  flex-wrap: wrap;
+}
+.fu-dates {
+  color: var(--color-primary);
+}
+.fu-dates svg,
+.fu-service svg {
+  color: var(--color-selected);
+  flex: none;
+}
+.fu-end {
+  margin-top: 22px;
+  padding: 16px 0;
+  border-top: 1px solid var(--color-border);
+}
+.fu .fu-meta,
+.fu small,
+.fu dt {
+  font-size: 0.91rem;
+  color: var(--color-muted);
+  margin: 0;
+}
+.fu small {
+  display: block;
+}
+.fu-picker,
+.fu-finish {
+  margin-top: 24px;
+}
+.fu-finish .fu-line {
+  gap: 8px;
+}
+.fu-columns,
+.fu-board {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: start;
+  gap: clamp(20px, 4vw, 54px);
+}
+.fu-columns > * {
+  min-width: 0;
+}
+.fu-summary {
+  display: grid;
+  gap: 18px;
+}
+.fu-summary .visit-text p {
+  white-space: pre-wrap;
+}
+.fu-card {
+  border: 1px solid var(--color-border);
+  border-radius: 18px;
+  padding: clamp(18px, 2.4vw, 32px);
+  background: var(--color-surface);
+  display: grid;
+  gap: 16px;
+  align-content: start;
+  grid-template-columns: minmax(0, 1fr);
+}
+.fu .fu-card p,
+.fu p.fu-meta {
+  margin: 0;
+  padding: 0;
+}
+.fu-patient {
+  grid-column: 1/-1;
+  display: grid;
+  gap: 14px;
+}
+.fu-patient .fu-card {
+  border-radius: 22px;
+  gap: 12px;
+}
+.fu-patient .fu-line button {
+  border-radius: 100px;
+}
+.fu .fu-switch {
+  width: 46px;
+  height: 27px;
+  appearance: none;
+  border-radius: 24px;
+  padding: 4px;
+  background: var(--color-muted);
+}
+.fu .fu-switch::before {
+  content: '';
+  display: block;
+  background: var(--color-surface);
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+}
+.fu .fu-switch:checked {
+  background: var(--color-primary);
+}
+.fu .fu-switch:checked::before {
+  transform: translateX(19px);
+}
+.fu-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  margin-block: 10px;
+}
+.fu-service {
+  border-block: 1px solid var(--color-border);
+  padding: 15px 0;
+  font-weight: 600;
+}
+.fu-service small {
+  font-weight: 400;
+}
+.fu-line label {
+  min-height: 44px;
+  margin-right: 12px;
+}
+.fu-line input {
+  width: 19px;
+  height: 19px;
+  accent-color: var(--color-primary);
+}
+.fu-field {
+  display: grid;
+  gap: 6px;
+  font-weight: 600;
+  min-width: 0;
+}
+.fu-field input,
+.fu-field select,
+.fu select {
+  appearance: auto;
+  border: 1px solid var(--color-control);
+  background: var(--color-surface);
+  border-radius: 10px;
+  padding: 8px 12px;
+  min-height: 44px;
+  max-width: 100%;
+  min-width: 0;
+  font-size: 1rem;
+  font-weight: 400;
+  color: var(--color-ink);
+}
+.fu-days,
+.fu-slots {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(158px, 100%), 1fr));
+  gap: 10px;
+}
+.fu-choice {
+  display: flex;
+  padding: 4px;
+  gap: 4px;
+  background: color-mix(in srgb, var(--color-border) 38%, var(--color-canvas));
+  border-radius: 13px;
+}
+.fu-choice button {
+  min-height: 44px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  border-radius: 10px;
+  flex: auto;
+  color: var(--color-muted);
+  padding: 5px;
+  font-size: 0.94rem;
+}
+.fu-choice button[aria-pressed='true'] {
+  color: var(--color-primary);
+  font-weight: 600;
+  background: var(--color-surface);
+  box-shadow: 0 1px 3px var(--color-border);
+}
+.fu-picker .fu-columns {
+  grid-template-columns: minmax(0, 1.7fr) minmax(270px, 1fr);
+}
+.fu-picker .fu-columns > div {
+  display: grid;
+  gap: 15px;
+}
+.fu-week {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  border-block: 1px solid var(--color-border);
+  padding: 8px 0;
+}
+.fu-week button {
+  min-height: 68px;
+  border-radius: 10px;
+  font-weight: 600;
+  font-size: 1.1rem;
+}
+.fu-week button:disabled {
+  text-decoration: line-through;
+}
+.fu-week button small {
+  font-weight: 400;
+  font-size: 0.8rem;
+}
+.fu-week button[aria-pressed='true'],
+.fu-week button[aria-pressed='true'] small {
+  background: var(--color-primary);
+  color: var(--color-surface);
+}
+.fu-slots button {
+  min-height: 66px;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  padding: 9px;
+  border-radius: 10px;
+}
+.fu-slots button[aria-pressed='true'] {
+  border-color: var(--color-primary);
+  background: var(--color-tint);
+  box-shadow: inset 0 0 0 1px var(--color-primary);
+}
+.fu-week button:enabled:hover,
+.fu-slots button:hover,
+.fu-row:hover {
+  box-shadow: inset 0 0 0 1px var(--color-primary);
+}
+.fu-empty {
+  padding-block: 20px;
+  line-height: 1.7;
+}
+.fu-board {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  gap: clamp(16px, 3vw, 48px);
+}
+.fu-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-bottom: 1px solid var(--color-border);
+  padding: 18px 10px;
+  text-align: left;
+}
+.fu-name {
+  flex: 1;
+}
+.fu-row[aria-pressed='true'] {
+  background: var(--color-tint);
+  border-radius: 12px;
+}
+.fu-list > .fu-between {
+  margin-bottom: 14px;
+}
+.fu-tag {
+  font-size: 0.81rem;
+  font-weight: 600;
+  border-radius: 30px;
+  background: var(--color-success-soft);
+  color: var(--color-success);
+  padding: 5px 10px;
+}
+.fu-tag[data-warn='true'] {
+  background: var(--color-tint);
+  color: var(--color-selected);
+}
+.fu-facts {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 14px 10px;
+  margin-block: 8px;
+  font-size: 0.94rem;
+}
+.fu-facts dd {
+  text-align: right;
+}
+.fu-sub {
+  border-top: 1px solid var(--color-border);
+  padding-top: 20px;
+  font-weight: 600;
+}
+.fu-event {
+  gap: 14px;
+  font-size: 0.92rem;
+  align-items: baseline;
+}
+.fu-event small {
+  flex: 0 0 34%;
+  font-variant-numeric: tabular-nums;
+}
+.fu-back {
+  display: none;
+}
+@media (max-width: 800px) {
+  .fu-board,
+  .fu-columns,
+  .fu-picker .fu-columns {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+  .fu-back {
+    display: block;
+    margin-bottom: 12px;
+  }
+  .fu-board[data-detail='true'] .fu-list,
+  .fu-board[data-detail='false'] .fu-case {
+    display: none;
+  }
+  .fu-patient {
+    margin-bottom: 24px;
+  }
+  .fu-card {
+    padding: 16px;
+    gap: 12px;
+  }
+  .fu-card .cf-heading {
+    font-size: 1.38rem;
+  }
+  .fu-board .fu-tag {
+    max-width: 39%;
+  }
+  .fu-choice button {
+    font-size: 0.85rem;
+  }
+  .fu-form {
+    gap: 9px;
+  }
+  .fu-end > .fu-meta {
+    display: none;
+  }
+  .fu-end .fu-line {
+    width: 100%;
+  }
+  .fu-end .fu-line > button {
+    flex: 1 1 auto;
+  }
+  .fu-line label {
+    margin-right: 3px;
+    gap: 6px;
+  }
+  .fu-week button small {
+    font-size: 0.73rem;
+  }
+  .fu-slots {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .fu-row {
+    gap: 5px;
+    padding-inline: 5px;
+  }
+  .fu-list select {
+    font-size: 1rem;
+    max-width: 100%;
+  }
+  .fu-switch {
+    flex-shrink: 0;
+  }
+}
+@media (max-width: 380px) {
+  .fu-choice {
+    flex-wrap: wrap;
+  }
+  .fu-facts {
+    grid-template-columns: 1fr;
+    gap: 5px;
+  }
+  .fu-facts dd {
+    text-align: left;
+    margin-bottom: 6px;
+  }
+  .fu-name small {
+    font-size: 0.78rem;
+  }
+}

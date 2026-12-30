@@ -1,3 +1,4 @@
+import type { ReturnWindow, LinkRequest } from '../follow-ups/domain';
 import type { Fact } from '@careflow/contracts';
 import type { Actor, Appointment } from './domain';
 
@@ -9,6 +10,7 @@ export type Change = Conditional &
         patientId: string;
         slotId: string;
         ticketId?: string;
+        followUp?: LinkRequest;
         optionId?: string;
         quote?: string;
       }
@@ -21,7 +23,13 @@ export type Change = Conditional &
       }
     | { kind: 'cancelled'; id: string; expectedVersion?: number; reason?: string }
     | { kind: 'started'; id: string; arrivalId?: string }
-    | { kind: 'completed'; id: string; cents: number; expectedRevision?: number }
+    | {
+        kind: 'completed';
+        id: string;
+        cents: number;
+        expectedRevision?: number;
+        plan?: ReturnWindow;
+      }
   );
 
 export abstract class Appointments {

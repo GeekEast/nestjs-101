@@ -1,3 +1,5 @@
+import { useFollowUps, FollowUpBoard } from '../portal-core/follow-ups';
+import { ClinicalActions } from './return-plan';
 import { useQuery } from '@tanstack/react-query';
 import { SessionChanged } from '../booking';
 import { Link } from 'react-router';
@@ -181,6 +183,8 @@ export function VisitHistory({ member, checking, recheck }: Access & { checking:
   const [page, setPage] = useState(0);
   const [selected, setSelected] = useState<string>();
   const patient = member.role === 'patient';
+  const plans = useFollowUps(member, checking || patient, recheck);
+  const [showPlans, toggle] = useState(false);
   const { rows, error, refetch } = useRecentVisits({ member, checking, recheck }, page);
   function changePage(next: number) {
     setSelected(undefined);
@@ -207,7 +211,22 @@ export function VisitHistory({ member, checking, recheck }: Access & { checking:
           </p>
         </>
       )}
-      {error ? (
+      {!patient && (
+        <div className="fu-tabs">
+          <button aria-pressed={!showPlans} onClick={() => toggle(false)}>
+            Visits
+          </button>
+          <button aria-pressed={showPlans} onClick={() => toggle(true)}>
+            Follow-ups ({plans.rows.filter((p) => p.state === 'open').length})
+          </button>
+        </div>
+      )}
+      {!patient && showPlans ? (
+        <FollowUpBoard
+          plans={plans}
+          actions={(plan) => <ClinicalActions plan={plan} plans={plans} />}
+        />
+      ) : error ? (
         <>
           <Alert tone="danger">We could not load your visit history.</Alert>
           <Button onClick={() => void refetch()}>Try again</Button>

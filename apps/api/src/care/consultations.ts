@@ -1,3 +1,4 @@
+import { ReturnPlan } from '../follow-ups/views';
 import { Authorization } from '../access/authorization';
 import {
   Body,
@@ -205,6 +206,24 @@ export class ConsultationsController {
     @Body() body: DocumentInput,
   ) {
     return this.commands.execute(new IssueDocument(actor, id, body));
+  }
+  @Post('complete-with-follow-up')
+  @Roles('practitioner')
+  @Needs('consult')
+  completeWithFollowUp(
+    @Current() actor: Actor,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query() query: Review,
+    @Body() plan: ReturnPlan,
+  ) {
+    return this.commands.execute(
+      new CompleteConsultation(actor, {
+        id,
+        cents: this.policy.cents,
+        expectedRevision: query.expectedRevision,
+        plan,
+      }),
+    );
   }
   @Post('complete')
   @Needs('consult')

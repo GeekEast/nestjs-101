@@ -10,7 +10,7 @@ import { offsets, type Change, type Notice } from './timing';
 import type { activities } from './activities';
 
 export const changed = defineSignal<[number]>('appointmentChanged');
-const { plan, notify, capture } = proxyActivities<ReturnType<typeof activities>>({
+const { plan, notify, capture, recalls } = proxyActivities<ReturnType<typeof activities>>({
   startToCloseTimeout: '12s',
   retry: { initialInterval: '1s', maximumInterval: '1m' },
 });
@@ -68,6 +68,22 @@ export async function appointmentNotifications(key: Omit<Change, 'version'>) {
       await emit(kind);
     }
   }
+}
+
+// The database is the durable work list. No patient details enter workflow history.
+export async function followUpRecalls(): Promise<void> {
+  // Keep a Mailpit outage from holding up new inbox reminders. The next scan
+  // reconciles pending and interrupted sends using the same tagged receipt.
+  const email = proxyActivities<Pick<ReturnType<typeof activities>, 'capture'>>({
+    startToCloseTimeout: '12s',
+    retry: { maximumAttempts: 1 },
+  });
+  for (let tick = 0; tick < 360; tick++) {
+    const pending = await recalls();
+    await Promise.allSettled(pending.map((id) => email.capture(id)));
+    await sleep('1m');
+  }
+  await continueAsNew<typeof followUpRecalls>();
 }
 
 // One shared clock drives bounded SQL claims, including sessions that predate the cutover.

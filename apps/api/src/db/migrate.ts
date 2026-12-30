@@ -47,6 +47,8 @@ async function migrate() {
       GRANT SELECT ON organizations,locations,healthcare_services,service_options TO careflow_api;
       GRANT INSERT ON notification_outbox TO careflow_api;
       GRANT SELECT, UPDATE(lease,available_at,accepted_at) ON notification_outbox TO careflow_api;
+      GRANT SELECT,INSERT,UPDATE(first_day,last_day,modes,any_doctor,state,booking,revision,help,review,callback) ON follow_ups TO careflow_api;
+      GRANT SELECT,INSERT ON follow_up_events TO careflow_api;
       GRANT SELECT,INSERT,UPDATE ON notification_preferences TO careflow_api;
       GRANT SELECT,INSERT,UPDATE(read_at,email) ON notifications TO careflow_api;
       GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO careflow_api;

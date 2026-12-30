@@ -1,3 +1,4 @@
+import { prepareRecalls, currentRecall } from './recall';
 import { randomUUID } from 'node:crypto';
 import type { DataSource, EntityManager } from 'typeorm';
 import { due, type Plan, type Change, type Notice } from './timing';
@@ -24,6 +25,9 @@ async function authoritative(tx: EntityManager, change: Change): Promise<VisitPl
 
 export function activities(db: DataSource, sink = mailpit) {
   return {
+    async recalls() {
+      return prepareRecalls(db);
+    },
     async plan(change: Change): Promise<Plan | null> {
       const row = await authoritative(db.manager, change);
       return row && { kind: row.kind, startsAt: row.startsAt, changedAt: row.changedAt };
@@ -75,20 +79,25 @@ export function activities(db: DataSource, sink = mailpit) {
           ]);
           return;
         }
-        const row = await authoritative(tx, {
-          clinic: n.clinic,
-          appointmentId: n.appointment_id,
-          version: n.version,
-        });
+        const row =
+          n.kind === 'recall'
+            ? null
+            : await authoritative(tx, {
+                clinic: n.clinic,
+                appointmentId: n.appointment_id,
+                version: n.version,
+              });
         const [pref] = await tx.query(
           'SELECT reminders,email FROM notification_preferences WHERE clinic=$1 AND patient_id=$2 FOR SHARE',
           [n.clinic, n.patient_id],
         );
         const allowed =
-          row &&
-          due(row, n.kind, Date.now()) &&
           pref?.email !== false &&
-          (n.kind === row.kind || pref?.reminders !== false);
+          (n.kind === 'recall'
+            ? pref?.reminders !== false && (await currentRecall(tx, n.appointment_id, n.clinic))
+            : row &&
+              due(row, n.kind, Date.now()) &&
+              (n.kind === row.kind || pref?.reminders !== false));
         await tx.query('UPDATE notifications SET email=$2 WHERE id=$1', [
           id,
           allowed ? 'sending' : 'skipped',

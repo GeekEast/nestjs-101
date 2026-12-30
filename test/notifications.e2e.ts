@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { runNotifications } from '@careflow/api';
-import { clinic } from './clinic';
+import { clinic, startConsultation } from './clinic';
 
 test(
   'an offline worker catches up through real Temporal, Mailpit and the patient API',
@@ -23,6 +23,22 @@ test(
       .expect(201);
     const read = async () => (await http.get('/notifications').set(p.headers).expect(200)).body;
     assert.equal((await read()).total, 0);
+    const other = await patient();
+    const { base } = await startConsultation(c, doctor, other, '2099-01-03T03:00:00Z');
+    await http
+      .post(base + '/notes')
+      .set(doctor.headers)
+      .send({ notes: 'Private', summary: 'Shared', expectedRevision: 0 })
+      .expect(201);
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Australia/Sydney' }).format(
+      new Date(),
+    );
+    await http
+      .post(base + '/complete-with-follow-up')
+      .set(doctor.headers)
+      .query({ expectedRevision: 1 })
+      .send({ from: today, to: '2099-01-03', anyDoctor: false, modes: ['video'] })
+      .expect(201);
     const stop = new AbortController();
     const worker = runNotifications(db, stop.signal, 'test-' + randomUUID());
     c.cleanups.push(async () => {
@@ -31,7 +47,12 @@ test(
     });
     async function expectDelivery(kind: string) {
       for (let i = 0; i < 100; i++) {
-        const latest = (await read()).items[0];
+        const latest =
+          kind === 'recall'
+            ? (
+                await http.get('/notifications/inbox').set(other.headers).expect(200)
+              ).body.items.find((item: { kind: string }) => item.kind === 'recall')
+            : (await read()).items[0];
         if (latest?.kind === kind && latest.email === 'captured') {
           const response = await fetch(
             'http://127.0.0.1:8025/api/v1/search?query=tag%3Acf-' + latest.id,
@@ -45,6 +66,7 @@ test(
       assert.fail('missing captured ' + kind);
     }
     await expectDelivery('booked');
+    await expectDelivery('recall');
     await http
       .post('/appointments/' + id + '/reschedule')
       .set(p.headers)

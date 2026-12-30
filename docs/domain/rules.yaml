@@ -236,6 +236,14 @@ IAM-019:
   rule: Only a current clinic manager can change another eligible staff membership. Changes revoke its sessions and stale tokens without changing another clinic.
   source: apps/api/src/support/staff.ts
   anchor: "member.id === actor.id || member.protected"
+FUP-001:
+  rule: A return visit must link to the reviewed open plan, service, allowed clinician, mode, patient and clinic in the same transaction. Moves retain the link and cancellations reopen it.
+  source: apps/api/src/follow-ups/store.ts
+  anchor: "p.revision !== link.revision || p.state !== 'open'"
+FUP-002:
+  rule: Only an open plan can prompt booking. A decline or withdrawal closes recall and blocks any unreserved email. Reminders respect the current patient preferences.
+  source: apps/api/src/notifications/recall.ts
+  anchor: "f.state='open' AND f.first_day"
 IAM-020:
   rule: An invitation grants no access. Only a trusted operator can bind and activate it for a verified identity and the original clinic and role.
   source: apps/api/src/db/staff-access.ts
