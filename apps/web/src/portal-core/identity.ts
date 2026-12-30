@@ -17,9 +17,18 @@ export function clinicFromUrl(): Clinic {
 
 export function clinicPath(clinic: Clinic) {
   const views = {
-    patient: ['waiting', 'history', 'book', 'visits', 'billing', 'health', 'notifications'],
-    clinician: ['waiting', 'history', 'templates'],
-    support: ['today', 'schedule', 'patients', 'billing', 'activity'],
+    patient: [
+      'waiting',
+      'history',
+      'book',
+      'visits',
+      'billing',
+      'health',
+      'notifications',
+      'inbox',
+    ],
+    clinician: ['waiting', 'history', 'templates', 'inbox'],
+    support: ['today', 'schedule', 'patients', 'billing', 'activity', 'inbox', 'practice'],
   };
   const query = new URLSearchParams({ clinic });
   const source = new URLSearchParams(location.search);

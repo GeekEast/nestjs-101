@@ -76,3 +76,4 @@ Keep accepted history. Record a replacement in a new [decision](template.md) and
 | 0068 | [Manage staff access one clinic at a time](0068-clinic-staff-access.md) | Accepted |
 | 0069 | [Verify clinic manager access with a separate Dev identity](0069-dev-manager-tests.md) | Accepted |
 | 0070 | [Keep return plans distinct from booked visits](0070-follow-up-recall.md) | Accepted |
+| 0071 | [Keep post-visit work in its source clinic](0071-continuity.md) | Accepted |

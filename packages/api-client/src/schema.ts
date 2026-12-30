@@ -560,6 +560,38 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/continuity': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['ContinuityController_board'];
+    put?: never;
+    post: operations['ContinuityController_create'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/continuity/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['ContinuityController_entries'];
+    put?: never;
+    post: operations['ContinuityController_change'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/follow-ups': {
     parameters: {
       query?: never;
@@ -1120,6 +1152,38 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/support/continuity': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['ReceptionController_board'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/support/continuity/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['ReceptionController_entries'];
+    put?: never;
+    post: operations['ReceptionController_change'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/support/day': {
     parameters: {
       query?: never;
@@ -1306,6 +1370,54 @@ export interface paths {
     get?: never;
     put?: never;
     post: operations['SupportController_patients'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/support/practice': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['PracticeController_practice'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/support/practice/refund/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['PracticeController_refund'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/support/practice/service': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['PracticeController_edit'];
     delete?: never;
     options?: never;
     head?: never;
@@ -1531,9 +1643,58 @@ export interface components {
       /** Format: uuid */
       slotId: string;
     };
+    CareBoard: {
+      items: components['schemas']['CareItem'][];
+      medicines: components['schemas']['Medicine'][];
+      staff: components['schemas']['Choice'][];
+      visits: components['schemas']['Choice'][];
+    };
     CareCatalogue: {
       organization: components['schemas']['Organization'];
       services: components['schemas']['HealthcareService'][];
+    };
+    CareChange: {
+      /** @enum {string} */
+      action:
+        | 'reply'
+        | 'resolve'
+        | 'reopen'
+        | 'complete'
+        | 'review'
+        | 'result'
+        | 'sent'
+        | 'response'
+        | 'approve'
+        | 'decline'
+        | 'cancel'
+        | 'assign'
+        | 'read';
+      /** Format: uuid */
+      assigned?: string;
+      body?: string;
+      revision: number;
+    };
+    CareItem: {
+      assigned?: string | null;
+      doctor: string;
+      due?: string | null;
+      id: string;
+      /** @enum {string} */
+      kind:
+        | 'message'
+        | 'reception'
+        | 'task'
+        | 'document'
+        | 'investigation'
+        | 'referral'
+        | 'renewal';
+      patient: string;
+      revision: number;
+      state: string;
+      title: string;
+      unread: boolean;
+      updated: string;
+      visit: string;
     };
     CareLocation: {
       address: string;
@@ -1564,6 +1725,10 @@ export interface components {
       /** @enum {string} */
       status: 'open' | 'paid' | 'expired';
       url?: string;
+    };
+    Choice: {
+      id: string;
+      name: string;
     };
     ConsentChoice: {
       /** @enum {string} */
@@ -1722,6 +1887,13 @@ export interface components {
       /** @enum {string} */
       verification: 'reported' | 'provisional' | 'confirmed' | 'refuted';
     };
+    Entry: {
+      action: string;
+      at: string;
+      author: string;
+      body: string;
+      revision: number;
+    };
     EventView: {
       /** Format: uuid */
       appointmentId: string;
@@ -1744,6 +1916,14 @@ export interface components {
       startsAt: string;
       terms?: components['schemas']['TermsView'];
       version: number;
+    };
+    FinancialReview: {
+      cents: number;
+      date: string;
+      patient: string;
+      reason: string;
+      state: string;
+      visit: string;
     };
     FollowUpBooking: {
       acceptOutside: boolean;
@@ -1889,9 +2069,50 @@ export interface components {
       /** @enum {string} */
       role: 'patient' | 'practitioner' | 'receptionist' | 'admin';
     };
+    Medicine: {
+      detail: string;
+      id: string;
+      name: string;
+      revision: number;
+      status: string;
+    };
+    MonthlyReport: {
+      attended: number;
+      booked: number;
+      cancelled: number;
+      collected: number;
+      month: string;
+      outstanding: number;
+      refunded: number;
+      slots: number;
+    };
     MoveInput: {
       /** Format: uuid */
       slotId: string;
+    };
+    NewItem: {
+      /** Format: uuid */
+      assigned?: string;
+      body: string;
+      /** Format: date */
+      due?: string;
+      /** Format: uuid */
+      id: string;
+      /** @enum {string} */
+      kind:
+        | 'message'
+        | 'reception'
+        | 'task'
+        | 'document'
+        | 'investigation'
+        | 'referral'
+        | 'renewal';
+      /** Format: uuid */
+      medicine?: string;
+      medicineRevision?: number;
+      title: string;
+      /** Format: uuid */
+      visit: string;
     };
     NoteDraft: {
       content?: string;
@@ -2009,6 +2230,11 @@ export interface components {
       revision: number;
       title: string;
     };
+    PracticeBoard: {
+      report: components['schemas']['MonthlyReport'];
+      reviews: components['schemas']['FinancialReview'][];
+      services: components['schemas']['ServiceEdit'][];
+    };
     PracticeView: {
       /** Format: date-time */
       lastVisit: string | null;
@@ -2094,6 +2320,9 @@ export interface components {
       shared: components['schemas']['SharedRecordItem'][];
       sharing?: boolean;
       sharingRevision?: number;
+    };
+    RefundInput: {
+      retry: boolean;
     };
     RegisteredPatient: {
       /** @enum {string} */
@@ -2231,6 +2460,12 @@ export interface components {
       /** Format: date-time */
       startsAt: string;
       terms?: components['schemas']['TermsView'];
+    };
+    ServiceEdit: {
+      cents: number;
+      id: string;
+      name: string;
+      revision: number;
     };
     SessionView: {
       /** @enum {string} */
@@ -3616,6 +3851,110 @@ export interface operations {
       default: components['responses']['Problem'];
     };
   };
+  ContinuityController_board: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
+        'x-careflow-portal'?: 'patient' | 'clinician' | 'support';
+        'x-clinic'?: 'north' | 'south';
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CareBoard'];
+        };
+      };
+      default: components['responses']['Problem'];
+    };
+  };
+  ContinuityController_create: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
+        'x-careflow-portal'?: 'patient' | 'clinician' | 'support';
+        'x-clinic'?: 'north' | 'south';
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['NewItem'];
+      };
+    };
+    responses: {
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      default: components['responses']['Problem'];
+    };
+  };
+  ContinuityController_entries: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
+        'x-careflow-portal'?: 'patient' | 'clinician' | 'support';
+        'x-clinic'?: 'north' | 'south';
+      };
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Entry'][];
+        };
+      };
+      default: components['responses']['Problem'];
+    };
+  };
+  ContinuityController_change: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
+        'x-careflow-portal'?: 'patient' | 'clinician' | 'support';
+        'x-clinic'?: 'north' | 'south';
+      };
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CareChange'];
+      };
+    };
+    responses: {
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      default: components['responses']['Problem'];
+    };
+  };
   FollowUpController_list: {
     parameters: {
       query?: never;
@@ -4678,6 +5017,84 @@ export interface operations {
       default: components['responses']['Problem'];
     };
   };
+  ReceptionController_board: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Support session only. */
+        'x-careflow-portal': 'support';
+        'x-clinic'?: 'north' | 'south';
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CareBoard'];
+        };
+      };
+      default: components['responses']['Problem'];
+    };
+  };
+  ReceptionController_entries: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Support session only. */
+        'x-careflow-portal': 'support';
+        'x-clinic'?: 'north' | 'south';
+      };
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Entry'][];
+        };
+      };
+      default: components['responses']['Problem'];
+    };
+  };
+  ReceptionController_change: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Support session only. */
+        'x-careflow-portal': 'support';
+        'x-clinic'?: 'north' | 'south';
+      };
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CareChange'];
+      };
+    };
+    responses: {
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      default: components['responses']['Problem'];
+    };
+  };
   SupportController_day: {
     parameters: {
       query: {
@@ -4991,6 +5408,86 @@ export interface operations {
         content: {
           'application/json': components['schemas']['DeskMember'][];
         };
+      };
+      default: components['responses']['Problem'];
+    };
+  };
+  PracticeController_practice: {
+    parameters: {
+      query?: {
+        month?: string;
+      };
+      header: {
+        /** @description Support session only. */
+        'x-careflow-portal': 'support';
+        'x-clinic'?: 'north' | 'south';
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PracticeBoard'];
+        };
+      };
+      default: components['responses']['Problem'];
+    };
+  };
+  PracticeController_refund: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Support session only. */
+        'x-careflow-portal': 'support';
+        'x-clinic'?: 'north' | 'south';
+      };
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['RefundInput'];
+      };
+    };
+    responses: {
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      default: components['responses']['Problem'];
+    };
+  };
+  PracticeController_edit: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Support session only. */
+        'x-careflow-portal': 'support';
+        'x-clinic'?: 'north' | 'south';
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ServiceEdit'];
+      };
+    };
+    responses: {
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
       default: components['responses']['Problem'];
     };

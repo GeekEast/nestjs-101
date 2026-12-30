@@ -4,6 +4,8 @@ Status · Accepted
 
 [PR #191](https://github.com/GeekEast/nestjs-101/pull/191) implemented the Support portal. The [role and transaction tests](../../test/cloud.test.ts) cover the permission boundary.
 
+[ADR 0071](0071-continuity.md) adds a manager-only Stripe Sandbox review path and a separate reception inbox.
+
 ## Context
 
 Reception staff field requests while clinicians are consulting. They need the current schedule, attendance, message delivery and billing status. Using a clinician account would disclose charts and misattribute decisions.

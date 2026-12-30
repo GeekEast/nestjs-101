@@ -1,3 +1,4 @@
+import type { Order, RefundResult } from '../continuity/refunds';
 import { CommandBus, CommandHandler, ICommandHandler } from '@nestjs/cqrs';
 import {
   BadRequestException,
@@ -82,6 +83,59 @@ export class SandboxGateway {
       // An uncertain response must never trigger a fallback charge.
       throw new ServiceUnavailableException('Could not confirm Stripe Checkout');
     }
+  }
+
+  async refund(order: Order): Promise<RefundResult> {
+    const client = this.client;
+    if (!client || !this.polling || !order.session.startsWith('cs_test_'))
+      throw new BadRequestException();
+    const session = await client.checkout.sessions.retrieve(order.session);
+    if (
+      session.livemode !== false ||
+      session.status !== 'complete' ||
+      session.id !== order.session ||
+      session.client_reference_id !== order.attempt ||
+      session.payment_status !== 'paid' ||
+      session.payment_intent !== order.payment ||
+      session.amount_total !== order.cents ||
+      session.currency !== 'aud'
+    )
+      throw new BadRequestException();
+    // Reconcile an ambiguous response first. Never issue a second create after the retry window.
+    let refund: Stripe.Refund | undefined = order.provider
+      ? await client.refunds.retrieve(order.provider)
+      : undefined;
+    if (!refund) {
+      const { data } = await client.refunds.list({ payment_intent: order.payment, limit: 1 });
+      if (data.length) refund = data[0];
+      else if (order.recent)
+        refund = await client.refunds.create(
+          {
+            payment_intent: order.payment,
+            amount: order.cents,
+            metadata: { request: order.request },
+          },
+          { idempotencyKey: order.request },
+        );
+    }
+    if (
+      !refund ||
+      (order.provider !== null && refund.id !== order.provider) ||
+      refund.payment_intent !== order.payment ||
+      refund.currency !== 'aud' ||
+      refund.amount !== order.cents ||
+      refund.metadata?.request !== order.request
+    )
+      throw new BadRequestException();
+    return {
+      id: refund.id,
+      state:
+        refund.status === 'succeeded'
+          ? 'succeeded'
+          : refund.status === 'pending'
+            ? 'pending'
+            : 'exception',
+    };
   }
 
   event(body: Buffer | undefined, signature: string | undefined) {
@@ -272,7 +326,10 @@ export class CheckoutService implements OnApplicationBootstrap, OnModuleDestroy 
         !payment.startsWith('pi_')
       )
         throw new BadRequestException();
-      if (row.status === 'paid' && row.stripe_payment === payment)
+      if (
+        (row.status === 'paid' || row.status === 'refunded') &&
+        row.stripe_payment === payment
+      )
         return { status: 'paid' as const };
       if (row.status !== 'pending') throw new RuleViolation('transition');
       await tx.query(

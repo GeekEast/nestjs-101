@@ -39,20 +39,20 @@ CareFlow is an online-first clinic with video and in-person consultations. A pat
 
 ## P1 · Continuity of care
 
-P1-01 is in private acceptance. Later candidates have no committed delivery dates.
+[Continuity and practice](../decisions/0071-continuity.md) use synthetic records only. Track [acceptance](../runbooks/product-acceptance.md#continuity-and-practice) by environment on each PR.
 
 | ID | Capability | Status | Proposed outcome |
 |---|---|---|---|
-| P1-01 | Follow-up and recall | In progress | [Request a return](../decisions/0070-follow-up-recall.md), book or decline, handle callbacks and reopen cancelled returns. [Three-portal acceptance](../runbooks/product-acceptance.md#follow-up-and-recall). |
-| P1-02 | Secure messaging | Proposed | Let patients and their care team exchange messages after a visit. |
-| P1-03 | Clinical tasks and inbox | Proposed | Assign work, track due dates and follow up on unresolved tasks. |
-| P1-04 | Documents | Proposed | Share patient uploads and reports with authorised clinicians. |
-| P1-05 | Investigations | Proposed | Track test requests, returned results and clinician review. |
-| P1-06 | Referrals | Proposed | Prepare referrals and track replies from other providers. |
-| P1-07 | Medication management | Proposed | Review long-term medicines and renewal requests across visits. |
-| P1-08 | Practice management | Proposed | Manage staff, services and pricing within a clinic. |
-| P1-09 | Financial operations | Proposed | Manage provider refunds, reconciliation and exceptions. |
-| P1-10 | Operational analytics | Proposed | See attendance, capacity use and revenue by clinic. |
+| P1-01 | Follow-up and recall | Implemented | [#257](https://github.com/GeekEast/nestjs-101/pull/257) [Request a return](../decisions/0070-follow-up-recall.md), book or decline, handle callbacks and reopen cancelled returns. [Three-portal acceptance](../runbooks/product-acceptance.md#follow-up-and-recall). |
+| P1-02 | Secure messaging | Implemented | Separate clinical and reception threads with read receipts, replies and reopening. [#262](https://github.com/GeekEast/nestjs-101/pull/262) |
+| P1-03 | Clinical tasks and inbox | Implemented | Assign dated tasks, track overdue work and record completion. [#262](https://github.com/GeekEast/nestjs-101/pull/262) |
+| P1-04 | Documents | Implemented | Exchange and review UTF-8 plain-text reports up to 16 KB. [#262](https://github.com/GeekEast/nestjs-101/pull/262) |
+| P1-05 | Investigations | Implemented | Record test requests and results. Release results after review. [#262](https://github.com/GeekEast/nestjs-101/pull/262) |
+| P1-06 | Referrals | Implemented | Draft referrals, record simulated handovers and release reviewed replies. [#262](https://github.com/GeekEast/nestjs-101/pull/262) |
+| P1-07 | Medication management | Implemented | Request and review renewals against confirmed active medicines. No prescriptions issued. [#262](https://github.com/GeekEast/nestjs-101/pull/262) |
+| P1-08 | Practice management | Implemented | Manage team access, service names and future AUD fees as clinic manager. [#262](https://github.com/GeekEast/nestjs-101/pull/262) |
+| P1-09 | Financial operations | Implemented | Reserve full test refunds and reconcile provider outcomes. Restricted keys may leave exceptions. [#262](https://github.com/GeekEast/nestjs-101/pull/262) |
+| P1-10 | Operational analytics | Implemented | View Sydney visit-month capacity, attendance and net collected fees by clinic. [#262](https://github.com/GeekEast/nestjs-101/pull/262) |
 
 ## Maintenance
 

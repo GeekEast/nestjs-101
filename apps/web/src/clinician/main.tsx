@@ -1,6 +1,7 @@
 import '../style.css';
 import { CalendarDays, UsersRound, History, NotebookText } from 'lucide-react';
 import { WorkspaceHeader, WorkspaceLink } from '../workspace-header';
+import { Inbox } from '../portal-core/inbox';
 import { Templates } from './templates';
 import { ClinicianSchedule } from './schedule';
 import { WaitingRoom } from '../room/room';
@@ -22,13 +23,15 @@ function Clinician({
   signOut,
 }: WorkspaceProps) {
   const Page =
-    view === 'waiting'
-      ? WaitingRoom
-      : view === 'history'
-        ? VisitHistory
-        : view === 'templates'
-          ? Templates
-          : undefined;
+    view === 'inbox'
+      ? Inbox
+      : view === 'waiting'
+        ? WaitingRoom
+        : view === 'history'
+          ? VisitHistory
+          : view === 'templates'
+            ? Templates
+            : undefined;
   const root = '/clinician?clinic=' + practitioner.clinic;
   return (
     <div className={Page ? 'portal workspace' : 'portal workspace staff'}>

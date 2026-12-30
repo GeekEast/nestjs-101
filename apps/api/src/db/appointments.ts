@@ -130,6 +130,11 @@ export class SqlAppointments implements Appointments {
             change.kind === 'booked' ? change.optionId : previous?.terms?.optionId;
           if (optionId) {
             if (!slot.optionIds.includes(optionId)) throw new RuleViolation('transition');
+            // Keep a concurrent manager edit on one side of quote validation and commit.
+            await tx.query(
+              'SELECT id FROM healthcare_services WHERE clinic=$1 ORDER BY id FOR SHARE',
+              [clinic],
+            );
             const { services } = await readCatalogue(tx, clinic);
             const service = services.find((s) => s.options.some((o) => o.id === optionId));
             const option = service?.options.find((o) => o.id === optionId);
