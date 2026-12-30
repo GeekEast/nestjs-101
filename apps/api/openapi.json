@@ -2422,6 +2422,79 @@
         ]
       }
     },
+    "/appointments/{id}/complete-with-follow-up": {
+      "post": {
+        "operationId": "ConsultationsController_completeWithFollowUp",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "expectedRevision",
+            "required": false,
+            "in": "query",
+            "description": "Required after the first versioned save.",
+            "schema": {
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-clinic",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "north",
+                "south"
+              ],
+              "default": "north"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-careflow-portal",
+            "required": false,
+            "description": "Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "patient",
+                "clinician",
+                "support"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReturnPlan"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "tags": [
+          "Consultations · synthetic only"
+        ]
+      }
+    },
     "/appointments/{id}/complete": {
       "post": {
         "operationId": "ConsultationsController_complete",
@@ -4384,6 +4457,80 @@
         ]
       }
     },
+    "/notifications/inbox": {
+      "get": {
+        "operationId": "NotificationController_inbox",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "integer"
+            }
+          },
+          {
+            "name": "offset",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 0,
+              "maximum": 10000,
+              "default": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-clinic",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "north",
+                "south"
+              ],
+              "default": "north"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-careflow-portal",
+            "required": false,
+            "description": "Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "patient",
+                "clinician",
+                "support"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PatientInbox"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "tags": [
+          "Notifications"
+        ]
+      }
+    },
     "/notifications/preferences": {
       "put": {
         "operationId": "NotificationController_save",
@@ -5516,6 +5663,540 @@
             }
           }
         ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "supportCookie": []
+          }
+        ],
+        "tags": [
+          "Support"
+        ]
+      }
+    },
+    "/follow-ups": {
+      "get": {
+        "operationId": "FollowUpController_list",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-clinic",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "north",
+                "south"
+              ],
+              "default": "north"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-careflow-portal",
+            "required": false,
+            "description": "Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "patient",
+                "clinician",
+                "support"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FollowUpView"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "tags": [
+          "Follow-ups"
+        ]
+      }
+    },
+    "/follow-ups/{id}/times": {
+      "get": {
+        "operationId": "FollowUpController_times",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-clinic",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "north",
+                "south"
+              ],
+              "default": "north"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-careflow-portal",
+            "required": false,
+            "description": "Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "patient",
+                "clinician",
+                "support"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FollowUpOpening"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "tags": [
+          "Follow-ups"
+        ]
+      }
+    },
+    "/follow-ups/{id}": {
+      "post": {
+        "operationId": "FollowUpController_change",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-clinic",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "north",
+                "south"
+              ],
+              "default": "north"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-careflow-portal",
+            "required": false,
+            "description": "Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "patient",
+                "clinician",
+                "support"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FollowUpChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "tags": [
+          "Follow-ups"
+        ]
+      }
+    },
+    "/follow-ups/{id}/book": {
+      "post": {
+        "operationId": "FollowUpController_book",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "idempotency-key",
+            "required": false,
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-clinic",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "north",
+                "south"
+              ],
+              "default": "north"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-careflow-portal",
+            "required": false,
+            "description": "Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "patient",
+                "clinician",
+                "support"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FollowUpBooking"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "tags": [
+          "Follow-ups"
+        ]
+      }
+    },
+    "/support/follow-ups": {
+      "get": {
+        "operationId": "RecallController_list",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-clinic",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "north",
+                "south"
+              ],
+              "default": "north"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-careflow-portal",
+            "required": true,
+            "description": "Support session only.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "support"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FollowUpView"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "supportCookie": []
+          }
+        ],
+        "tags": [
+          "Support"
+        ]
+      }
+    },
+    "/support/follow-ups/{id}/times": {
+      "get": {
+        "operationId": "RecallController_times",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-clinic",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "north",
+                "south"
+              ],
+              "default": "north"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-careflow-portal",
+            "required": true,
+            "description": "Support session only.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "support"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FollowUpOpening"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "supportCookie": []
+          }
+        ],
+        "tags": [
+          "Support"
+        ]
+      }
+    },
+    "/support/follow-ups/{id}": {
+      "post": {
+        "operationId": "RecallController_change",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-clinic",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "north",
+                "south"
+              ],
+              "default": "north"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-careflow-portal",
+            "required": true,
+            "description": "Support session only.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "support"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FollowUpChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "supportCookie": []
+          }
+        ],
+        "tags": [
+          "Support"
+        ]
+      }
+    },
+    "/support/follow-ups/{id}/book": {
+      "post": {
+        "operationId": "RecallController_book",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "idempotency-key",
+            "required": false,
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-clinic",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "north",
+                "south"
+              ],
+              "default": "north"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-careflow-portal",
+            "required": true,
+            "description": "Support session only.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "support"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FollowUpBooking"
+              }
+            }
+          }
+        },
         "responses": {
           "204": {
             "description": ""
@@ -6990,6 +7671,38 @@
           "type"
         ]
       },
+      "ReturnPlan": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date"
+          },
+          "to": {
+            "type": "string",
+            "format": "date"
+          },
+          "anyDoctor": {
+            "type": "boolean"
+          },
+          "modes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "video",
+                "in_person"
+              ]
+            }
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "anyDoctor",
+          "modes"
+        ]
+      },
       "PatientInvoice": {
         "type": "object",
         "properties": {
@@ -7979,6 +8692,82 @@
           "preferences"
         ]
       },
+      "InboxItem": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "read": {
+            "type": "boolean"
+          },
+          "email": {
+            "type": "string",
+            "enum": [
+              "off",
+              "pending",
+              "sending",
+              "captured",
+              "uncertain",
+              "skipped"
+            ]
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "booked",
+              "rescheduled",
+              "cancelled",
+              "day",
+              "soon",
+              "recall"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "startsAt",
+          "createdAt",
+          "read",
+          "email",
+          "kind"
+        ]
+      },
+      "PatientInbox": {
+        "type": "object",
+        "properties": {
+          "unread": {
+            "type": "integer"
+          },
+          "total": {
+            "type": "integer"
+          },
+          "preferences": {
+            "$ref": "#/components/schemas/NotificationPreferences"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InboxItem"
+            }
+          }
+        },
+        "required": [
+          "unread",
+          "total",
+          "preferences",
+          "items"
+        ]
+      },
       "StaffMember": {
         "type": "object",
         "properties": {
@@ -8215,6 +9004,14 @@
       "DeskVisit": {
         "type": "object",
         "properties": {
+          "followFrom": {
+            "type": "string",
+            "nullable": true
+          },
+          "followTo": {
+            "type": "string",
+            "nullable": true
+          },
           "id": {
             "type": "string"
           },
@@ -8507,6 +9304,258 @@
         },
         "required": [
           "reason"
+        ]
+      },
+      "FollowUpEvent": {
+        "type": "object",
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "callback": {
+            "type": "string"
+          },
+          "outside": {
+            "type": "boolean"
+          },
+          "byReception": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "at",
+          "action",
+          "outside",
+          "byReception"
+        ]
+      },
+      "FollowUpView": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date"
+          },
+          "to": {
+            "type": "string",
+            "format": "date"
+          },
+          "anyDoctor": {
+            "type": "boolean"
+          },
+          "modes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "video",
+                "in_person"
+              ]
+            }
+          },
+          "source": {
+            "type": "string"
+          },
+          "service": {
+            "type": "string"
+          },
+          "patientId": {
+            "type": "string"
+          },
+          "patient": {
+            "type": "string"
+          },
+          "doctorId": {
+            "type": "string"
+          },
+          "doctor": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "number"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "open",
+              "booked",
+              "completed",
+              "declined",
+              "withdrawn"
+            ]
+          },
+          "help": {
+            "type": "boolean"
+          },
+          "review": {
+            "type": "boolean"
+          },
+          "callback": {
+            "type": "string"
+          },
+          "booking": {
+            "type": "string"
+          },
+          "startsAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "bookedWith": {
+            "type": "string"
+          },
+          "instructions": {
+            "type": "string"
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FollowUpEvent"
+            }
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "anyDoctor",
+          "modes",
+          "source",
+          "service",
+          "patientId",
+          "patient",
+          "doctorId",
+          "doctor",
+          "revision",
+          "state",
+          "help",
+          "review",
+          "events"
+        ]
+      },
+      "FollowUpOpening": {
+        "type": "object",
+        "properties": {
+          "slotId": {
+            "type": "string"
+          },
+          "doctorId": {
+            "type": "string"
+          },
+          "doctor": {
+            "type": "string"
+          },
+          "startsAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "optionId": {
+            "type": "string"
+          },
+          "quote": {
+            "type": "string"
+          },
+          "cents": {
+            "type": "number"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "video",
+              "in_person"
+            ]
+          },
+          "location": {
+            "type": "string"
+          },
+          "address": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "slotId",
+          "doctorId",
+          "doctor",
+          "startsAt",
+          "optionId",
+          "quote",
+          "cents",
+          "mode"
+        ]
+      },
+      "FollowUpChange": {
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": "integer"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "edit",
+              "withdraw",
+              "reopen",
+              "help",
+              "decline",
+              "callback",
+              "unreachable",
+              "review"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "elsewhere",
+              "unneeded"
+            ]
+          },
+          "callback": {
+            "type": "string",
+            "format": "date"
+          },
+          "plan": {
+            "$ref": "#/components/schemas/ReturnPlan"
+          }
+        },
+        "required": [
+          "revision",
+          "action"
+        ]
+      },
+      "FollowUpBooking": {
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": "integer"
+          },
+          "patientId": {
+            "type": "string"
+          },
+          "slotId": {
+            "type": "string"
+          },
+          "optionId": {
+            "type": "string"
+          },
+          "quote": {
+            "type": "string"
+          },
+          "acceptOutside": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "revision",
+          "patientId",
+          "slotId",
+          "optionId",
+          "quote",
+          "acceptOutside"
         ]
       },
       "RecordChange": {

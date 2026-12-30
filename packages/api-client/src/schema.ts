@@ -112,6 +112,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/appointments/{id}/complete-with-follow-up': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['ConsultationsController_completeWithFollowUp'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/appointments/{id}/documents': {
     parameters: {
       query?: never;
@@ -544,6 +560,70 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/follow-ups': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['FollowUpController_list'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/follow-ups/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['FollowUpController_change'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/follow-ups/{id}/book': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['FollowUpController_book'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/follow-ups/{id}/times': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['FollowUpController_times'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/invoices': {
     parameters: {
       query?: never;
@@ -880,6 +960,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/notifications/inbox': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['NotificationController_inbox'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/notifications/preferences': {
     parameters: {
       query?: never;
@@ -1032,6 +1128,70 @@ export interface paths {
       cookie?: never;
     };
     get: operations['SupportController_day'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/support/follow-ups': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['RecallController_list'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/support/follow-ups/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['RecallController_change'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/support/follow-ups/{id}/book': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['RecallController_book'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/support/follow-ups/{id}/times': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['RecallController_times'];
     put?: never;
     post?: never;
     delete?: never;
@@ -1502,6 +1662,8 @@ export interface components {
       arrived: boolean;
       called: boolean;
       doctor: components['schemas']['DeskMember'];
+      followFrom?: string | null;
+      followTo?: string | null;
       id: string;
       invoice?: components['schemas']['DeskInvoice'] | null;
       messages: components['schemas']['DeskMessage'][];
@@ -1583,6 +1745,81 @@ export interface components {
       terms?: components['schemas']['TermsView'];
       version: number;
     };
+    FollowUpBooking: {
+      acceptOutside: boolean;
+      optionId: string;
+      patientId: string;
+      quote: string;
+      revision: number;
+      slotId: string;
+    };
+    FollowUpChange: {
+      /** @enum {string} */
+      action:
+        | 'edit'
+        | 'withdraw'
+        | 'reopen'
+        | 'help'
+        | 'decline'
+        | 'callback'
+        | 'unreachable'
+        | 'review';
+      /** Format: date */
+      callback?: string;
+      plan?: components['schemas']['ReturnPlan'];
+      /** @enum {string} */
+      reason?: 'elsewhere' | 'unneeded';
+      revision: number;
+    };
+    FollowUpEvent: {
+      action: string;
+      /** Format: date-time */
+      at: string;
+      byReception: boolean;
+      callback?: string;
+      outside: boolean;
+      reason?: string;
+    };
+    FollowUpOpening: {
+      address?: string;
+      cents: number;
+      doctor: string;
+      doctorId: string;
+      location?: string;
+      /** @enum {string} */
+      mode: 'video' | 'in_person';
+      optionId: string;
+      quote: string;
+      slotId: string;
+      /** Format: date-time */
+      startsAt: string;
+    };
+    FollowUpView: {
+      anyDoctor: boolean;
+      bookedWith?: string;
+      booking?: string;
+      callback?: string;
+      doctor: string;
+      doctorId: string;
+      events: components['schemas']['FollowUpEvent'][];
+      /** Format: date */
+      from: string;
+      help: boolean;
+      instructions?: string;
+      modes: ('video' | 'in_person')[];
+      patient: string;
+      patientId: string;
+      review: boolean;
+      revision: number;
+      service: string;
+      source: string;
+      /** Format: date-time */
+      startsAt?: string;
+      /** @enum {string} */
+      state: 'open' | 'booked' | 'completed' | 'declined' | 'withdrawn';
+      /** Format: date */
+      to: string;
+    };
     HealthcareService: {
       /** @enum {integer} */
       durationMinutes: 30;
@@ -1597,6 +1834,19 @@ export interface components {
     HistoryView: {
       events: components['schemas']['EventView'][];
       state: components['schemas']['AppointmentView'];
+    };
+    InboxItem: {
+      /** Format: date-time */
+      createdAt: string;
+      /** @enum {string} */
+      email: 'off' | 'pending' | 'sending' | 'captured' | 'uncertain' | 'skipped';
+      /** Format: uuid */
+      id: string;
+      /** @enum {string} */
+      kind: 'booked' | 'rescheduled' | 'cancelled' | 'day' | 'soon' | 'recall';
+      read: boolean;
+      /** Format: date-time */
+      startsAt: string;
     };
     InPersonOption: {
       /** Format: uuid */
@@ -1676,6 +1926,12 @@ export interface components {
     OtherClinic: {
       /** @enum {string} */
       clinic: 'north' | 'south';
+    };
+    PatientInbox: {
+      items: components['schemas']['InboxItem'][];
+      preferences: components['schemas']['NotificationPreferences'];
+      total: number;
+      unread: number;
     };
     PatientInput: {
       allergies?: Record<string, never>;
@@ -1870,6 +2126,14 @@ export interface components {
       expectedVersion?: number;
       /** Format: uuid */
       slotId: string;
+    };
+    ReturnPlan: {
+      anyDoctor: boolean;
+      /** Format: date */
+      from: string;
+      modes: ('video' | 'in_person')[];
+      /** Format: date */
+      to: string;
     };
     RoomEntry: {
       /** Format: uuid */
@@ -2395,6 +2659,37 @@ export interface operations {
       cookie?: never;
     };
     requestBody?: never;
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      default: components['responses']['Problem'];
+    };
+  };
+  ConsultationsController_completeWithFollowUp: {
+    parameters: {
+      query?: {
+        /** @description Required after the first versioned save. */
+        expectedRevision?: number;
+      };
+      header?: {
+        /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
+        'x-careflow-portal'?: 'patient' | 'clinician' | 'support';
+        'x-clinic'?: 'north' | 'south';
+      };
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ReturnPlan'];
+      };
+    };
     responses: {
       201: {
         headers: {
@@ -3321,6 +3616,115 @@ export interface operations {
       default: components['responses']['Problem'];
     };
   };
+  FollowUpController_list: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
+        'x-careflow-portal'?: 'patient' | 'clinician' | 'support';
+        'x-clinic'?: 'north' | 'south';
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['FollowUpView'][];
+        };
+      };
+      default: components['responses']['Problem'];
+    };
+  };
+  FollowUpController_change: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
+        'x-careflow-portal'?: 'patient' | 'clinician' | 'support';
+        'x-clinic'?: 'north' | 'south';
+      };
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['FollowUpChange'];
+      };
+    };
+    responses: {
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      default: components['responses']['Problem'];
+    };
+  };
+  FollowUpController_book: {
+    parameters: {
+      query?: never;
+      header?: {
+        'idempotency-key'?: string;
+        /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
+        'x-careflow-portal'?: 'patient' | 'clinician' | 'support';
+        'x-clinic'?: 'north' | 'south';
+      };
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['FollowUpBooking'];
+      };
+    };
+    responses: {
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      default: components['responses']['Problem'];
+    };
+  };
+  FollowUpController_times: {
+    parameters: {
+      query: {
+        from: string;
+      };
+      header?: {
+        /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
+        'x-careflow-portal'?: 'patient' | 'clinician' | 'support';
+        'x-clinic'?: 'north' | 'south';
+      };
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['FollowUpOpening'][];
+        };
+      };
+      default: components['responses']['Problem'];
+    };
+  };
   BillingController_list: {
     parameters: {
       query?: {
@@ -3949,6 +4353,33 @@ export interface operations {
       default: components['responses']['Problem'];
     };
   };
+  NotificationController_inbox: {
+    parameters: {
+      query?: {
+        limit?: number;
+        offset?: number;
+      };
+      header?: {
+        /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
+        'x-careflow-portal'?: 'patient' | 'clinician' | 'support';
+        'x-clinic'?: 'north' | 'south';
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PatientInbox'];
+        };
+      };
+      default: components['responses']['Problem'];
+    };
+  };
   NotificationController_save: {
     parameters: {
       query?: never;
@@ -4268,6 +4699,115 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['DeskSchedule'];
+        };
+      };
+      default: components['responses']['Problem'];
+    };
+  };
+  RecallController_list: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Support session only. */
+        'x-careflow-portal': 'support';
+        'x-clinic'?: 'north' | 'south';
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['FollowUpView'][];
+        };
+      };
+      default: components['responses']['Problem'];
+    };
+  };
+  RecallController_change: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Support session only. */
+        'x-careflow-portal': 'support';
+        'x-clinic'?: 'north' | 'south';
+      };
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['FollowUpChange'];
+      };
+    };
+    responses: {
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      default: components['responses']['Problem'];
+    };
+  };
+  RecallController_book: {
+    parameters: {
+      query?: never;
+      header: {
+        'idempotency-key'?: string;
+        /** @description Support session only. */
+        'x-careflow-portal': 'support';
+        'x-clinic'?: 'north' | 'south';
+      };
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['FollowUpBooking'];
+      };
+    };
+    responses: {
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      default: components['responses']['Problem'];
+    };
+  };
+  RecallController_times: {
+    parameters: {
+      query: {
+        from: string;
+      };
+      header: {
+        /** @description Support session only. */
+        'x-careflow-portal': 'support';
+        'x-clinic'?: 'north' | 'south';
+      };
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['FollowUpOpening'][];
         };
       };
       default: components['responses']['Problem'];

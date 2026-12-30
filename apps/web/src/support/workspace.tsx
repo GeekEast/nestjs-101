@@ -28,6 +28,7 @@ import {
   type Task,
   type Visit,
 } from './desk';
+import { Today } from './recalls';
 import { Queue, DayBook } from './schedule';
 import { Patients, Activity, Billing } from './people';
 import { Editor } from './editor';
@@ -169,7 +170,9 @@ export default function Support({ member, checking, recheck, signOut }: Props) {
             {page === 'Access' ? (
               <TeamAccess busy={busy} setBusy={setBusy} done={announce} />
             ) : page === 'Today' ? (
-              <Queue key={localDay()} calendar={() => navigate('Schedule')} />
+              <Today>
+                <Queue key={localDay()} calendar={() => navigate('Schedule')} />
+              </Today>
             ) : page === 'Schedule' ? (
               <DayBook />
             ) : page === 'Patients' ? (

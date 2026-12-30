@@ -30,6 +30,9 @@ erDiagram
   FACT ||--o{ NOTIFICATION : explains
   MEMBER ||--o{ NOTIFICATION : reads
   MEMBER ||--o| NOTIFICATION_PREFERENCES : chooses
+  APPOINTMENT ||--o| FOLLOW_UP : requests
+  FOLLOW_UP ||--|{ FOLLOW_UP_EVENT : records
+  FOLLOW_UP o|--o| APPOINTMENT : links_return
   APPOINTMENT ||--o| INVOICE : incurs
   INVOICE ||--o| CHECKOUT_ATTEMPT : reserves
   MEMBER ||--o| WAITING_ENTRY : joins_as_patient

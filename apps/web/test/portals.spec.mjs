@@ -15,6 +15,7 @@ test('patient and clinician bookmarks open independent same-profile sessions', a
     expect(['patient', 'clinician']).toContain(portal);
     const doctor = portal === 'clinician';
     const key = 'sid-' + portal + '=';
+    if (pathname === '/api/follow-ups') return route.fulfill({ json: [] });
     if (pathname === '/api/care-catalogue') return route.fulfill({ status: 404, json: {} });
     if (
       [

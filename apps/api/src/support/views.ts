@@ -48,6 +48,8 @@ export class DeskInvoice {
   @ApiPropertyOptional({ nullable: true }) reviewedAt?: Date;
 }
 export class DeskVisit {
+  @ApiPropertyOptional({ type: String, nullable: true }) followFrom?: string | null;
+  @ApiPropertyOptional({ type: String, nullable: true }) followTo?: string | null;
   @ApiProperty() id!: string;
   @ApiProperty() patient!: DeskMember;
   @ApiProperty() doctor!: DeskMember;

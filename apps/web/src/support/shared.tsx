@@ -259,7 +259,10 @@ function Delivery({ v, m }: { v: Visit; m: Message }) {
       <Glyph size={18} />
       <div>
         <b>
-          {m.kind === 'day' || m.kind === 'soon' ? 'Reminder' : 'Visit update'} in patient inbox
+          {m.kind === 'day' || m.kind === 'soon' || m.kind === 'recall'
+            ? 'Reminder'
+            : 'Visit update'}{' '}
+          in patient inbox
         </b>
         <small>
           {mailState[m.email]} · {stamp(m.createdAt)}

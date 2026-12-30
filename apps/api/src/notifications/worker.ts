@@ -6,7 +6,12 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import type { DataSource } from 'typeorm';
 import { activities } from './activities';
 import { forward } from './bridge';
-import { appointmentNotifications, changed, sandboxReconciliation } from './workflow';
+import {
+  appointmentNotifications,
+  changed,
+  followUpRecalls,
+  sandboxReconciliation,
+} from './workflow';
 import type { Change } from './timing';
 
 const address = '127.0.0.1:7233';
@@ -87,6 +92,13 @@ export async function serve(
       });
       const client = new Client({ connection });
       await worker.runUntil(async () => {
+        await client.withDeadline(Date.now() + 10000, () =>
+          client.workflow.start(followUpRecalls, {
+            workflowId: 'careflow-follow-ups-v1-' + queue,
+            taskQueue: queue,
+            workflowIdConflictPolicy: 'USE_EXISTING',
+          }),
+        );
         if (dev?.reconcile)
           await client.withDeadline(Date.now() + 10000, () =>
             ensureReconciliation(client, queue),

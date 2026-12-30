@@ -75,3 +75,4 @@ Keep accepted history. Record a replacement in a new [decision](template.md) and
 | 0067 | [Stage SpiceDB enforcement in private Dev](0067-dev-authorization.md) | Accepted |
 | 0068 | [Manage staff access one clinic at a time](0068-clinic-staff-access.md) | Accepted |
 | 0069 | [Verify clinic manager access with a separate Dev identity](0069-dev-manager-tests.md) | Accepted |
+| 0070 | [Keep return plans distinct from booked visits](0070-follow-up-recall.md) | Accepted |

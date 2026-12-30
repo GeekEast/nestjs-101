@@ -4,6 +4,7 @@ These are responsibility boundaries within a modular monolith. The [workspace gr
 
 | Context | Authoritative writes | Collaborates through | Does not decide |
 |---|---|---|---|
+| [Follow-ups](../decisions/0070-follow-up-recall.md) | A clinic return window, linked visit, contact history and patient decision | Completion, scheduling, patient inbox and reception queue | Appointment validity, clinical advice or an external communication channel |
 | [Support](../decisions/0054-support-portal.md) | Clinic billing review requests and resolution | Scheduling commands, waiting room arrival, simulated billing, delivery receipts and staff audit | Clinical decisions, consent, cross-clinic records or Stripe refunds |
 | [Identity and directory](../decisions/0062-platform-authorization.md) | Clinic membership, account credentials, issuer bindings, roles and intake profile | [Service selection and workplace switches](../decisions/0064-clinic-free-sign-in.md), single-clinic actor, named permissions and scoped profile lookup | Appointment capacity or payment |
 | [Longitudinal care](../decisions/0048-medical-records.md) | Patient-authorized links, sharing preferences, clinician-attested changes and allergy reviews | Membership, locked assigned visit, published summaries and transactional audit | Chart edits, prescribing, AI consent or cross-clinic account matching |

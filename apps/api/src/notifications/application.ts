@@ -1,3 +1,4 @@
+import { visibleRecall } from './recall';
 import { CommandHandler, QueryHandler, ICommandHandler, IQueryHandler } from '@nestjs/cqrs';
 import { ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { DataSource } from 'typeorm';
@@ -87,6 +88,7 @@ export class GetNotificationFeed {
   constructor(
     readonly actor: Actor,
     readonly page: Page,
+    readonly withRecalls = false,
   ) {}
 }
 @QueryHandler(GetNotificationFeed)
@@ -95,7 +97,10 @@ export class GetNotificationFeedHandler implements IQueryHandler<GetNotification
     private readonly db: DataSource,
     private readonly access: NotificationAccess,
   ) {}
-  async execute({ actor, page }: GetNotificationFeed) {
+  async execute({ actor, page, withRecalls }: GetNotificationFeed) {
+    const visible = withRecalls
+      ? `AND (kind<>'recall' OR ${visibleRecall})`
+      : "AND kind<>'recall'";
     const args = this.access.scope(actor);
     return this.db.transaction('REPEATABLE READ', async (tx) => {
       const [preferences] = await tx.query(
@@ -104,12 +109,12 @@ export class GetNotificationFeedHandler implements IQueryHandler<GetNotification
       );
       const [counts] = await tx.query(
         `SELECT count(*)::int total, count(*) FILTER (WHERE read_at IS NULL)::int unread
-    FROM notifications WHERE clinic=$1 AND patient_id=$2`,
+    FROM notifications WHERE clinic=$1 AND patient_id=$2 ${visible}`,
         args,
       );
       const items = await tx.query(
         `SELECT id,kind,starts_at "startsAt",created_at "createdAt",read_at IS NOT NULL AS read,email
-    FROM notifications WHERE clinic=$1 AND patient_id=$2 ORDER BY created_at DESC,id DESC LIMIT $3 OFFSET $4`,
+    FROM notifications WHERE clinic=$1 AND patient_id=$2 ${visible} ORDER BY created_at DESC,id DESC LIMIT $3 OFFSET $4`,
         [...args, page.limit, page.offset],
       );
       return {

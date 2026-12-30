@@ -7,6 +7,8 @@ import { currentPortal, type Session } from '../portal-core/identity';
 import { BillingLink, PatientHeading, PatientTools } from '../portal-core/patient-heading';
 import { MedicalRecord } from '../record/record';
 import { RoomIntake } from '../visits/intake';
+import { Completion } from '../visits/return-plan';
+import type { WindowPlan } from '../portal-core/follow-ups';
 import { HistoryLink, PrescriptionOutcome, SharedText } from '../visits/history';
 import { RoomMicrophone } from '../video/room-microphone';
 import { VideoVisit } from '../video/video-visit';
@@ -445,7 +447,7 @@ export function WaitingRoom({
     };
   }, [member, checking, recheck, busy, patient, revision, draft?.arrivalId]);
 
-  async function act(action: Action, entry: Entry) {
+  async function act(action: Action, entry: Entry, plan?: WindowPlan) {
     if (submitting.current || reading || failed) return;
     submitting.current = true;
     setBusy(true);
@@ -505,6 +507,12 @@ export function WaitingRoom({
               signal,
             });
           case 'complete':
+            if (plan)
+              return api.POST('/appointments/{id}/complete-with-follow-up', {
+                params: { ...params, query: { expectedRevision: draft!.revision } },
+                body: plan,
+                signal,
+              });
             return api.POST('/appointments/{id}/complete', {
               params: { ...params, query: { expectedRevision: draft!.revision } },
               signal,
@@ -532,7 +540,10 @@ export function WaitingRoom({
         const { notes, summary, followUp } = draft;
         setDraft({ ...draft, revision: data.revision, saved: { notes, summary, followUp } });
       } else if (action === 'complete') {
-        setNotice({ tone: 'success', text: 'Consultation complete.' });
+        setNotice({
+          tone: 'success',
+          text: plan ? 'Consultation complete. Follow-up requested.' : 'Consultation complete.',
+        });
       } else if (action === 'leave') {
         last.current = undefined;
         setNotice({
@@ -918,30 +929,21 @@ export function WaitingRoom({
                   >
                     Save draft
                   </Button>
-                  <Dialog
-                    key={active.prescription}
-                    trigger={
-                      <Button
-                        disabled={
-                          disabled ||
-                          !saved ||
-                          !draft.summary.trim() ||
-                          active.prescription === 'pending'
-                        }
-                      >
-                        Complete consultation
-                      </Button>
+                  <Completion
+                    key={active.id + active.prescription}
+                    clinic={member.clinic}
+                    disabled={
+                      disabled ||
+                      !saved ||
+                      !draft.summary.trim() ||
+                      active.prescription === 'pending'
                     }
-                    title="Patient preview"
-                    description="Check what the patient will see in visit history. Completing locks the visit, clears temporary drafts and creates a simulated invoice."
-                    confirm="Yes, complete consultation"
-                    cancel="Keep editing"
-                    onConfirm={() => void act('complete', active)}
+                    finish={(plan) => void act('complete', active, plan)}
                   >
                     <Details entry={active} />
                     <SharedText summary={draft.summary} followUp={draft.followUp} />
                     <PrescriptionOutcome status={active.prescription} />
-                  </Dialog>
+                  </Completion>
                 </>
               }
             />

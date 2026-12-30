@@ -1,3 +1,4 @@
+import { linkBooking, requestPlan, trackBooking } from '../follow-ups/store';
 import { reserve } from './receipts';
 import { tag } from '../appointments/conditions';
 import { SETTINGS, Settings } from '../settings';
@@ -191,9 +192,18 @@ export class SqlAppointments implements Appointments {
             [clinic, id],
           );
         }
+        if (change.kind === 'booked' && change.followUp)
+          await linkBooking(tx, actor, next, change.followUp);
+        if (
+          change.kind === 'cancelled' ||
+          change.kind === 'rescheduled' ||
+          change.kind === 'completed'
+        )
+          await trackBooking(tx, actor, next, change.kind);
         if (change.kind === 'completed') {
           const { chart } = await tx.findOneByOrFail(ChartRow, { clinic, appointmentId: id });
           requireComplete(chart, change.expectedRevision);
+          if (change.plan) await requestPlan(tx, actor, next, change.plan);
           await tx.query(
             'INSERT INTO invoices(appointment_id,clinic,cents) VALUES ($1,$2,$3)',
             [id, clinic, previous!.terms?.cents ?? change.cents],

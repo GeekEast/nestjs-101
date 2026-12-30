@@ -55,6 +55,7 @@ async function open(page, role = 'receptionist') {
         role,
         expiresAt: new Date(Date.now() + 900000).toISOString(),
       });
+    if (path === '/api/support/follow-ups') return json([]);
     if (path === '/api/support/staff') {
       expect(role).toBe('admin');
       return json({ members, changes: [] });

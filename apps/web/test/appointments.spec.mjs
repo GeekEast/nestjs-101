@@ -85,6 +85,7 @@ async function mock(page, mode = 'normal', team = doctors, openings = times) {
           lastVisit: '2023-05-01T05:00:00Z',
         },
       ]);
+    if (url.pathname === '/api/follow-ups') return reply([]);
     if (url.pathname === '/api/visits') return reply([]);
     if (url.pathname === '/api/practitioners') return reply(team);
     if (url.pathname === '/api/slots') {
@@ -913,7 +914,7 @@ test('the booking review follows the inbox setting across phone and desktop', as
     }),
   );
   await page.route('**/api/slots?*', (route) => route.fulfill({ json: [...times, later] }));
-  await page.route('**/api/notifications?*', (route) =>
+  await page.route('**/api/notifications/inbox?*', (route) =>
     route.fulfill({
       json: {
         preferences: { revision: 1, email: false, reminders: false },

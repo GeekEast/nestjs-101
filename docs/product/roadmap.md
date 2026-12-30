@@ -39,11 +39,11 @@ CareFlow is an online-first clinic with video and in-person consultations. A pat
 
 ## P1 · Continuity of care
 
-These candidates have no committed delivery dates. **P1-01 is the recommended next discussion.** Today a clinician can suggest a return in two weeks and the patient can [book again](../runbooks/product-acceptance.md#visit-history-and-consultation-summary). The [reminder timers](../../apps/api/src/notifications/timing.ts) require a booking. A patient who never rebooks receives no recall.
+P1-01 is in private acceptance. Later candidates have no committed delivery dates.
 
 | ID | Capability | Status | Proposed outcome |
 |---|---|---|---|
-| P1-01 | Follow-up and recall | Proposed | Set a return window, remind an unbooked patient and surface overdue follow-ups to reception. Reopen a recall if the linked booking is cancelled. |
+| P1-01 | Follow-up and recall | In progress | [Request a return](../decisions/0070-follow-up-recall.md), book or decline, handle callbacks and reopen cancelled returns. [Three-portal acceptance](../runbooks/product-acceptance.md#follow-up-and-recall). |
 | P1-02 | Secure messaging | Proposed | Let patients and their care team exchange messages after a visit. |
 | P1-03 | Clinical tasks and inbox | Proposed | Assign work, track due dates and follow up on unresolved tasks. |
 | P1-04 | Documents | Proposed | Share patient uploads and reports with authorised clinicians. |

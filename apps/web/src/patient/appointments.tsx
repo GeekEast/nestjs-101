@@ -1,3 +1,5 @@
+import { useFollowUps, outside, range } from '../portal-core/follow-ups';
+import { PatientPlans } from './follow-ups';
 import { ServiceChoices } from './service-choices';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { useEffect, useRef, useState } from 'react';
@@ -129,6 +131,8 @@ export function Appointments({
   const [byDoctor, setByDoctor] = useState(!!filter.doctorId);
   const [pickedDay, setPickedDay] = useState<number>();
   const showVisits = panel === 'visits' && !moving;
+  const plans = useFollowUps(patient, checking || (!showVisits && !moving), recheck);
+  const linked = moving ? plans.rows.find((p) => p.booking === moving.id) : undefined;
   const browsing = byDoctor && !filter.doctorId && !moving;
   const { rows: recent, error: historyFailed } = useRecentVisits({
     member: patient,
@@ -424,7 +428,10 @@ export function Appointments({
       busy.current = false;
       if (active.current) setSaving(false);
     }
-    if (!booking) switchPanel('visits');
+    if (!booking) {
+      switchPanel('visits');
+      void plans.refresh();
+    }
     void onUpdate();
     // The server may have committed even when the response was lost. Never replay a write.
     load({ optionId: filter.optionId, doctorId: filter.doctorId, offset: 0 });
@@ -573,6 +580,13 @@ export function Appointments({
         <>
           {showVisits ? (
             <div className="patient-columns">
+              <PatientPlans
+                plans={plans}
+                updated={() => {
+                  retryRead();
+                  void onUpdate();
+                }}
+              />
               <section
                 id="my-visits"
                 tabIndex={-1}
@@ -646,7 +660,11 @@ export function Appointments({
                             </Button>
                           }
                           title="Cancel this appointment?"
-                          description="This will release the time for another patient."
+                          description={
+                            plans.rows.some((p) => p.booking === visit.id)
+                              ? 'This time will be released. Your follow-up will be ready to book again.'
+                              : 'This will release the time for another patient.'
+                          }
                           confirm="Yes, cancel appointment"
                           cancel="Keep appointment"
                           onConfirm={() => void submit({ cancel: visit })}
@@ -1062,6 +1080,12 @@ export function Appointments({
                     {choice && (
                       <div className="visit-details">
                         <strong>{name(choice)}</strong>
+                        {linked && outside(linked, choice.startsAt) && (
+                          <Alert tone="warning">
+                            Outside the recommended dates of {range(linked)}. You can still move
+                            this follow-up.
+                          </Alert>
+                        )}
                         <Reminder enabled={reminders} startsAt={choice.startsAt} />
                         {moving ? (
                           <VisitTerms terms={moving.terms} />

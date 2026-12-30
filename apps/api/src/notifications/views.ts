@@ -1,4 +1,4 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, OmitType } from '@nestjs/swagger';
 import { IsBoolean, IsInt, Min, Max } from 'class-validator';
 import type { Notice } from './timing';
 export class NotificationPreferences {
@@ -24,4 +24,11 @@ export class NotificationFeed {
   @ApiProperty({ type: 'integer' }) unread!: number;
   @ApiProperty({ type: 'integer' }) total!: number;
   @ApiProperty() preferences!: NotificationPreferences;
+}
+class InboxItem extends OmitType(PatientNotification, ['kind'] as const) {
+  @ApiProperty({ enum: ['booked', 'rescheduled', 'cancelled', 'day', 'soon', 'recall'] })
+  kind!: Notice | 'recall';
+}
+export class PatientInbox extends OmitType(NotificationFeed, ['items'] as const) {
+  @ApiProperty({ type: [InboxItem] }) items!: InboxItem[];
 }
