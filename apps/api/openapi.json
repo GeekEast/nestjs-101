@@ -519,7 +519,8 @@
             "in": "query",
             "schema": {
               "enum": [
-                "google-oauth2"
+                "google-oauth2",
+                "dev-e2e"
               ],
               "type": "string"
             }

@@ -1,0 +1,284 @@
+import { execFileSync } from 'node:child_process';
+import { join } from 'node:path';
+import { URL, pathToFileURL } from 'node:url';
+import { chromium } from '@playwright/test';
+
+const portals = {
+  patient: { slug: 'web', role: 'patient', page: /^Book a visit/, read: '/slots' },
+  clinician: {
+    slug: 'clinician',
+    role: 'practitioner',
+    page: /^My schedule/,
+    read: '/clinician/availability',
+  },
+  support: {
+    slug: 'support',
+    role: 'receptionist',
+    page: /^Today.s queue/,
+    read: '/support/day',
+  },
+};
+const callback = '/api/auth/oidc/callback';
+const requireCheck = (value) => {
+  if (!value) throw Error('Portal check failed');
+};
+
+export function selection(args) {
+  const [mode, target, ...extra] = args;
+  if (mode === 'smoke' && args.length === 1) return Object.keys(portals);
+  if (mode === 'login' && !extra.length && (target === 'all' || Object.hasOwn(portals, target)))
+    return target === 'all' ? Object.keys(portals) : [target];
+  throw Error('Usage: pnpm dev:login <patient|clinician|support|all> or pnpm dev:smoke');
+}
+
+// Each process reads only the operator-selected test identities. No user input
+// becomes PowerShell code and the API's activation secret is never loaded.
+export function loadCredential(portal) {
+  requireCheck(Object.hasOwn(portals, portal) && process.platform === 'win32');
+  const script =
+    "$ErrorActionPreference='Stop'; $file=Join-Path $env:LOCALAPPDATA ('CareFlow\\dev-portal-tests\\'+$env:CAREFLOW_TEST_ROLE+'.dpapi'); $secure=ConvertTo-SecureString (Get-Content -LiteralPath $file -Raw); [System.Net.NetworkCredential]::new('', $secure).Password";
+  const result = execFileSync(
+    join(process.env.SystemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'),
+    ['-NoProfile', '-NonInteractive', '-Command', script],
+    {
+      windowsHide: true,
+      timeout: 10000,
+      stdio: ['ignore', 'pipe', 'ignore'],
+      encoding: 'utf8',
+      env: {
+        SystemRoot: process.env.SystemRoot,
+        LOCALAPPDATA: process.env.LOCALAPPDATA,
+        USERPROFILE: process.env.USERPROFILE,
+        CAREFLOW_TEST_ROLE: portal,
+        PSModulePath: join(
+          process.env.SystemRoot,
+          'System32',
+          'WindowsPowerShell',
+          'v1.0',
+          'Modules',
+        ),
+      },
+    },
+  );
+  return JSON.parse(result);
+}
+
+export function targetOrigin(portal, account) {
+  requireCheck(Object.hasOwn(portals, portal));
+  requireCheck(/^https:\/\/careflow-dev-web\.[a-z0-9-]+\.ts\.net$/.test(account.origin));
+  requireCheck(/^https:\/\/[a-z0-9-]+(?:\.[a-z0-9-]+)?\.auth0\.com\/$/.test(account.issuer));
+  requireCheck(
+    account.email === 'e2e-' + portal + '@example.invalid' &&
+      account.password?.length >= 24 &&
+      account.client,
+  );
+  return account.origin.replace(
+    'careflow-dev-web.',
+    'careflow-dev-' + portals[portal].slug + '.',
+  );
+}
+
+export function verifyStart(url, account, origin) {
+  const to = new URL(url);
+  const q = to.searchParams;
+  requireCheck(
+    to.origin + '/' === account.issuer &&
+      !to.username &&
+      !to.password &&
+      to.pathname === '/authorize' &&
+      !to.hash,
+  );
+  for (const [k, v] of Object.entries({
+    client_id: account.client,
+    connection: 'CareFlow-Dev-E2E',
+    redirect_uri: origin + callback,
+    code_challenge_method: 'S256',
+    response_type: 'code',
+    scope: 'openid',
+    prompt: 'login',
+  }))
+    requireCheck(q.getAll(k).length === 1 && q.get(k) === v);
+  requireCheck(q.get('state')?.startsWith('e2e.') && q.get('nonce') && q.get('code_challenge'));
+}
+
+export function verifyMember(session, account, portal, clinic) {
+  const ids = portal === 'patient' ? ['north', 'south'] : ['north'];
+  requireCheck(
+    ids.includes(clinic) &&
+      !!account[clinic] &&
+      session.id === account[clinic] &&
+      session.role === portals[portal].role &&
+      session.clinic === clinic &&
+      JSON.stringify(session.workplaces) === JSON.stringify(ids),
+  );
+}
+
+async function authorize(page, account, origin, url) {
+  verifyStart(url, account, origin);
+  const hosted = (u) => u.origin + '/' === account.issuer && u.pathname.startsWith('/u/login');
+  await page.goto(url, { waitUntil: 'domcontentloaded' });
+  await page.waitForURL(hosted, { waitUntil: 'domcontentloaded' });
+  const check = () => requireCheck(hosted(new URL(page.url())));
+  check();
+  const email = page.getByRole('textbox', { name: 'Email address', exact: true });
+  const password = page.locator('input[type="password"]');
+  const submit = page.getByRole('button', { name: 'Continue', exact: true });
+  await email.fill(account.email);
+  if (!(await password.isVisible())) await submit.click();
+  await password.waitFor();
+  check();
+  await password.fill(account.password);
+  check();
+  await submit.click();
+  await page.waitForURL((u) => u.origin === origin && u.pathname !== callback);
+}
+
+// Exercise the same-origin browser path, including the portal gateway and its cookies.
+async function request(page, origin, portal, path, { clinic, method = 'GET', data } = {}) {
+  requireCheck(new URL(page.url()).origin === origin);
+  return page.evaluate(
+    async ({ origin, portal, path, clinic, method, data }) => {
+      if (globalThis.location.origin !== origin) throw Error('Unexpected origin');
+      const r = await globalThis.fetch('/api' + path, {
+        method,
+        redirect: 'error',
+        mode: 'same-origin',
+        headers: {
+          'x-careflow-portal': portal,
+          ...(clinic && { 'x-clinic': clinic }),
+          ...(data && { 'content-type': 'application/json' }),
+        },
+        body: data ? JSON.stringify(data) : undefined,
+      });
+      return { status: r.status, body: r.ok && r.status !== 204 ? await r.json() : undefined };
+    },
+    { origin, portal, path, clinic, method, data },
+  );
+}
+const button = (p, name) => p.getByRole('button', { name, exact: true });
+async function session(page, origin, portal, clinic, status) {
+  const response = await request(page, origin, portal, '/auth/session', { clinic });
+  requireCheck(response.status === status);
+  if (status === 200) return response.body;
+}
+
+// No saved storage state, recordings, callback URLs or raw browser failures.
+export async function runPortal(context, portal, account, smoke, step) {
+  const origin = targetOrigin(portal, account);
+  const { page: heading, read } = portals[portal];
+  const page = await context.newPage();
+  page.setDefaultTimeout(18000);
+  step('anonymous portal');
+  await page.goto(origin + '/' + portal);
+  await button(
+    page,
+    portal === 'patient' ? 'Continue with Google' : 'Continue with Auth0',
+  ).waitFor();
+  requireCheck(new URL(page.url()).origin === origin);
+  step('Dev E2E configuration');
+  const start = await request(page, origin, portal, '/auth/oidc/start?connection=dev-e2e', {
+    method: 'POST',
+  });
+  requireCheck(start.status === 201);
+  step('hosted sign-in');
+  await authorize(page, account, origin, start.body.url);
+  step('bound membership');
+  const check = async (clinic) => {
+    await page.getByRole('heading', { name: heading }).first().waitFor();
+    verifyMember(await session(page, origin, portal, clinic, 200), account, portal, clinic);
+  };
+  await check('north');
+  if (!smoke) return page;
+  step('reload and business data');
+  const [response] = await Promise.all([
+    page.waitForResponse(
+      (r) => r.url().split('?')[0] === origin + '/api' + read && r.request().method() === 'GET',
+    ),
+    page.reload(),
+  ]);
+  requireCheck(response.ok());
+  await check('north');
+  step('clinic boundary');
+  await session(page, origin, portal, 'south', 403);
+  if (portal === 'patient') {
+    for (const [from, to] of [
+      ['North', 'South'],
+      ['South', 'North'],
+    ]) {
+      await button(page, 'Switch clinic, currently ' + from + ' clinic').click();
+      await button(page, 'Switch to ' + to + ' clinic').click();
+      await button(page, 'Switch clinic, currently ' + to + ' clinic').waitFor();
+      await page.reload();
+      await check(to.toLowerCase());
+    }
+  } else {
+    const denied = await request(page, origin, portal, '/auth/workspace', {
+      method: 'POST',
+      data: { from: account.north, clinic: 'south' },
+    });
+    requireCheck(denied.status === 403);
+    await check('north');
+  }
+  step('sign out');
+  await page.getByRole('button', { name: new RegExp('^Open ' + portal + ' account') }).click();
+  await button(page, 'Sign out').click();
+  await page.getByRole('heading', { name: 'Sign in', exact: true }).waitFor();
+  await session(page, origin, portal, 'north', 401);
+  return page;
+}
+
+async function main(args) {
+  const roles = selection(args);
+  if (process.env.CI || process.env.DEBUG || process.env.PWDEBUG || process.env.NODE_DEBUG) {
+    console.error('Dev automation requires an interactive workstation without debug logging.');
+    process.exitCode = 1;
+    return;
+  }
+  const smoke = args[0] === 'smoke';
+  const browser = await chromium.launch({ headless: smoke, chromiumSandbox: true });
+  let failure = false;
+  try {
+    for (const portal of roles) {
+      const context = await browser.newContext({
+        locale: 'en-AU',
+        timezoneId: 'Australia/Sydney',
+        serviceWorkers: 'block',
+        acceptDownloads: false,
+      });
+      let stage = 'encrypted Windows credential';
+      try {
+        await runPortal(context, portal, loadCredential(portal), smoke, (s) => {
+          stage = s;
+        });
+        console.log(portal + (smoke ? ' smoke passed' : ' signed in'));
+      } catch {
+        failure = true;
+        console.error(portal + ' stopped at ' + stage + '. See docs/runbooks/dev-portals.md.');
+        if (!smoke) await context.close();
+      } finally {
+        if (smoke) await context.close();
+      }
+    }
+    if (!smoke && browser.contexts().some((c) => c.pages().length)) {
+      console.log('Close the portal windows to finish.');
+      await Promise.all(
+        browser
+          .contexts()
+          .flatMap((c) =>
+            c.pages().map((p) => new Promise((resolve) => p.once('close', resolve))),
+          ),
+      );
+    }
+    if (failure) process.exitCode = 1;
+  } finally {
+    await browser.close();
+  }
+}
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main(process.argv.slice(2)).catch(() => {
+    console.error(
+      'Use pnpm dev:login <patient|clinician|support|all> or pnpm dev:smoke on Windows with Playwright Chromium.',
+    );
+    process.exitCode = 1;
+  });
+}
