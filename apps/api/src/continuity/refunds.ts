@@ -38,7 +38,8 @@ export class RequestRefundHandler implements ICommandHandler<RequestRefund> {
   ) {}
   async execute({ actor: a, visit, retry }: RequestRefund) {
     if (a.role !== 'admin' || !a.claims.includes('finance')) throw new BadRequestException();
-    if (!this.gateway.enabled || !this.gateway.polling) throw new ServiceUnavailableException();
+    if (!this.gateway.enabled || !this.gateway.polling || !this.gateway.orchestrated)
+      throw new ServiceUnavailableException();
     await this.db.transaction(async (tx) => {
       const invoice = await tx.query(
         `SELECT 1 FROM invoices WHERE clinic=$1 AND appointment_id=$2 AND status='paid' AND stripe_payment IS NOT NULL

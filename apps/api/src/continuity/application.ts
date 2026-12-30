@@ -8,8 +8,12 @@ import {
 import { DataSource, type EntityManager } from 'typeorm';
 import { type Actor, RuleViolation } from '../appointments/domain';
 import { audit } from '../db/audit';
+import { sampleClinicians } from '../db/sample-schedule';
 import type { CareBoard, CareChange, CareItem, Entry, NewItem } from './model';
 import { begin, progress } from './policy';
+
+const display = (handle: string, name: string) => sampleClinicians.get(handle)?.name ?? name;
+type Named = { id: string; name: string; handle: string };
 
 const support = (a: Actor) => a.role === 'admin' || a.role === 'receptionist';
 const visitScope = (a: Actor) =>
@@ -38,9 +42,9 @@ class BoardHandler implements IQueryHandler<ReadCare> {
   constructor(private readonly db: DataSource) {}
   async execute({ actor: a }: ReadCare): Promise<CareBoard> {
     const params = [a.clinic, a.id];
-    const items = await this.db.query<CareItem[]>(
+    const items = await this.db.query<(CareItem & { handle: string })[]>(
       `SELECT i.id,i.title,i.state,i.visit,i.kind,i.revision,i.due::text,i.assigned,
- i.updated_at AS updated,p.name AS patient,d.name AS doctor,COALESCE(r.revision,0)<i.revision AS unread
+ i.updated_at AS updated,p.name AS patient,d.name AS doctor,d.handle,COALESCE(r.revision,0)<i.revision AS unread
  ${fromItem}
  JOIN members p ON p.clinic=a.clinic AND p.id=a."patientId"
  JOIN members d ON d.clinic=a.clinic AND d.id=a."doctorId"
@@ -51,17 +55,17 @@ class BoardHandler implements IQueryHandler<ReadCare> {
     );
     const visits = support(a)
       ? []
-      : await this.db.query<CareBoard['visits']>(
+      : await this.db.query<(Named & { stamp: string })[]>(
           `
- SELECT a.id,to_char(a."startsAt" AT TIME ZONE 'Australia/Sydney','DD Mon YYYY HH24:MI')||' · '||m.name AS name
+ SELECT a.id,to_char(a."startsAt" AT TIME ZONE 'Australia/Sydney','DD Mon YYYY HH24:MI') AS stamp,m.name,m.handle
  FROM appointments a JOIN members m ON m.clinic=a.clinic AND m.id=a."${a.role === 'patient' ? 'doctorId' : 'patientId'}"
  WHERE a.clinic=$1 AND ${visitScope(a)} AND a.status='completed' ORDER BY a."startsAt" DESC`,
           params,
         );
     const staff =
       a.role === 'practitioner'
-        ? await this.db.query<CareBoard['staff']>(
-            "SELECT id,name FROM members WHERE clinic=$1 AND role='practitioner' AND access_state='active' ORDER BY name",
+        ? await this.db.query<Named[]>(
+            "SELECT id,name,handle FROM members WHERE clinic=$1 AND role='practitioner' AND access_state='active' ORDER BY name",
             [a.clinic],
           )
         : [];
@@ -73,7 +77,15 @@ class BoardHandler implements IQueryHandler<ReadCare> {
             params,
           )
         : [];
-    return { items, visits, staff, medicines };
+    return {
+      items: items.map(({ handle, ...i }) => ({ ...i, doctor: display(handle, i.doctor) })),
+      visits: visits.map((v) => ({
+        id: v.id,
+        name: v.stamp + ' · ' + (a.role === 'patient' ? display(v.handle, v.name) : v.name),
+      })),
+      staff: staff.map((s) => ({ id: s.id, name: display(s.handle, s.name) })),
+      medicines,
+    };
   }
 }
 
@@ -104,12 +116,21 @@ class EntriesHandler implements IQueryHandler<ReadEntries> {
   execute({ actor: a, id }: ReadEntries) {
     return this.db.transaction('REPEATABLE READ', async (tx) => {
       const row = await find(tx, a, id);
-      return tx.query<Entry[]>(
-        `SELECT e.action,e.body,e.revision,e.at,m.name AS author FROM care_entries e
+      const entries = await tx.query<(Entry & { handle: string; role: string })[]>(
+        `SELECT e.action,e.body,e.revision,e.at,m.name AS author,m.handle,m.role FROM care_entries e
  JOIN members m ON m.id=e.author AND m.clinic=e.clinic
  WHERE e.clinic=$1 AND e.item=$2 AND ($3 OR e.action NOT IN ('result','response')) ORDER BY e.revision`,
         [a.clinic, id, a.role !== 'patient' || row.state === 'reviewed'],
       );
+      return entries.map(({ handle, role, ...e }) => ({
+        ...e,
+        author:
+          role === 'practitioner'
+            ? display(handle, e.author)
+            : a.role === 'patient' && role !== 'patient'
+              ? 'Reception'
+              : e.author,
+      }));
     });
   }
 }

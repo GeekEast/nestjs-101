@@ -36,6 +36,11 @@
   width: 100%;
   margin: 0;
 }
+.care-inbox p,
+.care-inbox .cf-title {
+  padding: 0;
+  margin: 0;
+}
 .care-inbox h2 {
   font: 500 1.65rem/1.2 var(--font-display);
   letter-spacing: -0.035em;

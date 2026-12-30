@@ -341,6 +341,9 @@ export function Invoice({ v }: { v: Visit }) {
         <Badge tone={i.status === 'paid' ? 'success' : 'neutral'}>{billingState(v)}</Badge>
       </div>
       {i.stripe && <small>Stripe Sandbox · No simulated refunds</small>}
+      {manager && i.stripe && open && i.status === 'paid' && (
+        <small>Open Practice management from your profile to review provider refunds.</small>
+      )}
       {i.review && (
         <p>
           {open ? 'Review requested' : 'Reviewed'} · {i.review}

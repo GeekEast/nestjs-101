@@ -18,7 +18,7 @@ Extend [manager access](0068-clinic-staff-access.md) to change the service label
 
 ## Provider boundary
 
-Extend [Support](0054-support-portal.md) and the [persistent sweep](0053-persistent-workflows.md) for a full Stripe Sandbox refund only after a review request and manager confirmation. Reserve one order per paid invoice. The Temporal activity leases orders and checks the Checkout Session, payment, amount, currency and opaque request identity. Reconcile a prior refund before creating one. Never issue a fresh create after 23 hours. The same request ID survives retries. An ambiguous or denied call stays visible for manager review. Only a matched success changes the invoice. Keep simulated refunds separate. No new provider grants, real calls to patients or live payments.
+Extend [Support](0054-support-portal.md) and the [persistent sweep](0053-persistent-workflows.md) for a full Stripe Sandbox refund only after a review request and manager confirmation. Require the durable worker configuration before reserving one order per paid invoice. The Temporal activity leases orders and checks the Checkout Session, payment, amount, currency and opaque request identity. Reconcile a prior refund before creating one. Never issue a fresh create after 23 hours. The same request ID survives retries. An ambiguous or denied call stays visible for manager review. Only a matched success changes the invoice. Keep simulated refunds separate. No new provider grants, real calls to patients or live payments.
 
 ## Consequences
 

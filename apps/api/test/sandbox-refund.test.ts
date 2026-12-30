@@ -1,7 +1,23 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { SandboxGateway } from '../src/care/checkout';
+import { RequestRefundHandler } from '../src/continuity/refunds';
+import type { DataSource } from 'typeorm';
+import { ServiceUnavailableException } from '@nestjs/common';
 import type { Settings } from '../src/settings';
+
+test('[OPS-001] checkout polling alone cannot accept a durable refund', async () => {
+  const gateway = { enabled: true, polling: true, orchestrated: false } as SandboxGateway;
+  const handler = new RequestRefundHandler({} as DataSource, gateway);
+  await assert.rejects(
+    handler.execute({
+      actor: { id: 'manager', role: 'admin', clinic: 'north', claims: ['finance'] },
+      visit: 'visit',
+      retry: false,
+    }),
+    ServiceUnavailableException,
+  );
+});
 
 test('[OPS-001 BIL-002] provider identity, retry window and idempotency bind a full sandbox refund', async () => {
   const order = {
