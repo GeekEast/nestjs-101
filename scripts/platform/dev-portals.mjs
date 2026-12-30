@@ -183,6 +183,9 @@ export function verifyTeam(identity, id, result) {
   requireCheck(Array.isArray(result.body.changes));
 }
 
+// Chromium includes the Support title's CSS-generated period in its accessible name.
+export const teamHeading = { level: 1, name: /^Team access(?: ?\.)?$/ };
+
 async function checkTeam(page, origin, identity, id) {
   const staff = (clinic) => request(page, origin, 'support', '/support/staff', { clinic });
   verifyTeam(identity, id, await staff('north'));
@@ -198,7 +201,7 @@ async function checkTeam(page, origin, identity, id) {
     return;
   }
   await team.click();
-  await page.getByRole('heading', { name: 'Team access', exact: true }).waitFor();
+  await page.getByRole('heading', teamHeading).waitFor();
   await page.getByRole('button', { name: /\(you\)/ }).click();
   await page.getByText('Another manager must change your access.').waitFor();
   await button(page, 'Roles').click();

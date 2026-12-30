@@ -8,6 +8,7 @@ import {
   verifyStart,
   verifyMember,
   verifyTeam,
+  teamHeading,
 } from './dev-portals.mjs';
 import { createDevFixtures, createDevManager } from './dev-fixtures.mjs';
 
@@ -108,6 +109,13 @@ test('a role or landing page alone cannot pass the identity check', () => {
   assert.throws(() =>
     verifyMember({ ...patient, role: 'admin', workplaces: ['north'] }, a, 'support', 'north'),
   );
+});
+
+test('manager smoke accepts the decorative title period but no other heading', () => {
+  for (const title of ['Team access', 'Team access.', 'Team access .'])
+    assert.match(title, teamHeading.name);
+  for (const title of ['Manage team access', 'Team access history', 'Team access!'])
+    assert.doesNotMatch(title, teamHeading.name);
 });
 
 test('manager smoke requires an exact protected self and reception must be denied', () => {
