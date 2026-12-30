@@ -60,6 +60,9 @@ export function mount(
         : 'Patient portal');
   createRoot(document.getElementById('root')!).render(
     <RouterProvider
+      // Commit the selected tab and its heading in the click update. Each
+      // section can wait for its own data without keeping the old page visible.
+      useTransitions={false}
       router={createBrowserRouter([
         {
           path,

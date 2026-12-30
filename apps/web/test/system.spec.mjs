@@ -27,6 +27,7 @@ for (const example of [
   'fields',
   'feedback',
   'portal-opening',
+  'portal-section-loading',
   'appointment-states',
   'availability-states',
   'reschedule-states',

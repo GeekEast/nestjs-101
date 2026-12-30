@@ -44,6 +44,8 @@ Show the bell only when the session enables notifications. Only describe reminde
 
 Keep the brand and account control aligned when moving between wide and narrow pages. Keep the active destination visible during slow reads. Show a neutral [opening state](http://127.0.0.1:6006/?path=/story/careflow-system--portal-opening) until authentication resolves. Session rechecks preserve the navigation frame and reserve the avatar space while concealing protected content. See [ADR 0056](../decisions/0056-portal-navigation.md).
 
+Use the [section skeleton](http://127.0.0.1:6006/?path=/story/careflow-system--portal-section-loading) below the new heading while the first read is pending. Name the pending content for screen readers. Reserve the single line for inline feedback. Leave counts and empty results unset until confirmed. On direct Patient entry without a destination, wait for the schedule before showing a selected tab or title.
+
 ## Verification
 
 Check the [transcript review states](http://127.0.0.1:6006/?path=/story/careflow-system--transcript-review). Keep the captured words and clinician correction distinguishable on narrow screens. Exclusion must be reversible and keyboard accessible. Treat a dose mismatch as a request for review. A matching number does not establish clinical correctness.

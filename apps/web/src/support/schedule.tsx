@@ -82,10 +82,10 @@ export function Queue({ calendar }: { calendar: () => void }) {
             choose(f);
             focus('');
           }}
-          count={(f) => list.filter((v) => fits(v, f)).length}
+          count={data ? (f) => list.filter((v) => fits(v, f)).length : undefined}
         />
         {!data ? (
-          <State error={error} />
+          <State error={error} label="Loading today’s queue" />
         ) : rows.length ? (
           <div className="qrows">
             <div className="gridrow thead">
@@ -284,7 +284,7 @@ export function DayBook() {
       {data ? (
         <Calendar key={date} data={data} doctor={doctor} choose={choose} />
       ) : (
-        <State error={error} />
+        <State error={error} label="Loading the day book" />
       )}
     </div>
   );

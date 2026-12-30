@@ -622,6 +622,15 @@ export const PortalOpening: Story = {
   ),
 };
 
+export const PortalSectionLoading: Story = {
+  render: () => (
+    <Page title="My visits">
+      <p>North clinic · Sydney time</p>
+      <Skeleton variant="section" label="Loading appointments" />
+    </Page>
+  ),
+};
+
 export const Feedback: Story = {
   render: () => (
     <Page title="Feedback">

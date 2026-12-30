@@ -70,7 +70,25 @@ export function Card({ className = '', ...props }: ComponentProps<'section'>) {
   );
 }
 
-export function Skeleton({ label }: { label: string }) {
+export function Skeleton({
+  label,
+  variant = 'line',
+}: {
+  label: string;
+  variant?: 'line' | 'section';
+}) {
+  if (variant === 'section') {
+    return (
+      <div role="status" className="grid gap-4 py-5">
+        <span className="sr-only">{label}</span>
+        <div aria-hidden="true" className="grid animate-pulse gap-4">
+          <div className="h-4 w-1/3 rounded-field bg-border" />
+          <div className="h-3 w-11/12 rounded-field bg-border" />
+          <div className="h-3 w-2/3 rounded-field bg-border" />
+        </div>
+      </div>
+    );
+  }
   return (
     <div role="status" className="animate-pulse rounded-field bg-border h-11">
       <span className="sr-only">{label}</span>

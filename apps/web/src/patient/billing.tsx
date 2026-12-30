@@ -251,7 +251,7 @@ function Invoices({ member, recheck }: Access) {
           <Button onClick={() => refresh(page, notice)}>Try again</Button>
         </div>
       ) : !rows ? (
-        <Skeleton label="Loading invoices" />
+        <Skeleton variant="section" label="Loading invoices" />
       ) : (
         <>
           {!rows.length && (

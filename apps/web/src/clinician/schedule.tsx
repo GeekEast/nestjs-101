@@ -512,7 +512,10 @@ export function ClinicianSchedule({
           <Button onClick={() => load(from, notice)}>Try again</Button>
         </Card>
       ) : saving || !entries ? (
-        <Skeleton label={saving ? 'Saving changes' : 'Loading schedule'} />
+        <Skeleton
+          variant={saving ? 'line' : 'section'}
+          label={saving ? 'Saving changes' : 'Loading schedule'}
+        />
       ) : (
         <>
           {draft && (

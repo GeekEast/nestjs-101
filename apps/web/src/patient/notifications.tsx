@@ -233,7 +233,7 @@ export function Notifications(props: Props) {
         {message}
       </div>
       {checking || !feed ? (
-        !failed && <Skeleton label="Loading notifications" />
+        !failed && <Skeleton variant="section" label="Loading notifications" />
       ) : (
         <div className="notice-layout">
           <section aria-label="Notification history">

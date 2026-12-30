@@ -81,6 +81,8 @@ Follow [ADR 0056](../decisions/0056-portal-navigation.md). Use React Router link
 
 Put shareable destinations in the URL, editing state in the owning component and reusable server reads in the current session's query client. Include every request argument in the query key and pass the cancellation signal to the API client. Invalidate affected reads after successful writes. Keep commands, authorization and booking or payment checks authoritative on the server. Never persist session data or drafts in browser storage.
 
+On the first frame after an accepted tab change, render the destination heading and active tab together. The shared router uses `useTransitions={false}` because a deferred update can leave the previous page visible after the URL changes. Keep this immediate render small. Show a section skeleton for a pending first read and retain valid same-session cached lists during refresh.
+
 Exercise slow navigation at desktop and mobile widths, back and forward, direct entry and session changes. See [the browser checks](../runbooks/web-delivery.md#returning-to-a-portal).
 
 ## Video consultations

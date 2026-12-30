@@ -536,7 +536,7 @@ export function Templates({
                 Retry
               </Button>
             ) : (
-              <Skeleton label="Loading templates" />
+              <Skeleton variant="section" label="Loading templates" />
             )
           ) : items.length === 0 ? (
             <p>No personal templates yet. Customize a system template or create your own.</p>

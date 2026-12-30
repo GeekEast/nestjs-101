@@ -31,7 +31,7 @@ import {
   type Opening,
 } from './desk';
 
-export function State({ error = false }: { error?: boolean }) {
+export function State({ error = false, label }: { error?: boolean; label?: string }) {
   const { refresh } = useDesk();
   return error ? (
     <>
@@ -39,7 +39,10 @@ export function State({ error = false }: { error?: boolean }) {
       <Button onClick={refresh}>Try again</Button>
     </>
   ) : (
-    <Skeleton label="Loading clinic information" />
+    <Skeleton
+      variant={label ? 'section' : 'line'}
+      label={label ?? 'Loading clinic information'}
+    />
   );
 }
 export function Empty({ children }: { children: ReactNode }) {
