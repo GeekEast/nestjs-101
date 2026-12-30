@@ -1,3 +1,6 @@
+import { PracticeController, practiceHandlers } from './continuity/operations';
+import { careHandlers } from './continuity/application';
+import { ContinuityController, ReceptionController } from './continuity/controller';
 import { followUpHandlers } from './follow-ups/application';
 import { FollowUpController, RecallController } from './follow-ups/controller';
 import { StaffAccess } from './support/staff';
@@ -91,6 +94,9 @@ class SchedulingModule {}
     VisitHistoryController,
     NotificationController,
     SupportController,
+    PracticeController,
+    ContinuityController,
+    ReceptionController,
     FollowUpController,
     RecallController,
   ],
@@ -101,6 +107,8 @@ class SchedulingModule {}
     SupportDesk,
     StaffAccess,
     ...supportHandlers,
+    ...practiceHandlers,
+    ...careHandlers,
     ...followUpHandlers,
     SimulatedPayment,
     SandboxGateway,

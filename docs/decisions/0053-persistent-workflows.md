@@ -4,6 +4,8 @@ Status · Accepted
 
 [PR #183](https://github.com/GeekEast/nestjs-101/pull/183) implemented the persistent worker platform for [appointment notifications](0050-temporal-notifications.md) and the shared Stripe Sandbox sweep. The [Dev application](../../infra/environments/dev/workflows.yaml) has its own rollout and recovery procedure.
 
+[ADR 0071](0071-continuity.md) extends reconciliation to approved test refund orders.
+
 ## Context
 
 The [notification lab](0050-temporal-notifications.md) survives a worker restart. The SQLite database in a private Preview disappears with the Pod. In [private Dev](0033-payment-provider.md) every API replica also owns a ten-second timer for unpaid checkout sessions. Replica count determines scan load. Deployments interrupt those timers.

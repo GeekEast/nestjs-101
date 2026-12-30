@@ -102,6 +102,10 @@ export class SupportDesk {
           'cancelled',
           'room.check-in',
           'refund.simulate',
+          'refund.requested',
+          'refund.retry',
+          'refund.exception',
+          'refund.succeeded',
           'billing.review',
           'billing.resolved',
           'email.check',
@@ -118,7 +122,7 @@ export class SupportDesk {
       const [rows] = await tx.query(
         reason
           ? `UPDATE invoices SET review_reason=$3,reviewed_at=NULL WHERE clinic=$1 AND appointment_id=$2 AND status!='refunded' AND (review_reason IS NULL OR reviewed_at IS NOT NULL) RETURNING appointment_id`
-          : `UPDATE invoices SET reviewed_at=now() WHERE clinic=$1 AND appointment_id=$2 AND review_reason IS NOT NULL AND reviewed_at IS NULL RETURNING appointment_id`,
+          : `UPDATE invoices SET reviewed_at=now() WHERE clinic=$1 AND appointment_id=$2 AND review_reason IS NOT NULL AND reviewed_at IS NULL AND NOT EXISTS(SELECT FROM refund_orders o WHERE o.clinic=$1 AND o.visit=$2) RETURNING appointment_id`,
         reason ? [actor.clinic, id, reason] : [actor.clinic, id],
       );
       if (!rows.length) throw new RuleViolation('transition');

@@ -1,0 +1,238 @@
+import { BadRequestException } from '@nestjs/common';
+import {
+  CommandHandler,
+  QueryHandler,
+  type ICommandHandler,
+  type IQueryHandler,
+} from '@nestjs/cqrs';
+import { DataSource, type EntityManager } from 'typeorm';
+import { type Actor, RuleViolation } from '../appointments/domain';
+import { audit } from '../db/audit';
+import type { CareBoard, CareChange, CareItem, Entry, NewItem } from './model';
+import { begin, progress } from './policy';
+
+const support = (a: Actor) => a.role === 'admin' || a.role === 'receptionist';
+const visitScope = (a: Actor) =>
+  a.role === 'patient'
+    ? 'a."patientId"=$2'
+    : a.role === 'practitioner'
+      ? 'a."doctorId"=$2'
+      : 'FALSE';
+const visible = (a: Actor) =>
+  support(a)
+    ? "i.kind='reception'"
+    : a.role === 'patient'
+      ? "a.\"patientId\"=$2 AND i.kind<>'task' AND i.state<>'draft'"
+      : "(i.kind NOT IN ('reception','task') AND a.\"doctorId\"=$2 OR i.kind='task' AND (i.assigned=$2 OR a.\"doctorId\"=$2))";
+const fromItem =
+  ' FROM care_items i JOIN appointments a ON a.clinic=i.clinic AND a.id=i.visit ';
+const scope = (a: Actor) => "i.clinic=$1 AND a.status='completed' AND (" + visible(a) + ')';
+const medicationList = `SELECT DISTINCT ON (entry_id) entry_id AS id,revision,detail->>'label' AS name,
+ detail->>'detail' AS detail,detail->>'status' AS status,detail->>'verification' AS verification
+ FROM medical_record_revisions WHERE clinic=$1 AND patient_id=$2 AND kind='medication' ORDER BY entry_id,revision DESC`;
+export class ReadCare {
+  constructor(readonly actor: Actor) {}
+}
+@QueryHandler(ReadCare)
+class BoardHandler implements IQueryHandler<ReadCare> {
+  constructor(private readonly db: DataSource) {}
+  async execute({ actor: a }: ReadCare): Promise<CareBoard> {
+    const params = [a.clinic, a.id];
+    const items = await this.db.query<CareItem[]>(
+      `SELECT i.id,i.title,i.state,i.visit,i.kind,i.revision,i.due::text,i.assigned,
+ i.updated_at AS updated,p.name AS patient,d.name AS doctor,COALESCE(r.revision,0)<i.revision AS unread
+ ${fromItem}
+ JOIN members p ON p.clinic=a.clinic AND p.id=a."patientId"
+ JOIN members d ON d.clinic=a.clinic AND d.id=a."doctorId"
+ LEFT JOIN care_seen r ON r.item=i.id AND r.reader=$2
+ WHERE ${scope(a)}
+ ORDER BY i.updated_at DESC,i.id`,
+      params,
+    );
+    const visits = support(a)
+      ? []
+      : await this.db.query<CareBoard['visits']>(
+          `
+ SELECT a.id,to_char(a."startsAt" AT TIME ZONE 'Australia/Sydney','DD Mon YYYY HH24:MI')||' · '||m.name AS name
+ FROM appointments a JOIN members m ON m.clinic=a.clinic AND m.id=a."${a.role === 'patient' ? 'doctorId' : 'patientId'}"
+ WHERE a.clinic=$1 AND ${visitScope(a)} AND a.status='completed' ORDER BY a."startsAt" DESC`,
+          params,
+        );
+    const staff =
+      a.role === 'practitioner'
+        ? await this.db.query<CareBoard['staff']>(
+            "SELECT id,name FROM members WHERE clinic=$1 AND role='practitioner' AND access_state='active' ORDER BY name",
+            [a.clinic],
+          )
+        : [];
+    const medicines =
+      a.role === 'patient'
+        ? await this.db.query<CareBoard['medicines']>(
+            `SELECT id,revision,name,detail,status FROM (${medicationList}) m
+ WHERE status!='entered-in-error' AND verification='confirmed' ORDER BY name`,
+            params,
+          )
+        : [];
+    return { items, visits, staff, medicines };
+  }
+}
+
+type Locked = Pick<CareItem, 'kind' | 'state' | 'revision' | 'assigned'> & {
+  medicine: string;
+  medicine_revision: number;
+  patientId: string;
+  doctorId: string;
+};
+async function find(tx: EntityManager, a: Actor, id: string, lock = false) {
+  const [row] = await tx.query<Locked[]>(
+    `SELECT i.kind,i.state,i.revision,i.assigned,i.medicine,i.medicine_revision,a."patientId",a."doctorId"
+ ${fromItem} WHERE ${scope(a)} AND i.id=$3 AND $2::uuid IS NOT NULL ${lock ? 'FOR UPDATE OF i' : ''}`,
+    [a.clinic, a.id, id],
+  );
+  if (!row) throw new RuleViolation('missing');
+  return row;
+}
+export class ReadEntries {
+  constructor(
+    readonly actor: Actor,
+    readonly id: string,
+  ) {}
+}
+@QueryHandler(ReadEntries)
+class EntriesHandler implements IQueryHandler<ReadEntries> {
+  constructor(private readonly db: DataSource) {}
+  execute({ actor: a, id }: ReadEntries) {
+    return this.db.transaction('REPEATABLE READ', async (tx) => {
+      const row = await find(tx, a, id);
+      return tx.query<Entry[]>(
+        `SELECT e.action,e.body,e.revision,e.at,m.name AS author FROM care_entries e
+ JOIN members m ON m.id=e.author AND m.clinic=e.clinic
+ WHERE e.clinic=$1 AND e.item=$2 AND ($3 OR e.action NOT IN ('result','response')) ORDER BY e.revision`,
+        [a.clinic, id, a.role !== 'patient' || row.state === 'reviewed'],
+      );
+    });
+  }
+}
+async function available(tx: EntityManager, clinic: string, id: string) {
+  const rows = await tx.query(
+    "SELECT id FROM members WHERE clinic=$1 AND id=$2 AND role='practitioner' AND access_state='active' FOR SHARE",
+    [clinic, id],
+  );
+  if (!rows.length) throw new RuleViolation('missing');
+}
+async function medicine(
+  tx: EntityManager,
+  clinic: string,
+  patient: string,
+  id: string,
+  revision: number,
+) {
+  await tx.query(
+    'SELECT patient_id FROM medical_records WHERE clinic=$1 AND patient_id=$2 FOR UPDATE',
+    [clinic, patient],
+  );
+  const [drug] = await tx.query<{ name: string; detail: string }[]>(
+    `SELECT name,detail FROM (${medicationList}) m
+ WHERE id=$3 AND revision=$4 AND status='active' AND verification='confirmed'`,
+    [clinic, patient, id, revision],
+  );
+  if (!drug) throw new RuleViolation('stale');
+  return drug;
+}
+async function seen(tx: EntityManager, a: Actor, id: string, revision: number) {
+  await tx.query(
+    `INSERT INTO care_seen(clinic,item,reader,revision) VALUES($1,$2,$3,$4)
+ ON CONFLICT(item,reader) DO UPDATE SET revision=GREATEST(care_seen.revision,excluded.revision)`,
+    [a.clinic, id, a.id, revision],
+  );
+}
+async function append(
+  tx: EntityManager,
+  a: Actor,
+  id: string,
+  revision: number,
+  action: string,
+  body: string,
+) {
+  await tx.query(
+    'INSERT INTO care_entries(clinic,item,author,revision,action,body) VALUES($1,$2,$3,$4,$5,$6)',
+    [a.clinic, id, a.id, revision, action, body.trim()],
+  );
+  await seen(tx, a, id, revision);
+  await audit(tx, a, 'continuity.' + action, id);
+}
+export class OpenItem {
+  constructor(
+    readonly actor: Actor,
+    readonly item: NewItem,
+  ) {}
+}
+@CommandHandler(OpenItem)
+class OpenHandler implements ICommandHandler<OpenItem> {
+  constructor(private readonly db: DataSource) {}
+  async execute({ actor: a, item: i }: OpenItem) {
+    const state = begin(a.role, i);
+    await this.db.transaction(async (tx) => {
+      const [visit] = await tx.query<{ patientId: string }[]>(
+        `SELECT "patientId" FROM appointments a WHERE clinic=$1 AND ${visitScope(a)} AND a.id=$3 AND status='completed'`,
+        [a.clinic, a.id, i.visit],
+      );
+      if (!visit) throw new RuleViolation('missing');
+      if (i.assigned) await available(tx, a.clinic, i.assigned);
+      const drug =
+        i.medicine && i.medicineRevision
+          ? await medicine(tx, a.clinic, visit.patientId, i.medicine, i.medicineRevision)
+          : undefined;
+      const rows = await tx.query(
+        `INSERT INTO care_items(id,clinic,visit,kind,title,state,revision,due,assigned,medicine,medicine_revision)
+ VALUES($1,$2,$3,$4,$5,$6,1,$7,$8,$9,$10) ON CONFLICT DO NOTHING RETURNING id`,
+        [
+          i.id,
+          a.clinic,
+          i.visit,
+          i.kind,
+          drug?.name ?? i.title.trim(),
+          state,
+          i.due,
+          i.assigned,
+          i.medicine,
+          i.medicineRevision,
+        ],
+      );
+      if (!rows.length) throw new RuleViolation('transition');
+      await append(tx, a, i.id, 1, i.kind, drug ? drug.detail + '\n' + i.body : i.body);
+    });
+  }
+}
+export class ChangeItem {
+  constructor(
+    readonly actor: Actor,
+    readonly id: string,
+    readonly input: CareChange,
+  ) {}
+}
+@CommandHandler(ChangeItem)
+class ChangeHandler implements ICommandHandler<ChangeItem> {
+  constructor(private readonly db: DataSource) {}
+  async execute({ actor: a, id, input }: ChangeItem) {
+    await this.db.transaction(async (tx) => {
+      const item = await find(tx, a, id, true);
+      const { action, revision, assigned } = input;
+      if (revision !== item.revision) throw new RuleViolation('stale');
+      if (action === 'read') return seen(tx, a, id, revision);
+      const state = progress(a.role, item.kind, item.state, input);
+      if (assigned) {
+        if (a.id !== item.doctorId) throw new BadRequestException();
+        await available(tx, a.clinic, assigned);
+      }
+      if (action === 'approve')
+        await medicine(tx, a.clinic, item.patientId, item.medicine, item.medicine_revision);
+      await tx.query(
+        'UPDATE care_items SET revision=revision+1,state=$3,updated_at=clock_timestamp(),assigned=COALESCE($4,assigned) WHERE clinic=$1 AND id=$2',
+        [a.clinic, id, state, assigned],
+      );
+      await append(tx, a, id, revision + 1, action, input.body ?? '');
+    });
+  }
+}
+export const careHandlers = [OpenHandler, ChangeHandler, BoardHandler, EntriesHandler];

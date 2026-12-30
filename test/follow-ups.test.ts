@@ -45,6 +45,7 @@ test('[FUP-001] one reviewed return per consultation, scoped choices and atomic 
   assert.equal((await db.query('SELECT * FROM invoices')).length, 0);
   await finish().expect(201);
   await finish().expect(409);
+  await db.undoLastMigration(); // Empty continuity inbox.
   await assert.rejects(db.undoLastMigration(), /Cannot remove follow-up plans/);
   const list = async (headers: Record<string, string>) =>
     (await http.get('/follow-ups').set(headers).expect(200)).body;

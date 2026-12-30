@@ -1,7 +1,8 @@
 import { Inject, Injectable, OnApplicationBootstrap, OnModuleDestroy } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { SETTINGS, Settings } from '../settings';
-import { CheckoutService } from '../care/checkout';
+import { reconcileRefunds } from '../continuity/refunds';
+import { CheckoutService, SandboxGateway } from '../care/checkout';
 import { workflowMetrics } from '../cloud/telemetry';
 
 // Keep payment reads inside the only process already allowed to see the test key.
@@ -15,6 +16,7 @@ export class DurableWorkflows implements OnApplicationBootstrap, OnModuleDestroy
     @Inject(SETTINGS) private readonly config: Settings,
     private readonly db: DataSource,
     private readonly checkout: CheckoutService,
+    private readonly gateway: SandboxGateway,
   ) {}
 
   onApplicationBootstrap() {
@@ -26,6 +28,7 @@ export class DurableWorkflows implements OnApplicationBootstrap, OnModuleDestroy
           ? async () => {
               try {
                 await this.checkout.reconcileDue();
+                await reconcileRefunds(this.db, this.gateway);
               } catch {
                 throw Error('Sandbox reconciliation unavailable');
               }

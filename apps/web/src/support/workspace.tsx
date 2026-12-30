@@ -33,6 +33,8 @@ import { Queue, DayBook } from './schedule';
 import { Patients, Activity, Billing } from './people';
 import { Editor } from './editor';
 import { Details } from './shared';
+import { Inbox } from '../portal-core/inbox';
+import { Practice } from './practice';
 import { TeamAccess } from './team';
 import './support.css';
 
@@ -53,11 +55,15 @@ export default function Support({ member, checking, recheck, signOut }: Props) {
   const [params] = useSearchParams();
   const go = useNavigate();
   const page =
-    member.role === 'admin' && params.get('view') === 'access'
-      ? 'Access'
-      : ((Object.keys(sections) as (keyof typeof sections)[]).find(
-          (name) => name.toLowerCase() === params.get('view'),
-        ) ?? 'Today');
+    params.get('view') === 'inbox'
+      ? 'Inbox'
+      : member.role === 'admin' && params.get('view') === 'practice'
+        ? 'Practice'
+        : member.role === 'admin' && params.get('view') === 'access'
+          ? 'Access'
+          : ((Object.keys(sections) as (keyof typeof sections)[]).find(
+              (name) => name.toLowerCase() === params.get('view'),
+            ) ?? 'Today');
   const [person, pick] = useState<Member>();
   const [visit, inspect] = useState<Visit>();
   const [task, start] = useState<Task>();
@@ -167,7 +173,11 @@ export default function Support({ member, checking, recheck, signOut }: Props) {
             </div>
           )}
           <div hidden={!!task || !!visit} inert={checking || !!task || !!visit}>
-            {page === 'Access' ? (
+            {page === 'Inbox' ? (
+              <Inbox member={member} checking={checking} recheck={recheck} />
+            ) : page === 'Practice' ? (
+              <Practice member={member} checking={checking} recheck={recheck} />
+            ) : page === 'Access' ? (
               <TeamAccess busy={busy} setBusy={setBusy} done={announce} />
             ) : page === 'Today' ? (
               <Today>

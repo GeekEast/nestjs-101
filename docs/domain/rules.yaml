@@ -236,6 +236,18 @@ IAM-019:
   rule: Only a current clinic manager can change another eligible staff membership. Changes revoke its sessions and stale tokens without changing another clinic.
   source: apps/api/src/support/staff.ts
   anchor: "member.id === actor.id || member.protected"
+CNT-001:
+  rule: A visit conversation stays with its clinic and intended participants. Support can read only reception items.
+  source: apps/api/src/continuity/application.ts
+  anchor: "i.kind='reception'"
+CNT-002:
+  rule: An assigned task grants no chart access. Results require clinical review before disclosure and approval requires a current medicine.
+  source: apps/api/src/continuity/application.ts
+  anchor: "e.action NOT IN ('result','response')"
+OPS-001:
+  rule: Clinic managers change future fees only. One reserved test refund changes a paid invoice only after provider confirmation.
+  source: apps/api/src/continuity/refunds.ts
+  anchor: "if (state === 'succeeded')"
 FUP-001:
   rule: A return visit must link to the reviewed open plan, service, allowed clinician, mode, patient and clinic in the same transaction. Moves retain the link and cancellations reopen it.
   source: apps/api/src/follow-ups/store.ts

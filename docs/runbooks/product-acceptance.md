@@ -147,6 +147,17 @@ Use a dedicated test sandbox with synthetic accounts. Local labs, CI and PR Prev
 
 Open `/support` on the verified Preview host or use [Support in Dev](web-delivery.md#support-in-dev). Sign in first, verify the active workplace and switch only if authorized. Follow the [desk and manager exercise](private-previews.md#support-acceptance) with separate synthetic identities. Test arrival for an in-person visit less than 30 minutes from its start. Check that a remote visit and an arrival exactly 30 minutes away are rejected.
 
+## Continuity and practice
+
+Use only synthetic data in a single clinic with a completed visit. Open the inbox beside the profile button. Repeat on a narrow screen.
+
+1. Send a clinical question and a separate reception question. Check the clinician sees the first, reception sees only the second and a second patient sees neither. Reply, mark read, resolve, filter to all states and reopen.
+2. Assign a dated task. Check the assignee can complete it but cannot open a different item from the visit. Check the overdue filter with yesterday's date.
+3. Share a synthetic UTF-8 text file under 16 KB. Inspect the text, download it and share a review. Order a test and record a result. Record a referral handover and reply. Verify drafts stay private and results and replies appear to the patient only after review.
+4. During a consultation confirm a synthetic medicine in the patient record. After completion request a renewal from My medicines. Check the clinician decision and confirm that stopping the medicine prevents approval.
+5. Open Practice management from a manager profile. Compare Sydney monthly totals to booking and billing. Check a future fee change invalidates an old quote while preserving an agreed fee. Restore the test fee. Reception must not have access.
+6. Simulated payments use the existing Billing flow. In persistent Dev use a reviewed synthetic Stripe Sandbox invoice only. Confirm the full amount as manager. A denied or uncertain provider response must remain an exception without marking the invoice refunded. Check test credentials and provider state before retry. No manual invoice edits.
+
 ## Returning to a portal
 
 Run `pnpm test:ui navigation.spec.mjs`. The browser checks Patient, Clinician and Support with delayed reads on desktop and mobile. Switch sections, use Back and Forward and reload the destination. Only the reload should request another document or restore the session. During navigation the current tab, header position and address should agree. A cached list can refresh in place. A different signed-in member must never see it.

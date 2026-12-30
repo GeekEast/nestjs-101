@@ -4,6 +4,12 @@ The diagram describes current business relationships. Labels distinguish roles, 
 
 ```mermaid
 erDiagram
+  APPOINTMENT ||--o{ CARE_ITEM : anchors
+  CARE_ITEM ||--|{ CARE_ENTRY : retains
+  MEMBER ||--o{ CARE_ENTRY : writes
+  CARE_ITEM ||--o{ CARE_SEEN : marks
+  HEALTHCARE_SERVICE ||--o{ SERVICE_EDIT : records
+  INVOICE ||--o| REFUND_ORDER : reserves
   PATIENT_ACCOUNT ||--o{ ACCOUNT_SESSION : precedes_membership
   HOSTED_IDENTITY o|--o{ MEMBER : explicitly_binds
   ORGANIZATION ||--o{ MEMBER : registers

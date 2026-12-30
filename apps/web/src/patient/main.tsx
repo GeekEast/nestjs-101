@@ -1,5 +1,6 @@
 import '../style.css';
 import { createRoot } from 'react-dom/client';
+import { Inbox } from '../portal-core/inbox';
 import { Directory } from './directory';
 import { PatientWorkspace } from './workspace';
 import { Notifications } from './notifications';
@@ -19,17 +20,19 @@ function Patient({
   signOut,
 }: WorkspaceProps) {
   const Page =
-    view === 'notifications' && patient.notifications
-      ? Notifications
-      : view === 'waiting'
-        ? WaitingRoom
-        : view === 'history'
-          ? VisitHistory
-          : view === 'health'
-            ? MedicalRecord
-            : view === 'billing'
-              ? Billing
-              : undefined;
+    view === 'inbox'
+      ? Inbox
+      : view === 'notifications' && patient.notifications
+        ? Notifications
+        : view === 'waiting'
+          ? WaitingRoom
+          : view === 'history'
+            ? VisitHistory
+            : view === 'health'
+              ? MedicalRecord
+              : view === 'billing'
+                ? Billing
+                : undefined;
   return (
     <PatientWorkspace
       member={patient}

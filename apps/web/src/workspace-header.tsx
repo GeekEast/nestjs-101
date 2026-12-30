@@ -1,8 +1,8 @@
-import { Link } from 'react-router';
+import { Link, useLocation } from 'react-router';
 import { useState, useContext, type ReactNode } from 'react';
 import { Alert, Brand, Button, Dialog } from '@careflow/ui';
-import { LogOut, type LucideIcon } from 'lucide-react';
-import { clinics, WorkspaceActions, type Session } from './portal-core/identity';
+import { Inbox as InboxIcon, LogOut, type LucideIcon } from 'lucide-react';
+import { clinics, currentPortal, WorkspaceActions, type Session } from './portal-core/identity';
 import './workspace-header.css';
 
 type Props = {
@@ -22,6 +22,7 @@ export function WorkspaceHeader({
   children,
   onAccess,
 }: Props) {
+  const view = new URLSearchParams(useLocation().search).get('view');
   const [profile, setProfile] = useState(false);
   const switchTo = useContext(WorkspaceActions);
   const [pending, setPending] = useState(false);
@@ -98,6 +99,14 @@ export function WorkspaceHeader({
           <span className="workspace-clinic">{clinics[member.clinic]}</span>
         )}
         {children}
+        <Link
+          className="inbox-link"
+          to={'/' + currentPortal + '?clinic=' + member.clinic + '&view=inbox'}
+          aria-label="Open inbox"
+          aria-current={view === 'inbox' ? 'page' : undefined}
+        >
+          <InboxIcon size={20} aria-hidden />
+        </Link>
         {checking ? (
           <span className="workspace-profile" aria-hidden />
         ) : (
@@ -127,6 +136,15 @@ export function WorkspaceHeader({
               <dt>Role</dt>
               <dd>{role}</dd>
             </dl>
+            {onAccess && (
+              <Link
+                className="practice-link"
+                onClick={() => setProfile(false)}
+                to={'/support?clinic=' + member.clinic + '&view=practice'}
+              >
+                Practice management
+              </Link>
+            )}
             {onAccess && (
               <Button
                 variant="secondary"

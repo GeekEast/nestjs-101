@@ -4,6 +4,8 @@ Use these terms in discussions, DTOs and reviews. [The ontology](ontology.md) re
 
 | Term | Meaning in this lab | Code or storage |
 |---|---|---|
+| Care item | A clinic conversation, assigned task, text report, investigation, referral or medicine renewal linked to a completed visit. | `care_items`, `care_entries`, `care_seen` |
+| Refund order | A manager-approved request to reconcile one full provider refund on a reviewed paid test invoice. | `refund_orders` |
 | Hosted enrollment | A verified new identity confirms a display name before choosing a service. A pending setup cannot access patient data. | `oidc_signup`, `oidc_members` |
 | Platform account | Internal projection of a verified identity and explicit memberships. Each membership has one role at one organization. | `PlatformAccount`, `oidc_members` |
 | Patient account | Before a first clinic selection, a patient profile has no clinical role. The first member then anchors the credential. Joining another clinic creates a separate local member explicitly. | `patient_accounts`, `account_sessions`, `medical_records.account_id` |

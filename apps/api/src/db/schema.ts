@@ -1,3 +1,4 @@
+import { Continuity1780000000030 } from '../continuity/schema';
 import { FollowUps1780000000029 } from '../follow-ups/schema';
 import { StaffAccess1780000000028 } from './staff-access';
 import { Workspaces1780000000026 } from './workspaces';
@@ -656,6 +657,7 @@ export function databaseOptions(
       ...(profile ? [AuthorizationLab1780000000027] : []),
       StaffAccess1780000000028,
       FollowUps1780000000029,
+      Continuity1780000000030,
     ],
     poolSize: 5,
     connectTimeoutMS: 3000,
