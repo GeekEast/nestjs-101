@@ -1,0 +1,48 @@
+# Verify the private Dev portals
+
+Use [ADR 0065](../decisions/0065-dev-portal-tests.md) for routine business checks. Keep the real Google journey in [hosted login](hosted-login.md#patient-self-service). Neither check replaces the other.
+
+## Run
+
+Use a trusted checkout, the provisioned Windows user, Tailscale and the repository's Playwright Chromium. Keep debug logging, browser tracing and recording off during authentication. Do not use a personal browser profile, a CI runner or code from an untrusted branch.
+
+```sh
+pnpm dev:release
+pnpm dev:doctor --env dev
+pnpm dev:smoke
+pnpm dev:login all
+```
+
+The last command opens three isolated Chromium windows. Replace `all` with `patient`, `clinician` or `support` to open one. Closing the windows ends the local process. Sign out to revoke a session early. The normal fifteen-minute expiry applies. Run the command again for fresh sessions.
+
+The headless smoke command exits nonzero on a failed portal, reports the stage and continues with remaining roles. It verifies the normal login button before starting the dedicated client, the expected member ID and role, the real landing page and a successful business read after reload.
+
+| Portal | Read | Clinic checks |
+| --- | --- | --- |
+| Patient | Booking and available slots | Reject a South request using a North session. Switch North to South and back, reloading each time. |
+| Clinician | Schedule and availability | Reject reading or switching into South. Stay in North. |
+| Support | Today’s queue | Require reception, reject reading or switching into South. Stay in North. |
+
+Each successful smoke journey signs out and checks that restoring the session returns 401. Switching writes normal workspace audit events. The command does not book visits, send messages, change records or initiate payments. A failed run can leave an expiring server session. Never publish screenshots of hosted login, callback URLs, tokens or identity values.
+
+## Provision once
+
+1. Follow [Auth0's dedicated test application guidance](https://support.auth0.com/center/s/article/E2E-test-flow). In the same Development tenant create an isolated Regular Web Application with RS256, confidential client secret POST and authorization code only. Copy exactly the three private Dev callbacks from the primary application. Disable the tenant's automatically assigned connections on the **new** application. Check the original client is unchanged.
+2. Create `CareFlow-Dev-E2E` as a dedicated Auth0 database connection with signup disabled, enabled only for this client. Create the three unlinked synthetic users named `e2e-<portal>@example.invalid` with distinct long random passwords. Do not send email. Verify each user ID against that connection. No Management API grant is needed at runtime.
+3. Generate four distinct lowercase UUIDs. Prepare a private activation object with `client`, `secret`, three raw verified Auth0 subject fields `patient`, `clinician`, `support` and four member fields `patient_north`, `patient_south`, `clinician_north`, `support_north`. Keep a separate encrypted operator copy. Do not put user passwords in this object.
+4. Under the current user's `%LOCALAPPDATA%\CareFlow\dev-portal-tests` protect one JSON object per portal as `<portal>.dpapi`. Supply the tenant `issuer` with trailing slash, private Patient `origin` without trailing slash, E2E `client`, `email`, `password`, `north` member UUID and patient-only `south` member UUID. Use PowerShell `ConvertFrom-SecureString` with current-user protection and ASCII output. Never put plaintext into arguments, history or temporary files. Restrict the workstation account to trusted code.
+
+## Activate after approval
+
+- Verify the promoted API revision and three private origins. The optional configuration is off by default. Do not use it in production, Preview or a developer server. The OIDC integration suite uses a local loopback issuer and isolated databases.
+- In one Dev migration-owner transaction, invoke [createDevFixtures](../../scripts/platform/dev-fixtures.mjs) with the transaction, the exact configured issuer and the private activation object. Check four new members and bindings, one patient record owner and two sharing flags set to false. Roll back on any mismatch. This is an insert-only first install. On a retry verify existing rows independently and never replace a conflicting identity. Keep runtime privileges unchanged.
+- Add only `CAREFLOW_DEV_E2E` as a JSON **string** to the existing private Dev API secret, preserving unrelated fields. Compare the current secret version before promotion. Follow the [API secret rollout procedure](hosted-login.md#activate-hosted-login-in-private-dev) to resync and restart API replicas. No clinician, support or patient password goes to the API. Do not change the normal Google or signup flags.
+- Run the checks above after all replicas are ready. Verify an ordinary patient start still pins Google and a non-test subject cannot sign in through the E2E client. Keep the default portal UI unchanged.
+
+## Diagnose and revoke
+
+- **Encrypted Windows credential** — check the Windows profile and provisioned filenames. A different user needs separate provisioning.
+- **Anonymous portal or Dev E2E configuration** — check private connectivity, deployed revision and configuration on every API replica. A 403 at E2E start is expected before activation.
+- **Hosted sign-in** — check the exact application, provider connection and callbacks. Stop on a challenge or changed origin. Do not retry credentials in a loop.
+- **Membership or data** — check mapping, role, clinic and workload health. Do not grant a wider role to make the test pass.
+- To revoke, disable the dedicated client connection, invalidate only the fixture sessions and remove their exact bindings in a reviewed owner transaction. Remove the optional API setting, refresh replicas and verify new starts return 403 and old sessions return 401. Keep existing users, primary connections and audit history intact. Revoke or rotate compromised test credentials independently.

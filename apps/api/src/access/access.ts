@@ -1,3 +1,4 @@
+import { e2eBinding } from './dev-e2e';
 import { Authorization, claimsFor, type StaffOperation } from './authorization';
 import {
   BadRequestException,
@@ -196,6 +197,14 @@ export class Identity implements OnApplicationBootstrap {
   token(actor: Actor) {
     return this.jwt.sign(actor, { expiresIn: '15m' });
   }
+  private acceptsSubject(
+    actor: Pick<Actor, 'clinic' | 'id' | 'role'>,
+    subject?: string | null,
+  ) {
+    const options = this.config.oidc;
+    if (subject && e2eBinding(subject)) return !!options?.e2e?.permits(subject, actor);
+    return actor.role !== 'patient' || !options?.google || googlePatientSubject(subject ?? '');
+  }
   async session(
     actor: Pick<Actor, 'clinic' | 'id' | 'role'>,
     previous?: string,
@@ -203,12 +212,7 @@ export class Identity implements OnApplicationBootstrap {
     manager: EntityManager = this.db.manager,
   ) {
     // Also covers a setup proof issued before Google-only mode was enabled.
-    if (
-      actor.role === 'patient' &&
-      this.config.oidc?.google &&
-      !googlePatientSubject(subject ?? '')
-    )
-      throw new ForbiddenException();
+    if (!this.acceptsSubject(actor, subject)) throw new ForbiddenException();
     const id = randomUUID();
     await manager.transaction(async (tx) => {
       await tx.query('DELETE FROM sessions WHERE expires_at <= now()');
@@ -276,20 +280,20 @@ export class Identity implements OnApplicationBootstrap {
     }
     const id = sid(req, this.config);
     if (!id) throw new UnauthorizedException();
-    const [member]: SessionRequest['currentSession'][] = await this.db.query(
-      `SELECT m.clinic,m.id,m.role,m.name,m.handle,s.expires_at AS "expiresAt" FROM sessions s
+    const [row]: (NonNullable<SessionRequest['currentSession']> & {
+      subject: string | null;
+    })[] = await this.db.query(
+      `SELECT m.clinic,m.id,m.role,m.name,m.handle,s.subject,s.expires_at AS "expiresAt" FROM sessions s
        JOIN members m ON m.id=s.member_id AND m.clinic=s.clinic
        WHERE s.digest=$1 AND s.expires_at>now() AND s.issuer IS NOT DISTINCT FROM $2::text
-         AND ($3::text IS NULL OR m.role <> 'patient' OR s.subject LIKE $3)
          AND (s.issuer IS NULL OR EXISTS(SELECT 1 FROM oidc_members o WHERE o.clinic=s.clinic
           AND o.member_id=s.member_id AND o.issuer=s.issuer AND o.subject=s.subject))`,
-      [
-        digest(id),
-        this.config.oidc?.issuer ?? null,
-        this.config.oidc?.google ? googlePrefix + '_%' : null,
-      ],
+      [digest(id), this.config.oidc?.issuer ?? null],
     );
-    if (!member) throw new UnauthorizedException();
+    if (!row) throw new UnauthorizedException();
+    // Never expose the identity binding through the public session object.
+    const { subject, ...member } = row;
+    if (!this.acceptsSubject(member, subject)) throw new UnauthorizedException();
     if (member.role === 'practitioner')
       member.name = sampleClinicians.get(member.handle)?.name ?? member.name;
     req.currentSession = member;

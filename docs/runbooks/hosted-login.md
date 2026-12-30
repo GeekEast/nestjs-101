@@ -31,6 +31,8 @@ Release the API and Web with the feature off first. Verify migration 23 and the 
 
 Use the existing Dev API entry in Secrets Manager. Preserve all unrelated fields, stage the four settings as one version and promote only if the original version is still current. Drain old API replicas, invalidate previous sessions and pending logins, refresh the API ExternalSecret and verify the synced fields before admitting new traffic. Confirm all replicas see the updated configuration. Verify the session endpoint on each portal. A 401 with `X-CareFlow-Sign-In: oidc` selects hosted login. Password exchange, bearer authentication and local self-registration are disabled in this mode. To roll back, drain traffic, revoke sessions, restore the prior API secret version after checking for intervening changes, refresh the API ExternalSecret and restart the prior mode. Keep mappings private. A provider outage prevents new hosted sessions. Existing sessions can continue until expiry or revocation.
 
+Use the [Dev portal test procedure](dev-portals.md) for synthetic regression tests. Only the dedicated client may use its isolated fixture bindings.
+
 ## Patient self-service
 
 1. Apply the migrations through 26 with the normal runtime grants. [Clinic-free onboarding](../decisions/0064-clinic-free-sign-in.md) uses `prepare_patient` and `open_patient_membership` with execution restricted to the owner and runtime. Keep the API role read-only on `oidc_members`. Verify that only the migration owner and runtime have execution rights to `enroll_patient(text,text,text,text)`. Deploy both API and Web before opting in. With both flags absent, the existing mapped-only flow stays active.

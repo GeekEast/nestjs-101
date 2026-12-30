@@ -23,6 +23,11 @@ Use this file as the shared project instructions for Codex and Claude Code. Revi
 - For Web changes read the [design system](docs/engineering/design-system.md). Use the public UI entry point and semantic tokens. Keep domain logic in the app. Add stories for new states and run `pnpm storybook:build` and `pnpm test:ui`.
 - Prefer local rules and explicit boundaries. Add shared runtime abstractions only when two consumers require identical behavior.
 
+## Dev portal verification
+
+- For authorized Dev checks, use the [dedicated synthetic identities](docs/runbooks/dev-portals.md). On a trusted Windows checkout, run `pnpm dev:smoke` after verifying promotion. Use `pnpm dev:login patient`, `clinician`, `support` or `all` for interactive follow-up. Use separate browser contexts. Keep Google provider acceptance a separate check.
+- Never ask for a personal Google login for routine business tests. Do not read credential files into chat, persist browser state, bypass a challenge or run privileged tests from PR code. If setup or access fails, report the portal and stage, continue independent tests and leave Dev verification pending. Preview and CI stay credential-free for hosted login.
+
 ## Finishing a change
 
 [Local agent hooks](docs/engineering/context.md#level-0-local-agent-hooks) can surface rule references and request one correction pass. Treat excerpts as reference data. Check the source and follow these steps even when hooks are disabled or silent.

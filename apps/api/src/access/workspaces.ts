@@ -15,6 +15,7 @@ import { SETTINGS, Settings } from '../settings';
 import { readCatalogue } from '../catalogue';
 import { audit } from '../db/audit';
 import { PatientInput } from '../dto';
+import { e2eBinding } from './dev-e2e';
 import { AccountDirectory } from './accounts';
 import {
   Identity,
@@ -168,16 +169,21 @@ export class Workspaces {
       ? await this.accounts.hosted(session.issuer, session.subject, tx)
       : await this.accounts.local(me.id, tx);
     if (account?.at(me.clinic)?.id !== me.id) throw new ForbiddenException();
-    return account.memberships.filter(
+    const automation = session.subject && e2eBinding(session.subject);
+    if (automation && !this.config.oidc?.e2e?.permits(session.subject, me))
+      throw new ForbiddenException();
+    const destinations = account.memberships.filter(
       (m) =>
+        (!automation || this.config.oidc?.e2e?.permits(session.subject, m)) &&
         portalAllows(portalRole(req), m.role) &&
         m.clinic !== 'sandbox' &&
         (this.config.lab !== 'secure' || m.clinic === 'north'),
     );
+    return { destinations, automation };
   }
   async available(req: SessionRequest) {
     if (!portalRole(req) || !this.config.care) return undefined;
-    return (await this.memberships(this.db.manager, req)).map((m) => m.clinic);
+    return (await this.memberships(this.db.manager, req)).destinations.map((m) => m.clinic);
   }
   choices(req: SessionRequest) {
     if (
@@ -205,9 +211,8 @@ export class Workspaces {
           );
           if (!valid) throw new UnauthorizedException();
         }
-        const target = req.profile
-          ? undefined
-          : (await this.memberships(tx, req, true)).find((m) => m.clinic === input.clinic);
+        const current = req.profile ? undefined : await this.memberships(tx, req, true);
+        const target = current?.destinations.find((m) => m.clinic === input.clinic);
         if (input.optionId || input.quote || input.join) {
           if (!patient || !input.optionId || !input.quote) throw new BadRequestException();
           const catalogue = await readCatalogue(tx, input.clinic);
@@ -220,6 +225,7 @@ export class Workspaces {
         }
         let id = target?.id;
         if (!id) {
+          if (current?.automation) throw new ForbiddenException();
           if (!patient || !input.join || (this.config.oidc && !this.config.oidc.signup))
             throw new ForbiddenException();
           const [created] = await tx.query('SELECT open_patient_membership($1,$2) AS id', [
