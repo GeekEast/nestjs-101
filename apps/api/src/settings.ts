@@ -1,4 +1,5 @@
 import { devE2e } from './access/dev-e2e';
+import { assertDevDatabase } from './access/projection/schema';
 
 export const labs = ['postgres', 'secure', 'clinics', 'care', 'timeline', 'cloud'] as const;
 export type Lab = (typeof labs)[number];
@@ -26,6 +27,18 @@ export function settings(
   if (secure && jwtSecret.length < 32) throw new Error('JWT_SECRET too short');
   const database = value('DATABASE_URL');
   const durable = env.CAREFLOW_NOTIFICATIONS === 'dev';
+  const permissions = env.CAREFLOW_AUTHORIZATION;
+  if (permissions !== undefined) {
+    if (
+      permissions !== 'enforce' ||
+      !durable ||
+      !env.CAREFLOW_OIDC_ISSUER ||
+      env.PREVIEW_HOST ||
+      env.PREVIEW_ROLE
+    )
+      throw Error('Enforcement requires hosted private Dev');
+    assertDevDatabase(database, 'api');
+  }
   if (
     durable &&
     (lab !== 'cloud' ||
@@ -132,6 +145,7 @@ export function settings(
       : undefined;
   return {
     oidc: oidcSettings(env, lab),
+    enforcePermissions: permissions === 'enforce',
     lab,
     port,
     secure,

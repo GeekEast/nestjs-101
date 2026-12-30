@@ -1,0 +1,29 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata: {name: careflow-authorization, namespace: argocd}
+spec:
+  sourceRepos: [https://github.com/GeekEast/nestjs-101.git]
+  destinations:
+    - {server: https://kubernetes.default.svc, namespace: careflow}
+  clusterResourceWhitelist: []
+  namespaceResourceWhitelist:
+    - {group: "", kind: ConfigMap}
+    - {group: "", kind: Service}
+    - {group: apps, kind: Deployment}
+    - {group: external-secrets.io, kind: ExternalSecret}
+    - {group: cert-manager.io, kind: Certificate}
+    - {group: cert-manager.io, kind: Issuer}
+    - {group: networking.k8s.io, kind: NetworkPolicy}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata: {name: careflow-authorization, namespace: argocd}
+spec:
+  project: careflow-authorization
+  source:
+    repoURL: https://github.com/GeekEast/nestjs-101.git
+    targetRevision: main
+    path: infra/authorization
+  destination: {server: https://kubernetes.default.svc, namespace: careflow}
+  syncPolicy:
+    automated: {prune: false, selfHeal: true}

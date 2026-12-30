@@ -1,0 +1,30 @@
+apiVersion: v1
+kind: Service
+metadata: {name: careflow-spicedb}
+spec:
+  type: ClusterIP
+  selector: {app: careflow-spicedb}
+  ports: [{name: https, port: 8443}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: careflow-spicedb}
+spec:
+  podSelector: {matchLabels: {app: careflow-spicedb}}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector: {matchLabels: {app: careflow-api}}
+        - podSelector: {matchLabels: {app: careflow-projection}}
+      ports: [{port: 8443, protocol: TCP}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: careflow-projection-temporal}
+spec:
+  podSelector: {matchLabels: {app: careflow-temporal}}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector: {matchLabels: {app: careflow-projection}}
+      ports: [{port: 7443, protocol: TCP}]

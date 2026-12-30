@@ -8,7 +8,7 @@ Status · Accepted
 
 ## Decision
 
-Use one opt-in, disposable local care API with a dedicated graph and Temporal worker. Inject a single authorization policy into the guard and clinical modules. No request header can change modes. Ordinary API startup, Preview and Dev retain the current SQL policy. Do not connect the lab to hosted credentials or a shared database.
+Use one opt-in, disposable local care API with a dedicated graph and Temporal worker. Inject a single authorization policy into the guard and clinical modules. No request header can change modes. Ordinary API startup and Preview retain the current SQL policy. [ADR 0067](0067-dev-authorization.md) extends enforcement to private Dev. Do not connect the lab to hosted credentials or a shared database.
 
 - A Support endpoint needs a named operation, a matching staff session, the local role and any required claim. Require an explicit graph allow for the acting member and clinic. Recheck the session and role after the call. A missing relationship returns 403.
 - A treating clinician needs an active assignment, a verified account link and consent to see another clinic's limited facts. Resolve the disclosure from SQL, release the locks, check SpiceDB, then reread under lock. Verify the same source, patient, account and consent revision and a current practitioner membership. A missing relationship yields an empty shared section. Only the final transaction reads and audits the shared facts.

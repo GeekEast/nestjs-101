@@ -228,6 +228,6 @@ IAM-017:
   source: apps/api/src/access/dev-e2e.ts
   anchor: "g.binding === binding"
 IAM-018:
-  rule: The local enforcement profile requires an explicit graph allow and current local authority for Support operations and cross-clinic disclosures. A graph error cannot enable access.
+  rule: The local and private Dev enforcement profiles require an explicit graph allow and current local authority for Support operations and cross-clinic disclosures. A graph error cannot enable access.
   source: apps/api/src/access/authorization.ts
   anchor: "return (await this.graph.check(actor, request)) === true"

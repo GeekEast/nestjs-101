@@ -1,0 +1,64 @@
+{{- range $name, $keys := dict "graph" (list "SPICEDB_DATASTORE_CONN_URI" "SPICEDB_GRPC_PRESHARED_KEY") "projection" (list "DATABASE_URL") "proxy" (list "SPICEDB_GRPC_PRESHARED_KEY") }}
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata: {name: careflow-{{ $name }}-credentials}
+spec:
+  refreshInterval: 15m
+  secretStoreRef: {name: careflow, kind: SecretStore}
+  target:
+    name: careflow-{{ $name }}-credentials
+    creationPolicy: Owner
+    deletionPolicy: Retain
+    {{- if eq $name "proxy" }}
+    template:
+      engineVersion: v2
+      data:
+        upstream.conf: 'proxy_set_header Authorization "Bearer {{ "{{ .SPICEDB_GRPC_PRESHARED_KEY }}" }}";'
+    {{- end }}
+  data:
+    {{- range $keys }}
+    - secretKey: {{ . }}
+      remoteRef: {key: /careflow/dev/authorization, property: {{ . }}}
+    {{- end }}
+{{- end }}
+---
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata: {name: careflow-graph-bootstrap}
+spec: {selfSigned: {}}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata: {name: careflow-graph-ca}
+spec:
+  isCA: true
+  commonName: careflow-graph-ca
+  secretName: careflow-graph-ca
+  issuerRef: {name: careflow-graph-bootstrap}
+  duration: 43800h
+  privateKey: {algorithm: ECDSA, size: 256}
+---
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata: {name: careflow-graph}
+spec: {ca: {secretName: careflow-graph-ca}}
+{{- range $role := list "server" "reader" "writer" }}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata: {name: careflow-graph-{{ $role }}}
+spec:
+  secretName: careflow-graph-{{ $role }}
+  issuerRef: {name: careflow-graph}
+  duration: 2160h
+  renewBefore: 504h
+  privateKey: {algorithm: ECDSA, size: 256, rotationPolicy: Always}
+  {{- if eq $role "server" }}
+  dnsNames: [careflow-spicedb, careflow-spicedb.careflow.svc]
+  usages: [digital signature, server auth]
+  {{- else }}
+  commonName: careflow-graph-{{ $role }}
+  usages: [digital signature, client auth]
+  {{- end }}
+{{- end }}

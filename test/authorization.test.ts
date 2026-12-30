@@ -11,7 +11,7 @@ import {
 import { fixture } from './support';
 import { clinic } from './clinic';
 
-test('[IAM-018] graph enforcement is isolated from hosted databases and cloud API instances', async () => {
+test('[IAM-018] the disposable graph cannot be injected into the hosted API', async () => {
   const graph = new SpiceDB('http://127.0.0.1:3001', 'synthetic');
   await assert.rejects(createApi(fixture('cloud'), {}, graph), /Local care lab required/);
   await assert.rejects(
@@ -102,4 +102,23 @@ test('[IAM-014] staff demotion invalidates an unexpired role token even without 
     .get('/audit')
     .set((await staff('admin')).headers)
     .expect(403);
+});
+
+test('[IAM-018] Dev migration requires the intended database, login and verified TLS', () => {
+  const url =
+    'postgres://careflow_migrate@db.example.ap-southeast-2.rds.amazonaws.com:5432/careflow?sslmode=verify-full&sslrootcert=/trust/global-bundle.pem';
+  assert.equal(
+    databaseOptions(url, 'authorization-dev').migrations.length,
+    databaseOptions(url).migrations.length + 1,
+  );
+  for (const other of [
+    url.replace('_migrate', '_api'),
+    url.replace('verify-full', 'require'),
+    url.replace('ap-southeast-2', 'us-east-1'),
+    url.replace('/careflow?', '/lab?'),
+    url + '&sslmode=disable',
+    url.replace('/trust/', '/tmp/'),
+  ]) {
+    assert.throws(() => databaseOptions(other, 'authorization-dev'), /verified TLS/);
+  }
 });

@@ -1,6 +1,6 @@
 import { Workspaces } from './access/workspaces';
 import { AuthorizationModule } from './access/authorization';
-import type { SpiceDB } from './access/projection/graph';
+import { SpiceDB } from './access/projection/graph';
 import { assertLabDatabase } from './access/projection/schema';
 import { supportHandlers } from './support/application';
 import { OidcController } from './access/oidc.controller';
@@ -129,7 +129,9 @@ export class AppModule {
       if (config.lab !== 'care' || config.oidc) throw new Error('Local care lab required');
       assertLabDatabase(config.database);
     }
-    const authorization = AuthorizationModule.register(graph);
+    const authorization = AuthorizationModule.register(
+      config.enforcePermissions ? SpiceDB.dev() : graph,
+    );
     return {
       module: AppModule,
       imports: [

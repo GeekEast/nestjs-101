@@ -26,6 +26,7 @@
     "test:video": "docker compose up -d --wait postgres && pnpm build:web && tsc -b test && node scripts/video-lab.mjs test",
     "lab:patient": "pnpm run setup && docker compose up -d --wait postgres && pnpm migrate && pnpm start care --sample-schedule",
     "lab:authorization": "pnpm run setup && docker compose up -d --wait postgres && tsc -b test && node --env-file=.env test/dist/authorization-lab.js",
+    "authorization:rehearse": "node scripts/platform/workflow-lab.mjs --authorization",
     "lab": "pnpm run setup && docker compose up -d --wait postgres && pnpm migrate && pnpm start postgres",
     "cloud:doctor": "node scripts/platform/preflight.mjs doctor",
     "cloud:estimate": "node scripts/platform/estimate.mjs",

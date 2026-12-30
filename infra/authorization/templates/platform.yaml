@@ -1,0 +1,104 @@
+{{- define "graph.restricted" -}}
+securityContext:
+  readOnlyRootFilesystem: true
+  allowPrivilegeEscalation: false
+  capabilities: {drop: [ALL]}
+{{- end -}}
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: careflow-spicedb}
+data:
+  nginx.conf: |
+{{ .Files.Get "proxy.conf" | indent 4 }}
+  schema.json: {{ dict "schema" (.Files.Get "schema.zed") | toJson | quote }}
+  bootstrap.sh: |
+    set -eu
+    for n in $(seq 1 60); do
+      if wget -S -O /dev/null --post-data='{}' http://127.0.0.1:8099/read 2>/tmp/status; then
+        exit 0
+      fi
+      if grep -q 'HTTP/1.1 404 ' /tmp/status; then
+        wget -q -O /dev/null --post-file=/config/schema.json http://127.0.0.1:8099/install
+        exit 0
+      fi
+      sleep 1
+    done
+    exit 1
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: careflow-spicedb}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: careflow-spicedb}
+  template:
+    metadata:
+      labels: {app: careflow-spicedb}
+      annotations:
+        checksum: {{ printf "%s%s" (.Files.Get "schema.zed") (.Files.Get "proxy.conf") | sha256sum }}
+    spec:
+      automountServiceAccountToken: false
+      nodeSelector: {kubernetes.io/arch: amd64}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        fsGroup: 1000
+        seccompProfile: {type: RuntimeDefault}
+      initContainers:
+        - name: migrate
+          image: {{ .Values.images.spicedb }}
+          {{- include "graph.restricted" . | nindent 10 }}
+          args: [migrate, head, --datastore-engine=postgres]
+          env:
+            - name: SPICEDB_DATASTORE_CONN_URI
+              valueFrom: {secretKeyRef: {name: careflow-graph-credentials, key: SPICEDB_DATASTORE_CONN_URI}}
+          resources: {requests: {cpu: 50m, memory: 64Mi}, limits: {memory: 256Mi}}
+          volumeMounts: [{name: trust, mountPath: /trust, readOnly: true}]
+      containers:
+        - name: spicedb
+          image: {{ .Values.images.spicedb }}
+          {{- include "graph.restricted" . | nindent 10 }}
+          args:
+            - serve
+            - --datastore-engine=postgres
+            - --datastore-conn-pool-read-min-open=1
+            - --datastore-conn-pool-read-max-open=4
+            - --datastore-conn-pool-write-min-open=1
+            - --datastore-conn-pool-write-max-open=3
+            - --grpc-addr=127.0.0.1:50051
+            - --http-enabled
+            - --http-addr=127.0.0.1:8444
+            - --metrics-enabled=false
+            - --telemetry-endpoint=
+            - --log-level=warn
+          envFrom: [{secretRef: {name: careflow-graph-credentials}}]
+          resources: {requests: {cpu: 100m, memory: 192Mi}, limits: {memory: 512Mi}}
+          volumeMounts:
+            - {name: trust, mountPath: /trust, readOnly: true}
+            - {name: config, mountPath: /config, readOnly: true}
+        - name: proxy
+          image: {{ .Values.images.proxy }}
+          {{- include "graph.restricted" . | nindent 10 }}
+          command: [nginx, -c, /config/nginx.conf, -g, "daemon off;"]
+          ports: [{name: https, containerPort: 8443}]
+          lifecycle:
+            postStart:
+              exec: {command: [sh, /config/bootstrap.sh]}
+          readinessProbe:
+            exec: {command: [wget, -q, -O, /dev/null, "http://127.0.0.1:8444/healthz"]}
+            periodSeconds: 4
+            timeoutSeconds: 2
+          resources: {requests: {cpu: 20m, memory: 24Mi}, limits: {memory: 96Mi}}
+          volumeMounts:
+            - {name: config, mountPath: /config, readOnly: true}
+            - {name: identity, mountPath: /identity, readOnly: true}
+            - {name: auth, mountPath: /auth, readOnly: true}
+            - {name: scratch, mountPath: /tmp}
+      volumes:
+        - {name: config, configMap: {name: careflow-spicedb}}
+        - {name: trust, configMap: {name: careflow-rds-ca}}
+        - {name: identity, secret: {secretName: careflow-graph-server}}
+        - {name: auth, secret: {secretName: careflow-proxy-credentials}}
+        - {name: scratch, emptyDir: {sizeLimit: 16Mi}}
