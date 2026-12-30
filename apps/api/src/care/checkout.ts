@@ -92,6 +92,7 @@ export class SandboxGateway {
     const session = await client.checkout.sessions.retrieve(order.session);
     if (
       session.livemode !== false ||
+      session.status !== 'complete' ||
       session.id !== order.session ||
       session.client_reference_id !== order.attempt ||
       session.payment_status !== 'paid' ||
@@ -119,6 +120,7 @@ export class SandboxGateway {
     }
     if (
       !refund ||
+      (order.provider !== null && refund.id !== order.provider) ||
       refund.payment_intent !== order.payment ||
       refund.currency !== 'aud' ||
       refund.amount !== order.cents ||

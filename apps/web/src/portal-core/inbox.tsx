@@ -38,7 +38,7 @@ export function Inbox(props: Props) {
 function InboxView({ member, recheck }: Props) {
   const [selected, select] = useState(''),
     [kind, filter] = useState(''),
-    [status, show] = useState('active');
+    [status, show] = useState(member.role === 'patient' ? 'all' : 'active');
   const [term, search] = useState(''),
     [problem, fail] = useState(''),
     [busy, lock] = useState(false),
@@ -54,7 +54,9 @@ function InboxView({ member, recheck }: Props) {
   const board = useQuery({
     queryKey: key,
     gcTime: 0,
-    refetchInterval: 15000,
+    // Avoid replacing a reply in progress. The revision check rejects a stale decision.
+    refetchInterval: selected ? false : 15000,
+    refetchOnWindowFocus: !selected,
     retry: false,
     queryFn: async ({ signal }) => {
       const { response, data } = await api.GET(boardPath, {

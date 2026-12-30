@@ -17,6 +17,7 @@ export type Order = {
   recent: boolean;
   provider: string | null;
   actor: string;
+  lease: string;
 };
 export interface RefundResult {
   id: string;
@@ -74,7 +75,7 @@ export async function reconcileRefunds(
  UPDATE refund_orders o SET check_after=now()+interval '2 minutes'
  FROM batch b WHERE b.visit=o.visit RETURNING o.*
  )
- SELECT o.clinic,o.visit,o.requested_by AS actor,o.request_id AS request,o.provider_id AS provider,
+ SELECT o.clinic,o.visit,o.requested_by AS actor,o.check_after::text AS lease,o.request_id AS request,o.provider_id AS provider,
  o.requested_at>now()-interval '23 hours' AS recent,i.stripe_session AS session,i.stripe_attempt AS attempt,i.stripe_payment AS payment,i.cents
  FROM leased o JOIN invoices i ON i.clinic=o.clinic AND i.appointment_id=o.visit WHERE i.status='paid'`);
   for (const order of due) {
@@ -88,8 +89,8 @@ export async function reconcileRefunds(
       const state = result?.state ?? 'exception';
       const rows = await tx.query(
         `WITH updated AS (UPDATE refund_orders SET state=$3,provider_id=COALESCE($4,provider_id)
- WHERE clinic=$1 AND visit=$2 AND state IN ('queued','pending') RETURNING visit) SELECT * FROM updated`,
-        [order.clinic, order.visit, state, result?.id],
+ WHERE clinic=$1 AND visit=$2 AND state IN ('queued','pending') AND check_after=$5::timestamptz RETURNING visit) SELECT * FROM updated`,
+        [order.clinic, order.visit, state, result?.id, order.lease],
       );
       if (!rows.length) return;
       if (state === 'succeeded') {
