@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { URL, pathToFileURL } from 'node:url';
 import { chromium } from '@playwright/test';
 
-const portals = {
+const identities = {
   patient: { slug: 'web', role: 'patient', page: /^Book a visit/, read: '/slots' },
   clinician: {
     slug: 'clinician',
@@ -17,6 +17,12 @@ const portals = {
     page: /^Today.s queue/,
     read: '/support/day',
   },
+  manager: {
+    slug: 'support',
+    role: 'admin',
+    page: /^Today.s queue/,
+    read: '/support/day',
+  },
 };
 const callback = '/api/auth/oidc/callback';
 const requireCheck = (value) => {
@@ -25,16 +31,23 @@ const requireCheck = (value) => {
 
 export function selection(args) {
   const [mode, target, ...extra] = args;
-  if (mode === 'smoke' && args.length === 1) return Object.keys(portals);
-  if (mode === 'login' && !extra.length && (target === 'all' || Object.hasOwn(portals, target)))
-    return target === 'all' ? Object.keys(portals) : [target];
-  throw Error('Usage: pnpm dev:login <patient|clinician|support|all> or pnpm dev:smoke');
+  if (mode === 'smoke' && args.length === 1) return Object.keys(identities);
+  if (
+    mode === 'login' &&
+    !extra.length &&
+    (target === 'all' || Object.hasOwn(identities, target))
+  )
+    // Opening every portal for everyday use must not leave a privileged window open.
+    return target === 'all' ? ['patient', 'clinician', 'support'] : [target];
+  throw Error(
+    'Usage: pnpm dev:login <patient|clinician|support|manager|all> or pnpm dev:smoke',
+  );
 }
 
 // Each process reads only the operator-selected test identities. No user input
 // becomes PowerShell code and the API's activation secret is never loaded.
 export function loadCredential(portal) {
-  requireCheck(Object.hasOwn(portals, portal) && process.platform === 'win32');
+  requireCheck(Object.hasOwn(identities, portal) && process.platform === 'win32');
   const script =
     "$ErrorActionPreference='Stop'; $file=Join-Path $env:LOCALAPPDATA ('CareFlow\\dev-portal-tests\\'+$env:CAREFLOW_TEST_ROLE+'.dpapi'); $secure=ConvertTo-SecureString (Get-Content -LiteralPath $file -Raw); [System.Net.NetworkCredential]::new('', $secure).Password";
   const result = execFileSync(
@@ -64,7 +77,7 @@ export function loadCredential(portal) {
 }
 
 export function targetOrigin(portal, account) {
-  requireCheck(Object.hasOwn(portals, portal));
+  requireCheck(Object.hasOwn(identities, portal));
   requireCheck(/^https:\/\/careflow-dev-web\.[a-z0-9-]+\.ts\.net$/.test(account.origin));
   requireCheck(/^https:\/\/[a-z0-9-]+(?:\.[a-z0-9-]+)?\.auth0\.com\/$/.test(account.issuer));
   requireCheck(
@@ -74,7 +87,7 @@ export function targetOrigin(portal, account) {
   );
   return account.origin.replace(
     'careflow-dev-web.',
-    'careflow-dev-' + portals[portal].slug + '.',
+    'careflow-dev-' + identities[portal].slug + '.',
   );
 }
 
@@ -107,7 +120,7 @@ export function verifyMember(session, account, portal, clinic) {
     ids.includes(clinic) &&
       !!account[clinic] &&
       session.id === account[clinic] &&
-      session.role === portals[portal].role &&
+      session.role === identities[portal].role &&
       session.clinic === clinic &&
       JSON.stringify(session.workplaces) === JSON.stringify(ids),
   );
@@ -162,10 +175,43 @@ async function session(page, origin, portal, clinic, status) {
   if (status === 200) return response.body;
 }
 
+export function verifyTeam(identity, id, result) {
+  if (identity === 'support') return requireCheck(result.status === 403);
+  requireCheck(identity === 'manager' && result.status === 200);
+  const self = result.body.members.find((m) => m.id === id);
+  requireCheck(self?.state === 'active' && self.role === 'admin' && self.protected === true);
+  requireCheck(Array.isArray(result.body.changes));
+}
+
+async function checkTeam(page, origin, identity, id) {
+  const staff = (clinic) => request(page, origin, 'support', '/support/staff', { clinic });
+  verifyTeam(identity, id, await staff('north'));
+  requireCheck((await staff('south')).status === 403);
+  await page.getByRole('button', { name: /^Open support account/i }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.waitFor();
+  const team = button(dialog, 'Team access');
+  if (identity === 'support') {
+    requireCheck((await team.count()) === 0);
+    await page.goto(origin + '/support?clinic=north&view=access');
+    await page.getByRole('heading', { name: identities.support.page }).first().waitFor();
+    return;
+  }
+  await team.click();
+  await page.getByRole('heading', { name: 'Team access', exact: true }).waitFor();
+  await page.getByRole('button', { name: /\(you\)/ }).click();
+  await page.getByText('Another manager must change your access.').waitFor();
+  await button(page, 'Roles').click();
+  await page.getByRole('table').getByText('Manage team access').waitFor();
+  await button(page, 'Changes').click();
+  await page.getByRole('region', { name: 'Recent access changes' }).waitFor();
+}
+
 // No saved storage state, recordings, callback URLs or raw browser failures.
-export async function runPortal(context, portal, account, smoke, step) {
-  const origin = targetOrigin(portal, account);
-  const { page: heading, read } = portals[portal];
+export async function runPortal(context, identity, account, smoke, step) {
+  const origin = targetOrigin(identity, account);
+  const portal = identity === 'manager' ? 'support' : identity;
+  const { page: heading, read } = identities[identity];
   const page = await context.newPage();
   page.setDefaultTimeout(18000);
   step('anonymous portal');
@@ -185,7 +231,7 @@ export async function runPortal(context, portal, account, smoke, step) {
   step('bound membership');
   const check = async (clinic) => {
     await page.getByRole('heading', { name: heading }).first().waitFor();
-    verifyMember(await session(page, origin, portal, clinic, 200), account, portal, clinic);
+    verifyMember(await session(page, origin, portal, clinic, 200), account, identity, clinic);
   };
   await check('north');
   if (!smoke) return page;
@@ -218,6 +264,10 @@ export async function runPortal(context, portal, account, smoke, step) {
     });
     requireCheck(denied.status === 403);
     await check('north');
+  }
+  if (portal === 'support') {
+    step('team access boundary');
+    await checkTeam(page, origin, identity, account.north);
   }
   step('sign out');
   await page.getByRole('button', { name: new RegExp('^Open ' + portal + ' account') }).click();
@@ -277,7 +327,7 @@ async function main(args) {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   main(process.argv.slice(2)).catch(() => {
     console.error(
-      'Use pnpm dev:login <patient|clinician|support|all> or pnpm dev:smoke on Windows with Playwright Chromium.',
+      'Use pnpm dev:login <patient|clinician|support|manager|all> or pnpm dev:smoke on Windows with Playwright Chromium.',
     );
     process.exitCode = 1;
   });

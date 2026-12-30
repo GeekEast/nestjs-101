@@ -27,7 +27,7 @@ export function devE2e(value: string | undefined, allowed: boolean, primary: str
   if (client === primary) throw invalid();
   const subjects = new Set<string>();
   const ids = new Set<string>();
-  const portal = (key: string, role: OrganizationMembership['role']) => {
+  const fixture = (key: string, role: OrganizationMembership['role'], portal = key) => {
     const subject = field(key, /^auth0\|[a-zA-Z0-9_-]{6,100}$/);
     if (subjects.has(subject)) throw invalid();
     subjects.add(subject);
@@ -38,18 +38,22 @@ export function devE2e(value: string | undefined, allowed: boolean, primary: str
       members.set(clinic, id);
       ids.add(id);
     }
-    return { key, role, subject, members, binding: prefix + client + ':' + subject };
+    return { portal, role, subject, members, binding: prefix + client + ':' + subject };
   };
   const grants = [
-    portal('patient', 'patient'),
-    portal('clinician', 'practitioner'),
-    portal('support', 'receptionist'),
+    fixture('patient', 'patient'),
+    fixture('clinician', 'practitioner'),
+    fixture('support', 'receptionist'),
   ];
+  // Existing Dev installations opt in separately. Never infer a role from a
+  // request, email address or the presence of a Support login.
+  if (Object.hasOwn(data, 'manager') || Object.hasOwn(data, 'manager_north'))
+    grants.push(fixture('manager', 'admin', 'support'));
   return {
     client,
     secret,
     resolve: (key: string, subject: string) =>
-      grants.find((g) => g.key === key && g.subject === subject)?.binding,
+      grants.find((g) => g.portal === key && g.subject === subject)?.binding,
     permits: (binding: string, member: OrganizationMembership) =>
       grants.some(
         (g) =>

@@ -25,7 +25,7 @@ Use this file as the shared project instructions for Codex and Claude Code. Revi
 
 ## Dev portal verification
 
-- For authorized Dev checks, use the [dedicated synthetic identities](docs/runbooks/dev-portals.md). On a trusted Windows checkout, run `pnpm dev:smoke` after verifying promotion. Use `pnpm dev:login patient`, `clinician`, `support` or `all` for interactive follow-up. Use separate browser contexts. Keep Google provider acceptance a separate check.
+- For authorized Dev checks, use the [dedicated synthetic identities](docs/runbooks/dev-portals.md). On a trusted Windows checkout, run `pnpm dev:smoke` after verifying promotion. Use `pnpm dev:login patient`, `clinician`, `support` or `all` for interactive follow-up. Use `pnpm dev:login manager` explicitly for authorized North manager checks. Keep `all` limited to ordinary sessions. Smoke tests read team access as manager and verify denial as reception. Use separate browser contexts. Keep Google provider acceptance a separate check.
 - Never ask for a personal Google login for routine business tests. Do not read credential files into chat, persist browser state, bypass a challenge or run privileged tests from PR code. If setup or access fails, report the portal and stage, continue independent tests and leave Dev verification pending. Preview and CI stay credential-free for hosted login.
 
 ## Finishing a change

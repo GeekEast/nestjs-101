@@ -15,10 +15,12 @@ async function hosted(t: TestContext, signup = false, automation = false) {
     patient: 'auth0|' + randomUUID(),
     clinician: 'auth0|' + randomUUID(),
     support: 'auth0|' + randomUUID(),
+    manager: 'auth0|' + randomUUID(),
     patient_north: randomUUID(),
     patient_south: randomUUID(),
     clinician_north: randomUUID(),
     support_north: randomUUID(),
+    manager_north: randomUUID(),
   };
   const { db, register, config, cleanups } = await clinic(t, 'care');
   const patient = await register();
@@ -533,7 +535,16 @@ test('[IAM-017] the E2E client is opt-in, pinned to Dev and cannot reuse the nor
   const { start, env, e2e } = await hosted(t, true);
   await start('patient', 'account').query({ connection: 'dev-e2e' }).expect(403);
   const opts = { ...env, CAREFLOW_DEV_E2E: JSON.stringify(e2e) };
+  const legacy = { ...e2e, manager: undefined, manager_north: undefined };
+  const old = settings('care', { ...env, CAREFLOW_DEV_E2E: JSON.stringify(legacy) }, []).oidc!
+    .e2e!;
+  assert.ok(old.resolve('support', e2e.support));
+  assert.equal(old.resolve('support', e2e.manager), undefined);
   for (const change of [
+    { CAREFLOW_DEV_E2E: JSON.stringify({ ...e2e, manager: undefined }) },
+    { CAREFLOW_DEV_E2E: JSON.stringify({ ...e2e, manager_north: undefined }) },
+    { CAREFLOW_DEV_E2E: JSON.stringify({ ...e2e, manager: e2e.support }) },
+    { CAREFLOW_DEV_E2E: JSON.stringify({ ...e2e, manager_north: e2e.clinician_north }) },
     { CAREFLOW_OIDC_GOOGLE: 'false' },
     { CAREFLOW_OIDC_CLIENT_ID: e2e.client },
     { CAREFLOW_DEV_E2E: JSON.stringify({ ...e2e, support: e2e.patient }) },
@@ -641,6 +652,59 @@ test('[IAM-017] dedicated client, issuer binding, portal and synthetic membershi
     e2e.patient_north,
   ]);
   await (await enter('patient', e2e.patient)).finish().expect(403);
+});
+
+test('[IAM-017] North manager and reception share the Support callback but never the same grants', async (t) => {
+  const { db, launch, issuer, header, http, e2e, opts, peer } = await hosted(t, true, true);
+  const enter = async (portal: string, subject: string, automation = true) => {
+    const attempt = await launch(portal, 'account', automation ? 'dev-e2e' : false);
+    attempt.params.set('testSubject', subject);
+    return attempt;
+  };
+  await (await enter('support', e2e.manager)).finish().expect(403);
+  for (const identity of ['manager', 'support'] as const) {
+    const id = identity === 'manager' ? e2e.manager_north : e2e.support_north;
+    await db.query(
+      "INSERT INTO members(id,clinic,role,handle,name,password) VALUES($1,'north',$2,$3,'Test','')",
+      [id, identity === 'manager' ? 'admin' : 'receptionist', 'e2e_' + identity],
+    );
+    await db.query(
+      "INSERT INTO oidc_members(issuer,subject,clinic,member_id) VALUES($1,$2,'north',$3)",
+      [issuer, 'dev-e2e:' + e2e.client + ':' + e2e[identity], id],
+    );
+  }
+  await (await enter('patient', e2e.manager)).finish().expect(403);
+  await (await enter('clinician', e2e.manager)).finish().expect(403);
+  await (await enter('support', e2e.manager, false)).finish().expect(403);
+  const cookie = async (subject: string) => {
+    const res = await (await enter('support', subject)).finish().expect(303);
+    return (res.headers['set-cookie'] as unknown as string[])
+      .find((c) => c.startsWith('sid-support='))!
+      .split(';')[0];
+  };
+  const manager = await cookie(e2e.manager);
+  const reception = await cookie(e2e.support);
+  const team = (key: string, site = 'north') =>
+    http.get('/support/staff').set(header, 'support').set('x-clinic', site).set('Cookie', key);
+  const roster = await team(manager).expect(200);
+  for (const id of [e2e.support_north, e2e.manager_north])
+    assert.equal(roster.body.members.find((m: { id: string }) => m.id === id).protected, true);
+  await team(reception).expect(403);
+  await team(manager, 'south').expect(403);
+  await peer
+    .post('/support/staff/' + e2e.support_north + '/access')
+    .set(header, 'support')
+    .set('x-clinic', 'north')
+    .set('Cookie', manager)
+    .send({ action: 'make_manager', expectedRevision: 1 })
+    .expect(403);
+  const original = opts.oidc!.e2e;
+  opts.oidc!.e2e = undefined;
+  await team(manager).expect(401);
+  opts.oidc!.e2e = original;
+  await db.query("UPDATE members SET role='receptionist' WHERE id=$1", [e2e.manager_north]);
+  await team(manager).expect(401);
+  await (await enter('support', e2e.manager)).finish().expect(403);
 });
 
 test('[IAM-010] enabling Dev smoke keeps normal sign-in on Google and denies test users on that path', async (t) => {
