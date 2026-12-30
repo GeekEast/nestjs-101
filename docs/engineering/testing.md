@@ -113,7 +113,7 @@ The [Lean file](../../formal/lean/CareFlow.lean) checks mathematical models. Rep
 
 ## Authorization recovery
 
-Run [the local exercise](../runbooks/authorization.md#recovery) separately from the default suite. IAM-013 models two workers, a grant followed by revocation, up to three graph writes, crashes and conditional acknowledgments. These are bounded safety checks without fairness or eventual recovery claims. Removing the write precondition permits an old grant to reappear. Clearing the whole queue loses a concurrent change. The integration test covers late SQL commits, a real Temporal retry and worker replacement. The Lean chart visibility theorem still covers the same role, clinic and assignment predicate. The new projection has no authority to disclose chart fields.
+Run [the local exercise](../runbooks/authorization.md#recovery) separately from the default suite. IAM-013 models two workers, a grant followed by revocation, up to three graph writes, crashes and conditional acknowledgments. These are bounded safety checks without fairness or eventual recovery claims. Removing the write precondition permits an old grant to reappear. Clearing the whole queue loses a concurrent change. The integration test covers late SQL commits, a real Temporal retry and worker replacement. IAM-018 exercises actual HTTP decisions during a role change, consent withdrawal and graph outage. The Lean chart visibility theorem still covers the same role, clinic and assignment predicate. A graph grant alone cannot disclose chart fields.
 
 ## Reminder evidence
 

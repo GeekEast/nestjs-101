@@ -12,3 +12,5 @@ workerReplicas: 1
 
 # Enable only after the private workflow platform has passed its probes.
 devWorkflows: false
+# Keep projection and enforcement as separate, reviewed Dev rollout steps.
+devAuthorization: disabled

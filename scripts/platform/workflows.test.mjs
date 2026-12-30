@@ -48,6 +48,13 @@ test('the platform is separate from API promotion, has no RBAC or raw Secret aut
     )[1].spec.template.spec.source.helm.valuesObject;
   assert.deepEqual(values('--workflows'), { ...values('--operations'), devWorkflows: true });
   assert.equal(values('--operations').devWorkflows, undefined);
+  for (const mode of ['project', 'enforce']) {
+    assert.deepEqual(values('--' + mode + '-authorization'), {
+      ...values('--workflows'),
+      devAuthorization: mode,
+    });
+  }
+  assert.throws(() => values('constructor'));
 });
 test(
   'only private Dev API replicas can use the workflow client identity',
@@ -182,5 +189,106 @@ test(
       select('ExternalSecret')[0].spec.data.map((d) => d.remoteRef.property),
       ['SQL_HOST', 'SQL_PASSWORD'],
     );
+  },
+);
+
+test(
+  'authorization is private, additive and scoped to its own project',
+  { skip: !hasHelm },
+  () => {
+    const [policy, app] = documents(read('infra/environments/dev/authorization.yaml'));
+    assert.deepEqual(policy.spec.destinations, [app.spec.destination]);
+    assert.equal(app.spec.destination.namespace, 'careflow');
+    assert.equal(app.spec.project, policy.metadata.name);
+    assert.equal(app.spec.source.path, 'infra/authorization');
+    assert.deepEqual(policy.spec.clusterResourceWhitelist, []);
+    assert.equal(app.spec.syncPolicy.automated.prune, false);
+    const allowed = [
+      'Certificate',
+      'Issuer',
+      'ExternalSecret',
+      'Deployment',
+      'ConfigMap',
+      'NetworkPolicy',
+      'Service',
+    ];
+    assert.deepEqual(
+      policy.spec.namespaceResourceWhitelist.map((r) => r.kind).sort(),
+      allowed.sort(),
+    );
+    const docs = render('authorization');
+    assert.ok(docs.every((d) => allowed.includes(d.kind)));
+    const services = docs.filter((d) => d.kind === 'Service');
+    assert.equal(services.length, 1);
+    assert.equal(services[0].spec.type ?? 'ClusterIP', 'ClusterIP');
+    assert.deepEqual(
+      services[0].spec.ports.map((p) => p.port),
+      [8443],
+    );
+    const fields = Object.fromEntries(
+      docs
+        .filter((d) => d.kind === 'ExternalSecret')
+        .map((d) => [d.metadata.name, d.spec.data.map((k) => k.remoteRef.property).sort()]),
+    );
+    assert.deepEqual(fields, {
+      'careflow-graph-credentials': [
+        'SPICEDB_DATASTORE_CONN_URI',
+        'SPICEDB_GRPC_PRESHARED_KEY',
+      ],
+      'careflow-proxy-credentials': ['SPICEDB_GRPC_PRESHARED_KEY'],
+      'careflow-projection-credentials': ['DATABASE_URL'],
+    });
+  },
+);
+
+test(
+  'projection starts before enforcement, only the projector may write relationships',
+  { skip: !hasHelm },
+  () => {
+    const chart = (mode, workflows = true) =>
+      render(
+        'chart',
+        '--set-string',
+        'image=example.invalid/api@sha256:' + 'a'.repeat(64),
+        '--set-string',
+        'queueURL=' + config.queue,
+        '--set',
+        'devWorkflows=' +
+          workflows +
+          ',syncedSecrets=true,devTelemetry=true,devAuthorization=' +
+          mode,
+      );
+    assert.throws(() => chart('enforce', false));
+    assert.throws(() => chart('wrong'));
+    for (const mode of ['disabled', 'project', 'enforce']) {
+      const pods = chart(mode)
+        .filter((d) => ['Deployment', 'Job'].includes(d.kind))
+        .map((d) => d.spec.template.spec);
+      assert.equal(pods.length, mode === 'disabled' ? 4 : 5);
+      for (const pod of pods) {
+        const c = pod.containers[0];
+        const cert = pod.volumes.find((v) => v.name === 'graph')?.secret.secretName;
+        const reader = c.name === 'api' && mode === 'enforce';
+        assert.equal(
+          cert,
+          c.name === 'projection'
+            ? 'careflow-graph-writer'
+            : reader
+              ? 'careflow-graph-reader'
+              : undefined,
+        );
+        const flag = (name) => c.env?.find((e) => e.name === name)?.value;
+        assert.equal(flag('CAREFLOW_AUTHORIZATION'), reader ? 'enforce' : undefined);
+        assert.equal(
+          flag('CAREFLOW_PROJECT_PERMISSIONS'),
+          mode !== 'disabled' && ['migrate', 'projection'].includes(c.name) ? 'dev' : undefined,
+        );
+        assert.equal(
+          JSON.stringify(pod).includes('careflow-projection-credentials'),
+          c.name === 'projection',
+        );
+        assert.ok(!JSON.stringify(pod).includes('careflow-graph-credentials'));
+      }
+    }
   },
 );

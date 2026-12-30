@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { request as send } from 'node:https';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { Actor } from '../../appointments/domain';
 import type { AuthorizationPort, PermissionCheck } from '../authorization';
@@ -64,23 +66,75 @@ const key = (r: Relationship) =>
     r.subject.object.objectId,
   ].join('|');
 
-// This lab exclusively owns these four resource types in its isolated datastore.
+const service = 'https://careflow-spicedb:8443';
+
+// Only the private gateway has the upstream key. Read renewed certificates on each call.
+async function privateCall(path: string, body: unknown) {
+  const pem = (name: string) => readFileSync('/graph-tls/' + name);
+  const input = JSON.stringify(body);
+  return new Promise<Response>((resolve, reject) => {
+    const req = send(
+      service + '/v1/' + path,
+      {
+        method: 'POST',
+        agent: false,
+        ca: pem('ca.crt'),
+        cert: pem('tls.crt'),
+        key: pem('tls.key'),
+        signal: AbortSignal.timeout(path === 'permissions/check' ? 1500 : 5000),
+        headers: {
+          'Content-Type': 'application/json',
+          'Content-Length': Buffer.byteLength(input),
+        },
+      },
+      (res) => {
+        const chunks: Buffer[] = [];
+        let size = 0;
+        res.on('error', reject);
+        res.on('data', (chunk: Buffer) => {
+          if ((size += chunk.length) > 4 * 1024 * 1024)
+            return res.destroy(Error('Relationship response too large'));
+          chunks.push(chunk);
+        });
+        res.on('end', () => {
+          if (res.statusCode !== 200)
+            return reject(Error(path + ' returned HTTP ' + res.statusCode));
+          resolve(new Response(Buffer.concat(chunks).toString('utf8')));
+        });
+      },
+    );
+    req.on('error', reject);
+    req.end(input);
+  });
+}
+
+// One graph exclusively owns these four resource types.
 const types = ['organization', 'encounter', 'source_record', 'disclosure'];
 export class SpiceDB implements AuthorizationPort {
+  static dev() {
+    return new SpiceDB(service, '');
+  }
   constructor(
     private readonly origin: string,
     private readonly key: string,
   ) {
-    if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(origin)) throw new Error('Local SpiceDB required');
+    if (!(origin === service && key === '') && !/^http:\/\/127\.0\.0\.1:\d+$/.test(origin))
+      throw new Error('Local SpiceDB required');
   }
   private async request(path: string, body: unknown) {
-    const response = await fetch(this.origin + '/v1/' + path, {
-      method: 'POST',
-      redirect: 'error',
-      signal: AbortSignal.timeout(3000),
-      headers: { Authorization: 'Bearer ' + this.key, 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    });
+    const response =
+      this.origin === service
+        ? await privateCall(path, body)
+        : await fetch(this.origin + '/v1/' + path, {
+            method: 'POST',
+            redirect: 'error',
+            signal: AbortSignal.timeout(3000),
+            headers: {
+              Authorization: 'Bearer ' + this.key,
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify(body),
+          });
     if (!response.ok) throw new Error(path + ' returned HTTP ' + response.status);
     return response;
   }

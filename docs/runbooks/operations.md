@@ -28,7 +28,7 @@ helm install careflow-reader "$work/$chart" -n external-secrets --create-namespa
 kubectl --context "$CTX" apply -f infra/environments/dev/operations.yaml
 ```
 
-3. Wait for the operations Application and five ExternalSecrets to appear. Verify all five Ready conditions, the dashboard deployment and parity. Only then switch the application. The migration hook also needs the new Secret before sync. **First enrollment only.** If persistent workflows are already enabled, use [the re-render procedure](dev-delivery.md#promote-and-recover) with `--workflows` to retain the workflow worker. Do not rerun this migration.
+3. Wait for the operations Application and five ExternalSecrets to appear. Verify all five Ready conditions, the dashboard deployment and parity. Only then switch the application. The migration hook also needs the new Secret before sync. **First enrollment only.** For maintenance, [preserve the active rollout mode](dev-delivery.md#promote-and-recover), including any persistent workflows or permission projection. Do not rerun this migration.
 
 ```bash
 kubectl --context "$CTX" -n careflow wait --for=condition=Ready externalsecret/careflow-{api,relay,worker,migrate,grafana} --timeout=180s

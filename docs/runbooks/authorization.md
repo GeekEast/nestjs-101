@@ -1,4 +1,27 @@
-# Compare clinic permissions locally
+# Manage and verify clinic permissions
+
+## Where access comes from
+
+Auth0 authenticates an identity. Follow the [binding procedure](hosted-login.md) to connect a verified issuer and subject to a pre-approved staff membership. Use a separate membership for each workplace. A new hire cannot obtain staff privileges through patient signup. The Dev test identities have [additional restrictions](dev-portals.md).
+
+| Decision | Owner | How it changes |
+|---|---|---|
+| Which operations a role can perform | Engineering review | Update [named operations](../../apps/api/src/access/authorization.ts), matching [graph policy](../../infra/authorization/schema.zed) and negative tests together. |
+| Who works at a clinic | Trusted operator | Verify the exact staff identity, membership, clinic and approved role. Provision or revoke the specific binding through the database owner. There is no self-service role editor. |
+| Who treats a patient | Scheduling and clinical teams | A booked encounter assigns the clinician. Only an active treatment relationship qualifies for shared history. |
+| What another clinic can see | Patient | Grant or withdraw sharing for linked records. Only confirmed active facts can be shared. |
+
+Reception can coordinate visits and request a billing review. The manager role (stored as `admin`) can also resolve a review or refund a simulated payment. Neither role grants clinical chart access. For offboarding, revoke the exact clinic binding and its sessions, verify that the old session fails, and check unaffected clinics. An identity provider change alone cannot revoke an existing application session. Never patch SpiceDB relationships manually to manage staff. Synchronization would overwrite them.
+
+## Enforce on local requests
+
+Run `pnpm lab:authorization` with Docker Desktop running and the usual local API port free. In another terminal run `pnpm dev:web`. The API uses the local staff passwords and a new disposable database. Only synthetic accounts belong here. Stop the API with Ctrl+C to remove the lab database and its isolated Compose project. The shared PostgreSQL container stays up.
+
+Run `pnpm lab:authorization --smoke` for an unattended startup, Support login, protected read, deliberate outage and cleanup. It selects a free port. Run `pnpm test:authorization:sync` for the concurrent revocation and recovery checks.
+
+Under [ADR 0066](../decisions/0066-authorization-enforcement.md) an unprojected grant may temporarily return 403 for Support or an empty shared section for the treating clinician. A graph failure returns 503 when a graph answer is needed. Check worker progress and restore the graph before retrying. The patient can still withdraw consent. The normal local API and Preview use their existing policy.
+
+## Compare clinic permissions locally
 
 Use this lab for changes to [authorization](../decisions/0062-platform-authorization.md), membership boundaries or the [relationship schema](../../infra/authorization/schema.zed). Docker Compose, Node and the installed pnpm workspace are sufficient. No running API, hosted login, application database or cloud credentials are required.
 
@@ -63,3 +86,16 @@ flowchart LR
 | Empty graph with schema installed | A changed or absent generation prompts reconciliation without any new business event. |
 
 An operator can check `projection.current()` for a matching generation and an empty pending set. It is a progress indicator only. If a write fails, keep the receipts and inspect local connectivity, the schema and the atomic write limit. Restore the schema before rebuilding a lost datastore. Never force the checkpoint forward, purge the outbox or use raw graph answers to bypass SQL. See [ADR 0063](../decisions/0063-authorization-projection.md) for the single-writer boundary and limits.
+
+## Private Dev
+
+[ADR 0067](../decisions/0067-dev-authorization.md) extends the same request rules to Dev. Run `pnpm authorization:rehearse` in a disposable kind cluster first. It checks TLS, rejected clients, the read/write boundary and a persisted permission after restart. Also run `pnpm test:authorization:sync` for worker faults.
+
+1. Confirm the Sydney Dev context, a working backup and room for the connection pools. Review and approve the separate operations Terraform plan. It provisions only the secret container and access for External Secrets. Keep credentials out of Git, plans, CLI arguments and logs.
+2. Check both logins and the graph database are absent. Run [bootstrap.sql](../../infra/authorization/bootstrap.sql) once as the database operator connected to `careflow` over verified TLS. Provide independent random hex values as `GRAPH_PASSWORD` and `PROJECTOR_PASSWORD` through a private channel. Database creation runs outside the role transaction. Inspect ownership and privileges before retrying a partial installation.
+3. Populate `/careflow/dev/authorization` with the graph connection in `SPICEDB_DATASTORE_CONN_URI`, an independent random hex `SPICEDB_GRPC_PRESHARED_KEY` and the projector connection in `DATABASE_URL`. Use postgres URLs with the private instance endpoint, port 5432, `sslmode=verify-full` and `sslrootcert=/trust/global-bundle.pem`. The graph uses `careflow_graph` as login and database. The projector uses `careflow_projection` on `careflow`.
+4. Apply [the authorization project and application](../../infra/environments/dev/authorization.yaml). Wait for External Secrets, certificates and a ready graph. On an empty database the local proxy installs the schema once. A restart preserves existing schema and relationships. Review schema upgrades separately. Roll the server and clients after rotating credentials or trust roots.
+5. Verify [API promotion](dev-delivery.md) includes the new chart and worker. Render the existing ApplicationSet with `--gitops --project-authorization` instead of `--gitops --workflows`. Compare the diff before applying. The migration installs the outbox, grants and initial receipt. Only the worker can write the graph. Check `careflow-projection` readiness, `careflow-authorization-dev-v1` workflow progress and `projection.current()` from that workload. It requires a matching graph generation and no pending receipts. Stop on any mismatch.
+6. Change just the mode with `--gitops --enforce-authorization`. Verify API replicas have reader certificates only, the same image as the worker, and a working Support decision. Run `pnpm dev:smoke` with dedicated synthetic identities. Check denial for a different clinic and verify that shared facts still require the current assignment and consent.
+
+If cutover fails, restore the reviewed `project` mode and verify SQL-only API health. Keep the triggers, logins, receipts and graph intact. There is no per-request fallback. The worker loses readiness after 45 seconds without a successful sync. Inspect TLS, grants and the Temporal queue before restarting it. For a rebuild, an operator can insert one default row into `authorization_outbox` and verify the generation advances. Never clear pending receipts or edit relationships by hand.

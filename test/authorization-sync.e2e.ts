@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
+import request from 'supertest';
 import { setTimeout as delay } from 'node:timers/promises';
 import {
   AuthorizationProjection,
@@ -11,16 +12,33 @@ import {
   type PermissionCheck,
 } from '@careflow/api';
 import { clinic, startConsultation } from './clinic';
+import { api } from './support';
 import { startLab, member, ref, tuple } from './spicedb';
 
 test(
-  '[IAM-013] committed changes converge through Temporal without authorizing from stale relationships',
+  '[IAM-013 IAM-018] committed changes converge through Temporal without authorizing from stale relationships',
   { timeout: 150000 },
   async (t) => {
     const c = await clinic(t, 'care', 'authorization-lab');
     const { db, http, staff } = c;
     const lab = await startLab(t, true);
     let graph = lab.graph;
+    const enforced = await api(c.config, graph);
+    c.cleanups.push(() => enforced.close());
+    const live = request(enforced.getHttpServer());
+    const enter = async (handle: 'desk' | 'admin') => {
+      const portal = { 'x-careflow-portal': 'support' };
+      const res = await live
+        .post('/auth/session')
+        .set(portal)
+        .send({ handle, password: c.config.passwords[handle] })
+        .expect(201);
+      return { ...portal, Cookie: res.headers['set-cookie'][0].split(';')[0] as string };
+    };
+    const desk = await enter('desk');
+    const admin = await enter('admin');
+    const activity = () => live.get('/support/activity').set(desk);
+    await activity().expect(403);
     let sync = new AuthorizationProjection(db, graph);
     let worker: Awaited<ReturnType<typeof startAuthorizationWorker>> | undefined;
     c.cleanups.push(async () => {
@@ -125,6 +143,9 @@ test(
     assert.ok(before.length > 0);
     await share(true, 0);
     assert.equal((await read()).length, 1);
+    const overview = () =>
+      live.get('/medical-record').query({ appointmentId: second.id }).set(assigned.headers);
+    assert.deepEqual((await overview().expect(200)).body.shared, []);
     assert.equal(await sync.current(), false);
     let attempts = 0;
     const interrupted = new AuthorizationProjection(db, {
@@ -141,9 +162,34 @@ test(
     assert.equal(attempts, 2);
     assert.equal(await graph.check(clinician, shared), true);
     assert.equal(await graph.check(manager, invoice), true);
+    await activity().expect(200);
+    await activity().set('x-clinic', 'south').expect(403);
+    assert.equal((await overview().expect(200)).body.shared.length, 1);
     assert.deepEqual(await untouched(), before);
     await stop();
     t.diagnostic('A real Temporal retry closed the graph-write / SQL-ack gap');
+
+    // Delay delivery of a real positive result until the staff role has changed.
+    const decide = graph.check.bind(graph);
+    const demotion = t.mock.method(
+      graph,
+      'check',
+      async (actor: Actor, check: PermissionCheck) => {
+        const granted = await decide(actor, check);
+        assert.equal(granted, true);
+        await db.query("UPDATE members SET role='receptionist' WHERE id=$1", [manager.id]);
+        return granted;
+      },
+    );
+    const resolve = () =>
+      live.post('/support/invoices/' + randomUUID() + '/resolve').set(admin);
+    await resolve().expect(403);
+    assert.equal(demotion.mock.callCount(), 1);
+    demotion.mock.restore();
+    await resolve().expect(403);
+    await db.query("UPDATE members SET role='admin' WHERE id=$1", [manager.id]);
+    await sync.sync();
+    t.diagnostic('A manager demoted during CheckPermission cannot resolve a review');
 
     await assert.rejects(
       db.transaction(async (tx) => {
@@ -165,19 +211,61 @@ test(
       },
     });
     await assert.rejects(stalled.sync(), /Simulated timeout/);
-    await share(false, 1);
+    const withdrawal = t.mock.method(
+      graph,
+      'check',
+      async (actor: Actor, check: PermissionCheck) => {
+        const granted = await decide(actor, check);
+        assert.equal(granted, true);
+        // The authorization call must not hold any SQL locks needed for withdrawal.
+        await share(false, 1);
+        return granted;
+      },
+    );
+    assert.deepEqual((await overview().expect(200)).body.shared, []);
+    assert.equal(withdrawal.mock.callCount(), 1);
+    withdrawal.mock.restore();
     assert.deepEqual(await read(), []);
     assert.equal(await graph.check(clinician, shared), true);
+    await share(true, 2);
+    const regrant = t.mock.method(
+      graph,
+      'check',
+      async (actor: Actor, check: PermissionCheck) => {
+        const granted = await decide(actor, check);
+        await share(false, 3);
+        await share(true, 4);
+        return granted;
+      },
+    );
+    assert.deepEqual((await overview().expect(200)).body.shared, []);
+    assert.equal(regrant.mock.callCount(), 1);
+    regrant.mock.restore();
+    await share(false, 5);
+    t.diagnostic(
+      'A new consent revision cannot reuse a pending decision from before withdrawal',
+    );
     assert.equal(await sync.current(), false);
     lab.stop();
     await assert.rejects(sync.sync());
     assert.ok((await pending()) > 0);
     assert.deepEqual(await read(), []);
+    await activity().expect(503);
+    assert.deepEqual((await overview().expect(200)).body.shared, []);
+    await share(true, 6);
+    await overview().expect(503);
+    await share(false, 7);
+    await live.get('/medical-record').set(patient.headers).expect(200);
+    t.diagnostic('Unavailable graph blocks protected reads and leaves local care available');
     graph = await lab.restart();
     sync = new AuthorizationProjection(db, graph);
     worker = await startAuthorizationWorker(queue, sync);
     assert.equal(worker.runId, runId);
     await caughtUp();
+    // Docker may allocate another loopback port on restart.
+    const restored = await api(c.config, graph);
+    c.cleanups.push(() => restored.close());
+    await request(restored.getHttpServer()).get('/support/activity').set(desk).expect(200);
     assert.equal(await graph.check(clinician, shared), false);
     await assert.rejects(delayed(), /relationships\/write returned HTTP/);
     assert.equal(await graph.check(clinician, shared), false);

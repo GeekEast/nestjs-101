@@ -5,6 +5,8 @@
 {{- if and .Values.devWorkflows (or .Values.local (not .Values.syncedSecrets) (not .Values.devTelemetry) (not (hasSuffix "/careflow-sandbox-activity" .Values.queueURL))) }}
 {{- fail "Persistent workflows require private Dev operations" }}
 {{- end }}
+{{- if not (has .Values.devAuthorization (list "disabled" "project" "enforce")) }}{{ fail "Unknown authorization mode" }}{{ end }}
+{{- if and (ne .Values.devAuthorization "disabled") (not .Values.devWorkflows) }}{{ fail "Authorization requires persistent Dev workflows" }}{{ end }}
 {{- range $role := list "api" "relay" "worker" }}
 ---
 apiVersion: v1
@@ -32,11 +34,12 @@ spec:
         app: careflow-{{ $role }}
     spec:
       {{- $workflows := and (eq $role "api") $.Values.devWorkflows }}
-      {{- include "careflow.pod" (dict "workflows" $workflows "mediaTrust" (and (eq $role "api") $.Values.syncedSecrets)) | nindent 6 }}
+      {{- $enforce := and (eq $role "api") (eq $.Values.devAuthorization "enforce") }}
+      {{- include "careflow.pod" (dict "workflows" $workflows "reader" $enforce "mediaTrust" (and (eq $role "api") $.Values.syncedSecrets)) | nindent 6 }}
       serviceAccountName: careflow-{{ $role }}
       containers:
         - name: {{ $role }}
-          {{- include "careflow.container" (dict "Values" $.Values "workflows" $workflows) | nindent 10 }}
+          {{- include "careflow.container" (dict "Values" $.Values "workflows" $workflows "reader" $enforce) | nindent 10 }}
           envFrom:
             - secretRef:
                 name: careflow-{{ $role }}{{ if $.Values.syncedSecrets }}-synced{{ end }}
@@ -45,6 +48,9 @@ spec:
           env:
           {{- if $workflows }}
             - {name: CAREFLOW_NOTIFICATIONS, value: "dev"}
+          {{- end }}
+          {{- if $enforce }}
+            - {name: CAREFLOW_AUTHORIZATION, value: "enforce"}
           {{- end }}
           {{- if $.Values.devTelemetry }}
             {{- if and (eq $role "api") $.Values.syncedSecrets (not $.Values.local) $.Values.devSpeech (hasSuffix "/careflow-sandbox-activity" $.Values.queueURL) }}

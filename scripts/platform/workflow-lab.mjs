@@ -5,6 +5,11 @@ import { join } from 'node:path';
 import { randomUUID, randomBytes } from 'node:crypto';
 import { parse, parseAllDocuments } from 'yaml';
 import { setTimeout as wait } from 'node:timers/promises';
+import { request } from 'node:https';
+import assert from 'node:assert/strict';
+
+const authorization = process.argv[2] === '--authorization';
+const graphPassword = randomBytes(32).toString('hex');
 
 const dir = mkdtempSync(join(tmpdir(), 'cf-workflow-'));
 const name = 'wf-' + randomUUID().slice(0, 10);
@@ -101,6 +106,11 @@ function database(external) {
     '{{ with .Values }}\n' + target.template.data['development.yaml'] + '\n{{ end }}',
   );
   const server = run('helm', ['template', 'lab', chart, '-f', '-'], JSON.stringify(sql));
+  if (authorization)
+    secret('graph-init', {
+      GRAPH_PASSWORD: graphPassword,
+      PROJECTOR_PASSWORD: randomBytes(32).toString('hex'),
+    });
   secret(target.name, { ...sql, 'development.yaml': server });
   apply({
     apiVersion: 'v1',
@@ -108,7 +118,10 @@ function database(external) {
     metadata: { name: 'careflow-rds-ca' },
     data: {
       'global-bundle.pem': read('ca.crt'),
-      'init.sql': readFileSync('infra/workflows/bootstrap.sql', 'utf8'),
+      'init.sql': authorization
+        ? 'CREATE DATABASE careflow;\n' +
+          readFileSync('infra/authorization/bootstrap.sql', 'utf8')
+        : readFileSync('infra/workflows/bootstrap.sql', 'utf8'),
     },
   });
   apply({
@@ -149,6 +162,12 @@ function database(external) {
             },
             { name: 'POSTGRES_PASSWORD', value: read('lab-pass') },
             { name: 'PGDATA', value: '/var/lib/postgresql/data/data' },
+            ...(authorization
+              ? ['GRAPH_PASSWORD', 'PROJECTOR_PASSWORD'].map((name) => ({
+                  name,
+                  valueFrom: { secretKeyRef: { name: 'graph-init', key: name } },
+                }))
+              : []),
           ],
           volumeMounts: [
             { name: 'tls', mountPath: '/tls', readOnly: true },
@@ -209,6 +228,138 @@ async function check(phase) {
     for (const child of children) child.kill();
   }
 }
+async function checkGraph() {
+  const docs = parseAllDocuments(run('helm', ['template', 'lab', 'infra/authorization'])).map(
+    (d) => d.toJS(),
+  );
+  secret('careflow-graph-server', certificate('careflow-spicedb', 'serverAuth', 'graph'));
+  const reader = certificate('careflow-graph-reader', 'clientAuth', 'reader');
+  const writer = certificate('careflow-graph-writer', 'clientAuth', 'writer');
+  const key = randomBytes(32).toString('hex');
+  secret('careflow-graph-credentials', {
+    SPICEDB_GRPC_PRESHARED_KEY: key,
+    SPICEDB_DATASTORE_CONN_URI:
+      'postgres://careflow_graph:' +
+      graphPassword +
+      '@db:5432/careflow_graph?sslmode=verify-full&sslrootcert=/trust/global-bundle.pem',
+  });
+  const proxy = docs.find((d) => d.metadata.name === 'careflow-proxy-credentials');
+  secret(proxy.metadata.name, {
+    'upstream.conf': proxy.spec.target.template.data['upstream.conf'].replace(
+      '{{ .SPICEDB_GRPC_PRESHARED_KEY }}',
+      key,
+    ),
+  });
+  platform(docs);
+  const ref = { objectType: 'organization', objectId: 'north' };
+  const subject = { object: { objectType: 'member', objectId: 'north_test' } };
+  const check = {
+    resource: ref,
+    permission: 'support',
+    subject,
+    consistency: { fullyConsistent: true },
+  };
+  const write = {
+    updates: [
+      {
+        operation: 'OPERATION_TOUCH',
+        relationship: { resource: ref, relation: 'receptionist', subject },
+      },
+    ],
+  };
+  for (const phase of ['initial', 'restart']) {
+    if (phase === 'restart') kube(['rollout', 'restart', 'deployment/careflow-spicedb']);
+    try {
+      kube(['rollout', 'status', 'deployment/careflow-spicedb', '--timeout=125s']);
+    } catch (error) {
+      const pod = JSON.parse(kube(['get', 'pod', '-l', 'app=careflow-spicedb', '-o', 'json']))
+        .items[0];
+      for (const c of [
+        ...(pod?.status.initContainerStatuses ?? []),
+        ...(pod?.status.containerStatuses ?? []),
+      ]) {
+        console.error(c.name, c.state.waiting?.reason ?? c.state.terminated?.reason ?? c.ready);
+      }
+      throw error;
+    }
+    const forward = spawn(
+      'kubectl',
+      [
+        '--context',
+        context,
+        'port-forward',
+        '--address',
+        '127.0.0.1',
+        'deployment/careflow-spicedb',
+        ':8443',
+      ],
+      { env, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] },
+    );
+    try {
+      let output = '';
+      forward.stdout.on('data', (chunk) => {
+        output += chunk;
+      });
+      for (let i = 0; i < 80 && !output.includes('Forwarding from'); i++) await wait(200);
+      const port = Number(output.match(/127[.]0[.]0[.]1:(\d+)/)?.[1]);
+      assert(port);
+      const post = (identity, path, body) =>
+        new Promise((resolve, reject) => {
+          const r = request(
+            {
+              hostname: '127.0.0.1',
+              servername: 'careflow-spicedb',
+              port,
+              agent: false,
+              method: 'POST',
+              path: '/v1/' + path,
+              ca: read('ca.crt'),
+              cert: identity?.['tls.crt'],
+              key: identity?.['tls.key'],
+              timeout: 5000,
+            },
+            (res) => {
+              let result = '';
+              res.on('data', (d) => {
+                result += d;
+              });
+              res.on('end', () =>
+                resolve({
+                  status: res.statusCode,
+                  allowed: result.includes('PERMISSIONSHIP_HAS_PERMISSION'),
+                }),
+              );
+            },
+          );
+          r.on('error', reject);
+          r.on('timeout', () => r.destroy(Error('timeout')));
+          r.end(JSON.stringify(body));
+        });
+      assert.equal(
+        (await post(undefined, 'permissions/check', check).catch(() => ({ status: 400 })))
+          .status,
+        400,
+      );
+      assert.equal((await post(reader, 'relationships/write', write)).status, 403);
+      assert.equal((await post(reader, 'relationships/read', {})).status, 403);
+      assert.equal((await post(writer, 'schema/write', {})).status, 404);
+      if (phase === 'initial') {
+        assert.deepEqual(await post(reader, 'permissions/check', check), {
+          status: 200,
+          allowed: false,
+        });
+        assert.equal((await post(writer, 'relationships/write', write)).status, 200);
+      }
+      assert.deepEqual(await post(reader, 'permissions/check', check), {
+        status: 200,
+        allowed: true,
+      });
+      console.log('Verified SpiceDB TLS, caller boundaries and persisted permission:', phase);
+    } finally {
+      forward.kill();
+    }
+  }
+}
 function ready() {
   kube(['rollout', 'status', 'deployment/careflow-temporal', '--timeout=210s']);
 }
@@ -230,17 +381,21 @@ try {
   );
   database(docs.find((d) => d.kind === 'ExternalSecret'));
   kube(['wait', '--for=condition=Ready', 'pod/postgres', '--timeout=120s']);
-  platform(docs);
-  ready();
-  const id = await check('before');
-  console.log('Verified mTLS, capture, read-only mail access and singleton scheduling.');
-  kube(['rollout', 'restart', 'deployment/careflow-temporal']);
-  ready();
-  if ((await check('after')) !== id) throw Error('Lost workflow run');
-  console.log(
-    'Original history resumed after replacement. The pending invoice settled once after a synthetic timeout.',
-  );
+  if (authorization) await checkGraph();
+  else {
+    platform(docs);
+    ready();
+    const id = await check('before');
+    console.log('Verified mTLS, capture, read-only mail access and singleton scheduling.');
+    kube(['rollout', 'restart', 'deployment/careflow-temporal']);
+    ready();
+    if ((await check('after')) !== id) throw Error('Lost workflow run');
+    console.log(
+      'Original history resumed after replacement. The pending invoice settled once after a synthetic timeout.',
+    );
+  }
 } catch (e) {
+  if (e instanceof assert.AssertionError) console.error(e.message);
   console.error('Workflow rehearsal failed:', e.status ?? e.name);
   if (e.stderr)
     console.error(

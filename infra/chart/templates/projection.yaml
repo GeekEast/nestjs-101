@@ -1,0 +1,27 @@
+{{- if ne .Values.devAuthorization "disabled" }}
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: careflow-projection}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: careflow-projection}}
+  template:
+    metadata:
+      labels: {app: careflow-projection}
+    spec:
+      {{- $options := dict "Values" .Values "workflows" true "writer" true }}
+      {{- include "careflow.pod" $options | nindent 6 }}
+      containers:
+        - name: projection
+          {{- include "careflow.container" $options | nindent 10 }}
+          args: ["dist/src/access/projection/run.js"]
+          env:
+            - {name: CAREFLOW_PROJECT_PERMISSIONS, value: "dev"}
+            - name: DATABASE_URL
+              valueFrom: {secretKeyRef: {name: careflow-projection-credentials, key: DATABASE_URL}}
+          readinessProbe:
+            httpGet: {path: /ready, port: 3110}
+            periodSeconds: 5
+            failureThreshold: 2
+{{- end }}

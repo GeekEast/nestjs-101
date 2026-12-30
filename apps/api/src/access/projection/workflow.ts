@@ -1,6 +1,6 @@
 import { continueAsNew, proxyActivities, sleep } from '@temporalio/workflow';
 
-// A single local task queue belongs to this disposable application database.
+// Each application database has one dedicated queue and one refresh workflow.
 // Workflow history contains no identities, decisions, credentials or tuples.
 export async function synchronizePermissions(): Promise<void> {
   const { refreshPermissions } = proxyActivities<{ refreshPermissions(): Promise<void> }>({

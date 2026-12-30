@@ -2,6 +2,8 @@
 
 Status · Accepted
 
+[ADR 0066](0066-authorization-enforcement.md) adds request enforcement in the explicit local authorization profile. The default API retains this decision.
+
 ## Context
 
 A clinician can work in two organizations. A patient can have linked local records with independent sharing decisions. A single login must never combine their permissions. The [hosted login](0057-patient-onboarding.md) and [portal session](0023-portal-sessions.md) boundaries remain in force. We have synthetic users and no production migration traffic.
