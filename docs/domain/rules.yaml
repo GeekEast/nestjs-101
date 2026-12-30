@@ -196,9 +196,9 @@ IAM-009:
   source: apps/api/src/db/schema.ts
   anchor: CREATE FUNCTION enroll_patient
 IAM-010:
-  rule: With Google-only patient login enabled, the API pins the Google connection and rejects other patient subjects at callback, enrollment and session restore. Staff keep their existing sign-in.
+  rule: With Google-only patient login enabled, ordinary patient sign-in pins the Google connection and rejects other patient subjects at callback, enrollment and session restore. Only isolated Dev fixtures follow IAM-017.
   source: apps/api/src/access/oidc.controller.ts
-  anchor: "const googleOnly = portal === 'patient' && options.google;"
+  anchor: "const googleOnly = portal === 'patient' && options.google && !automation;"
 IAM-011:
   rule: Only an explicit issuer and subject binding gives a hosted account membership in the selected clinic. Equal handles and shared patient records never grant hosted access.
   source: apps/api/src/access/accounts.ts
@@ -223,3 +223,7 @@ IAM-016:
   rule: A workspace switch rechecks the current member and destination for the same portal and rotates the session without extending its expiry.
   source: apps/api/src/access/workspaces.ts
   anchor: UPDATE sessions SET digest=$1,clinic=$2,member_id=$3
+IAM-017:
+  rule: A Dev E2E session requires the dedicated OIDC client, an exact synthetic subject and an existing binding to the pinned clinic, member and role. It cannot enroll, add a membership or access manager functions.
+  source: apps/api/src/access/dev-e2e.ts
+  anchor: "g.binding === binding"

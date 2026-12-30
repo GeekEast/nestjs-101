@@ -2864,7 +2864,7 @@ export interface operations {
   OidcController_start: {
     parameters: {
       query?: {
-        connection?: 'google-oauth2';
+        connection?: 'google-oauth2' | 'dev-e2e';
       };
       header?: {
         /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */

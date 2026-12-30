@@ -1,3 +1,4 @@
+import { e2eBinding, e2eConnection } from './dev-e2e';
 import { Workspaces } from './workspaces';
 import {
   Controller,
@@ -64,7 +65,7 @@ const path = '/api/auth/oidc/callback';
 @ApiTags('Identity')
 @Controller('auth/oidc')
 export class OidcController {
-  private client?: Promise<oidc.Configuration>;
+  private readonly clients = new Map<boolean, Promise<oidc.Configuration>>();
   constructor(
     @Inject(SETTINGS) private readonly config: Settings,
     private readonly db: DataSource,
@@ -76,25 +77,32 @@ export class OidcController {
     if (!this.config.oidc) throw new NotFoundException();
     return this.config.oidc;
   }
-  private async connection() {
-    const { issuer, client, secret } = this.settings();
+  private async connection(automation = false) {
+    const options = this.settings();
+    const { issuer } = options;
+    const selected = automation ? options.e2e : options;
+    if (!selected) throw new ForbiddenException();
+    const { client, secret } = selected;
     try {
-      this.client ??= oidc.discovery(
-        new URL(issuer),
-        client,
-        { id_token_signed_response_alg: 'RS256' },
-        oidc.ClientSecretPost(secret),
-        {
-          timeout: 8,
-          execute: [
-            ...(issuer.startsWith('http:') ? [oidc.allowInsecureRequests] : []),
-            oidc.enableNonRepudiationChecks,
-          ],
-        },
-      );
-      return await this.client;
+      const discovery =
+        this.clients.get(automation) ??
+        oidc.discovery(
+          new URL(issuer),
+          client,
+          { id_token_signed_response_alg: 'RS256' },
+          oidc.ClientSecretPost(secret),
+          {
+            timeout: 8,
+            execute: [
+              ...(issuer.startsWith('http:') ? [oidc.allowInsecureRequests] : []),
+              oidc.enableNonRepudiationChecks,
+            ],
+          },
+        );
+      this.clients.set(automation, discovery);
+      return await discovery;
     } catch {
-      this.client = undefined;
+      this.clients.delete(automation);
       throw new BadGatewayException();
     }
   }
@@ -118,7 +126,7 @@ export class OidcController {
   }
   @Public()
   @Post('start')
-  @ApiQuery({ name: 'connection', required: false, enum: ['google-oauth2'] })
+  @ApiQuery({ name: 'connection', required: false, enum: ['google-oauth2', 'dev-e2e'] })
   @ApiCreatedResponse({
     schema: {
       type: 'object',
@@ -141,8 +149,13 @@ export class OidcController {
       (this.config.lab === 'cloud' && req.header('host') !== new URL(origin).host)
     )
       throw new ForbiddenException();
-    const googleOnly = portal === 'patient' && options.google;
-    if (connection !== undefined && (connection !== 'google-oauth2' || !googleOnly))
+    const automation = connection === 'dev-e2e';
+    const googleOnly = portal === 'patient' && options.google && !automation;
+    if (
+      automation
+        ? !options.e2e || !!req.header('x-clinic')
+        : connection !== undefined && (connection !== 'google-oauth2' || !googleOnly)
+    )
       throw new ForbiddenException();
     if (portal === 'patient')
       res.clearCookie(this.signupCookie(), {
@@ -151,17 +164,22 @@ export class OidcController {
         sameSite: 'strict',
         secure: this.config.lab === 'cloud',
       });
-    const client = await this.connection();
+    const client = await this.connection(automation);
     const verifier = oidc.randomPKCECodeVerifier(),
       nonce = oidc.randomNonce(),
-      state = oidc.randomState();
+      // The entire state is bound to the browser by the one-use pending digest.
+      state = (automation ? 'e2e.' : '') + oidc.randomState();
     const challenge = await oidc.calculatePKCECodeChallenge(verifier);
     const browser = oidc.randomState();
     const old = sid(req, this.config);
     const url = oidc.buildAuthorizationUrl(client, {
       redirect_uri: origin + path,
       scope: 'openid',
-      ...(googleOnly ? { connection: 'google-oauth2' } : {}),
+      ...(googleOnly
+        ? { connection: 'google-oauth2' }
+        : automation
+          ? { connection: e2eConnection }
+          : {}),
       response_type: 'code',
       code_challenge: challenge,
       code_challenge_method: 'S256',
@@ -222,7 +240,8 @@ export class OidcController {
     res.clearCookie(this.cookie(), { httpOnly: true, sameSite: 'lax', secure, path: '/' });
     const url = new URL(origin + path);
     url.search = new URL(req.originalUrl, 'http://localhost').search;
-    const client = await this.connection();
+    const automation = state.startsWith('e2e.');
+    const client = await this.connection(automation);
     const tokens = await oidc
       .authorizationCodeGrant(client, url, {
         pkceCodeVerifier: pending.verifier,
@@ -233,9 +252,16 @@ export class OidcController {
       .catch(() => {
         throw new UnauthorizedException();
       });
-    const subject = tokens.claims()?.sub;
-    if (!subject) throw new UnauthorizedException();
-    if (portal === 'patient' && this.settings().google && !googlePatientSubject(subject))
+    const verified = tokens.claims()?.sub;
+    if (!verified || e2eBinding(verified)) throw new UnauthorizedException();
+    const subject = automation ? this.settings().e2e?.resolve(portal, verified) : verified;
+    if (!subject) throw new ForbiddenException();
+    if (
+      !automation &&
+      portal === 'patient' &&
+      this.settings().google &&
+      !googlePatientSubject(subject)
+    )
       throw new ForbiddenException();
     const account = await this.accounts.hosted(issuer, subject);
     req.headers['x-careflow-portal'] = portal;
@@ -245,6 +271,9 @@ export class OidcController {
             (m) => m.clinic !== 'sandbox' && portalAllows(portalRole(req), m.role),
           )
         : account.at(clinic);
+    // Synthetic identities can only enter their existing fixtures, never enroll.
+    if (automation && (!member || !this.settings().e2e?.permits(subject, member)))
+      throw new ForbiddenException();
     // Use the original server-bound selector. Provider profile attributes never grant roles.
     if (!member && portal === 'patient' && clinic === 'account') {
       const [profile] = await this.db.query(

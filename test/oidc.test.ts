@@ -8,7 +8,18 @@ import { api } from './support';
 import { clinic } from './clinic';
 import { settings } from '@careflow/api';
 
-async function hosted(t: TestContext, signup = false) {
+async function hosted(t: TestContext, signup = false, automation = false) {
+  const e2e = {
+    client: randomUUID(),
+    secret: randomUUID(),
+    patient: 'auth0|' + randomUUID(),
+    clinician: 'auth0|' + randomUUID(),
+    support: 'auth0|' + randomUUID(),
+    patient_north: randomUUID(),
+    patient_south: randomUUID(),
+    clinician_north: randomUUID(),
+    support_north: randomUUID(),
+  };
   const { db, register, config, cleanups } = await clinic(t, 'care');
   const patient = await register();
   const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
@@ -45,11 +56,12 @@ async function hosted(t: TestContext, signup = false) {
     const code = body.get('code') || '',
       params = codes.get(code);
     codes.delete(code);
+    const automated = params?.get('client_id') === e2e.client;
     if (
       req.url !== '/token' ||
       !params ||
-      body.get('client_id') !== client ||
-      body.get('client_secret') !== secret ||
+      body.get('client_id') !== (automated ? e2e.client : client) ||
+      body.get('client_secret') !== (automated ? e2e.secret : secret) ||
       body.get('redirect_uri') !== origin + '/api/auth/oidc/callback' ||
       createHash('sha256')
         .update(body.get('code_verifier') || '')
@@ -66,7 +78,7 @@ async function hosted(t: TestContext, signup = false) {
       encode({
         iss: issuer,
         sub: params.get('testSubject') ?? sub,
-        aud: params.get('testAudience') ?? client,
+        aud: params.get('testAudience') ?? (automated ? e2e.client : client),
         iat,
         exp: iat + 90,
         nonce: params.get('nonce'),
@@ -103,6 +115,7 @@ async function hosted(t: TestContext, signup = false) {
     CAREFLOW_OIDC_ORIGIN: origin,
     CAREFLOW_OIDC_PATIENT_SIGNUP: String(signup),
     CAREFLOW_OIDC_GOOGLE: String(signup),
+    ...(automation && { CAREFLOW_DEV_E2E: JSON.stringify(e2e) }),
   };
   const opts = settings('care', env, []);
   const hosts = await Promise.all([api(opts), api(opts)]);
@@ -125,9 +138,13 @@ async function hosted(t: TestContext, signup = false) {
     'INSERT INTO oidc_members (issuer,subject,clinic,member_id) VALUES($1,$2,$3,$4)',
     [issuer, sub, 'north', patient.id],
   );
-  const launch = async (portal = 'patient', site = 'north', google = false) => {
+  const launch = async (
+    portal = 'patient',
+    site = 'north',
+    google: boolean | 'dev-e2e' = false,
+  ) => {
     const entry = await start(portal, site)
-      .query(google ? { connection: 'google-oauth2' } : {})
+      .query(google ? { connection: google === true ? 'google-oauth2' : google } : {})
       .expect(201);
     const params = new URL(entry.body.url).searchParams;
     assert.equal(params.get('code_challenge_method'), 'S256');
@@ -140,7 +157,21 @@ async function hosted(t: TestContext, signup = false) {
     const url = '/auth/oidc/callback?code=' + code + '&state=' + params.get('state');
     return { cookie, url, params, finish: () => peer.get(url).set('Cookie', cookie) };
   };
-  return { db, http, peer, header, patient, origin, start, launch, issuer, sub, opts };
+  return {
+    db,
+    http,
+    peer,
+    header,
+    patient,
+    origin,
+    start,
+    launch,
+    issuer,
+    sub,
+    opts,
+    e2e,
+    env,
+  };
 }
 
 test('[IAM-008] hosted Support binds the start and single-use callback to its own private host', async (t) => {
@@ -496,4 +527,132 @@ test('[IAM-016] unscoped staff sign-in filters by portal and rechecks destinatio
     .expect(403);
   await db.query('DELETE FROM oidc_members WHERE subject=$1', [subject]);
   await session(south).expect(401);
+});
+
+test('[IAM-017] the E2E client is opt-in, pinned to Dev and cannot reuse the normal client', async (t) => {
+  const { start, env, e2e } = await hosted(t, true);
+  await start('patient', 'account').query({ connection: 'dev-e2e' }).expect(403);
+  const opts = { ...env, CAREFLOW_DEV_E2E: JSON.stringify(e2e) };
+  for (const change of [
+    { CAREFLOW_OIDC_GOOGLE: 'false' },
+    { CAREFLOW_OIDC_CLIENT_ID: e2e.client },
+    { CAREFLOW_DEV_E2E: JSON.stringify({ ...e2e, support: e2e.patient }) },
+    { CAREFLOW_DEV_E2E: JSON.stringify({ ...e2e, patient_south: e2e.patient_north }) },
+    { CAREFLOW_DEV_E2E: '{broken' },
+    { CAREFLOW_OIDC_ISSUER: 'https://example.auth0.com/' },
+    { PREVIEW_HOST: 'preview.invalid' },
+  ])
+    assert.throws(() => settings('care', { ...opts, ...change }, []), /Invalid (Dev E2E|OIDC)/);
+});
+
+test('[IAM-017] dedicated client, issuer binding, portal and synthetic membership must agree across replicas', async (t) => {
+  const { db, launch, issuer, start, header, http, e2e, env, opts, patient } = await hosted(
+    t,
+    true,
+    true,
+  );
+  const enter = async (portal: string, subject: string) => {
+    const attempt = await launch(portal, 'account', 'dev-e2e');
+    assert.equal(attempt.params.get('connection'), 'CareFlow-Dev-E2E');
+    assert.equal(attempt.params.get('client_id'), e2e.client);
+    attempt.params.set('testSubject', subject);
+    return attempt;
+  };
+  const current = (portal: string, key: string) =>
+    http.get('/auth/session').set(header, portal).set('Cookie', key);
+  const readCookie = (res: { headers: Record<string, unknown> }, portal: string) =>
+    (res.headers['set-cookie'] as string[])
+      .find((c) => c.startsWith('sid-' + portal + '='))!
+      .split(';')[0];
+  await start().query({ connection: 'dev-e2e' }).expect(403);
+  await (await enter('patient', e2e.patient)).finish().expect(403);
+  await (await enter('patient', e2e.support)).finish().expect(403);
+  await (await enter('patient', 'google-oauth2|other')).finish().expect(403);
+  assert.equal((await db.query('SELECT * FROM oidc_signup')).length, 0);
+  const fixtures = [
+    ['patient', e2e.patient_north, 'north', 'patient'],
+    ['patient', e2e.patient_south, 'south', 'patient'],
+    ['clinician', e2e.clinician_north, 'north', 'practitioner'],
+    ['support', e2e.support_north, 'north', 'receptionist'],
+  ] as const;
+  for (const [portal, id, clinic, role] of fixtures) {
+    await db.query(
+      "INSERT INTO members(id,clinic,role,handle,name,password) VALUES($1,$2,$3,$4,'Test','')",
+      [id, clinic, role, 'e2e_' + portal],
+    );
+    await db.query(
+      'INSERT INTO oidc_members(issuer,subject,clinic,member_id) VALUES($1,$2,$3,$4)',
+      [issuer, 'dev-e2e:' + e2e.client + ':' + e2e[portal], clinic, id],
+    );
+  }
+  const primary = await launch('patient', 'account');
+  primary.params.set('testSubject', e2e.patient);
+  await primary.finish().expect(403);
+  const spoof = await launch('support', 'account');
+  spoof.params.set('testSubject', 'dev-e2e:' + e2e.client + ':' + e2e.support);
+  await spoof.finish().expect(401);
+  const swapped = await enter('patient', e2e.patient);
+  swapped.params.set('testAudience', env.CAREFLOW_OIDC_CLIENT_ID);
+  await swapped.finish().expect(401);
+  const tampered = await enter('patient', e2e.patient);
+  await http
+    .get(tampered.url.replace('state=e2e.', 'state='))
+    .set('Cookie', tampered.cookie)
+    .expect(401);
+  for (const [portal, id, site, role] of fixtures) {
+    if (site === 'south') continue;
+    const attempt = await enter(portal, e2e[portal]);
+    const key = readCookie(await attempt.finish().expect(303), portal);
+    await attempt.finish().expect(401);
+    const me = (await current(portal, key).expect(200)).body;
+    assert.equal(me.id, id);
+    assert.equal(me.role, role);
+    assert.equal('subject' in me, false);
+    assert.deepEqual(me.workplaces, portal === 'patient' ? ['north', 'south'] : ['north']);
+    const switchTo = () =>
+      http
+        .post('/auth/workspace')
+        .set(header, portal)
+        .set('Cookie', key)
+        .send({ from: id, clinic: 'south' });
+    if (portal === 'patient') {
+      const other = readCookie(await switchTo().expect(204), portal);
+      await current(portal, key).expect(401);
+      assert.equal((await current(portal, other).expect(200)).body.id, e2e.patient_south);
+      await db.query('DELETE FROM oidc_members WHERE member_id=$1', [e2e.patient_south]);
+      await current(portal, other).expect(401);
+    } else {
+      await switchTo().expect(403);
+      if (portal === 'support') {
+        await db.query("UPDATE members SET role='admin' WHERE id=$1", [id]);
+        await current(portal, key).expect(401);
+        await (await enter('support', e2e.support)).finish().expect(403);
+      } else {
+        const prior = opts.oidc!.e2e;
+        opts.oidc!.e2e = undefined;
+        await current(portal, key).expect(401);
+        opts.oidc!.e2e = prior;
+      }
+    }
+  }
+  await db.query('DELETE FROM oidc_members WHERE member_id=$1', [patient.id]);
+  await db.query('UPDATE oidc_members SET member_id=$1 WHERE member_id=$2', [
+    patient.id,
+    e2e.patient_north,
+  ]);
+  await (await enter('patient', e2e.patient)).finish().expect(403);
+});
+
+test('[IAM-010] enabling Dev smoke keeps normal sign-in on Google and denies test users on that path', async (t) => {
+  const { launch, e2e, env, db } = await hosted(t, true, true);
+  const normal = await launch('patient', 'account');
+  assert.equal(normal.params.get('connection'), 'google-oauth2');
+  assert.equal(normal.params.get('client_id'), env.CAREFLOW_OIDC_CLIENT_ID);
+  normal.params.set('testSubject', e2e.patient);
+  await normal.finish().expect(403);
+  assert.equal((await db.query('SELECT * FROM oidc_signup')).length, 0);
+  const google = await launch('patient', 'account', true);
+  google.params.set('testSubject', 'google-oauth2|' + randomUUID());
+  await google.finish().expect(303);
+  assert.equal((await db.query('SELECT * FROM oidc_signup')).length, 1);
 });

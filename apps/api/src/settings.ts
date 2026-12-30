@@ -1,3 +1,5 @@
+import { devE2e } from './access/dev-e2e';
+
 export const labs = ['postgres', 'secure', 'clinics', 'care', 'timeline', 'cloud'] as const;
 export type Lab = (typeof labs)[number];
 export const SETTINGS = Symbol('careflow.settings');
@@ -184,7 +186,11 @@ export function oidcSettings(env: NodeJS.ProcessEnv, lab: Lab) {
   const google = env.CAREFLOW_OIDC_GOOGLE;
   if ([signup, google].some((v) => v !== undefined && v !== 'true' && v !== 'false'))
     throw Error('Invalid OIDC option');
-  if ([issuer, client, secret, origin, signup, google].every((v) => v === undefined)) return;
+  const automation = env.CAREFLOW_DEV_E2E;
+  if (
+    [issuer, client, secret, origin, signup, google, automation].every((v) => v === undefined)
+  )
+    return;
   if (
     !issuer ||
     !client ||
@@ -215,5 +221,10 @@ export function oidcSettings(env: NodeJS.ProcessEnv, lab: Lab) {
     origin,
     signup: signup === 'true',
     google: google === 'true',
+    e2e: devE2e(
+      automation,
+      google === 'true' && (!local || issuer.startsWith('http://127.0.0.1:')),
+      client,
+    ),
   };
 }

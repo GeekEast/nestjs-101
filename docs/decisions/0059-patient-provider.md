@@ -16,6 +16,8 @@ The dedicated Development tenant uses unlinked identities. For [IAM-010](../doma
 
 The API rollout immediately enforces this policy in Dev. Verify a synthetic Google binding first. Password-only patients lose access while their records and bindings remain intact. Rolling back the API can restore password access. Follow the [activation and rollback checks](../runbooks/hosted-login.md#patient-self-service) and [replica tests](../../test/oidc.test.ts).
 
+[ADR 0065](0065-dev-portal-tests.md) scopes automated Dev tests to an isolated client and pre-bound synthetic members. The ordinary Google-only flow and enrollment requirements remain in effect.
+
 ## Revisit
 
 Before linking accounts or changing providers, require evidence of the actual connection at sign-in. The [Auth0 user ID](https://auth0.com/docs/manage-users/user-accounts/identify-users) identifies a principal and cannot establish the most recent login method of a linked identity.
