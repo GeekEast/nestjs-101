@@ -432,6 +432,15 @@ export function Appointments({
     status.current?.scrollIntoView({ block: 'start' });
   }
 
+  // A direct visit without an explicit tab is resolved by the schedule read.
+  // Do not show the booking screen while an upcoming visit is still possible.
+  if (!panel && !failed)
+    return (
+      <main className="patient-schedule" aria-label="Appointments">
+        <Skeleton variant="section" label="Loading appointments" />
+      </main>
+    );
+
   const name = (item: Slot | Visit) => data?.directory.get(item.doctorId)?.name;
   const occupied = new Set(data?.visits.map((v) => Date.parse(v.startsAt)));
   const available =
@@ -489,14 +498,24 @@ export function Appointments({
   return (
     <main className="patient-schedule" data-booking={!showVisits}>
       <PatientHeading
-        title={showVisits ? 'My visits' : moving ? 'Reschedule visit' : 'Book a visit'}
+        title={
+          !panel
+            ? 'Appointments'
+            : showVisits
+              ? 'My visits'
+              : moving
+                ? 'Reschedule visit'
+                : 'Book a visit'
+        }
       >
         {showVisits ? (
           <p>{clinics[patient.clinic]} · Sydney time</p>
         ) : (
-          <p>
-            {title && title + ' · '}30 min{cents !== undefined ? ' · ' + fee(cents) : ''}
-          </p>
+          data && (
+            <p>
+              {title && title + ' · '}30 min{cents !== undefined ? ' · ' + fee(cents) : ''}
+            </p>
+          )
         )}
       </PatientHeading>
       <div ref={status} tabIndex={-1} className="booking-status">
@@ -546,7 +565,10 @@ export function Appointments({
           <Button onClick={retryRead}>{uncertain ? 'Check again' : 'Try again'}</Button>
         </Card>
       ) : !data ? (
-        <Skeleton label="Loading appointments" />
+        <Skeleton
+          variant="section"
+          label={showVisits ? 'Loading appointments' : 'Loading available times'}
+        />
       ) : (
         <>
           {showVisits ? (

@@ -35,6 +35,144 @@ function member(role, id = 'first') {
   };
 }
 
+// A retrying assertion can miss a frame of the previous page. Start sampling
+// inside the real click, before the router handles it, while reads are held.
+async function switchSection(page, item, heading, touch) {
+  await item.evaluate((link) => {
+    link.addEventListener(
+      'click',
+      () => {
+        window.sectionFrames = new Promise((resolve) => {
+          const frames = [];
+          function sample() {
+            frames.push({
+              current: link.getAttribute('aria-current'),
+              title: document.querySelector('main h1')?.innerText,
+            });
+            if (frames.length < 3) requestAnimationFrame(sample);
+            else resolve(frames);
+          }
+          requestAnimationFrame(sample);
+        });
+      },
+      { once: true, capture: true },
+    );
+  });
+  if (touch) await item.tap();
+  else await item.click();
+  const frames = await page.evaluate(() => window.sectionFrames);
+  expect(frames).toEqual(Array(3).fill({ current: 'page', title: heading }));
+  await expect(
+    page
+      .locator('main')
+      .getByRole('status')
+      .filter({ hasText: /Loading|Checking/ })
+      .first(),
+  ).toBeVisible();
+}
+
+const sections = {
+  patient: ['My visits', 'My health', 'Billing', 'Notifications', 'Book a visit'],
+  clinician: ['Waiting room', 'Visit history', 'Note templates', 'My schedule'],
+  support: ['Schedule', 'Patients', 'Billing', 'Activity', 'Today'],
+};
+const headings = { Schedule: 'Day book', Today: 'Today’s queue' };
+
+for (const width of [390, 1440]) {
+  test.describe('First frame at ' + width, () => {
+    const touch = width === 390;
+    test.use({ viewport: { width, height: 850 }, hasTouch: touch });
+    for (const [portal, labels] of Object.entries(sections)) {
+      test(portal + ' shows the requested section before data arrives', async ({ page }) => {
+        const { role, start } = destinations[portal];
+        const gate = Promise.withResolvers();
+        await page.route('**/api/**', async (route) => {
+          if (new URL(route.request().url()).pathname === '/api/auth/session')
+            return route.fulfill({ json: { ...member(role), notifications: true } });
+          await gate.promise;
+          await route.abort();
+        });
+        try {
+          await page.goto('/' + portal + '?clinic=north' + start);
+          for (const name of labels) {
+            const item = page
+              .locator('.workspace-header')
+              .getByRole(portal === 'support' ? 'button' : 'link', { name, exact: true });
+            await switchSection(page, item, headings[name] ?? name, touch);
+          }
+        } finally {
+          gate.resolve();
+        }
+      });
+    }
+  });
+}
+
+test('patient entry waits for the destination before showing a booking or visits title', async ({
+  page,
+}) => {
+  const gate = Promise.withResolvers();
+  await page.route('**/api/**', async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === '/api/auth/session') return route.fulfill({ json: member('patient') });
+    if (path === '/api/care-catalogue') return route.fulfill({ status: 404, json: {} });
+    if (path === '/api/practitioners')
+      return route.fulfill({
+        json: [{ clinic: 'north', id: 'doctor', role: 'practitioner', name: 'Dr Example' }],
+      });
+    if (path === '/api/appointments') {
+      await gate.promise;
+      return route.fulfill({
+        json: [
+          {
+            id: 'visit',
+            status: 'scheduled',
+            clinic: 'north',
+            patientId: 'first',
+            doctorId: 'doctor',
+            startsAt: '2099-02-01T00:00:00Z',
+            slotId: 'slot',
+            version: 1,
+          },
+        ],
+      });
+    }
+    return route.fulfill({ json: [] });
+  });
+  try {
+    await page.goto('/patient');
+    await expect(page.getByText('Loading appointments')).toBeAttached();
+    await expect(page.locator('main h1, .workspace-nav [aria-current]')).toHaveCount(0);
+  } finally {
+    gate.resolve();
+  }
+  await expect(page.locator('main h1')).toHaveText('My visits');
+  await expect(page.getByRole('link', { name: 'My visits', exact: true })).toHaveAttribute(
+    'aria-current',
+    'page',
+  );
+});
+
+test('a failed default schedule still offers recovery without assuming an empty calendar', async ({
+  page,
+}) => {
+  let unavailable = true;
+  await page.route('**/api/**', async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === '/api/auth/session') return route.fulfill({ json: member('patient') });
+    if (path === '/api/care-catalogue') return route.fulfill({ status: 404, json: {} });
+    if (path === '/api/appointments' && unavailable)
+      return route.fulfill({ status: 503, json: {} });
+    return route.fulfill({ json: [] });
+  });
+  await page.goto('/patient');
+  await expect(page.getByRole('alert')).toContainText('could not load');
+  await expect(page.locator('.workspace-nav [aria-current]')).toHaveCount(0);
+  unavailable = false;
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(page.locator('main h1')).toHaveText('Book a visit');
+});
+
 for (const [portal, { role, start, view, title, read }] of Object.entries(destinations)) {
   for (const [width, delay] of [
     [1440, 300],

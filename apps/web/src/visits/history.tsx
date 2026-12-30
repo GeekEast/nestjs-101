@@ -213,7 +213,7 @@ export function VisitHistory({ member, checking, recheck }: Access & { checking:
           <Button onClick={() => void refetch()}>Try again</Button>
         </>
       ) : !rows ? (
-        <Skeleton label="Loading visits" />
+        <Skeleton variant="section" label="Loading visits" />
       ) : (
         <>
           {!rows.length && (

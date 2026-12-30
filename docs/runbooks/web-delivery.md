@@ -27,6 +27,8 @@ The weekly view reads seven Sydney dates from PostgreSQL. The API takes the prac
 
 Run `pnpm test:ui navigation.spec.mjs`. The browser checks Patient, Clinician and Support with delayed reads on desktop and mobile. Switch sections, use Back and Forward and reload the destination. Only the reload should request another document or restore the session. During navigation the current tab, header position and address should agree. A cached list can refresh in place. A different signed-in member must never see it.
 
+Add each new primary destination to the first-frame tests. They hold reads open and sample the active control and heading on the first three animation frames after a click or tap. An assertion that retries until the heading appears can miss a flash of the previous section. Check direct Patient entry with an upcoming appointment and retry a failed read with an empty schedule.
+
 Switch to a calendar tab during a booking review or while editing a range, then return. All three portals hide protected details while verifying the session. Drafts live in memory only. The same clinic, role and member must be verified before the schedule is reloaded. A stale move or unavailable slot requires a fresh selection. The range editor checks overlaps again on refresh. Switching weeks discards its draft. Sign-out, a failed session check or a changed actor clears the workspace. Reloading the page starts over.
 
 ## Consultation waiting room

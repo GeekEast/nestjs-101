@@ -238,7 +238,7 @@ export function MedicalRecord({ member, checking, recheck, visit }: Props) {
         issue ? (
           <p role="status">Could not load the record. Refresh to try again.</p>
         ) : (
-          <Skeleton label="Loading medical record" />
+          <Skeleton variant={visit ? 'line' : 'section'} label="Loading medical record" />
         )
       ) : view === 'Timeline' ? (
         <Timeline

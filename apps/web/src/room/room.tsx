@@ -635,7 +635,7 @@ export function WaitingRoom({
         </Alert>
       )}
       {notice && <Alert tone={notice.tone}>{notice.text}</Alert>}
-      {!rows && !failed && <Skeleton label="Checking the waiting room" />}
+      {!rows && !failed && <Skeleton variant="section" label="Checking the waiting room" />}
       {rows && patient && (
         <section className="patient-room">
           <div aria-live="polite" aria-atomic="true">

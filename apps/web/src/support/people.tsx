@@ -50,7 +50,7 @@ export function PatientList({
   active?: string;
 }) {
   const { data, error } = useRead('patients', value, true, 180);
-  if (!data) return <State error={error} />;
+  if (!data) return <State error={error} label="Loading patients" />;
   return data.length ? (
     <div className="ptrows">
       {data.map((p) => (
@@ -203,7 +203,7 @@ export function Billing() {
       <Find value={q} onChange={search} />
       <Tabs choice={filter} values={filters} onChange={choose} />
       {!list ? (
-        <State error={error} />
+        <State error={error} label="Loading invoices" />
       ) : list.length ? (
         list.map((v) => (
           <button key={v.id} className="linelink" onClick={() => visit(v)}>
@@ -250,7 +250,7 @@ export function Activity() {
       <Heading title="Activity" sub="Last 100 support actions · Sydney time" />
       <Find value={q} onChange={search} label="Find a patient or action" />
       {!list ? (
-        <State error={error} />
+        <State error={error} label="Loading activity" />
       ) : list.length ? (
         list.map((a, i) => (
           <button key={i} className="linelink" onClick={() => patient(a.patient)}>
