@@ -50,7 +50,12 @@ On Windows with Linux containers or in the unprivileged Preview builder, use `do
 
 Without the named context each Dockerfile builds the same `//:api_layer` or `//:web_layer` in its own compiler stage. Only allowlisted inputs are sent. The compiler needs network access for its first fetch. Offline CI covers compilation after fetching, not a cold image build.
 
-The disposable Linux kind check builds both release targets with one Bazel server, then shuts it down before starting the cluster. Only that job passes `--built` to the preview harness. The normal local command still builds both images. The kind job can read the protected main cache and cannot save it.
+| Exercise | Images built | What runs |
+|---|---|---|
+| Local `pnpm cloud:check` | API and combined Web | [kind](../../scripts/platform/kind.mjs) exercises both charts |
+| [Cloud preflight](../../.github/workflows/cloud.yml) on Linux | API, combined Web and [three portal targets](../runbooks/portal-apps.md) | [Portal checks](../../scripts/platform/portal-images.mjs) exercise the standalone builds. The kind harness receives `--built` for the API and combined Web |
+
+CI builds the images with one Bazel server and stops it before starting the cluster. The kind job can read the protected main cache and cannot save it.
 
 GitHub Actions restores two kinds of cache. Linux can reuse the latest matching action archive across commits. Windows skips the action archive because extracting thousands of files and then materializing them again took longer than running the tests locally. Both platforms reuse downloaded, content-addressed dependencies under an exact OS, architecture and lockfile key. Expanded repository trees, application output trees and credentials stay out of the download archive. Only main pushes save successful builds. Inspect the restore log and Bazel action hit counts separately. To troubleshoot an invalid archive, change the cache namespace in both workflows and rebuild. A cache miss changes build time only. No remote executor is configured.
 

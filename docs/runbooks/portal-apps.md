@@ -31,11 +31,35 @@ Inspect a portal with `docker run --rm -e WEB_MODE=preview -p 127.0.0.1:8190:808
 
 For a Preview-only rollout of shared build changes, prefix the **merge commit title** with `[preview-only] ` (including the space). The two Dev publishers skip that main push. The normal required checks, main verification and private Preview workflows still run. Confirm both Dev publish jobs were skipped and compare both Dev pins to their prior values. The marker does not freeze unrelated pushes, change the Dev mode or block a manual dispatch.
 
-1. Wait for no active labelled PRs or in-flight publications. The directory patterns have different depths. Changing generators with active records can prune those previews. Keep selective publication enabled and preserve the current gateway values and ApplicationSet for rollback.
-2. Pass the same existing registry and region JSON used with `--records` to `node scripts/platform/preview-set.mjs --portals` on stdin. Review the generated four sources and render the shared edge chart with `splitPortals=true` and the existing private values. Inspect the diff before applying either. Use the existing private network, certificate and session policy.
-3. Switch the ApplicationSet and gateway together during the drained window, then enable the repository variable `CAREFLOW_SPLIT_PREVIEW=true`. Keep `CAREFLOW_SELECTIVE_PREVIEWS=true`. Do not opt a PR based on pre-migration sources into split publication.
-4. Test a fresh private PR. Its marker contains head, API, Patient, Clinician and Support digests in that order under the PR number. Verify the matching head and all four running images with the [demo check](pr-demos.md). Check the directory, the three sessions and sign-out isolation. A Support-only edit should rotate only Support. Check that the API pod, existing account and appointment survive. A docs push should only advance the head. Check removal of the record and workloads on close.
-5. To roll back, drain labelled previews and publisher runs first, disable the variable, restore the `--records` generator and previous gateway release, then republish affected PRs. Never mix marker depths during a live migration.
+Complete the [operator prerequisites](private-previews.md#operator-bootstrap) first. Use the verified Dev context, existing private network, certificate and session policy. Never paste manifests or Terraform output into a PR.
+
+| Starting point | Before applying |
+|---|---|
+| New installation | Keep publication paused until the gateway and ApplicationSet are healthy. |
+| Split reinstall | Preserve both publisher flags and the existing gateway values. Check each active PR has a valid record and matching marker. Stop if the mode differs. |
+| Change of mode | Drain labelled previews and in-flight publishers first. Save the current gateway values and ApplicationSet for rollback. Switching directory depths with active records can prune previews. |
+
+Review the rendered manifests privately. Supply the verified zone and preserve any additional private overrides. The following commands only render the configuration.
+
+```sh
+helm template preview-edge infra/preview-edge -n careflow-edge \
+  --set-string "domain=$PREVIEW_ZONE,zoneId=$(terraform -chdir=infra/preview-dns output -raw zone_id)" \
+  --set splitPortals=true
+terraform -chdir=infra/environments/dev output -json sandbox | node scripts/platform/preview-set.mjs --portals
+```
+
+1. Compare the render with the live configuration. Require a Matrix generator reading `preview-state` with five fields after the PR number (head, API, Patient, Clinician, Support), four sources in that component order and a route for each portal. Stop on any mismatch.
+2. In the approved window, install or upgrade the gateway with the reviewed values and apply the reviewed project and ApplicationSet together. Wait for `certificate/preview-edge` in `careflow-edge` to be Ready. Inspect `applicationset/careflow-previews` in `argocd` for reconciliation errors.
+3. Confirm both repository variables before resuming publication. On a new installation enable selective publishing first, then split publishing. Keep both enabled on reinstall.
+
+```sh
+gh variable set CAREFLOW_SELECTIVE_PREVIEWS --body true
+gh variable set CAREFLOW_SPLIT_PREVIEW --body true
+```
+
+**Verify the cutover.** Test a fresh private PR based on current sources. Verify the matching head and all running images with the [demo check](pr-demos.md#establish-the-recording-target). Check the directory, the three sessions and sign-out isolation. A Support-only edit should rotate only Support. Verify the API Pod, account and appointment survive. A docs push should only advance the head. Check removal of the record and workloads on close.
+
+**Rollback to combined Web.** Drain labelled previews and publisher runs. Disable only `CAREFLOW_SPLIT_PREVIEW`, restore the previous gateway values and the `--records` generator, then republish affected PRs. This legacy mode has two sources and a three-field marker. Keep selective publishing enabled unless you separately [roll back selective publishing](private-previews.md#roll-back-selective-publishing).
 
 ## Dev bootstrap
 

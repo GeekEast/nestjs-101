@@ -84,7 +84,7 @@ Put shareable destinations in the URL, editing state in the owning component and
 
 On the first frame after an accepted tab change, render the destination heading and active tab together. The shared router uses `useTransitions={false}` because a deferred update can leave the previous page visible after the URL changes. Keep this immediate render small. Show a section skeleton for a pending first read and retain valid same-session cached lists during refresh.
 
-Exercise slow navigation at desktop and mobile widths, back and forward, direct entry and session changes. See [the browser checks](../runbooks/web-delivery.md#returning-to-a-portal).
+Exercise slow navigation at desktop and mobile widths, back and forward, direct entry and session changes. See [the browser checks](../runbooks/product-acceptance.md#returning-to-a-portal).
 
 ## Video consultations
 
@@ -118,7 +118,7 @@ Use the [product roadmap](../product/roadmap.md) to agree on scope. When a miles
 
 1. Exercise the user journey locally with synthetic data. Cover a happy path and a failure or isolation boundary. Open a draft PR and review CI, including the disposable kind check.
 2. For trusted owner branches, follow the [private preview runbook](../runbooks/private-previews.md). Smoke-test the current head over Tailscale. For visible changes, capture a [PR demo](../runbooks/pr-demos.md) against that revision or report the blocker. Obtain explicit user acceptance on that revision before merging. Repeat after a push. Keep untrusted changes in kind and arrange a supervised local review instead.
-3. Complete code review and required checks before merging. Follow automatic Dev promotion for each affected component. Verify the released revision with `pnpm dev:release`, run `pnpm dev:doctor --env dev` and repeat the feature smoke test through the Dev entry point.
+3. Complete code review and required checks. Obtain explicit merge approval separately from product acceptance. Follow automatic Dev promotion for each affected component. Verify the released revision with `pnpm dev:release`, run `pnpm dev:doctor --env dev` and repeat the feature smoke test through the Dev entry point.
    Use the [Dev portal smoke test](../runbooks/dev-portals.md) on a trusted Windows checkout to check all three hosted sessions before the feature-specific journey. A provider-only check, a local rehearsal and a Preview pass each have a narrower scope than Dev verification.
 4. Record sanitized evidence and ask the user to confirm the Dev journey before marking the feature done. On failure, hold acceptance and fix forward or revert the affected release through a PR. Keep credentials, private hostnames and personal data out of GitHub.
 

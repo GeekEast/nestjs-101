@@ -38,7 +38,7 @@ CareFlow is an online-first clinic with video and in-person consultations. A pat
 
 ## P1 · Continuity of care
 
-These candidates have no committed delivery dates. **P1-01 is the recommended next discussion.** Today a clinician can suggest a return in two weeks and the patient can [book again](../runbooks/web-delivery.md#visit-history-and-consultation-summary). The [reminder timers](../../apps/api/src/notifications/timing.ts) require a booking. A patient who never rebooks receives no recall.
+These candidates have no committed delivery dates. **P1-01 is the recommended next discussion.** Today a clinician can suggest a return in two weeks and the patient can [book again](../runbooks/product-acceptance.md#visit-history-and-consultation-summary). The [reminder timers](../../apps/api/src/notifications/timing.ts) require a booking. A patient who never rebooks receives no recall.
 
 | ID | Capability | Status | Proposed outcome |
 |---|---|---|---|

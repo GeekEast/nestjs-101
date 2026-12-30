@@ -14,17 +14,27 @@ Start at the [environment directory](../generated/environments.md). It works wit
 | Inspect GitOps | `pnpm dev:links --env dev` then `pnpm exec node scripts/platform/argocd-viewer.mjs copy` | [Read-only Argo CD](argocd-dashboard.md) with the enrolled Windows profile |
 | Find local ports | `pnpm dev:links --env local` | Web and API configuration plus running observation labs |
 | Get machine-readable Dev links | `pnpm --silent dev:links --env dev --json` | A JSON object with links, warnings and unresolved host labels |
-| Check a PR | `pnpm dev:links --env preview` | Both portals, Web and Swagger for active, published preview heads |
+| Check a PR | `pnpm dev:links --env preview` | Patient, Clinician, Support, Web and Swagger for active, published preview heads |
 | Diagnose Dev | `pnpm dev:doctor` | Tailscale, Kubernetes, desired and ready replicas, HTTP status and response time |
 | Diagnose the local lab | `pnpm dev:doctor --env local` | Probe the configured Web and API and any discovered observation services |
 
 ## Reusable test accounts
 
-With [hosted login](hosted-login.md) enabled, start on the intended portal. Older builds ask for a clinic up front. On [clinic-free builds](../decisions/0064-clinic-free-sign-in.md), staff can switch authorized workplaces in the header after sign-in. On the patient host select **Continue with Google** and use a synthetic Google identity. On the clinician or Support host select **Continue with Auth0** and use a provisioned staff identity. The password helpers below cannot authenticate a hosted session. Preview keeps its independent credentials.
+| Purpose | Where to start |
+|---|---|
+| Routine Dev verification | Check `pnpm dev:release` and `pnpm dev:doctor --env dev`, then run `pnpm dev:smoke` on an authorized Windows checkout. Use `pnpm dev:login all` for [isolated synthetic sessions](dev-portals.md). |
+| Verify the identity provider | Open the intended private origin. Use **Continue with Google** for a synthetic patient or **Continue with Auth0** for provisioned staff. Follow [hosted login](hosted-login.md). Password helpers cannot authenticate these sessions. |
+| Local lab or private Preview | Use the password-mode instructions below. For Support, see [desk and manager access](private-previews.md#support-acceptance). |
+
+Sign in first. Staff can switch authorized workplaces in the header. New patients confirm a service before joining a clinic. See [clinic-free sign-in](../decisions/0064-clinic-free-sign-in.md).
+
+### Password mode
 
 For password mode, verify North clinic after sign-in when following the sample schedule. Use `doctor` or `second` on the clinician host. On the patient host register a fictional member once with a unique handle such as `p_river` and keep the test password in your own password manager. Both accounts survive application releases in the same database. Sessions expire separately. Use fresh patient credentials for each preview. Only the synthetic `doctor` may intentionally share a test password across these private labs.
 
-On Windows an authorized operator can explicitly run `pnpm clinician:copy dev doctor` or `pnpm clinician:copy pr-59 doctor` (replace 59 with the current PR). Use `second` for the alternate practitioner. Check the target before pasting. Clear the clipboard afterwards. Dev reads one field from the synced API Secret. Preview needs pod exec access and reads the effective credential inside the API container. Replacing the API Pod resets generated credentials but preserves the [optional doctor override](private-previews.md#preview-doctor). A Web-only rollout preserves both. The command refuses CI and other contexts. Never grant cluster access for a login or publish any credential in a PR.
+On Windows, an authorized operator can run `pnpm clinician:copy pr-N doctor` with the current PR number. Use `second` for the alternate practitioner. The helper reads the effective credential inside the API Pod and requires pod exec access. Replacing that Pod resets generated credentials but preserves the [optional doctor override](private-previews.md#preview-doctor). A portal-only rollout preserves both.
+
+Only on a password-enabled Dev installation does `pnpm clinician:copy dev doctor` apply. It reads one field from the synced API Secret. Verify the target before pasting, clear the clipboard afterwards and never publish credentials or grant cluster access for a login.
 
 ## How to read the results
 

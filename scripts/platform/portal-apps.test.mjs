@@ -137,8 +137,28 @@ test('every subset publishes atomically and retains the API and untouched portal
   }
 });
 
-test('one preview names four sources in release marker order with a single backend', () => {
-  const [, app] = render('preview-set', '--portals');
+test('the documented split Preview render selects the four sources in release marker order', () => {
+  const guide = read('docs/runbooks/portal-apps.md')
+    .replaceAll('\r\n', '\n')
+    .split('## Preview cutover after approval')[1]
+    .split('\n## ')[0];
+  const shell = [...guide.matchAll(/^```sh\n([\s\S]*?)^```$/gm)]
+    .map(([, block]) => block.replace(/\\\n[ \t]*/g, ' '))
+    .join('\n');
+  // Inspect the documented options. Never execute commands from Markdown.
+  const options = [
+    ...shell.matchAll(/\bnode scripts\/platform\/preview-set\.mjs\b([^\n]*)/g),
+  ].map(([, args]) => args.trim());
+  assert.deepEqual(options, ['--portals']);
+  assert.match(
+    shell,
+    /^helm template preview-edge infra\/preview-edge .*--set splitPortals=true$/m,
+  );
+  for (const flag of ['CAREFLOW_SELECTIVE_PREVIEWS', 'CAREFLOW_SPLIT_PREVIEW']) {
+    assert.ok(shell.includes('gh variable set ' + flag + ' --body true'));
+    assert.ok(read(publisher).includes('vars.' + flag));
+  }
+  const [, app] = render('preview-set', options[0]);
   const { sources } = app.spec.template.spec;
   assert.deepEqual(
     sources.map((s) => s.helm.valuesObject.portal ?? 'api'),

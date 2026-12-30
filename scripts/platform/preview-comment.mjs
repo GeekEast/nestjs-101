@@ -59,25 +59,11 @@ export function updatePreviewComment({ number, revision, zone, mode }, api = git
       !/^preview(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?){2,}$/.test(zone)
     )
       throw Error('Set PREVIEW_ZONE to the delegated preview hostname');
-    const url = 'https://pr-' + number + '.' + zone + '/docs';
+    const origin = 'https://pr-' + number + '.' + zone;
     lines.push(
-      '[Patient](https://pr-' +
-        number +
-        '.' +
-        zone +
-        '/patient) · [Clinician](https://pr-' +
-        number +
-        '.' +
-        zone +
-        '/clinician)',
+      `[Patient](${origin}/patient) · [Clinician](${origin}/clinician) · [Support](${origin}/support)`,
       '',
-      '[Open Web](https://pr-' +
-        number +
-        '.' +
-        zone +
-        '/) · [Open Swagger UI](' +
-        url +
-        ') · Tailscale required',
+      `[Open Web](${origin}/) · [Open Swagger UI](${origin}/docs) · Tailscale required`,
       '',
       'Image published for `' +
         revision.slice(0, 12) +

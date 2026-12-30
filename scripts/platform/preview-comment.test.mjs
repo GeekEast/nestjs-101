@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { updatePreviewComment } from './preview-comment.mjs';
-import { publication } from './developer.mjs';
+import { discover, publication } from './developer.mjs';
+import { directory, environments } from './directory.mjs';
+import { readFileSync } from 'node:fs';
 
 const repo = { full_name: 'GeekEast/nestjs-101' };
 const revision = 'a'.repeat(40);
@@ -30,6 +32,29 @@ function fixture() {
   const send = (options = {}) => updatePreviewComment({ ...config, ...options }, api);
   return { send, pr, pages, writes };
 }
+
+test('Preview discovery, the directory and the published comment agree on all three portal paths', async () => {
+  const { send, pr, pages, writes } = fixture();
+  send();
+  const read = (file) => readFileSync(file, 'utf8');
+  const report = await discover(directory(read), 'preview', (tool, args) => {
+    assert.equal(tool, 'gh');
+    const path = args[1];
+    if (path.includes('issues?'))
+      return JSON.stringify([[{ number: pr.number, pull_request: {} }]]);
+    if (path.endsWith('pulls/18')) return JSON.stringify(pr);
+    assert.ok(path.includes('issues/18/comments?'));
+    return JSON.stringify(pages);
+  });
+  assert.deepEqual(report.warnings, []);
+  const docs = environments({ read }).split('## PR previews')[1];
+  for (const name of ['Patient', 'Clinician', 'Support']) {
+    const url = 'https://pr-18.preview.example.org/' + name.toLowerCase();
+    assert.equal(report.links.find((link) => link.name === name)?.url, url);
+    assert.ok(writes[0].body.includes('[' + name + '](' + url + ')'));
+    assert.ok(docs.includes(name));
+  }
+});
 
 test('publish one clickable comment, ignore imitations and update the bot comment across pages', () => {
   const { send, pr, pages, writes } = fixture();

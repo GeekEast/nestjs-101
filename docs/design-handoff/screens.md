@@ -1,6 +1,6 @@
 # Screen map and state boundaries
 
-Use the Pages menu in CareFlow Studio. Each ID opens a section with the Desktop and Mobile layouts side by side. The final column below lists transitions and failure states to preserve during iteration. Confirm behavior against the [business rules](../domain/business-rules.md) and [portal tests](../../apps/web/test) before implementation.
+The original Studio baseline pairs Desktop and Mobile for each ID. Preserve these IDs when duplicating boards. Use the [coverage changes](#changes-since-the-baseline), [business rules](../domain/business-rules.md) and [portal tests](../../apps/web/test) to confirm current behavior. A baseline label can predate the current navigation.
 
 | Page | Paired screen IDs |
 | --- | --- |
@@ -50,6 +50,17 @@ Booking follows P01 or P02 → P04 → P05 for an in-person visit → P06 → P0
 | C12 | Video | Camera not connected | Join, retry, disconnected media and chart focus |
 
 Publish availability via C01 → C02 → C03. A consultation starts at C04 → C05. C06 and C07 must preserve the open visit. C12 is a video variation. C08 → C09 requires consent. C10 → C11 changes a personal format without mutating the system SOAP template.
+
+## Changes since the baseline
+
+These states need a fresh Desktop and Mobile comparison. The map does not assign new Studio IDs until the pair has been reviewed. Use synthetic data and keep the original boards.
+
+| Journey | Baseline reference | Desktop | Mobile | Current behavior |
+|---|---|---|---|---|
+| Sign-in and first clinic | P01–P04, changed | Sign in before selecting a service | Review provider and fee before choosing a slot | [First membership](../runbooks/product-acceptance.md#patient-identity) |
+| Navigation and account | P03, C01, changed | Avatar opens details, keep the new destination active during loading | Check bottom navigation, account sheet and return from another tab | [All portals](../runbooks/product-acceptance.md#returning-to-a-portal) |
+| Notifications | Unmapped | Bell, unread list, reminder settings | Open an update and return to the booking | [Notification journey](../runbooks/notifications.md) |
+| Support | Unmapped | Day book, arrival and billing review | Check long rows, filters and action visibility at phone width | [Desk and manager scope](../runbooks/private-previews.md#support-acceptance) |
 
 ## Responsive review
 

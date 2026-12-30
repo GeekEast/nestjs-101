@@ -37,9 +37,9 @@ For a manual update or recovery from a failed lockfile refresh, follow these ste
 1. Identify the context, concrete failure and existing rule IDs. Work on a focused branch. Write a regression test that demonstrates the behavior.
 2. Change the implementation and its explanatory sources together. Use [the ADR template](docs/decisions/template.md) for durable changes to an ownership, consistency or operational boundary. Avoid a new ADR for a routine refactor.
 3. Fetch the latest base with `git fetch origin main`. Run `pnpm context:review origin/main` and review the affected guidance. Run `pnpm context:sync` and include the resulting changes. Check the [PR policy](docs/engineering/context.md#level-2-required-policy) with `pnpm context:policy origin/main` and run `pnpm check`.
-4. Start the isolated test dependencies with `pnpm infra` and run `pnpm verify`. A foreground API or worker is unnecessary. See [the lab exercises](docs/labs.md) for additional failure scenarios.
+4. Run `pnpm check` and `pnpm test` for the baseline and fast app tests. For the full suite start isolated dependencies with `pnpm infra` and run `pnpm verify`. Use `pnpm cloud:check` for deployment changes. Report checks you could not run. Keep [lab faults](docs/labs.md) isolated and shared volumes intact.
 5. Use focused Conventional Commits. Include the risk, verification and any migration or replay plan in the [pull request](.github/pull_request_template.md). Keep the branch current with `main` and wait for `verify`, Cloud preflight (`offline`) and `bazel-gate`. Review migrations and mixed-version compatibility here because approved application changes [promote automatically to Dev](docs/runbooks/dev-delivery.md). Check any [AI suggestions](docs/engineering/context.md#level-3-advisory-review) against the diff before acting on them.
-6. For visible changes, follow [PR demos](docs/runbooks/pr-demos.md) after private Preview smoke testing and before asking for [product acceptance](docs/engineering/conventions.md#product-feature-acceptance). Reassess the evidence on every update.
+6. Use the [product acceptance sequence](docs/engineering/conventions.md#product-feature-acceptance) for changes to a user journey. It covers Preview evidence, user acceptance, approval and post-merge Dev verification.
 
 ## Example
 

@@ -191,8 +191,10 @@ async function previews(config, report, call) {
       );
       const url = publication(pr, comments.flat());
       if (url) {
-        add(report, 'preview', url, ['Patient', '/patient'], 'PR #' + number);
-        add(report, 'preview', url, ['Clinician', '/clinician'], 'PR #' + number);
+        for (const portal of portals) {
+          const label = portal[0].toUpperCase() + portal.slice(1);
+          add(report, 'preview', url, [label, '/' + portal], 'PR #' + number);
+        }
         for (const link of [config.web, config.api[0]])
           add(report, 'preview', url, link, 'PR #' + number);
       } else report.warnings.push('PR #' + number + ' has no matching publication yet.');

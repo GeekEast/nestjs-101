@@ -18,12 +18,12 @@ List the commands run, evidence from negative cases and any unverified risks. Us
 
 ## Product acceptance
 
-For product changes, record the revision, journey and sanitized result at each stage. Explain any inapplicable stage. Leave post-merge items pending until verified.
+Follow [product acceptance](https://github.com/GeekEast/nestjs-101/blob/main/docs/engineering/conventions.md#product-feature-acceptance). Use synthetic data, omit credentials and explain any skipped stage. Keep acceptance separate from permission to merge.
 
-<!-- For visible results follow docs/runbooks/pr-demos.md after the Preview smoke test. Codex uses Capture and Claude Code uses Agent Screenplay. Refresh one Demo section with the recorded SHA, or report a blocker. -->
+| Stage | Revision, journey and result |
+|---|---|
+| Local | Happy path and failure or isolation case |
+| Private Preview | Head, verified journey and user decision |
+| Dev | Pending merge and release verification |
 
-- [ ] Local happy path and negative case verified. CI and kind passed.
-- [ ] Current PR head smoke-tested and accepted by the user in private preview or supervised local review for untrusted code.
-- [ ] Code review complete and required checks green.
-- [ ] After merge, verify affected Dev revisions, health and the same user journey.
-- [ ] User confirmed the feature in Dev.
+<!-- For visible changes follow docs/runbooks/pr-demos.md before requesting acceptance. Keep one managed Demo section or report the blocker. -->

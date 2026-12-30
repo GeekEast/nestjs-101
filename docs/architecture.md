@@ -4,7 +4,7 @@
 
 ## Workspace boundaries
 
-The [Web workspace](../apps/web) uses a browser-only client to read the API contract and manage patient identity. Nginx serves the [three portal entry points](decisions/0060-portal-applications.md) independently of NestJS. The combined Web image remains the default pending a separate cutover. API, migrations, relay and worker still share one backend release. See [delivery boundaries](decisions/0015-web-delivery.md) and [the rollout diagram](runbooks/web-delivery.md).
+The [Web workspace](../apps/web) uses a browser-only client to read the API contract and manage patient identity. Nginx serves the [three portal entry points](decisions/0060-portal-applications.md) independently of NestJS. Dev and private Preview release the three portals separately. Local labs keep a combined build. API, migrations, relay and worker still share one backend release. See [delivery boundaries](decisions/0015-web-delivery.md) and [the rollout diagram](runbooks/web-delivery.md).
 
 The [generated workspace graph](generated/workspaces.md) shows internal package dependencies. The integration suite uses the public app entry point. See the [decision log](decisions/README.md) for alternatives and review triggers.
 
@@ -22,20 +22,21 @@ The [catalogue](decisions/0034-hybrid-catalogue.md) reads organization metadata,
 
 ```mermaid
 flowchart LR
-  P[Dev patient host] --> W[Web Nginx]
-  C[Dev clinician host] --> W
+  P[Dev patient host] --> PW[Patient Nginx] --> D[Dev Nest API]
+  C[Dev clinician host] --> CW[Clinician Nginx] --> D
+  S[Dev support host] --> SW[Support Nginx] --> D
   R[One preview host per PR] --> E[Preview edge]
-  W --> D[Dev Nest API]
-  E --> A[PR Nest API]
-  D --> S[(Dev sessions)]
+  E -->|portal paths| W[Three PR portal services]
+  E -->|API requests| A[PR Nest API]
+  D --> DS[(Dev sessions)]
   A --> T[(Disposable sessions)]
 ```
 
-The [portal](runbooks/web-delivery.md#patient-identity) uses the existing protected clinic labs. [Sign-in](decisions/0064-clinic-free-sign-in.md) resolves an eligible membership or a restricted profile. A new patient enters a clinic after confirming the service. Staff can switch among authorized workplaces. A lost response must not cause an automatic replay of registration. The browser sends its HttpOnly cookie to the same origin, then reads `GET /auth/session` after sign-in, reload and return to the tab. The guard resolves the digest, checks expiry and verifies the selected clinic. A member response includes ID, clinic, role, display name, handle, eligible clinics and a fixed expiry. A pre-membership response contains only ID, name and expiry. It excludes the cookie, claims, credentials and intake data.
+The [portal](runbooks/product-acceptance.md#patient-identity) uses the existing protected clinic labs. [Sign-in](decisions/0064-clinic-free-sign-in.md) resolves an eligible membership or a restricted profile. A new patient enters a clinic after confirming the service. Staff can switch among authorized workplaces. A lost response must not cause an automatic replay of registration. The browser sends its HttpOnly cookie to the same origin, then reads `GET /auth/session` after sign-in, reload and return to the tab. The guard resolves the digest, checks expiry and verifies the selected clinic. A member response includes ID, clinic, role, display name, handle, eligible clinics and a fixed expiry. A pre-membership response contains only ID, name and expiry. It excludes the cookie, claims, credentials and intake data.
 
 JWT clients keep their existing endpoints. A bearer token alone cannot restore a browser session. Sign-out revokes the current digest before clearing the cookie. A failed request hides the account and offers a retry. Cross-tab notifications contain no identity and only trigger a fresh server check. Browser timers support presentation. PostgreSQL decides expiry. See [replica tests](../test/cloud.test.ts).
 
-[Hosted login](runbooks/hosted-login.md) is opt-in. CareFlow retains clinic authorization, portal roles and revocable SQL sessions. [Patient enrollment](decisions/0057-patient-onboarding.md) creates a new patient, identity mapping and session in a single SQL transaction after the callback and display name confirmation.
+[Hosted login](runbooks/hosted-login.md#patient-self-service) authenticates the user. CareFlow owns memberships, role checks and revocable SQL sessions. For a new patient, confirming a display name creates a [restricted profile](../apps/api/src/access/oidc.controller.ts). Confirming a provider and the service terms [opens membership](../apps/api/src/access/workspaces.ts) and an empty clinic record. Booking an opening is a separate command.
 
 ## Returning patients
 
@@ -131,7 +132,7 @@ flowchart LR
  Q -->|failed attempts| F[Dead-letter queue]
 ```
 
-Cloud uses one schema, repository, release and image. The relay and worker run the same application with different entry points. The timeline lab is a separate deployment option. Never point both relays at one database because they share `sent_at`. See [deployment](cloud.md).
+The cloud backend shares one schema, repository, release and image across its process roles. The relay and worker run the same application with different entry points. The timeline lab is a separate deployment option. Never point both relays at one database because they share `sent_at`. See [deployment](cloud.md).
 
 | Failure window | Observation | Recovery |
 |---|---|---|
@@ -150,7 +151,7 @@ During a partition, linearizable operations and successful responses from every 
 
 ## Production gaps
 
-- No real clinical, financial or messaging providers. The notification is simulated. Real external side effects need a provider idempotency strategy and reconciliation. Nest binds one payment provider at startup. Local exercises and Preview simulate payments by default. [Stripe Sandbox](decisions/0033-payment-provider.md) uses a signed webhook in the local exercise. [Private Dev](runbooks/operations.md#private-dev-payments) checks existing sessions from the API, even when the browser is closed.
+- Use synthetic data only. Notifications stay in the [demo mail sink](runbooks/notifications.md). The [speech and notes exercise](runbooks/video.md) can contact external providers with consent. Real external side effects need a provider idempotency strategy and reconciliation. Nest binds one payment provider at startup. Local exercises and Preview simulate payments by default. [Stripe Sandbox](decisions/0033-payment-provider.md) uses a signed webhook in the local exercise. [Private Dev](runbooks/operations.md#private-dev-payments) checks existing sessions from the API, even when the browser is closed.
 - Application-scoped tenancy, shared demo staff secrets, local HTTP, SQL sessions and limited audit coverage. Activity includes pseudonymous IDs and times. Audit includes successful chart/profile reads and workflow changes. Neither is a comprehensive access log.
 - [Appointment retries](decisions/0055-request-reliability.md) support a key. Other HTTP writes require their own recovery policy. The queue token covers only waiting-room assignment. No automatic repair, stream upcasting or guaranteed message order. Queue retention is finite.
 - A patient may check in early for the exercises. The assigned doctor can then call and start a future visit. See [the arrival protocol](decisions/0003-postgresql.md#scheduled-arrivals). Past completed relationships retain profile access in this model. Review both policies before expanding the domain.
