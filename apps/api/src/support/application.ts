@@ -1,3 +1,4 @@
+import { StaffAccess, type InviteStaffInput, type ChangeAccessInput } from './staff';
 import { CommandHandler, QueryHandler, ICommandHandler, IQueryHandler } from '@nestjs/cqrs';
 import { Actor } from '../appointments/domain';
 import { SupportDesk } from './desk';
@@ -108,7 +109,47 @@ export class SearchDeskPatientsHandler implements IQueryHandler<SearchDeskPatien
     return this.desk.search(actor, text);
   }
 }
+export class GetStaffRoster {
+  constructor(readonly actor: Actor) {}
+}
+@QueryHandler(GetStaffRoster)
+export class GetStaffRosterHandler implements IQueryHandler<GetStaffRoster> {
+  constructor(private readonly staff: StaffAccess) {}
+  execute({ actor }: GetStaffRoster) {
+    return this.staff.roster(actor);
+  }
+}
+export class InviteStaff {
+  constructor(
+    readonly actor: Actor,
+    readonly input: InviteStaffInput,
+  ) {}
+}
+@CommandHandler(InviteStaff)
+export class InviteStaffHandler implements ICommandHandler<InviteStaff> {
+  constructor(private readonly staff: StaffAccess) {}
+  execute({ actor, input }: InviteStaff) {
+    return this.staff.invite(actor, input);
+  }
+}
+export class ChangeStaffAccess {
+  constructor(
+    readonly actor: Actor,
+    readonly id: string,
+    readonly input: ChangeAccessInput,
+  ) {}
+}
+@CommandHandler(ChangeStaffAccess)
+export class ChangeStaffAccessHandler implements ICommandHandler<ChangeStaffAccess> {
+  constructor(private readonly staff: StaffAccess) {}
+  execute({ actor, id, input }: ChangeStaffAccess) {
+    return this.staff.change(actor, id, input);
+  }
+}
 export const supportHandlers = [
+  GetStaffRosterHandler,
+  InviteStaffHandler,
+  ChangeStaffAccessHandler,
   RequestInvoiceReviewHandler,
   ResolveInvoiceReviewHandler,
   RetryNotificationHandler,

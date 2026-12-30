@@ -53,12 +53,12 @@ export class SupportDesk {
     const [visits, doctors, openings, catalogue] = await Promise.all([
       this.visits(actor, 'day', date),
       this.db.query<DeskMember[]>(
-        "SELECT id,handle,name FROM members WHERE clinic=$1 AND role='practitioner' ORDER BY handle",
+        "SELECT id,handle,name FROM members WHERE clinic=$1 AND role='practitioner' AND access_state='active' ORDER BY handle",
         [actor.clinic],
       ),
       this.db.query<DeskOpening[]>(
         `SELECT a.id,a."startsAt",a."doctorId",a.option_ids AS "optionIds" FROM slots a
- WHERE a.clinic=$1 AND a.published AND ${schedule} AND a."startsAt">now() AND cardinality(a.option_ids)>0
+ WHERE a.clinic=$1 AND EXISTS (SELECT 1 FROM members d WHERE d.id=a."doctorId" AND d.clinic=a.clinic AND d.access_state='active') AND a.published AND ${schedule} AND a."startsAt">now() AND cardinality(a.option_ids)>0
  AND NOT EXISTS (SELECT 1 FROM appointments v WHERE v.clinic=a.clinic AND v."slotId"=a.id AND v.status<>'cancelled') ORDER BY a."startsAt",a.id`,
         [actor.clinic, date],
       ),

@@ -1,0 +1,108 @@
+.team-form,
+.team-details {
+  display: grid;
+  gap: 16px;
+  overflow-wrap: anywhere;
+}
+.team-form p,
+.team-details p,
+.team-guide p,
+.team-event small {
+  color: var(--color-muted);
+  line-height: 1.55;
+}
+.support .team {
+  & .lead {
+    flex-wrap: wrap;
+  }
+  & .tabs {
+    margin-bottom: 24px;
+  }
+  & .team-row {
+    display: grid;
+    width: 100%;
+    align-items: center;
+    text-align: left;
+    gap: 12px;
+    grid-template-columns: minmax(0, 1fr) auto 18px;
+    padding: 16px 12px;
+    min-height: 68px;
+    border-bottom: 1px solid var(--color-border);
+  }
+  & .team-row:hover,
+  & .team-row[aria-pressed='true'] {
+    background: var(--color-tint);
+    color: var(--color-selected);
+  }
+  & .team-row > span:nth-child(2) {
+    font-size: 0.8125rem;
+    text-align: right;
+    max-width: 11ch;
+  }
+  & .team-row small {
+    color: var(--color-muted);
+  }
+  & .team-details {
+    border-block: 1px solid var(--color-border);
+    padding-block: 20px;
+  }
+  & #staff-detail {
+    scroll-margin-block: 100px;
+  }
+  & .team-details ul {
+    display: grid;
+    gap: 8px;
+    list-style: disc;
+    padding-inline-start: 18px;
+  }
+  & .team-details li::marker {
+    color: var(--color-accent);
+  }
+  & .team-event {
+    padding-block: 18px;
+    border-bottom: 1px solid var(--color-border);
+  }
+  & .team-guide {
+    max-width: 820px;
+    display: grid;
+    gap: 16px;
+  }
+  & table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.875rem;
+  }
+  & th,
+  & td {
+    padding: 16px 6px;
+    text-align: center;
+    border-bottom: 1px solid var(--color-border);
+  }
+  & th:first-child {
+    text-align: left;
+  }
+  & tbody th {
+    font-weight: 400;
+  }
+  & td svg {
+    margin: auto;
+    color: var(--color-primary);
+  }
+  @media (max-width: 800px) {
+    & .split {
+      grid-template-columns: 1fr;
+      gap: 14px;
+    }
+    & .team-row {
+      padding-inline: 6px;
+      gap: 8px;
+    }
+    & table {
+      font-size: 0.75rem;
+    }
+    & th,
+    & td {
+      padding: 12px 3px;
+    }
+  }
+}

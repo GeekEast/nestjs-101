@@ -42,6 +42,8 @@ function target(request: PermissionCheck): [ObjectRef, string] {
     'patient.read_summary': 'support',
     'invoice.list': 'support',
     'activity.read': 'support',
+    'staff.read': 'manager',
+    'staff.manage': 'manager',
     'invoice.request_review': 'support',
     'notification.retry': 'support',
     'appointment.create.on_behalf': 'schedule',

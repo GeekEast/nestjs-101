@@ -30,7 +30,7 @@ export class AccountDirectory {
     const memberships: OrganizationMembership[] = await tx.query(
       `SELECT m.id,m.clinic,m.role FROM oidc_members o
        JOIN members m ON m.id=o.member_id AND m.clinic=o.clinic
-       WHERE o.issuer=$1 AND o.subject=$2 ORDER BY m.clinic`,
+       WHERE m.access_state='active' AND o.issuer=$1 AND o.subject=$2 ORDER BY m.clinic`,
       [issuer, subject],
     );
     return new PlatformAccount({ kind: 'hosted', issuer, subject }, memberships);
@@ -43,7 +43,7 @@ export class AccountDirectory {
       `SELECT m.id,m.clinic,m.role,b.account_id AS owner FROM staff_workplaces a
        JOIN staff_workplaces b USING(account_id)
        JOIN members m ON m.id=b.member_id AND m.clinic=b.clinic
-       WHERE a.member_id=$1 AND m.role<>'patient' ORDER BY m.clinic`,
+       WHERE a.member_id=$1 AND m.access_state='active' AND m.role<>'patient' ORDER BY m.clinic`,
       [memberId],
     );
     if (staff.some((m) => m.id === memberId))
@@ -58,7 +58,7 @@ export class AccountDirectory {
           ON m.role='patient' AND r.clinic=m.clinic AND r.patient_id=m.id WHERE m.id=$1
       )
       SELECT m.id,m.clinic,m.role,root.owner FROM root
-      JOIN members m ON m.role=root.role AND (m.id=root.owner OR
+      JOIN members m ON m.access_state='active' AND m.role=root.role AND (m.id=root.owner OR
         (m.role='patient' AND EXISTS (SELECT 1 FROM medical_records r
          WHERE r.account_id=root.owner AND r.clinic=m.clinic AND r.patient_id=m.id)))
       ORDER BY m.clinic`,

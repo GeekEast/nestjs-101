@@ -31,6 +31,15 @@ export class AuthorizationLab1780000000027 implements MigrationInterface {
       -- One initial refresh includes any data that predates installation.
       INSERT INTO authorization_outbox DEFAULT VALUES;
     `);
+    // Dev can install projection after the staff controls have already shipped.
+    if (await q.hasColumn('members', 'access_state')) {
+      await q.query(`CREATE TRIGGER authorization_access AFTER UPDATE OF access_state ON members
+        FOR EACH ROW EXECUTE FUNCTION queue_authorization_change()`);
+      if (
+        new URL((q.connection.options as { url: string }).url).username === 'careflow_migrate'
+      )
+        await q.query('GRANT SELECT(access_state) ON members TO careflow_projection');
+    }
     // Make grants visible at the same commit as the new triggers, including on old replicas.
     const url = (q.connection.options as { url: string }).url;
     if (new URL(url).username === 'careflow_migrate') {
@@ -40,6 +49,7 @@ export class AuthorizationLab1780000000027 implements MigrationInterface {
   }
   async down(q: QueryRunner) {
     await q.query(`
+      DROP TRIGGER IF EXISTS authorization_access ON members;
       DROP TRIGGER authorization_visit ON outbox;
       DROP TRIGGER authorization_member ON members;
       DROP TRIGGER authorization_record ON medical_records;

@@ -109,6 +109,13 @@ export class SqlAppointments implements Appointments {
         });
         if (!slot || (actor.role === 'practitioner' && slot.doctorId !== actor.id))
           throw new RuleViolation('missing');
+        if ('slotId' in change) {
+          const [eligible] = await tx.query(
+            "SELECT 1 FROM members WHERE clinic=$1 AND id=$2 AND role='practitioner' AND access_state='active' FOR SHARE",
+            [clinic, slot.doctorId],
+          );
+          if (!eligible) throw new RuleViolation('missing');
+        }
         if ('slotId' in change && +slot.startsAt <= Date.now()) throw new RuleViolation('past');
         if (
           change.kind === 'rescheduled' &&

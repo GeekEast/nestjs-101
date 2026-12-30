@@ -32,6 +32,7 @@ import { Queue, DayBook } from './schedule';
 import { Patients, Activity, Billing } from './people';
 import { Editor } from './editor';
 import { Details } from './shared';
+import { TeamAccess } from './team';
 import './support.css';
 
 const sections = {
@@ -51,9 +52,11 @@ export default function Support({ member, checking, recheck, signOut }: Props) {
   const [params] = useSearchParams();
   const go = useNavigate();
   const page =
-    (Object.keys(sections) as Page[]).find(
-      (name) => name.toLowerCase() === params.get('view'),
-    ) ?? 'Today';
+    member.role === 'admin' && params.get('view') === 'access'
+      ? 'Access'
+      : ((Object.keys(sections) as (keyof typeof sections)[]).find(
+          (name) => name.toLowerCase() === params.get('view'),
+        ) ?? 'Today');
   const [person, pick] = useState<Member>();
   const [visit, inspect] = useState<Visit>();
   const [task, start] = useState<Task>();
@@ -115,9 +118,15 @@ export default function Support({ member, checking, recheck, signOut }: Props) {
       }}
     >
       <div className="support">
-        <WorkspaceHeader member={member} checking={checking} busy={busy} signOut={signOut}>
+        <WorkspaceHeader
+          member={member}
+          checking={checking}
+          busy={busy}
+          signOut={signOut}
+          {...(member.role === 'admin' ? { onAccess: () => navigate('Access') } : {})}
+        >
           <nav className="workspace-nav" aria-label="Support navigation">
-            {(Object.keys(sections) as Page[]).map((name) => {
+            {(Object.keys(sections) as (keyof typeof sections)[]).map((name) => {
               const Icon = sections[name];
               return (
                 <button
@@ -157,7 +166,9 @@ export default function Support({ member, checking, recheck, signOut }: Props) {
             </div>
           )}
           <div hidden={!!task || !!visit} inert={checking || !!task || !!visit}>
-            {page === 'Today' ? (
+            {page === 'Access' ? (
+              <TeamAccess busy={busy} setBusy={setBusy} done={announce} />
+            ) : page === 'Today' ? (
               <Queue key={localDay()} calendar={() => navigate('Schedule')} />
             ) : page === 'Schedule' ? (
               <DayBook />

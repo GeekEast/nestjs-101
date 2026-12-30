@@ -160,7 +160,7 @@ export class Workspaces {
     if (!me) throw new UnauthorizedException();
     const [session] = await tx.query(
       `SELECT s.issuer,s.subject FROM sessions s JOIN members m ON m.id=s.member_id AND s.clinic=m.clinic
-     WHERE s.digest=$1 AND s.member_id=$2 AND s.clinic=$3 AND m.role=$4 AND s.expires_at>clock_timestamp()
+     WHERE s.digest=$1 AND s.member_id=$2 AND s.clinic=$3 AND m.role=$4 AND m.access_state='active' AND s.expires_at>clock_timestamp()
      ${lock ? 'FOR UPDATE OF s' : ''}`,
       [this.key(req), me.id, me.clinic, me.role],
     );

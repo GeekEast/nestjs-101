@@ -83,7 +83,8 @@ export class AuthController {
   async token(@Req() req: Request, @Site() clinic: Clinic, @Body() body: Credentials) {
     if (portalRole(req) === 'support') throw new ForbiddenException();
     const actor = await this.login(req, clinic, body);
-    return { token: this.identity.token(actor), actor };
+    const { id, role, claims } = actor;
+    return { token: this.identity.token(actor), actor: { id, clinic, role, claims } };
   }
   @Get('session')
   @SessionInfo()
@@ -169,7 +170,7 @@ export class AuthController {
         maxAge: 900000,
       },
     );
-    return actor;
+    return { id: actor.id, clinic: actor.clinic, role: actor.role, claims: actor.claims };
   }
   @Delete('session')
   @Public()

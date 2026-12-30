@@ -10,10 +10,19 @@ type Props = {
   checking: boolean;
   busy?: boolean;
   signOut: () => Promise<void>;
+  onAccess?: () => void;
   children: ReactNode;
 };
 
-export function WorkspaceHeader({ member, checking, busy, signOut, children }: Props) {
+export function WorkspaceHeader({
+  member,
+  checking,
+  busy,
+  signOut,
+  children,
+  onAccess,
+}: Props) {
+  const [profile, setProfile] = useState(false);
   const switchTo = useContext(WorkspaceActions);
   const [pending, setPending] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -93,6 +102,8 @@ export function WorkspaceHeader({ member, checking, busy, signOut, children }: P
           <span className="workspace-profile" aria-hidden />
         ) : (
           <Dialog
+            open={profile}
+            onOpenChange={setProfile}
             title={title}
             description={clinics[member.clinic]}
             trigger={
@@ -116,6 +127,18 @@ export function WorkspaceHeader({ member, checking, busy, signOut, children }: P
               <dt>Role</dt>
               <dd>{role}</dd>
             </dl>
+            {onAccess && (
+              <Button
+                variant="secondary"
+                disabled={busy}
+                onClick={() => {
+                  setProfile(false);
+                  onAccess();
+                }}
+              >
+                Team access
+              </Button>
+            )}
             <Button variant="secondary" disabled={busy} onClick={() => void signOut()}>
               <LogOut size={18} aria-hidden /> Sign out
             </Button>

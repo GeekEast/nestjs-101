@@ -1,3 +1,4 @@
+import { StaffAccess1780000000028 } from './staff-access';
 import { Workspaces1780000000026 } from './workspaces';
 import {
   AuthorizationLab1780000000027,
@@ -15,6 +16,8 @@ export class Member {
   @PrimaryColumn('uuid') id!: string;
   @Column('text') clinic!: Clinic;
   @Column('text') role!: Role;
+  @Column('text', { name: 'access_state', select: false }) accessState!: string;
+  @Column('integer', { name: 'access_revision', select: false }) accessRevision!: number;
   @Column('text') handle!: string;
   @Column('text') name!: string;
   @Column('text') specialty!: string;
@@ -650,6 +653,7 @@ export function databaseOptions(
       PatientOnboarding1780000000024,
       Workspaces1780000000026,
       ...(profile ? [AuthorizationLab1780000000027] : []),
+      StaffAccess1780000000028,
     ],
     poolSize: 5,
     connectTimeoutMS: 3000,

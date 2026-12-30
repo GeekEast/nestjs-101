@@ -19,6 +19,28 @@ async function open(page, role = 'receptionist') {
     called: false,
     messages: [],
   };
+  const members = [
+    {
+      id: 'desk',
+      name: 'Casey Bell',
+      handle: 'desk',
+      role: 'admin',
+      revision: 1,
+      state: 'active',
+      protected: false,
+      openVisits: 0,
+    },
+    {
+      id: 'reception',
+      name: 'Taylor Hall',
+      handle: 'desk2',
+      role: 'receptionist',
+      revision: 1,
+      state: 'active',
+      protected: false,
+      openVisits: 0,
+    },
+  ];
   await page.route('**/api/**', async (route) => {
     const req = route.request();
     expect(req.headers()['x-careflow-portal']).toBe('support');
@@ -33,6 +55,31 @@ async function open(page, role = 'receptionist') {
         role,
         expiresAt: new Date(Date.now() + 900000).toISOString(),
       });
+    if (path === '/api/support/staff') {
+      expect(role).toBe('admin');
+      return json({ members, changes: [] });
+    }
+    if (path === '/api/support/staff/reception/access') {
+      expect(req.postDataJSON()).toEqual({ action: 'suspend', expectedRevision: 1 });
+      members[1].state = 'suspended';
+      members[1].revision++;
+      return route.fulfill({ status: 204 });
+    }
+    if (path === '/api/support/staff/invite') {
+      const { name, role, requestId } = req.postDataJSON();
+      expect(role).toBe('practitioner');
+      members.push({
+        id: requestId,
+        handle: 'new',
+        name,
+        role,
+        revision: 1,
+        state: 'invited',
+        protected: false,
+        openVisits: 0,
+      });
+      return route.fulfill({ status: 204 });
+    }
     if (path === '/api/support/day')
       return json({
         visits: [visit],
@@ -152,3 +199,44 @@ for (const role of ['receptionist', 'admin']) {
       await expect(page.getByRole('button', { name })).toHaveCount(role === 'admin' ? 1 : 0);
   });
 }
+for (const width of [390, 1280]) {
+  test('Manager controls clinic access at ' + width + 'px', async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await open(page, 'admin');
+    const button = (name) => page.getByRole('button', { name, exact: true });
+    await page.getByRole('button', { name: /Open support account/ }).click();
+    await button('Team access').click();
+    await expect(page.getByRole('heading', { name: 'Team access' })).toBeVisible();
+    await expect(
+      page.getByRole('navigation', { name: 'Support navigation' }).getByRole('button'),
+    ).toHaveCount(5);
+    await expect(button('Suspend access')).toHaveCount(0);
+    await page.getByRole('button', { name: /Taylor Hall/ }).click();
+    await button('Suspend access').click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
+    await button('Suspend access').click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Suspend access' }).click();
+    await expect(button('Restore access')).toBeVisible();
+    await button('Invite staff').click();
+    await page.getByLabel('Staff name').fill('River Example');
+    await page.getByLabel('Clinic role').selectOption('practitioner');
+    await button('Create invitation').click();
+    await page.getByRole('button', { name: /River Example/ }).click();
+    await expect(button('Withdraw invitation')).toBeVisible();
+    await expect(button('Restore access')).toHaveCount(0);
+    await button('Roles').click();
+    await expect(page.getByRole('table')).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      width,
+    );
+    await button('Changes').click();
+    await expect(page.getByText('No access changes recorded.')).toBeVisible();
+  });
+}
+test('Reception cannot open team access through the account menu or URL', async ({ page }) => {
+  await open(page);
+  await page.getByRole('button', { name: /Open support account/ }).click();
+  await expect(page.getByRole('button', { name: 'Team access' })).toHaveCount(0);
+  await page.goto('/support?clinic=north&view=access');
+  await expect(page.getByRole('heading', { name: 'Today’s queue' })).toBeVisible();
+});
