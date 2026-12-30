@@ -2,8 +2,14 @@ import { test } from 'node:test';
 import { URL, URLSearchParams } from 'node:url';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { selection, targetOrigin, verifyStart, verifyMember } from './dev-portals.mjs';
-import { createDevFixtures } from './dev-fixtures.mjs';
+import {
+  selection,
+  targetOrigin,
+  verifyStart,
+  verifyMember,
+  verifyTeam,
+} from './dev-portals.mjs';
+import { createDevFixtures, createDevManager } from './dev-fixtures.mjs';
 
 const credentials = {
   issuer: 'https://unit.us.auth0.com/',
@@ -15,13 +21,15 @@ const credentials = {
   south: randomUUID(),
 };
 test('Dev portal automation has no arbitrary URLs, roles, or credential paths', () => {
-  assert.deepEqual(selection(['smoke']), ['patient', 'clinician', 'support']);
-  assert.deepEqual(selection(['login', 'all']), selection(['smoke']));
+  assert.deepEqual(selection(['smoke']), ['patient', 'clinician', 'support', 'manager']);
+  assert.deepEqual(selection(['login', 'all']), ['patient', 'clinician', 'support']);
   for (const p of selection(['smoke'])) {
     assert.deepEqual(selection(['login', p]), [p]);
     assert.equal(
       targetOrigin(p, { ...credentials, email: 'e2e-' + p + '@example.invalid' }),
-      'https://careflow-dev-' + (p === 'patient' ? 'web' : p) + '.example.ts.net',
+      'https://careflow-dev-' +
+        (p === 'patient' ? 'web' : p === 'manager' ? 'support' : p) +
+        '.example.ts.net',
     );
   }
   for (const args of [
@@ -41,6 +49,9 @@ test('Dev portal automation has no arbitrary URLs, roles, or credential paths', 
   ])
     assert.throws(() => targetOrigin('patient', { ...credentials, origin }));
   assert.throws(() => targetOrigin('clinician', credentials));
+  assert.throws(() =>
+    targetOrigin('manager', { ...credentials, email: 'e2e-support@example.invalid' }),
+  );
 });
 
 test('refuse redirected credentials and primary clients before typing', () => {
@@ -97,6 +108,67 @@ test('a role or landing page alone cannot pass the identity check', () => {
   assert.throws(() =>
     verifyMember({ ...patient, role: 'admin', workplaces: ['north'] }, a, 'support', 'north'),
   );
+});
+
+test('manager smoke requires an exact protected self and reception must be denied', () => {
+  const id = credentials.north;
+  const session = { role: 'admin', id, clinic: 'north', workplaces: ['north'] };
+  verifyMember(session, credentials, 'manager', 'north');
+  assert.throws(() =>
+    verifyMember({ ...session, role: 'receptionist' }, credentials, 'manager', 'north'),
+  );
+  const member = { id, state: 'active', role: 'admin', protected: true };
+  const ok = { status: 200, body: { members: [member], changes: [] } };
+  verifyTeam('manager', id, ok);
+  verifyTeam('support', id, { status: 403 });
+  assert.throws(() => verifyTeam('support', id, ok));
+  assert.throws(() => verifyTeam('manager', id, { status: 403 }));
+  for (const change of [
+    { protected: false },
+    { state: 'suspended' },
+    { id: randomUUID() },
+    { role: 'receptionist' },
+  ])
+    assert.throws(() =>
+      verifyTeam('manager', id, {
+        status: 200,
+        body: { members: [{ ...member, ...change }], changes: [] },
+      }),
+    );
+});
+
+test('manager install is separate and stops before a conflicting identity is linked', async () => {
+  const config = {
+    client: randomUUID(),
+    manager: 'auth0|' + randomUUID(),
+    manager_north: randomUUID(),
+  };
+  const writes = [];
+  const tx = {
+    query: async (text, args) => {
+      if (text.startsWith('SELECT')) return { rows: [] };
+      writes.push({ text, args });
+    },
+  };
+  await assert.rejects(
+    createDevManager(tx, credentials.issuer, { ...config, manager_north: undefined }),
+  );
+  await assert.rejects(
+    createDevManager({ query: async () => ({ rows: [{}] }) }, credentials.issuer, config),
+    /already linked/,
+  );
+  await createDevManager(tx, credentials.issuer, config);
+  assert.equal(writes.length, 2);
+  assert.match(
+    writes[0].text,
+    /INSERT INTO members.*\s+VALUES \(\$1,'north','admin','e2e_manager'/,
+  );
+  assert.match(writes[1].text, /^INSERT INTO oidc_members/);
+  assert.deepEqual(writes[1].args, [
+    credentials.issuer,
+    'dev-e2e:' + config.client + ':' + config.manager,
+    config.manager_north,
+  ]);
 });
 
 test('operator fixture creation only inserts, with clinic-specific patient records and no admin', async () => {

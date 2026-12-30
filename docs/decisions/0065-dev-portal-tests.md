@@ -2,6 +2,8 @@
 
 Status · Accepted
 
+[ADR 0069](0069-dev-manager-tests.md) extends the original three test identities with an optional, separately verified North manager.
+
 ## Context
 
 A browser session expires in fifteen minutes. A Google account selector or a second factor can stall business regression tests. Reusing a personal profile across three portals also couples their hosted login transactions. We need ordinary [Google-only patient access](0059-patient-provider.md) and [workplace authorization](0064-clinic-free-sign-in.md) to remain independently testable.

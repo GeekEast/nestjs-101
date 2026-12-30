@@ -13,15 +13,16 @@ pnpm dev:smoke
 pnpm dev:login all
 ```
 
-The last command opens three isolated Chromium windows. Replace `all` with `patient`, `clinician` or `support` to open one. Closing the windows ends the local process. Sign out to revoke a session early. The normal fifteen-minute expiry applies. Run the command again for fresh sessions.
+The last command opens three isolated Chromium windows. Replace `all` with `patient`, `clinician` or `support` to open one. For an authorized manager session, use `pnpm dev:login manager` separately. This opens Support as the North manager. Choose **Team access** from the account menu. Closing the windows ends the local process. Sign out to revoke a session early. The normal fifteen-minute expiry applies. Run the command again for fresh sessions.
 
-The headless smoke command exits nonzero on a failed portal, reports the stage and continues with remaining roles. It verifies the normal login button before starting the dedicated client, the expected member ID and role, the real landing page and a successful business read after reload.
+The headless smoke command uses four independent contexts. It exits nonzero on a missing identity or failed check, reports the stage and continues with remaining roles. It verifies the normal login button before starting the dedicated client, the expected member ID and role, the real landing page and a successful business read after reload.
 
 | Portal | Read | Clinic checks |
 | --- | --- | --- |
 | Patient | Booking and available slots | Reject a South request using a North session. Switch North to South and back, reloading each time. |
 | Clinician | Schedule and availability | Reject reading or switching into South. Stay in North. |
-| Support | Today’s queue | Require reception, reject reading or switching into South. Stay in North. |
+| Support · reception | Today’s queue | Deny the team directory, hide the menu and return a direct Team access link to the queue. Deny South. |
+| Support · manager | Today’s queue and Team access | Require a protected North manager, verify Members, Roles and Changes, and deny South. |
 
 Each successful smoke journey signs out and checks that restoring the session returns 401. Switching writes normal workspace audit events. The command does not book visits, send messages, change records or initiate payments. A failed run can leave an expiring server session. Never publish screenshots of hosted login, callback URLs, tokens or identity values.
 
@@ -38,6 +39,16 @@ Each successful smoke journey signs out and checks that restoring the session re
 - In one Dev migration-owner transaction, invoke [createDevFixtures](../../scripts/platform/dev-fixtures.mjs) with the transaction, the exact configured issuer and the private activation object. Check four new members and bindings, one patient record owner and two sharing flags set to false. Roll back on any mismatch. This is an insert-only first install. On a retry verify existing rows independently and never replace a conflicting identity. Keep runtime privileges unchanged.
 - Add only `CAREFLOW_DEV_E2E` as a JSON **string** to the existing private Dev API secret, preserving unrelated fields. Compare the current secret version before promotion. Follow the [API secret rollout procedure](hosted-login.md#activate-hosted-login-in-private-dev) to resync and restart API replicas. No clinician, support or patient password goes to the API. Do not change the normal Google or signup flags.
 - Run the checks above after all replicas are ready. Verify an ordinary patient start still pins Google and a non-test subject cannot sign in through the E2E client. Keep the default portal UI unchanged.
+
+## Add a North manager to an existing installation
+
+[ADR 0069](../decisions/0069-dev-manager-tests.md) adds a privileged identity separately. The original three identities still work without it, but the complete smoke test requires all four.
+
+1. Verify the deployed API supports the optional pair. Confirm the closed database connection is still exclusive to the dedicated Dev application. Create a new synthetic `e2e-manager@example.invalid` there with a distinct random password and verification email disabled. Verify the tenant, connection, single identity and returned subject. Stop on an existing or linked identity.
+2. Protect `manager.dpapi` like the other credentials. Use a fresh North UUID and no South field. Preserve the existing encrypted activation backup. Add only `manager` (verified subject) and `manager_north` (new UUID) to a separate encrypted activation copy. Validate the complete object with `devE2e`. No test password belongs in the activation setting.
+3. Verify all original bindings. In a migration-owner transaction call [createDevManager](../../scripts/platform/dev-fixtures.mjs) with the exact issuer and validated object. Verify only one new active North manager and its dedicated binding. Roll back any discrepancy. Never replace an existing account on retry. Wait for the projection checkpoint.
+4. Extend only the existing `CAREFLOW_DEV_E2E` string in the Dev API secret. Preserve other values and promote only if the source version is still current. Refresh replicas, confirm the exact setting and rerun `pnpm dev:smoke`. Manager actions can change access and simulated billing. Keep verification read-only apart from session and workspace events.
+5. For manager-only revocation, block just the dedicated manager identity, suspend its exact membership and revoke its sessions in a reviewed owner transaction. Verify projection convergence, remove the two manager settings together and refresh replicas. Confirm denial without disabling the other three identities.
 
 ## Diagnose and revoke
 
