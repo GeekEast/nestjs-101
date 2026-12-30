@@ -4,7 +4,7 @@
 
 1. Open an owner-authored PR from a trusted branch of this repository targeting main. Add `preview` only after reviewing the code and who can push. Leave `preview-ready` to automation. Forks and other authors use [kind](operations.md).
 2. Wait for Cloud preflight and **Publish private preview** on the current head. The label requests the full checks. The publisher requires a successful kind rehearsal in that same preflight attempt. A skipped rehearsal publishes nothing.
-3. Connect to Tailscale and use **Patient**, **Clinician** or **Open Swagger UI** in the Actions comment. The four-pod quota fits one split preview (API and three portals) or two legacy previews. Check capacity before opting in. Allow several minutes for Argo polling and startup. Retry a transient 502. Verify the [deployed revision](pr-demos.md#establish-the-recording-target) before acceptance. Use only synthetic records and test credentials.
+3. Connect to Tailscale and use **Patient**, **Clinician**, **Support** or **Open Swagger UI** in the Actions comment. The four-pod quota fits one split preview (API and three portals) or two legacy previews. Check capacity before opting in. Allow several minutes for Argo polling and startup. Retry a transient 502. Verify the [deployed revision](pr-demos.md#establish-the-recording-target) before acceptance. Use only synthetic records and test credentials.
 4. Push an update. The last published link and `preview-ready` label can remain while checks run or fail. Neither proves the latest head is live. Check the full release SHA again before testing.
 5. Close the PR or remove `preview` to retire it. Verify the disabled link, removal of the state paths below and cascading deletion of the Application, Deployments, Services, ConfigMap and policies. The wildcard still resolves after retirement.
 
@@ -53,9 +53,9 @@ Before rolling out [clinic-free sign-in](../decisions/0064-clinic-free-sign-in.m
 
 For a patient identity change, open `/patient` on the current PR host. Create a new synthetic account, refresh, sign out and sign back in. Verify that a new account can return to the service chooser. Confirm a provider, switch to another authorized clinic and verify that editing the clinic URL cannot grant access. The [host-only session](../decisions/0023-portal-sessions.md) is disposable. Local and Dev logins do not carry over. Record the tested commit and outcome without credentials. Ask for user acceptance before merge. Repeat the journey independently in Dev after promotion.
 
-For [patient booking](web-delivery.md#patient-booking), compare all three clinician rows and their available times. Review the earliest time across the clinic, book it, reload and cancel. A new API rollout replaces the preview database. Create a fresh synthetic account after the update.
+For [patient booking](product-acceptance.md#patient-booking), compare all three clinician rows and their available times. Review the earliest time across the clinic, book it, reload and cancel. A new API rollout replaces the preview database. Create a fresh synthetic account after the update.
 
-The shared gateway must recognize [both short portal paths](web-delivery.md#browser-routes-and-saved-links) before testing the Web image. It forwards the exact `/patient`, `/clinician` and `/support` pages, `/portraits/` and older `/app` links to Web. Verify that redirects keep the private host and HTTPS port, that direct `/clinician/availability` remains an API route and that only `/api/` receives the selected session cookie.
+The shared gateway must recognize [all three portal paths](web-delivery.md#browser-routes-and-saved-links) before testing a release. It forwards the exact `/patient`, `/clinician` and `/support` pages, `/portraits/` and older `/app` links to the appropriate frontend. Verify that redirects keep the private host and HTTPS port, that direct `/clinician/availability` remains an API route and that only `/api/` receives the selected session cookie.
 
 Before changing the shared gateway, run `node scripts/platform/preview-sessions.mjs` with Docker, Helm and OpenSSL. Review the rendered diff with existing values and bump the chart version to restart Nginx. Upgrade with `helm upgrade preview-edge infra/preview-edge -n careflow-edge --reuse-values --atomic --wait` in the verified context. Check the rollout and repeat the browser test. On failure inspect release history and roll back to the last verified revision with `helm rollback preview-edge <revision> -n careflow-edge --wait`.
 
@@ -77,22 +77,14 @@ Set the Actions repository variable `PREVIEW_ZONE` to the delegated hostname, su
 - Initialize [preview-dns](../../infra/preview-dns/main.tf) with the existing protected S3 backend and project allowlist. Supply `account_id`, `zone_name` and `tailnet_ip`. Inspect a saved plan and obtain approval before applying. Delegate only the new child with the four names from `terraform output delegation`. Verify the wildcard at the parent and a recursive resolver. Re-plan the address if the Tailscale device is replaced.
 - Inspect existing policies before applying [policies.yaml](../../infra/preview-platform/policies.yaml). The controller switch is cluster-wide. Verify policy endpoints and attempt a TCP connection from a throwaway Deployment to a known reachable Dev service. Stop if it connects. A standalone pod does not test the same enforcement.
 - Download cert-manager from the Jetstack Helm repository using the package named in [the checksum](../../infra/preview-platform/cert-manager.sha256). Verify SHA-256 before installing release `cert-manager` in namespace `cert-manager` with [these values](../../infra/preview-platform/cert-manager.yaml). Confirm permission to use the ACME subscriber agreement. The controller uses Pod Identity and may write only challenge TXT records in the child zone.
-- Verify [writer protection](#protect-the-state-writer) and the `preview-state` branch. Drain in-flight publications before switching modes. For an existing installation, check every opted-in PR has a valid marker and matching record before switching. A PR without a marker cannot produce an Application.
-- Install the shared gateway and create the restricted project and ApplicationSet from the verified Dev output. The domain and zone ID are operator inputs. Never publish rendered manifests. Review existing Argo health after enabling policies.
-
-```sh
-helm upgrade --install preview-edge infra/preview-edge -n careflow-edge \
-  --set-string "domain=$PREVIEW_ZONE,zoneId=$(terraform -chdir=infra/preview-dns output -raw zone_id)"
-kubectl -n careflow-edge wait certificate/preview-edge --for=condition=Ready --timeout=10m
-terraform -chdir=infra/environments/dev output -json sandbox | node scripts/platform/preview-set.mjs --records | kubectl apply -f -
-kubectl -n argocd get applicationset careflow-previews
-```
-
-Verify the ApplicationSet has a Matrix generator reading `preview-state` and no reconciliation error. Only then enable selective publishing with `gh variable set CAREFLOW_SELECTIVE_PREVIEWS --body true`. Keep this variable enabled on reinstalls. Omitting `--records` selects the legacy renderer, which expects two tags for every head. Confirm a real publication with the [demo verifier](pr-demos.md#establish-the-recording-target).
+- Verify [writer protection](#protect-the-state-writer) and the `preview-state` branch. A missing marker cannot produce an Application.
+- Follow the [split Preview procedure](portal-apps.md#preview-cutover-after-approval) for installation, upgrades and verification. It pairs the gateway with the ApplicationSet and both publisher flags. Review the existing Argo applications after enabling network policies. Keep rendered manifests private.
 
 ## Roll back selective publishing
 
-Drain runs and pause new pushes. Prefer retiring disposable previews first, with reviewer agreement. Unset the variable with `gh variable delete CAREFLOW_SELECTIVE_PREVIEWS` to restore the full publisher. If previews remain, republish every active head through Cloud preflight and verify both legacy tags for each head before changing the renderer. Full publication can interrupt previews and reset their data. Reapply the reviewed ApplicationSet without `--records` only after those checks. Verify Argo health and the live revision before resuming reviews.
+First follow [split rollback](portal-apps.md#preview-cutover-after-approval) to restore combined Web with selective records. Stop here if only the portal split needs reverting.
+
+For an older installation that must also revert selective publishing, pause pushes and drain publications. Retire disposable previews with reviewer agreement. Disable `CAREFLOW_SELECTIVE_PREVIEWS` only after split publishing is off. If previews remain, republish every active head through Cloud preflight and verify both legacy tags for each head before changing the renderer. Full publication can interrupt previews and reset their data. Only then restore the reviewed no-argument ApplicationSet. Verify Argo health and the live revision before resuming reviews.
 
 ## Diagnose and retire
 

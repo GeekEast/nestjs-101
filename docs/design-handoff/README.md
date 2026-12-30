@@ -8,7 +8,7 @@ For example, find P04 on Patient · Booking. Ask Claude to duplicate the pair, m
 | --- | --- |
 | [Design system](../engineering/design-system.md) | Match the shared controls, visual hierarchy and accessibility rules. |
 | [Paired references](#prepare-a-baseline) | Compare a proposed layout with the same state at both sizes. |
-| [Screen map](screens.md) | Follow a journey and identify the states that must survive a change. |
+| [Screen map](screens.md) | Compare the original pairs with [new and changed journeys](screens.md#changes-since-the-baseline) before editing. |
 | [Claude Design prompts](prompts.md) | Initialize a baseline, then iterate on named copies. |
 | [Implementation handoff](handoff.md) | Return a small, versioned design decision to Codex. |
 | [Working across agents](../engineering/conventions.md#working-across-agents) | Separate design approval, engineering checks and product acceptance. |

@@ -15,7 +15,13 @@ The [Cloud API workflow](api-design.md#cloud-contract-workflow) validates the co
 | [Wire contract](../../packages/contracts/src/index.ts) and [transition table](../../apps/api/src/appointments/domain.ts) | [Event catalogue](../domain/event-catalog.md) | Wire kinds and lifecycle keys agree. Fact fields come from TypeScript. Review the SQS ID-only payload separately |
 | Numbered decisions in `docs/decisions` | [Decision index](../decisions/README.md) | Unique four-digit numbers, title, recognized status and required headings |
 
-**Manual refresh.** Run `pnpm context:sync` after changing the inputs. Only the generated files are written and only when different. Review with `git diff`. `pnpm context:check` performs a read-only comparison and checks inline local Markdown links and heading references. No Docker services are needed.
+**Manual refresh.** Run `pnpm context:sync` after changing the inputs. Only the generated files are written and only when different. Review with `git diff`. `pnpm context:check` performs a read-only comparison and [checks local Markdown links](../../scripts/context/documents.mjs) across the checkout, including hidden contributor guides and non-ignored additions. No Docker services are needed.
+
+### Documentation checks
+
+- Resolve links, images and reference definitions against the working tree and regenerated pages. A missing local target or Markdown heading fails the check with the referring file and line. Preserve linked headings when moving a guide. Code samples and external URLs are outside this check.
+- [Preview tests](../../scripts/platform/portal-apps.test.mjs) inspect the documented split flags, then render the trusted ApplicationSet with synthetic inputs. They never execute shell commands from Markdown. [Discovery tests](../../scripts/platform/preview-comment.test.mjs) compare the comment, CLI and generated directory for every portal. Both run in `pnpm check` on the existing `verify` job.
+- For a periodic read-only review, compare the latest main commit with the previous scan. Check the full tree with `pnpm context:check`, `pnpm test:context`, `pnpm language:check` and `pnpm api:check`. Review changed commands, diagrams, rollout and recovery instructions against the owning code. Include source lines and separate inaccurate steps from opportunities to shorten a guide. Keep historical decisions and generated output distinct from current procedures.
 
 ## Product roadmap and decisions
 

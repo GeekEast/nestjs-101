@@ -1,43 +1,23 @@
 # CareFlow · NestJS engineering lab
 
-[Environment directory](docs/generated/environments.md) · [Software catalog](docs/generated/software-catalog.md) · [System dependencies](docs/generated/system-dependencies.md) · [Developer CLI](docs/runbooks/developer.md) · [API contracts](docs/engineering/api-design.md#cloud-contract-workflow)
-
-Use `pnpm dev:links` for local, private Dev and published PR URLs. Run `pnpm dev:doctor` to diagnose Dev connectivity and workload readiness.
-
-Run `pnpm dev:catalog` offline, `pnpm dev:status` for live workloads and `pnpm dev:release` to compare them with GitHub main. Run `pnpm api:generate` after changing the Cloud API.
-
 A virtual clinic offers scheduled consultations and a shared waiting room. The hard part is preserving one appointment per slot, limiting chart access to the care relationship, and surviving a failed handoff between PostgreSQL and a worker.
 
 **Synthetic records only.** No real patient data, clinical decisions, prescriptions, payments, claims, email or SMS. All clinical documents are explicitly marked invalid for clinical use.
 
-## Shared engineering context
-
-The [product roadmap](docs/product/roadmap.md) tracks implemented scope, deferred work and proposed next steps. The [progressive milestones](#progressive-milestones) below are the NestJS learning sequence.
-
-Start with [CONTRIBUTING](CONTRIBUTING.md) or [AGENTS.md](AGENTS.md). Look up the [domain model](docs/domain/ontology.md), [rules and tests](docs/domain/business-rules.md), [event catalogue](docs/domain/event-catalog.md), [team conventions](docs/engineering/conventions.md) and [decision log](docs/decisions/README.md).
-
-GitHub Actions provides a patch when generated documentation is stale on a pull request and opens a docs PR for drift on `main` after verification passes. Use `pnpm context:sync` for a local refresh or `pnpm context:check` to detect drift. [Context maintenance](docs/engineering/context.md) explains the workflow and what needs human review.
-
 ## Start with PostgreSQL
 
-Try a [local video consultation](docs/runbooks/video.md) with `pnpm lab:video` and `pnpm dev:web`, or run `pnpm test:video` for a two-browser call with synthetic devices.
+Use Docker Compose and the pnpm version specified by `packageManager` in [package.json](package.json). Run `pnpm --version` from the project root to confirm. The first install downloads the Node.js runtime pinned in the same file for workspace commands. Check it with `pnpm exec node --version`. The [Compose file](compose.yaml) pins the service images by digest. Install once with `pnpm install --frozen-lockfile`. Choose one API mode at a time. Both start local PostgreSQL, prepare local settings and run migrations.
 
-For [patient identity](docs/runbooks/web-delivery.md#patient-identity), run `pnpm lab:patient` and `pnpm dev:web` in separate terminals after installation. Open [the patient portal](http://127.0.0.1:5173/patient) on the printed Web port. Use fictional accounts and test passwords only. [Book and cancel a visit](docs/runbooks/web-delivery.md#patient-booking) with a published clinic slot. Then [check in and complete a synthetic consultation](docs/runbooks/web-delivery.md#consultation-waiting-room) in two tabs. [Review a patient summary and book a follow-up](docs/runbooks/web-delivery.md#visit-history-and-consultation-summary).
+| Start here | First terminal | Second terminal |
+|---|---|---|
+| Learn NestJS without login | `pnpm lab` | Run the API exercise below |
+| Try the patient and clinician portals | `pnpm lab:patient` | Run `pnpm dev:web` and open [Patient](http://127.0.0.1:5173/patient) on the printed port |
 
-Explore the [design system](docs/engineering/design-system.md) with `pnpm storybook`. Run `pnpm dev:web` and open [the booking preview](http://127.0.0.1:5173/design.html) to try it with synthetic data and no backend.
+For browser setup, the design preview and optional video and notification labs, see [local development](docs/runbooks/local-development.md). Use the [acceptance journeys](docs/runbooks/product-acceptance.md) to test the three portals.
 
-To browse the running lab from React, start the lab below, then run `pnpm dev:web` in a second terminal. See [Web builds, deployment and CDN](docs/runbooks/web-delivery.md).
+### First API exercise
 
-Use Docker Compose and the pnpm version specified by `packageManager` in [package.json](package.json). Run `pnpm --version` from the project root to confirm. The first install downloads the Node.js runtime pinned in the same file for workspace commands. Check it with `pnpm exec node --version`. The [Compose file](compose.yaml) pins the service images by digest.
-
-From the project root run
-
-```sh
-pnpm install --frozen-lockfile
-pnpm lab
-```
-
-This creates local secrets if needed, starts PostgreSQL, applies pending migrations and boots the sandbox API on [127.0.0.1:3100/docs](http://127.0.0.1:3100/docs). [OpenAPI JSON](http://127.0.0.1:3100/docs-json) reflects the selected lab. In a second terminal run
+With `pnpm lab` running, explore [Swagger](http://127.0.0.1:3100/docs) or the [OpenAPI JSON](http://127.0.0.1:3100/docs-json). In the second terminal run
 
 ```sh
 pnpm demo
@@ -47,15 +27,17 @@ pnpm test:db
 
 The demo creates a synthetic patient and practitioner, books a slot, deliberately gets a **409**, reschedules and cancels. On a fresh database reconciliation reports one appointment, three facts, three pending publications and no inconsistencies. Pending events drain in the timeline lab or a separate cloud database. The database suite drives two independent Nest app instances against one database.
 
+## Shared engineering context
+
+[Environment directory](docs/generated/environments.md) · [Software catalog](docs/generated/software-catalog.md) · [System dependencies](docs/generated/system-dependencies.md) · [Developer CLI](docs/runbooks/developer.md) · [API contracts](docs/engineering/api-design.md#cloud-contract-workflow)
+
+Use `pnpm dev:links` for local, private Dev and published PR URLs. Run `pnpm dev:doctor` to diagnose Dev connectivity and workload readiness. Run `pnpm dev:catalog` offline, `pnpm dev:status` for live workloads and `pnpm dev:release` to compare them with GitHub main. Run `pnpm api:generate` after changing the Cloud API.
+
+The [product roadmap](docs/product/roadmap.md) tracks delivery. The [progressive milestones](#progressive-milestones) below are the learning sequence. See [CONTRIBUTING](CONTRIBUTING.md#find-the-right-context) for domain rules, architecture, decisions and checks, [AGENTS.md](AGENTS.md) for agent instructions and [context maintenance](docs/engineering/context.md) for generated documentation.
+
 ## Monorepo
 
-The [pnpm workspace](pnpm-workspace.yaml) has two runnable apps, two shared packages and a separate integration suite. The root owns the lockfile, dependency catalog, Compose stack, demo and local `.env`.
-
-| Workspace | Owns |
-|---|---|
-| [@careflow/api](apps/api) | HTTP, authentication, scheduling, charts, billing, PostgreSQL migrations and outbox relay |
-| [@careflow/contracts](packages/contracts/src/index.ts) | Shared event envelope and lifecycle kinds. No runtime dependencies |
-| [@careflow/integration](test) | Tests using the exported application entry point and real infrastructure |
+The [workspace map](docs/generated/workspaces.md) lists two apps, three shared packages and the integration suite with their dependencies and scripts. The root owns the lockfile, dependency catalog, Compose stack, demo and local `.env`.
 
 Run from the root. TypeScript project references compile each target's dependencies first, including on a clean checkout.
 
@@ -122,8 +104,4 @@ See the [verification map](docs/engineering/testing.md) and [one event, three ve
 
 - Default HTTP port 3100. PostgreSQL 15432, AWS Emulator HTTPS 9297. `docker compose --profile labs down` removes containers and preserves named volumes.
 - `pnpm run setup` keeps an existing `.env`. Local staff credentials are shared across the two demo sites. Use [the account matrix](docs/labs.md#3-test-identity-and-object-access) to log in. Local host labs listen on loopback. The cloud profile binds on all interfaces inside its pod. Do not expose the stack.
-- Fixed half-hour slots, simplified identity, no clinical integrations, no admission checks against wall clock and no compliance claim. See [design limits](docs/architecture.md#production-gaps).
-
-### P0-23 · Patient notifications
-
-Run the [self-hosted Temporal and Mailpit lab](docs/runbooks/notifications.md) to watch a booking survive a worker restart, change its reminder deadlines and inspect synthetic delivery history. See [ADR 0050](docs/decisions/0050-temporal-notifications.md) for the orchestration and hosting defaults.
+- Slots last 30 minutes. Patients can check in for future scheduled visits. Staff can check in a patient only for an in-person visit less than 30 minutes before or after its start. See [Support acceptance](docs/runbooks/private-previews.md#support-acceptance) and [design limits](docs/architecture.md#production-gaps).
