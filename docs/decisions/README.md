@@ -73,3 +73,4 @@ Keep accepted history. Record a replacement in a new [decision](template.md) and
 | 0065 | [Isolate automated Dev sign-in from personal identities](0065-dev-portal-tests.md) | Accepted |
 | 0066 | [Require local policy and SpiceDB for selected operations](0066-authorization-enforcement.md) | Accepted |
 | 0067 | [Stage SpiceDB enforcement in private Dev](0067-dev-authorization.md) | Accepted |
+| 0068 | [Manage staff access one clinic at a time](0068-clinic-staff-access.md) | Accepted |

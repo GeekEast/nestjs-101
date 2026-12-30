@@ -79,16 +79,22 @@ test('[IAM-013] the permission outbox is opt-in and a failed graph write cannot 
     await tx.query("UPDATE members SET role='practitioner' WHERE id=$1", [doctor.id]);
   });
   assert.equal((await events()).length, before.length + 1);
+  await assert.rejects(db.undoLastMigration(), /Cannot remove staff access/);
+});
+
+test('[IAM-013] unused staff controls and the optional projection roll back independently', async (t) => {
+  const { db } = await clinic(t, 'care', 'authorization-lab');
+  await db.undoLastMigration();
   await db.undoLastMigration();
   const [{ gone }] = await db.query(
     "SELECT to_regclass('authorization_outbox') IS NULL AS gone",
   );
   assert.equal(gone, true);
   await db.runMigrations();
-  assert.equal((await events()).length, 1);
+  assert.equal((await db.query('SELECT change_id FROM authorization_outbox')).length, 1);
 });
 
-test('[IAM-014] staff demotion invalidates an unexpired role token even without a projection', async (t) => {
+test('[IAM-014] demotion and restoration invalidate the old token without a projection', async (t) => {
   const { db, staff, http } = await clinic(t, 'care');
   const [{ absent }] = await db.query(
     "SELECT to_regclass('authorization_outbox') IS NULL AS absent",
@@ -102,6 +108,12 @@ test('[IAM-014] staff demotion invalidates an unexpired role token even without 
     .get('/audit')
     .set((await staff('admin')).headers)
     .expect(403);
+  await db.query("UPDATE members SET role='admin' WHERE id=$1", [manager.id]);
+  await http.get('/audit').set(manager.headers).expect(401);
+  await http
+    .get('/audit')
+    .set((await staff('admin')).headers)
+    .expect(200);
 });
 
 test('[IAM-018] Dev migration requires the intended database, login and verified TLS', () => {

@@ -160,13 +160,20 @@ export class Identity implements OnApplicationBootstrap {
     }
   }
 
-  async login(clinic: Clinic, handle: string, password: string): Promise<Actor> {
+  async login(
+    clinic: Clinic,
+    handle: string,
+    password: string,
+  ): Promise<Actor & { accessRevision: number }> {
     if (this.config.oidc) throw new UnauthorizedException();
     const member = await this.db
       .getRepository(Member)
       .createQueryBuilder('m')
-      .addSelect('m.password')
-      .where('m.clinic = :clinic AND m.handle = :handle', { clinic, handle })
+      .addSelect(['m.password', 'm.accessRevision'])
+      .where("m.clinic = :clinic AND m.handle = :handle AND m.access_state='active'", {
+        clinic,
+        handle,
+      })
       .getOne();
     if (!member) throw new UnauthorizedException();
     // A patient joining another clinic keeps one credential on the original membership.
@@ -192,7 +199,13 @@ export class Identity implements OnApplicationBootstrap {
       )
         throw new UnauthorizedException();
     }
-    return { id: member.id, role: member.role, clinic, claims: claimsFor(member.role) };
+    return {
+      id: member.id,
+      role: member.role,
+      clinic,
+      claims: claimsFor(member.role),
+      accessRevision: member.accessRevision,
+    };
   }
   token(actor: Actor) {
     return this.jwt.sign(actor, { expiresIn: '15m' });
@@ -215,6 +228,11 @@ export class Identity implements OnApplicationBootstrap {
     if (!this.acceptsSubject(actor, subject)) throw new ForbiddenException();
     const id = randomUUID();
     await manager.transaction(async (tx) => {
+      const [active] = await tx.query(
+        "SELECT 1 FROM members WHERE id=$1 AND clinic=$2 AND role=$3 AND access_state='active' FOR SHARE",
+        [actor.id, actor.clinic, actor.role],
+      );
+      if (!active) throw new UnauthorizedException();
       await tx.query('DELETE FROM sessions WHERE expires_at <= now()');
       if (previous && actor.role === 'patient')
         await tx.query('DELETE FROM account_sessions WHERE digest=$1', [previous]);
@@ -263,7 +281,7 @@ export class Identity implements OnApplicationBootstrap {
     if (auth) {
       if (this.config.oidc) throw new UnauthorizedException();
       if (!auth.startsWith('Bearer ')) throw new UnauthorizedException();
-      let actor: Actor;
+      let actor: Actor & { accessRevision?: number };
       try {
         actor = this.jwt.verify<Actor>(auth.slice(7), { algorithms: ['HS256'] });
       } catch {
@@ -272,8 +290,8 @@ export class Identity implements OnApplicationBootstrap {
       // Password-lab JWTs can outlive a membership or role. Recheck the
       // original binding without silently upgrading a token to a new role.
       const [active] = await this.db.query(
-        'SELECT 1 FROM members WHERE id=$1 AND clinic=$2 AND role=$3',
-        [actor.id, actor.clinic, actor.role],
+        "SELECT 1 FROM members WHERE id=$1 AND clinic=$2 AND role=$3 AND access_state='active' AND access_revision=$4",
+        [actor.id, actor.clinic, actor.role, actor.accessRevision ?? 1],
       );
       if (!active || !Array.isArray(actor.claims)) throw new UnauthorizedException();
       return actor;
@@ -285,7 +303,7 @@ export class Identity implements OnApplicationBootstrap {
     })[] = await this.db.query(
       `SELECT m.clinic,m.id,m.role,m.name,m.handle,s.subject,s.expires_at AS "expiresAt" FROM sessions s
        JOIN members m ON m.id=s.member_id AND m.clinic=s.clinic
-       WHERE s.digest=$1 AND s.expires_at>now() AND s.issuer IS NOT DISTINCT FROM $2::text
+       WHERE m.access_state='active' AND s.digest=$1 AND s.expires_at>now() AND s.issuer IS NOT DISTINCT FROM $2::text
          AND (s.issuer IS NULL OR EXISTS(SELECT 1 FROM oidc_members o WHERE o.clinic=s.clinic
           AND o.member_id=s.member_id AND o.issuer=s.issuer AND o.subject=s.subject))`,
       [digest(id), this.config.oidc?.issuer ?? null],

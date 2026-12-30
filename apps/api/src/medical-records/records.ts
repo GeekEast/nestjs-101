@@ -109,7 +109,7 @@ export class MedicalRecords {
     return this.db.transaction(async (tx) => {
       if (enforce) {
         const [active] = await tx.query(
-          "SELECT 1 FROM members WHERE clinic=$1 AND id=$2 AND role='practitioner' FOR SHARE",
+          "SELECT 1 FROM members WHERE clinic=$1 AND id=$2 AND role='practitioner' AND access_state='active' FOR SHARE",
           [actor.clinic, actor.id],
         );
         if (!active) throw new ForbiddenException();

@@ -10,7 +10,7 @@ export type Visit = Schema['DeskVisit'];
 export type Opening = Schema['DeskOpening'];
 export type Schedule = Schema['DeskSchedule'];
 export type Message = Schema['DeskMessage'];
-export type Page = 'Today' | 'Schedule' | 'Patients' | 'Billing' | 'Activity';
+export type Page = 'Today' | 'Schedule' | 'Patients' | 'Billing' | 'Activity' | 'Access';
 export type Task =
   | { kind: 'book'; patient?: Member; opening?: Opening; date?: string }
   | { kind: 'move' | 'arrive' | 'cancel' | 'review' | 'resolve' | 'refund'; visit: Visit }
@@ -47,6 +47,8 @@ const read = {
     }),
   invoices: (c: Clinic, _: string, s: AbortSignal) =>
     api.GET('/support/invoices', { params: params(c), signal: timeout(s) }),
+  staff: (c: Clinic, _: string, s: AbortSignal) =>
+    api.GET('/support/staff', { params: params(c), signal: timeout(s) }),
   activity: (c: Clinic, _: string, s: AbortSignal) =>
     api.GET('/support/activity', { params: params(c), signal: timeout(s) }),
 };
@@ -71,7 +73,7 @@ export function useRead<K extends keyof typeof read>(
     queryKey: ['support', name, value],
     enabled: ready && !checking,
     // Never retain a patient search or detail once the last reader leaves.
-    gcTime: name === 'patient' || name === 'patients' ? 0 : 60000,
+    gcTime: name === 'staff' || name === 'patient' || name === 'patients' ? 0 : 60000,
     queryFn: async ({ signal }) => {
       const { response, data } = await read[name](member.clinic, value, signal);
       if ([401, 403].includes(response.status)) throw new SessionChanged();
@@ -82,6 +84,21 @@ export function useRead<K extends keyof typeof read>(
   return { data: ready && !isError ? data : undefined, error: ready && isError };
 }
 
+export type Staff = Schema['StaffMember'];
+export type Change = Schema['ChangeAccessInput']['action'];
+export type UpdateStaff = Schema['InviteStaffInput'] | { staff: Staff; action: Change };
+export async function updateStaff(c: Clinic, update: UpdateStaff) {
+  const signal = AbortSignal.timeout(12000);
+  const result =
+    'staff' in update
+      ? await api.POST('/support/staff/{id}/access', {
+          params: { ...params(c), path: { id: update.staff.id } },
+          body: { action: update.action, expectedRevision: update.staff.revision },
+          signal,
+        })
+      : await api.POST('/support/staff/invite', { params: params(c), body: update, signal });
+  return result.response.status;
+}
 export async function save(
   c: Clinic,
   task: Task,

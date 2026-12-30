@@ -4544,6 +4544,185 @@
         ]
       }
     },
+    "/support/staff": {
+      "get": {
+        "operationId": "SupportController_staff",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-clinic",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "north",
+                "south"
+              ],
+              "default": "north"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-careflow-portal",
+            "required": true,
+            "description": "Support session only.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "support"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffRoster"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "supportCookie": []
+          }
+        ],
+        "tags": [
+          "Support"
+        ]
+      }
+    },
+    "/support/staff/invite": {
+      "post": {
+        "operationId": "SupportController_inviteStaff",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-clinic",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "north",
+                "south"
+              ],
+              "default": "north"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-careflow-portal",
+            "required": true,
+            "description": "Support session only.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "support"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InviteStaffInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "supportCookie": []
+          }
+        ],
+        "tags": [
+          "Support"
+        ]
+      }
+    },
+    "/support/staff/{id}/access": {
+      "post": {
+        "operationId": "SupportController_changeStaffAccess",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-clinic",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "north",
+                "south"
+              ],
+              "default": "north"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-careflow-portal",
+            "required": true,
+            "description": "Support session only.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "support"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeAccessInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "supportCookie": []
+          }
+        ],
+        "tags": [
+          "Support"
+        ]
+      }
+    },
     "/support/day": {
       "get": {
         "operationId": "SupportController_day",
@@ -7798,6 +7977,155 @@
           "unread",
           "total",
           "preferences"
+        ]
+      },
+      "StaffMember": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "handle": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "receptionist",
+              "admin",
+              "practitioner"
+            ]
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "invited",
+              "active",
+              "suspended",
+              "removed"
+            ]
+          },
+          "revision": {
+            "type": "number"
+          },
+          "protected": {
+            "type": "boolean"
+          },
+          "openVisits": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "handle",
+          "role",
+          "state",
+          "revision",
+          "protected",
+          "openVisits"
+        ]
+      },
+      "AccessEvent": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "operator": {
+            "type": "string"
+          },
+          "target": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "role": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "at",
+          "operator",
+          "target",
+          "role"
+        ]
+      },
+      "StaffRoster": {
+        "type": "object",
+        "properties": {
+          "members": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StaffMember"
+            }
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccessEvent"
+            }
+          }
+        },
+        "required": [
+          "members",
+          "changes"
+        ]
+      },
+      "InviteStaffInput": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "receptionist",
+              "admin",
+              "practitioner"
+            ]
+          },
+          "requestId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "name",
+          "role",
+          "requestId"
+        ]
+      },
+      "ChangeAccessInput": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "suspend",
+              "restore",
+              "remove",
+              "withdraw",
+              "make_manager",
+              "make_reception"
+            ]
+          },
+          "expectedRevision": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "action",
+          "expectedRevision"
         ]
       },
       "DeskMember": {

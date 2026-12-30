@@ -1152,6 +1152,54 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/support/staff': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['SupportController_staff'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/support/staff/{id}/access': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['SupportController_changeStaffAccess'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/support/staff/invite': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['SupportController_inviteStaff'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/support/visits/{id}/cancel': {
     parameters: {
       query?: never;
@@ -1268,6 +1316,15 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
   schemas: {
+    AccessEvent: {
+      action: string;
+      /** Format: date-time */
+      at: string;
+      operator: string;
+      role: string;
+      /** Format: uuid */
+      target: string;
+    };
     AccountProfile: {
       /** Format: date-time */
       expiresAt: string;
@@ -1323,6 +1380,11 @@ export interface components {
       id: string;
       name: string;
       timeZone: string;
+    };
+    ChangeAccessInput: {
+      /** @enum {string} */
+      action: 'suspend' | 'restore' | 'remove' | 'withdraw' | 'make_manager' | 'make_reception';
+      expectedRevision: number;
     };
     ChartView: {
       documents: string[];
@@ -1551,6 +1613,13 @@ export interface components {
       medications: string;
       reason: string;
       symptoms: string;
+    };
+    InviteStaffInput: {
+      name: string;
+      /** Format: uuid */
+      requestId: string;
+      /** @enum {string} */
+      role: 'receptionist' | 'admin' | 'practitioner';
     };
     LibraryTemplate: {
       /** @description Reusable text with optional [drafting hints]. */
@@ -1942,6 +2011,23 @@ export interface components {
       id: string;
       /** Format: date-time */
       startsAt: string;
+    };
+    StaffMember: {
+      handle: string;
+      /** Format: uuid */
+      id: string;
+      name: string;
+      openVisits: number;
+      protected: boolean;
+      revision: number;
+      /** @enum {string} */
+      role: 'receptionist' | 'admin' | 'practitioner';
+      /** @enum {string} */
+      state: 'invited' | 'active' | 'suspended' | 'removed';
+    };
+    StaffRoster: {
+      changes: components['schemas']['AccessEvent'][];
+      members: components['schemas']['StaffMember'][];
     };
     SubmittedIntake: {
       allergies: string;
@@ -4365,6 +4451,84 @@ export interface operations {
         content: {
           'application/json': components['schemas']['DeskMember'][];
         };
+      };
+      default: components['responses']['Problem'];
+    };
+  };
+  SupportController_staff: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Support session only. */
+        'x-careflow-portal': 'support';
+        'x-clinic'?: 'north' | 'south';
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['StaffRoster'];
+        };
+      };
+      default: components['responses']['Problem'];
+    };
+  };
+  SupportController_changeStaffAccess: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Support session only. */
+        'x-careflow-portal': 'support';
+        'x-clinic'?: 'north' | 'south';
+      };
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ChangeAccessInput'];
+      };
+    };
+    responses: {
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      default: components['responses']['Problem'];
+    };
+  };
+  SupportController_inviteStaff: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Support session only. */
+        'x-careflow-portal': 'support';
+        'x-clinic'?: 'north' | 'south';
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['InviteStaffInput'];
+      };
+    };
+    responses: {
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
       default: components['responses']['Problem'];
     };

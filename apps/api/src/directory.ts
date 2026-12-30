@@ -67,7 +67,7 @@ export class Directory {
   }
   async doctors(clinic: Clinic, page: Page) {
     const doctors = await this.db.getRepository(Member).find({
-      where: { clinic, role: 'practitioner' },
+      where: { clinic, role: 'practitioner', accessState: 'active' },
       take: page.limit,
       skip: page.offset,
       order: { handle: 'ASC' },
@@ -110,7 +110,7 @@ export class Directory {
     if (
       !(await this.db
         .getRepository(Member)
-        .existsBy({ id: doctorId, clinic, role: 'practitioner' }))
+        .existsBy({ id: doctorId, clinic, role: 'practitioner', accessState: 'active' }))
     )
       throw new RuleViolation('missing');
     const startsAt = new Date(input.startsAt);
@@ -126,7 +126,7 @@ export class Directory {
       WITH openings AS (
         SELECT offered.id, min(s."startsAt") AS next_at
         FROM slots s CROSS JOIN LATERAL unnest(s.option_ids) offered(id)
-        WHERE s.clinic=$1 AND s.published AND s."startsAt">now()
+        WHERE s.clinic=$1 AND EXISTS (SELECT 1 FROM members d WHERE d.id=s."doctorId" AND d.clinic=s.clinic AND d.access_state='active') AND s.published AND s."startsAt">now()
           AND ($4::uuid IS NULL OR s."doctorId"=$4)
           AND NOT EXISTS (SELECT FROM appointments a WHERE a.clinic=$1
             AND a."slotId"=s.id AND a.status<>'cancelled')
@@ -157,6 +157,9 @@ export class Directory {
       .getRepository(Slot)
       .createQueryBuilder('s')
       .where('s.clinic=:clinic AND s.published AND s.startsAt > now()', { clinic })
+      .andWhere(
+        `EXISTS (SELECT 1 FROM members d WHERE d.id=s."doctorId" AND d.clinic=s.clinic AND d.access_state='active')`,
+      )
       .andWhere(
         `NOT EXISTS (SELECT 1 FROM appointments a WHERE a.clinic=s.clinic AND a."slotId"=s.id AND a.status <> 'cancelled')`,
       );

@@ -1,3 +1,4 @@
+import { StaffRoster, ChangeAccessInput, InviteStaffInput } from './staff';
 import {
   Body,
   Controller,
@@ -21,6 +22,9 @@ import {
 import { CheckInVisit } from '../care/room';
 import { RefundInvoice } from '../care/billing';
 import {
+  GetStaffRoster,
+  InviteStaff,
+  ChangeStaffAccess,
   RequestInvoiceReview,
   ResolveInvoiceReview,
   RetryNotification,
@@ -55,6 +59,30 @@ export class SupportController {
     private readonly queries: QueryBus,
     private readonly commands: CommandBus,
   ) {}
+  @Get('staff')
+  @Requires('staff.read')
+  @ApiOkResponse({ type: StaffRoster })
+  staff(@Current() actor: Actor) {
+    return this.queries.execute(new GetStaffRoster(actor));
+  }
+  @Post('staff/invite')
+  @Requires('staff.manage')
+  @HttpCode(204)
+  @ApiNoContentResponse()
+  async inviteStaff(@Current() actor: Actor, @Body() input: InviteStaffInput) {
+    await this.commands.execute(new InviteStaff(actor, input));
+  }
+  @Post('staff/:id/access')
+  @Requires('staff.manage')
+  @HttpCode(204)
+  @ApiNoContentResponse()
+  async changeStaffAccess(
+    @Current() actor: Actor,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() input: ChangeAccessInput,
+  ) {
+    await this.commands.execute(new ChangeStaffAccess(actor, id, input));
+  }
   @Get('day')
   @Requires('schedule.read')
   @ApiOkResponse({ type: DeskSchedule })

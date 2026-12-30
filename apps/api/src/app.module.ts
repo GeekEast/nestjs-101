@@ -1,3 +1,4 @@
+import { StaffAccess } from './support/staff';
 import { Workspaces } from './access/workspaces';
 import { AuthorizationModule } from './access/authorization';
 import { SpiceDB } from './access/projection/graph';
@@ -94,6 +95,7 @@ class SchedulingModule {}
     CheckoutService,
     DurableWorkflows,
     SupportDesk,
+    StaffAccess,
     ...supportHandlers,
     SimulatedPayment,
     SandboxGateway,

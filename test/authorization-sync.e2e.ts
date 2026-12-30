@@ -162,6 +162,8 @@ test(
     assert.equal(attempts, 2);
     assert.equal(await graph.check(clinician, shared), true);
     assert.equal(await graph.check(manager, invoice), true);
+    await live.get('/support/staff').set(admin).expect(200);
+    await live.get('/support/staff').set(desk).expect(403);
     await activity().expect(200);
     await activity().set('x-clinic', 'south').expect(403);
     assert.equal((await overview().expect(200)).body.shared.length, 1);
@@ -183,12 +185,17 @@ test(
     );
     const resolve = () =>
       live.post('/support/invoices/' + randomUUID() + '/resolve').set(admin);
-    await resolve().expect(403);
+    await resolve().expect(401);
     assert.equal(demotion.mock.callCount(), 1);
     demotion.mock.restore();
-    await resolve().expect(403);
+    await resolve().expect(401);
     await db.query("UPDATE members SET role='admin' WHERE id=$1", [manager.id]);
     await sync.sync();
+    await resolve().expect(401);
+    await live
+      .get('/support/staff')
+      .set(await enter('admin'))
+      .expect(200);
     t.diagnostic('A manager demoted during CheckPermission cannot resolve a review');
 
     await assert.rejects(

@@ -202,7 +202,7 @@ IAM-010:
 IAM-011:
   rule: Only an explicit issuer and subject binding gives a hosted account membership in the selected clinic. Equal handles and shared patient records never grant hosted access.
   source: apps/api/src/access/accounts.ts
-  anchor: WHERE o.issuer=$1 AND o.subject=$2
+  anchor: "WHERE m.access_state='active' AND o.issuer=$1 AND o.subject=$2"
 IAM-012:
   rule: A Support action requires the acting clinic and a staff role. A required claim must be granted by the role and present in the current actor.
   source: apps/api/src/access/authorization.ts
@@ -212,9 +212,9 @@ IAM-013:
   source: apps/api/src/access/projection/sync.ts
   anchor: DELETE FROM authorization_outbox WHERE change_id=ANY
 IAM-014:
-  rule: A password-lab bearer token requires the original member, clinic and role to remain current at authentication.
+  rule: A password-lab bearer token requires the original member, clinic, role and access revision to remain current at authentication.
   source: apps/api/src/access/access.ts
-  anchor: SELECT 1 FROM members WHERE id=$1 AND clinic=$2 AND role=$3
+  anchor: "access_state='active' AND access_revision=$4"
 IAM-015:
   rule: A clinic-free patient can open a fresh membership only after confirming a current service option and quote. Signing in or sharing a handle never merges records.
   source: apps/api/src/access/workspaces.ts
@@ -231,3 +231,12 @@ IAM-018:
   rule: The local and private Dev enforcement profiles require an explicit graph allow and current local authority for Support operations and cross-clinic disclosures. A graph error cannot enable access.
   source: apps/api/src/access/authorization.ts
   anchor: "return (await this.graph.check(actor, request)) === true"
+
+IAM-019:
+  rule: Only a current clinic manager can change another eligible staff membership. Changes revoke its sessions and stale tokens without changing another clinic.
+  source: apps/api/src/support/staff.ts
+  anchor: "member.id === actor.id || member.protected"
+IAM-020:
+  rule: An invitation grants no access. Only a trusted operator can bind and activate it for a verified identity and the original clinic and role.
+  source: apps/api/src/db/staff-access.ts
+  anchor: "REVOKE ALL ON FUNCTION bind_staff_invitation"

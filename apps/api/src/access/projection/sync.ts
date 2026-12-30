@@ -22,7 +22,7 @@ async function desired(tx: EntityManager, activeOnly: boolean) {
   } as const;
   const rows: Relationship[] = [];
   const members: Binding[] = await tx.query(
-    "SELECT id,clinic,role FROM members WHERE clinic IN ('north','south')",
+    "SELECT id,clinic,role FROM members WHERE access_state='active' AND clinic IN ('north','south')",
   );
   for (const m of members) {
     rows.push(

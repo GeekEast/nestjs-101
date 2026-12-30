@@ -7,7 +7,7 @@ Auth0 authenticates an identity. Follow the [binding procedure](hosted-login.md)
 | Decision | Owner | How it changes |
 |---|---|---|
 | Which operations a role can perform | Engineering review | Update [named operations](../../apps/api/src/access/authorization.ts), matching [graph policy](../../infra/authorization/schema.zed) and negative tests together. |
-| Who works at a clinic | Trusted operator | Verify the exact staff identity, membership, clinic and approved role. Provision or revoke the specific binding through the database owner. There is no self-service role editor. |
+| Who works at a clinic | Manager and identity operator | Managers request [invitations and access changes](#team-access). Only the identity operator can bind a verified staff identity. |
 | Who treats a patient | Scheduling and clinical teams | A booked encounter assigns the clinician. Only an active treatment relationship qualifies for shared history. |
 | What another clinic can see | Patient | Grant or withdraw sharing for linked records. Only confirmed active facts can be shared. |
 
@@ -99,3 +99,13 @@ An operator can check `projection.current()` for a matching generation and an em
 6. Change just the mode with `--gitops --enforce-authorization`. Verify API replicas have reader certificates only, the same image as the worker, and a working Support decision. Run `pnpm dev:smoke` with dedicated synthetic identities. Check denial for a different clinic and verify that shared facts still require the current assignment and consent.
 
 If cutover fails, restore the reviewed `project` mode and verify SQL-only API health. Keep the triggers, logins, receipts and graph intact. There is no per-request fallback. The worker loses readiness after 45 seconds without a successful sync. Inspect TLS, grants and the Temporal queue before restarting it. For a rebuild, an operator can insert one default row into `authorization_outbox` and verify the generation advances. Never clear pending receipts or edit relationships by hand.
+
+## Team access
+
+A manager can open **Team access** in the Support account menu. Use **Members** to review the source of each clinic grant and **Roles** to compare presets. **Changes** shows the latest 100 actions at the clinic. The local and Preview manager handle is `admin`. Use the private Preview password helper. The dedicated hosted smoke account remains Reception.
+
+1. Confirm the clinic. Choose **Invite staff**, a synthetic name and a proposed role. No email is sent. Give the invitation ID to the authorized identity operator through a private channel. The ID alone grants no access.
+2. The operator verifies the person, clinic and role independently, including clinical credentials for practitioners. Resolve the configured issuer and verified staff subject using [hosted login](hosted-login.md). Never match by handle, email or display name. Check the pending ID, clinic and role against the audit trail. Stop on any mismatch.
+3. After draining old API replicas, use a private parameterized connection as the migration owner. Execute `SELECT bind_staff_invitation($1,$2,$3,$4,$5)` with clinic, invitation UUID, stored role (`admin`, `receptionist` or `practitioner`), exact issuer and staff subject. Keep the values out of logs, shell arguments, the repository and chat. The application login has no execute grant. Existing bindings are never overwritten.
+4. Verify **Identity verified** in Changes. Test sign-in, clinic scope and a denied operation. Preview has no hosted identity and stops at pending or withdrawn.
+5. Suspend first for urgent revocation. Arrange cover for existing appointments before removing the membership. A manager can restore suspended access. Removed memberships keep their historical attribution. Verify projection convergence in Dev. After using this feature, keep a release that enforces membership state during recovery.

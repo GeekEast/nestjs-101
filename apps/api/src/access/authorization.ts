@@ -28,6 +28,8 @@ const staffOperations = {
   'patient.read_summary': null,
   'invoice.list': null,
   'activity.read': null,
+  'staff.read': null,
+  'staff.manage': null,
   'invoice.request_review': null,
   'notification.retry': null,
   'appointment.create.on_behalf': 'schedule',
@@ -124,6 +126,11 @@ export class Authorization implements AuthorizationPort {
       actor.clinic !== request.clinic ||
       (actor.role !== 'receptionist' && actor.role !== 'admin') ||
       !Object.hasOwn(staffOperations, request.permission)
+    )
+      return false;
+    if (
+      (request.permission === 'staff.read' || request.permission === 'staff.manage') &&
+      actor.role !== 'admin'
     )
       return false;
     const claim = staffOperations[request.permission];

@@ -1118,3 +1118,34 @@ export const HostedLogin: Story = {
     </Page>
   ),
 };
+
+export const StaffInvitation: Story = {
+  render: () => (
+    <Page title="Team access">
+      <Card>
+        <h2 className="cf-heading">Taylor Hall</h2>
+        <Badge>Awaiting verification</Badge>
+        <p>An identity administrator must verify this staff member before sign-in.</p>
+        <Dialog
+          title="Withdraw invitation?"
+          description="Taylor Hall · Reception"
+          trigger={<Button variant="secondary">Withdraw invitation</Button>}
+          confirm="Withdraw invitation"
+          cancel="Cancel"
+          destructive
+          onConfirm={() => {}}
+        >
+          <p>Stops this invitation from being activated.</p>
+        </Dialog>
+      </Card>
+      <Card>
+        <h2 className="cf-heading">Morgan Lee</h2>
+        <Badge>Suspended</Badge>
+        <Alert tone="warning">
+          Two open visits. Arrange cover before removing this clinician.
+        </Alert>
+        <Button variant="secondary">Restore access</Button>
+      </Card>
+    </Page>
+  ),
+};
