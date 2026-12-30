@@ -1,5 +1,7 @@
 import { Workspaces } from './access/workspaces';
 import { AuthorizationModule } from './access/authorization';
+import type { SpiceDB } from './access/projection/graph';
+import { assertLabDatabase } from './access/projection/schema';
 import { supportHandlers } from './support/application';
 import { OidcController } from './access/oidc.controller';
 import { SupportController } from './support/controller';
@@ -120,15 +122,20 @@ class CareModule {}
 
 @Module({})
 export class AppModule {
-  static register(config: Settings): DynamicModule {
+  static register(config: Settings, graph?: SpiceDB): DynamicModule {
     const { secure, care, timeline } = config;
     const cloud = config.lab === 'cloud';
+    if (graph) {
+      if (config.lab !== 'care' || config.oidc) throw new Error('Local care lab required');
+      assertLabDatabase(config.database);
+    }
+    const authorization = AuthorizationModule.register(graph);
     return {
       module: AppModule,
       imports: [
         TypeOrmModule.forRoot(databaseOptions(config.database)),
         JwtModule.register({ secret: config.jwtSecret }),
-        AuthorizationModule,
+        authorization,
         DirectoryModule,
         CqrsModule.forRoot(),
         { module: SchedulingModule, providers: [{ provide: SETTINGS, useValue: config }] },
@@ -136,7 +143,10 @@ export class AppModule {
           ? [
               {
                 module: CareModule,
-                imports: [MedicalRecordsModule, AuthorizationModule],
+                imports: [
+                  { module: MedicalRecordsModule, imports: [authorization] },
+                  authorization,
+                ],
                 providers: [
                   { provide: SETTINGS, useValue: config },
                   {

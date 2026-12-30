@@ -1,7 +1,59 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { AuthorizationProjection, databaseOptions } from '@careflow/api';
+import {
+  Authorization,
+  AuthorizationProjection,
+  createApi,
+  databaseOptions,
+  SpiceDB,
+  type Actor,
+} from '@careflow/api';
+import { fixture } from './support';
 import { clinic } from './clinic';
+
+test('[IAM-018] graph enforcement is isolated from hosted databases and cloud API instances', async () => {
+  const graph = new SpiceDB('http://127.0.0.1:3001', 'synthetic');
+  await assert.rejects(createApi(fixture('cloud'), {}, graph), /Local care lab required/);
+  await assert.rejects(
+    createApi({ ...fixture('care'), database: 'postgres://127.0.0.1/careflow' }, {}, graph),
+    /disposable local/,
+  );
+});
+
+test('[IAM-018] only a positive graph decision and a current local grant allow Support', async () => {
+  const actor: Actor = {
+    id: 'desk',
+    clinic: 'north',
+    role: 'receptionist',
+    claims: ['schedule'],
+  };
+  const request = { permission: 'schedule.read', clinic: 'north' } as const;
+  let calls = 0;
+  const deny = new Authorization({
+    check: async () => {
+      calls++;
+      return false;
+    },
+  });
+  assert.equal(await deny.permits(actor, { ...request, clinic: 'south' }), false);
+  assert.equal(await deny.permits(actor, { ...request, permission: 'invoice.refund' }), false);
+  assert.equal(calls, 0);
+  assert.equal(await deny.permits(actor, request), false);
+  assert.equal(calls, 1);
+  assert.equal(await new Authorization().permits(actor, request), true);
+  const allow = new Authorization({ check: async () => true });
+  assert.equal(await allow.permits(actor, request), true);
+  assert.equal(await allow.permits(actor, { ...request, permission: 'invoice.refund' }), false);
+  const offline = new Authorization({
+    check: async () => {
+      throw Error('private error');
+    },
+  });
+  await assert.rejects(offline.permits(actor, request), {
+    status: 503,
+    message: 'Service Unavailable',
+  });
+});
 
 test('[IAM-013] the permission outbox is opt-in and a failed graph write cannot acknowledge changes', async (t) => {
   assert.throws(() =>

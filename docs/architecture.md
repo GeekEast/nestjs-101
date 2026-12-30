@@ -18,7 +18,7 @@ The [catalogue](decisions/0034-hybrid-catalogue.md) reads organization metadata,
 
 ## Portal session boundary
 
-[Three standalone portals](decisions/0060-portal-applications.md) share [one identity service](decisions/0023-portal-sessions.md). A client selects a portal, the guard checks the verified role and the repository still enforces clinic and assignment. Only the matching session is revoked. The [authorization module](decisions/0062-platform-authorization.md) projects explicit memberships and checks named operations in process. Self-hosted SpiceDB runs only during the [offline policy comparison and local recovery exercises](runbooks/authorization.md). The [permission projection](decisions/0063-authorization-projection.md) has its own PostgreSQL receipts and Temporal worker. HTTP requests never depend on it.
+[Three standalone portals](decisions/0060-portal-applications.md) share [one identity service](decisions/0023-portal-sessions.md). A client selects a portal, the guard checks the verified role and the repository still enforces clinic and assignment. Only the matching session is revoked. The [authorization module](decisions/0062-platform-authorization.md) projects explicit memberships and checks named operations in process. The [permission projection](decisions/0063-authorization-projection.md) has its own PostgreSQL receipts and Temporal worker. The [local enforcement lab](decisions/0066-authorization-enforcement.md) also requires SpiceDB for Support operations and cross-clinic disclosures. A graph outage blocks those checks. Normal API startup, Preview and Dev remain independent of SpiceDB.
 
 ```mermaid
 flowchart LR

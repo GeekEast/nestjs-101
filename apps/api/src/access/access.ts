@@ -364,11 +364,24 @@ export class AccessGuard implements CanActivate {
         operation,
       ) ||
       !portalAllows(required, actor.role) ||
-      (supportOnly && required !== 'support') ||
+      (supportOnly && (required !== 'support' || !operation)) ||
       (required === 'support' &&
         (!req.currentSession || (!supportOnly && !this.reflector.get('sessionInfo', route))))
     )
       throw new ForbiddenException();
+    if (operation && this.authorization.enforcing) {
+      if (!(await this.authorization.permits(actor, { permission: operation, clinic })))
+        throw new ForbiddenException();
+      // A role, session or hosted binding could have changed during the network call.
+      const current = await this.identity.authenticate(req);
+      if (
+        current.id !== actor.id ||
+        current.clinic !== actor.clinic ||
+        current.role !== actor.role ||
+        !this.authorization.check(current, { permission: operation, clinic })
+      )
+        throw new ForbiddenException();
+    }
     return true;
   }
 }

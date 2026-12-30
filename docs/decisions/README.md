@@ -71,3 +71,4 @@ Keep accepted history. Record a replacement in a new [decision](template.md) and
 | 0063 | [Reconcile local authorization relationships from committed SQL state](0063-authorization-projection.md) | Accepted |
 | 0064 | [Sign in once and enter one authorized clinic at a time](0064-clinic-free-sign-in.md) | Accepted |
 | 0065 | [Isolate automated Dev sign-in from personal identities](0065-dev-portal-tests.md) | Accepted |
+| 0066 | [Require local policy and SpiceDB for selected operations](0066-authorization-enforcement.md) | Accepted |

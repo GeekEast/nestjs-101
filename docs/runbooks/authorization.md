@@ -1,4 +1,27 @@
-# Compare clinic permissions locally
+# Manage and verify clinic permissions
+
+## Where access comes from
+
+Auth0 authenticates an identity. Follow the [binding procedure](hosted-login.md) to connect a verified issuer and subject to a pre-approved staff membership. Use a separate membership for each workplace. A new hire cannot obtain staff privileges through patient signup. The Dev test identities have [additional restrictions](dev-portals.md).
+
+| Decision | Owner | How it changes |
+|---|---|---|
+| Which operations a role can perform | Engineering review | Update [named operations](../../apps/api/src/access/authorization.ts), matching [graph policy](../../infra/authorization/schema.zed) and negative tests together. |
+| Who works at a clinic | Trusted operator | Verify the exact staff identity, membership, clinic and approved role. Provision or revoke the specific binding through the database owner. There is no self-service role editor. |
+| Who treats a patient | Scheduling and clinical teams | A booked encounter assigns the clinician. Only an active treatment relationship qualifies for shared history. |
+| What another clinic can see | Patient | Grant or withdraw sharing for linked records. Only confirmed active facts can be shared. |
+
+Reception can coordinate visits and request a billing review. The manager role (stored as `admin`) can also resolve a review or refund a simulated payment. Neither role grants clinical chart access. For offboarding, revoke the exact clinic binding and its sessions, verify that the old session fails, and check unaffected clinics. An identity provider change alone cannot revoke an existing application session. Never patch SpiceDB relationships manually to manage staff. Synchronization would overwrite them.
+
+## Enforce on local requests
+
+Run `pnpm lab:authorization` with Docker Desktop running and the usual local API port free. In another terminal run `pnpm dev:web`. The API uses the local staff passwords and a new disposable database. Only synthetic accounts belong here. Stop the API with Ctrl+C to remove the lab database and its isolated Compose project. The shared PostgreSQL container stays up.
+
+Run `pnpm lab:authorization --smoke` for an unattended startup, Support login, protected read, deliberate outage and cleanup. It selects a free port. Run `pnpm test:authorization:sync` for the concurrent revocation and recovery checks.
+
+Under [ADR 0066](../decisions/0066-authorization-enforcement.md) an unprojected grant may temporarily return 403 for Support or an empty shared section for the treating clinician. A graph failure returns 503 when a graph answer is needed. Check worker progress and restore the graph before retrying. The patient can still withdraw consent. The normal local API, Preview and Dev use their existing policy.
+
+## Compare clinic permissions locally
 
 Use this lab for changes to [authorization](../decisions/0062-platform-authorization.md), membership boundaries or the [relationship schema](../../infra/authorization/schema.zed). Docker Compose, Node and the installed pnpm workspace are sufficient. No running API, hosted login, application database or cloud credentials are required.
 
