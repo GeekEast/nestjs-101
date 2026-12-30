@@ -108,6 +108,11 @@ export function summarize(releases, objects, applications, expected) {
     const s = applications.find((a) => a.metadata.name === application)?.status;
     const revision = hash.test(s?.sync?.revision) ? s.sync.revision : null;
     const workloads = deployments.map((role) => inspect(role, objects, false));
+    if (
+      migration &&
+      objects.some((o) => o.kind === 'Deployment' && o.metadata.name === 'careflow-projection')
+    )
+      workloads.push(inspect('projection', objects, false));
     if (migration) workloads.push(inspect(migration, objects, true));
     const target = expected?.release[key];
     const sync = s?.sync?.status ?? 'Unknown';

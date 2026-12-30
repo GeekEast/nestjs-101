@@ -4,7 +4,18 @@ import { settings } from '../settings';
 import { databaseOptions } from './schema';
 
 async function migrate() {
-  const db = await new DataSource(databaseOptions(settings('postgres').database)).initialize();
+  const profile = process.env.CAREFLOW_PROJECT_PERMISSIONS;
+  if (
+    profile !== undefined &&
+    (profile !== 'dev' ||
+      process.env.CLOUD_GRANTS !== 'true' ||
+      process.env.PREVIEW_ROLE ||
+      process.env.PREVIEW_HOST)
+  )
+    throw Error('Unexpected projection settings');
+  const db = await new DataSource(
+    databaseOptions(settings('postgres').database, profile ? 'authorization-dev' : undefined),
+  ).initialize();
   try {
     // A rolling release and a retried job must not race TypeORM's history check.
     const lock = db.createQueryRunner();

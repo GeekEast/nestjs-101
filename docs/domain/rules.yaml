@@ -170,7 +170,7 @@ EVT-005:
 SUP-001:
   rule: Support operations require a clinic-scoped reception or manager browser session. Its cookie cannot authorize other portal operations.
   source: apps/api/src/access/access.ts
-  anchor: supportOnly && required
+  anchor: supportOnly && (required
 SUP-002:
   rule: Support must supply the current version for a move or cancellation and cannot displace a checked-in patient.
   source: apps/api/src/db/appointments.ts
@@ -227,3 +227,7 @@ IAM-017:
   rule: A Dev E2E session requires the dedicated OIDC client, an exact synthetic subject and an existing binding to the pinned clinic, member and role. It cannot enroll, add a membership or access manager functions.
   source: apps/api/src/access/dev-e2e.ts
   anchor: "g.binding === binding"
+IAM-018:
+  rule: The local and private Dev enforcement profiles require an explicit graph allow and current local authority for Support operations and cross-clinic disclosures. A graph error cannot enable access.
+  source: apps/api/src/access/authorization.ts
+  anchor: "return (await this.graph.check(actor, request)) === true"

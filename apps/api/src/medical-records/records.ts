@@ -64,16 +64,58 @@ export class MedicalRecords {
     return member;
   }
 
+  private async overviewScope(tx: EntityManager, actor: Actor, q: RecordScope) {
+    const s = await this.scope(tx, actor, q.appointmentId);
+    const local = await this.membership(tx, s);
+    const clinic = s.clinic as Site;
+    const [other]: {
+      patientId: string;
+      account: string;
+      sharing: boolean;
+      revision: number;
+    }[] = await tx.query(
+      'SELECT patient_id AS "patientId",account_id AS account,sharing,sharing_revision AS revision FROM medical_records WHERE account_id=$1 AND clinic=$2 FOR SHARE',
+      [local.account, opposite(clinic)],
+    );
+    const disclosure =
+      s.visit && other
+        ? {
+            permission: 'record.read_shared' as const,
+            visit: s.visit,
+            account: local.account,
+            source: { ...other, clinic: opposite(clinic) },
+          }
+        : undefined;
+    return { s, local, clinic, linked: !!other, disclosure };
+  }
+
+  private async approval(actor: Actor, q: RecordScope) {
+    // Do not keep a visit or consent lock while waiting on the graph.
+    const { disclosure } = await this.db.transaction((tx) => this.overviewScope(tx, actor, q));
+    if (!disclosure || !(await this.authorization.permits(actor, disclosure))) return;
+    // Bind this one answer to the exact visit, both members and the consent version.
+    const { account, visit, source } = disclosure;
+    return (current: typeof disclosure) =>
+      account === current.account &&
+      visit.id === current.visit.id &&
+      visit.patientId === current.visit.patientId &&
+      source.patientId === current.source.patientId &&
+      source.revision === current.source.revision;
+  }
+
   async overview(actor: Actor, q: RecordScope): Promise<RecordOverview> {
+    const enforce = this.authorization.enforcing && actor.role === 'practitioner';
+    const approved = enforce ? await this.approval(actor, q) : undefined;
     return this.db.transaction(async (tx) => {
-      const s = await this.scope(tx, actor, q.appointmentId);
-      const { account, allergyStatus, allergyRevision, sharing, sharingRevision } =
-        await this.membership(tx, s);
-      const clinic = s.clinic as Site;
-      const [other]: { patient: string; account: string; sharing: boolean }[] = await tx.query(
-        'SELECT patient_id AS patient,account_id AS account,sharing FROM medical_records WHERE account_id=$1 AND clinic=$2 FOR SHARE',
-        [account, opposite(clinic)],
-      );
+      if (enforce) {
+        const [active] = await tx.query(
+          "SELECT 1 FROM members WHERE clinic=$1 AND id=$2 AND role='practitioner' FOR SHARE",
+          [actor.clinic, actor.id],
+        );
+        if (!active) throw new ForbiddenException();
+      }
+      const { s, local, clinic, linked, disclosure } = await this.overviewScope(tx, actor, q);
+      const { allergyStatus, allergyRevision, sharing, sharingRevision } = local;
       const items = await latest(tx, s);
       const recent = (await history(tx, s, { kind: 'visit' }, 3)).items;
       const view: RecordOverview = {
@@ -85,24 +127,17 @@ export class MedicalRecords {
         shared: [],
       };
       if (actor.role === 'patient') {
-        Object.assign(view, { linked: !!other, sharing, sharingRevision });
+        Object.assign(view, { linked, sharing, sharingRevision });
       } else if (
-        s.visit &&
-        other &&
-        this.authorization.check(actor, {
-          permission: 'record.read_shared',
-          visit: s.visit,
-          account,
-          source: {
-            clinic: opposite(clinic),
-            patientId: other.patient,
-            account: other.account,
-            sharing: other.sharing,
-          },
-        })
+        disclosure &&
+        this.authorization.check(actor, disclosure) &&
+        (!enforce || approved?.(disclosure))
       ) {
         // Only active verified facts. Never pass another clinic's identifiers or correction notes.
-        const source = await latest(tx, { clinic: opposite(clinic), patient: other.patient });
+        const source = await latest(tx, {
+          clinic: opposite(clinic),
+          patient: disclosure.source.patientId,
+        });
         view.shared = source
           .filter((i) => i.status === 'active' && i.verification === 'confirmed')
           .map(({ label, detail, kind, recordedAt, severity }) => ({

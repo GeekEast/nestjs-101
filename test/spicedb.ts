@@ -2,13 +2,12 @@ import { execFileSync } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import type { TestContext } from 'node:test';
 import { SpiceDB, ref, member, tuple } from '@careflow/api';
 export { ref, member, tuple };
 
 const root = resolve(__dirname, '../../infra/authorization');
 
-export async function startLab(t: TestContext, withTemporal = false) {
+export async function startLab(t: { after(cleanup: () => void): void }, withTemporal = false) {
   const project = 'careflow-auth-' + randomUUID();
   const env = {
     ...process.env,

@@ -1,4 +1,4 @@
-import { Injectable, Module, SetMetadata } from '@nestjs/common';
+import { Module, ServiceUnavailableException, SetMetadata } from '@nestjs/common';
 import type { Clinic } from '@careflow/contracts';
 import {
   canReadChart,
@@ -54,8 +54,30 @@ export interface AuthorizationPort {
   check(actor: Actor, request: PermissionCheck): boolean | Promise<boolean>;
 }
 
-@Injectable()
 export class Authorization implements AuthorizationPort {
+  constructor(private readonly graph?: AuthorizationPort) {}
+
+  get enforcing() {
+    return this.graph !== undefined;
+  }
+
+  // The graph can veto a local grant. A provider failure never selects local-only mode.
+  async permits(
+    actor: Actor,
+    request: Extract<
+      PermissionCheck,
+      { clinic: Clinic } | { permission: 'record.read_shared' }
+    >,
+  ) {
+    if (!this.check(actor, request)) return false;
+    if (this.graph === undefined) return true;
+    try {
+      return (await this.graph.check(actor, request)) === true;
+    } catch {
+      throw new ServiceUnavailableException();
+    }
+  }
+
   allowsRoute(
     actor: Actor,
     clinic: Clinic,
@@ -111,8 +133,16 @@ export class Authorization implements AuthorizationPort {
   }
 }
 
-@Module({
-  providers: [AccountDirectory, Authorization],
-  exports: [AccountDirectory, Authorization],
-})
-export class AuthorizationModule {}
+@Module({})
+export class AuthorizationModule {
+  static register(graph?: AuthorizationPort) {
+    return {
+      module: AuthorizationModule,
+      providers: [
+        AccountDirectory,
+        { provide: Authorization, useValue: new Authorization(graph) },
+      ],
+      exports: [AccountDirectory, Authorization],
+    };
+  }
+}

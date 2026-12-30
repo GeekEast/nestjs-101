@@ -1,7 +1,6 @@
 import type { MigrationInterface, QueryRunner } from 'typeorm';
 
-// Opt in only on the synthetic authorization database. The ordinary migration
-// list and the relay's ACK columns are untouched.
+// Opt in only on the synthetic lab or an explicitly provisioned Dev release.
 export class AuthorizationLab1780000000027 implements MigrationInterface {
   async up(q: QueryRunner) {
     await q.query(`
@@ -32,6 +31,12 @@ export class AuthorizationLab1780000000027 implements MigrationInterface {
       -- One initial refresh includes any data that predates installation.
       INSERT INTO authorization_outbox DEFAULT VALUES;
     `);
+    // Make grants visible at the same commit as the new triggers, including on old replicas.
+    const url = (q.connection.options as { url: string }).url;
+    if (new URL(url).username === 'careflow_migrate') {
+      assertDevDatabase(url, 'migrate');
+      await q.query(projectionGrants);
+    }
   }
   async down(q: QueryRunner) {
     await q.query(`
@@ -49,3 +54,27 @@ export function assertLabDatabase(url: string) {
   if (db.hostname !== '127.0.0.1' || !/^\/lab_[a-f0-9]{32}$/.test(db.pathname) || db.search)
     throw new Error('A disposable local authorization database is required');
 }
+
+export function assertDevDatabase(url: string, role: 'api' | 'projection' | 'migrate') {
+  const db = new URL(url);
+  if (
+    db.protocol !== 'postgres:' ||
+    db.username !== 'careflow_' + role ||
+    !db.hostname.endsWith('.ap-southeast-2.rds.amazonaws.com') ||
+    db.pathname !== '/careflow' ||
+    db.port !== '5432' ||
+    db.searchParams.get('sslmode') !== 'verify-full' ||
+    db.searchParams.get('sslrootcert') !== '/trust/global-bundle.pem' ||
+    [...db.searchParams].length !== 2
+  )
+    throw Error('Private Dev database and verified TLS required');
+}
+
+export const projectionGrants = `
+  GRANT INSERT ON authorization_outbox TO careflow_api;
+  GRANT SELECT(id,clinic,role) ON members TO careflow_projection;
+  GRANT SELECT(id,clinic,"patientId","doctorId",status) ON appointments TO careflow_projection;
+  GRANT SELECT(clinic,patient_id,account_id,sharing) ON medical_records TO careflow_projection;
+  GRANT SELECT,DELETE ON authorization_outbox TO careflow_projection;
+  GRANT SELECT,UPDATE(generation) ON authorization_checkpoint TO careflow_projection;
+`;

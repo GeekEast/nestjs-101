@@ -1,7 +1,7 @@
 import type { DataSource, EntityManager } from 'typeorm';
 import type { Actor, Appointment } from '../../appointments/domain';
 import { ref, tuple, type Relationship, type SpiceDB } from './graph';
-import { assertLabDatabase } from './schema';
+import { assertLabDatabase, assertDevDatabase } from './schema';
 
 type Binding = Pick<Actor, 'id' | 'clinic' | 'role'>;
 type Encounter = Pick<Appointment, 'id' | 'clinic' | 'patientId' | 'doctorId' | 'status'>;
@@ -13,7 +13,7 @@ type Link = {
   sharing: boolean;
 };
 
-async function desired(tx: EntityManager) {
+async function desired(tx: EntityManager, activeOnly: boolean) {
   const roles = {
     patient: 'patient',
     practitioner: 'practitioner',
@@ -46,8 +46,12 @@ async function desired(tx: EntityManager) {
         ),
       );
   }
-  const visits: Encounter[] = await tx.query(`
-    SELECT id,clinic,"patientId","doctorId",status FROM appointments WHERE clinic IN ('north','south')`);
+  const visits: Encounter[] = await tx.query(
+    `
+    SELECT id,clinic,"patientId","doctorId",status FROM appointments WHERE clinic IN ('north','south')
+      AND (NOT $1::boolean OR status='in_progress')`,
+    [activeOnly],
+  );
   for (const v of visits) {
     const visit = ref('encounter', v.clinic + '_' + v.id);
     const patient = ref('member', v.clinic + '_' + v.patientId);
@@ -74,14 +78,18 @@ async function desired(tx: EntityManager) {
 
 type Destination = Pick<SpiceDB, 'generation' | 'replace'>;
 
-// One disposable database owns one graph. A transaction ID is an opaque
+// One application database owns one graph. A transaction ID is an opaque
 // receipt. Comparing sequence numbers would lose late commits.
 export class AuthorizationProjection {
+  lastSuccess = 0;
   constructor(
     private readonly db: DataSource,
     private readonly graph: Destination,
+    private readonly mode: 'lab' | 'dev' = 'lab',
   ) {
-    assertLabDatabase((db.options as { url: string }).url);
+    const url = (db.options as { url: string }).url;
+    if (mode === 'dev') assertDevDatabase(url, 'projection');
+    else assertLabDatabase(url);
   }
 
   async requestRebuild() {
@@ -110,9 +118,16 @@ export class AuthorizationProjection {
         'SELECT change_id FROM authorization_outbox',
       );
       if (!dirty.length && base && base === generation) return;
-      return { generation, ids: dirty.map((d) => d.change_id), rows: await desired(tx) };
+      return {
+        generation,
+        ids: dirty.map((d) => d.change_id),
+        rows: await desired(tx, this.mode === 'dev'),
+      };
     });
-    if (!snapshot) return;
+    if (!snapshot) {
+      this.lastSuccess = Date.now();
+      return;
+    }
     // Never keep a SQL transaction open across the network.
     const next = await this.graph.replace(base, snapshot.rows);
     await this.db.transaction(async (tx) => {
@@ -127,5 +142,6 @@ export class AuthorizationProjection {
         snapshot.ids,
       ]);
     });
+    this.lastSuccess = Date.now();
   }
 }

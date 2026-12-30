@@ -1,5 +1,9 @@
 import { Workspaces1780000000026 } from './workspaces';
-import { AuthorizationLab1780000000027, assertLabDatabase } from '../access/projection/schema';
+import {
+  AuthorizationLab1780000000027,
+  assertLabDatabase,
+  assertDevDatabase,
+} from '../access/projection/schema';
 import { Notifications1780000000021 } from '../notifications/schema';
 import { MedicalRecords1780000000020 } from './medical-records';
 import { Column, Entity, MigrationInterface, PrimaryColumn, QueryRunner } from 'typeorm';
@@ -608,8 +612,12 @@ export class PatientOnboarding1780000000024 implements MigrationInterface {
   }
 }
 
-export function databaseOptions(url: string, profile?: 'authorization-lab') {
+export function databaseOptions(
+  url: string,
+  profile?: 'authorization-lab' | 'authorization-dev',
+) {
   if (profile === 'authorization-lab') assertLabDatabase(url);
+  if (profile === 'authorization-dev') assertDevDatabase(url, 'migrate');
   return {
     type: 'postgres' as const,
     url,
@@ -641,7 +649,7 @@ export function databaseOptions(url: string, profile?: 'authorization-lab') {
       RequestReliability1780000000023,
       PatientOnboarding1780000000024,
       Workspaces1780000000026,
-      ...(profile === 'authorization-lab' ? [AuthorizationLab1780000000027] : []),
+      ...(profile ? [AuthorizationLab1780000000027] : []),
     ],
     poolSize: 5,
     connectTimeoutMS: 3000,

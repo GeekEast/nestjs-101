@@ -2,6 +2,8 @@
 
 Status · Accepted
 
+[ADR 0066](0066-authorization-enforcement.md) uses this projection to narrow access in a disposable local API. Its writer and recovery protocol are unchanged.
+
 ## Context
 
 [ADR 0062](0062-platform-authorization.md) demonstrated that a fully consistent graph read may still allow a revoked grant until the graph receives the change. Appointment publication already uses a PostgreSQL outbox. Membership changes, patient links and consent writes can happen without an appointment event. Independently retried activities may overlap after a timeout.

@@ -39,8 +39,12 @@ export { forward as forwardNotification } from './notifications/bridge';
 export { reconcile } from './db/reconcile';
 export { publishNext, consumeActivity } from './cloud/delivery';
 
-export async function createApi(config: Settings, options?: NestApplicationOptions) {
-  const app = await NestFactory.create(AppModule.register(config), {
+export async function createApi(
+  config: Settings,
+  options?: NestApplicationOptions,
+  graph?: import('./access/projection/graph').SpiceDB,
+) {
+  const app = await NestFactory.create(AppModule.register(config, graph), {
     ...options,
     rawBody: !!config.stripe?.signingSecret,
   });

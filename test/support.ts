@@ -1,9 +1,15 @@
 import 'reflect-metadata';
 import type { INestApplication } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
-import { TestContext } from 'node:test';
 import { DataSource } from 'typeorm';
-import { createApi, databaseOptions, Lab, settings, Settings } from '@careflow/api';
+import {
+  createApi,
+  databaseOptions,
+  Lab,
+  settings,
+  Settings,
+  type SpiceDB,
+} from '@careflow/api';
 
 export function fixture(lab: Lab = 'postgres') {
   const namespace = 'lab_' + randomUUID().replaceAll('-', '');
@@ -20,14 +26,14 @@ export function fixture(lab: Lab = 'postgres') {
   };
 }
 
-export async function api(config: Settings): Promise<INestApplication> {
-  const app = await createApi(config, { logger: false, abortOnError: false });
+export async function api(config: Settings, graph?: SpiceDB): Promise<INestApplication> {
+  const app = await createApi(config, { logger: false, abortOnError: false }, graph);
   await app.init();
   return app;
 }
 
 export async function isolatedDatabase(
-  t: TestContext,
+  t: { after(cleanup: () => Promise<void>): void },
   lab: Lab,
   profile?: 'authorization-lab',
 ) {

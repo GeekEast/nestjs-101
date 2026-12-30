@@ -17,6 +17,9 @@ resources:
   limits:
     memory: {{ if .workflows }}896Mi{{ else }}512Mi{{ end }}
 volumeMounts:
+  {{- if or .reader .writer }}
+  - {name: graph, mountPath: /graph-tls, readOnly: true}
+  {{- end }}
   {{- if .workflows }}
   - {name: workflows, mountPath: /workflow-tls, readOnly: true}
   {{- end }}
@@ -31,6 +34,9 @@ terminationGracePeriodSeconds: 40
 nodeSelector:
   kubernetes.io/arch: amd64
 volumes:
+  {{- if or .reader .writer }}
+  - {name: graph, secret: {secretName: careflow-graph-{{ if .reader }}reader{{ else }}writer{{ end }}}}
+  {{- end }}
   {{- if .workflows }}
   - {name: workflows, secret: {secretName: careflow-temporal-client}}
   {{- end }}
