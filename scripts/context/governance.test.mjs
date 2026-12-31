@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { parse } from 'yaml';
 import { readFileSync } from 'node:fs';
-import { readmeViolations, roadmap, roadmapViolations, violations } from './policy.mjs';
+import { readmeViolations, violations } from './policy.mjs';
+import { roadmap, roadmapSummary, roadmapViolations } from './roadmap.mjs';
 import { eligible, packet, report, request } from './semantic.mjs';
 
 test('README points to the owners of exact runtime versions and image digests', () => {
@@ -46,28 +47,96 @@ function snapshot(entries) {
 }
 const check = (edits) => violations(snapshot(original), snapshot({ ...original, ...edits }));
 
+const productTable = '| ID | Capability | Status | Scope |\n|---|---|---|---|\n';
+const findingTable =
+  '| ID | Acceptance | Status | Priority | Product | Evidence |\n|---|---|---|---|---|---|\n';
+const feature =
+  '| P2-00 | Foundations | Implemented | [#267](https://github.com/GeekEast/nestjs-101/pull/267) |';
+const engineering =
+  '| E01 | Bound reads | Implemented | P1 | P2-00 | [Query](../../test/continuity.test.ts) [#267](https://github.com/GeekEast/nestjs-101/pull/267) |';
+const design =
+  '| D01 | Find a reply | Proposed | P2 | P2-00 | [Inbox](../../apps/web/src/portal-core/inbox.tsx) Check both widths. |';
+const tracks = [
+  productTable + feature,
+  '## Engineering',
+  findingTable + engineering,
+  '## Design & UX',
+  findingTable + design,
+].join('\n\n');
+
 test('roadmap checks evidence and stable IDs without requiring a PR for future work', () => {
   const proposal = '| P1-01 | Recall | Proposed | Remind a patient. |';
-  const shipped =
-    '| P0-24 | Support | Implemented | [#191](https://github.com/GeekEast/nestjs-101/pull/191) |';
-  const table = '| ID | Capability | Status | Scope |\n|---|---|---|---|\n';
-  const text = table + shipped + '\n' + proposal;
+  const text = tracks.replace(feature, feature + '\n' + proposal);
   assert.deepEqual(roadmapViolations(text), []);
-  assert.deepEqual(roadmapViolations(proposal.replace('Proposed', 'Deferred')), []);
-  assert.deepEqual(roadmapViolations(proposal.replace('Proposed', 'In progress')), []);
-  assert.match(roadmapViolations(table)[0], /milestone rows/);
+  assert.deepEqual(roadmapViolations(text.replace('Proposed', 'Deferred')), []);
+  assert.deepEqual(roadmapViolations(text.replace('Proposed', 'In progress')), []);
+  assert.match(roadmapViolations(productTable)[0], /milestone rows/);
   assert.match(roadmapViolations(text.replace('P1-01', ''))[0], /needs an ID/);
   assert.match(roadmapViolations(text.replace('P1-01', 'P1-1'))[0], /needs an ID/);
-  assert.match(roadmapViolations(proposal + '\n' + proposal)[0], /repeats P1-01/);
-  assert.match(roadmapViolations(proposal.replace('Proposed', 'Done'))[0], /unknown status/);
-  assert.match(roadmapViolations(proposal.replace('Proposed', 'Implemented'))[0], /PR link/);
-  assert.match(roadmapViolations(shipped.replace('GeekEast', 'another'))[0], /PR link/);
+  assert.match(
+    roadmapViolations(text.replace(proposal, proposal + '\n' + proposal))[0],
+    /repeats P1-01/,
+  );
+  assert.match(roadmapViolations(text.replace('Proposed', 'Done'))[0], /unknown status/);
+  assert.match(roadmapViolations(text.replace('Proposed', 'Implemented'))[0], /PR link/);
+  assert.match(roadmapViolations(text.replace('GeekEast', 'another'))[0], /PR link/);
+  assert.match(roadmapViolations(text.replace('#267', '#123'))[0], /PR link/);
   const withRoadmap = (value) => snapshot({ ...original, [roadmap]: value });
-  assert.deepEqual(violations(withRoadmap(proposal), withRoadmap(text)), []);
-  assert.deepEqual(violations(withRoadmap(text), withRoadmap(shipped)), []);
-  assert.deepEqual(violations(withRoadmap(text), withRoadmap(proposal)), [
-    'Preserve roadmap ID P0-24',
+  assert.deepEqual(violations(withRoadmap(tracks), withRoadmap(text)), []);
+  assert.deepEqual(violations(withRoadmap(text), withRoadmap(tracks)), []);
+  const old = '## P2 · Old format\n\n' + productTable + feature;
+  assert.deepEqual(violations(withRoadmap(old), withRoadmap(productTable + proposal)), [
+    'Preserve roadmap ID P2-00',
   ]);
+});
+
+test('review counts actual tables without copying untrusted titles or code samples', () => {
+  const sample = '\n\n```md\n' + tracks + '\n```';
+  const summary = roadmapSummary(tracks + sample);
+  assert.ok(summary.includes('| Product | 1 | 0 | 0 | 0 |'));
+  assert.ok(summary.includes('| Engineering | 1 | 0 | 0 | 0 |'));
+  assert.ok(summary.includes('| Design & UX | 0 | 0 | 1 | 0 |'));
+  assert.doesNotMatch(summary, /Find a reply|Bound reads/);
+});
+
+test('one roadmap ties engineering and UX acceptance to real product IDs and evidence', () => {
+  assert.deepEqual(roadmapViolations(tracks), []);
+  for (const [before, after, problem] of [
+    ['E01', 'D02', /Engineering.*ID/],
+    ['D01', 'E02', /Design & UX.*ID/],
+    ['P1 | P2-00', 'P4 | P2-00', /priority.*E01/],
+    ['P2 | P2-00', 'P2 | P2-99', /product.*D01/],
+    [design, design + '\n' + design, /repeats D01/],
+    ['Proposed', 'Implemented', /PR link.*D01/],
+    ['Proposed', 'Ready', /status.*D01/],
+    ['[Query](../../test/continuity.test.ts)', '', /local evidence.*E01/],
+    [
+      '[Query](../../test/continuity.test.ts)',
+      '`[Query](../../test/continuity.test.ts)`',
+      /local evidence.*E01/,
+    ],
+    ['Find a reply', '', /outcome.*D01/],
+    [
+      '[Inbox](../../apps/web/src/portal-core/inbox.tsx) Check both widths.',
+      '',
+      /evidence.*D01/,
+    ],
+    [engineering, '', /Engineering.*rows/],
+    [design, '', /Design & UX.*rows/],
+  ]) {
+    assert.match(roadmapViolations(tracks.replace(before, after)).join('\n'), problem);
+  }
+});
+
+test('audit IDs survive reprioritisation and removal of proposed findings is detected', () => {
+  const compare = (text) =>
+    violations(
+      snapshot({ ...original, [roadmap]: tracks }),
+      snapshot({ ...original, [roadmap]: text }),
+    );
+  assert.deepEqual(compare(tracks.replace('P2 | P2-00', 'P1 | P2-00')), []);
+  assert.deepEqual(compare(tracks.replace('D01', 'D11')), ['Preserve roadmap ID D01']);
+  assert.deepEqual(compare(tracks.replace(engineering, '')), ['Preserve roadmap ID E01']);
 });
 
 test('review roadmap changes without treating proposals as policy', () => {

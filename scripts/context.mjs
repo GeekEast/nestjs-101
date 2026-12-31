@@ -2,13 +2,8 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { checkDocuments, repositoryFiles } from './context/documents.mjs';
 import path from 'node:path/posix';
 import { render } from './context/render.mjs';
-import {
-  baseSnapshot,
-  readmeViolations,
-  roadmap,
-  roadmapViolations,
-  violations,
-} from './context/policy.mjs';
+import { baseSnapshot, readmeViolations, violations } from './context/policy.mjs';
+import { roadmap, roadmapViolations } from './context/roadmap.mjs';
 
 const mode = process.argv[2] ?? '--check';
 if (!['--write', '--check', '--policy'].includes(mode))

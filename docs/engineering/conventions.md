@@ -115,7 +115,7 @@ Keep [transcript corrections](../decisions/0047-transcript-review.md) in the act
 
 ## Product feature acceptance
 
-Use the [product roadmap](../product/roadmap.md) to agree on scope. When a milestone changes, [review its evidence and decision status](context.md#product-roadmap-and-decisions). Keep user acceptance separate from implementation status.
+Use the [shared roadmap](../product/roadmap.md) to agree on product scope, engineering risks and desktop and mobile acceptance. Review related E and D findings when changing a capability. Keep remaining checks visible, link the delivery PR and [review the decision status](context.md#product-roadmap-and-decisions). Keep user acceptance separate from implementation status.
 
 1. Exercise the user journey locally with synthetic data. Cover a happy path and a failure or isolation boundary. Open a draft PR and review CI, including the disposable kind check.
 2. For trusted owner branches, follow the [private preview runbook](../runbooks/private-previews.md). Smoke-test the current head over Tailscale. For visible changes, capture a [PR demo](../runbooks/pr-demos.md) against that revision or report the blocker. Obtain explicit user acceptance on that revision before merging. Repeat after a push. Keep untrusted changes in kind and arrange a supervised local review instead.

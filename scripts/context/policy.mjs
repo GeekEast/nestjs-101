@@ -3,43 +3,7 @@ import path from 'node:path/posix';
 import ts from 'typescript';
 import { parse } from 'yaml';
 import { activeTests } from './render.mjs';
-
-export const roadmap = 'docs/product/roadmap.md';
-
-// The product tables are hand-written. Offline checks can verify a reference,
-// but GitHub merge state and acceptance still need a reviewer.
-const milestoneRows = (text) =>
-  text
-    .split('\n')
-    .filter((line) => /^\s*\|/.test(line) && !/^\s*\|\s*(?:ID\s*\||:?-{3,})/.test(line))
-    .map((line) =>
-      line
-        .trim()
-        .slice(1)
-        .replace(/\|$/, '')
-        .split(/(?<!\\)\|/)
-        .map((cell) => cell.trim()),
-    );
-export function roadmapViolations(text) {
-  const failures = [];
-  const seen = new Set();
-  for (const row of milestoneRows(text)) {
-    const [id, capability, state, scope] = row;
-    if (row.length !== 4 || !/^P\d+-\d{2,}$/.test(id) || !capability || !scope)
-      failures.push(roadmap + ' needs an ID, capability and scope for ' + id);
-    if (seen.has(id)) failures.push(roadmap + ' repeats ' + id);
-    seen.add(id);
-    if (!['Proposed', 'In progress', 'Deferred', 'Implemented'].includes(state))
-      failures.push(roadmap + ' has an unknown status for ' + id);
-    if (
-      state === 'Implemented' &&
-      !/\]\(https:\/\/github\.com\/GeekEast\/nestjs-101\/pull\/[1-9]\d*\)/.test(scope ?? '')
-    )
-      failures.push(roadmap + ' needs a CareFlow PR link for ' + id);
-  }
-  if (!seen.size) failures.push(roadmap + ' needs milestone rows');
-  return failures;
-}
+import { roadmap, roadmapRemovals } from './roadmap.mjs';
 
 // Catch stale pins as well as copies of today's values. Allow ranges and major versions.
 export function readmeViolations(markdown) {
@@ -98,11 +62,7 @@ export function violations(before, after) {
   const failures = [];
   if (before.files.includes(roadmap)) {
     const current = after.files.includes(roadmap) ? after.read(roadmap) : '';
-    const currentIds = new Set(milestoneRows(current).map(([id]) => id));
-    for (const [id, , state] of milestoneRows(before.read(roadmap))) {
-      if (state !== 'Proposed' && !currentIds.has(id))
-        failures.push('Preserve roadmap ID ' + id);
-    }
+    failures.push(...roadmapRemovals(before.read(roadmap), current));
   }
   const wire = 'packages/contracts/src/index.ts';
   const wireChanged =

@@ -1,4 +1,6 @@
 import { execFileSync } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
+import { roadmap, roadmapSummary } from './roadmap.mjs';
 
 const base = process.argv[2] ?? 'origin/main';
 if (!/^[a-zA-Z0-9][\w./-]*$/.test(base)) throw new Error('Expected a base ref');
@@ -7,9 +9,9 @@ const changes = execFileSync('git', ['diff', '--name-only', '-z', base, '--'], {
 }).split('\0');
 const prompts = [
   [
-    /^(?:apps\/(?:api|web)\/src\/|docs\/(?:decisions\/\d{4}-|product\/roadmap\.md|domain\/rules\.yaml)|packages\/contracts\/src\/)/,
-    'Product roadmap',
-    'Check docs/product/roadmap.md for changes to scope, status or evidence. Review the corresponding ADR status. Keep proposed work separate from verified delivery.',
+    /^(?:apps\/(?:api|web)\/(?:src|test)\/|docs\/(?:decisions\/\d{4}-|product\/roadmap\.md|domain\/rules\.yaml|design-handoff\/)|packages\/(?:contracts|ui)\/src\/|test\/|scripts\/(?:ci|platform)\/|\.github\/workflows\/)/,
+    'Product, Engineering and Design & UX roadmap',
+    'Check affected milestones and E/D findings in docs/product/roadmap.md. Update evidence, outstanding acceptance checks and the related ADR status. Keep proposed work separate from verified delivery.',
   ],
   [
     /^(apps\/web\/|packages\/ui\/|playwright\.config\.mjs)/,
@@ -53,6 +55,9 @@ const prompts = [
   ],
 ];
 console.log('## Human context review\n');
+if (changes.includes(roadmap) && existsSync(roadmap)) {
+  console.log(roadmapSummary(readFileSync(roadmap, 'utf8')) + '\n');
+}
 for (const [pattern, area, prompt] of prompts) {
   if (changes.some((file) => pattern.test(file))) console.log('- **' + area + '** ' + prompt);
 }

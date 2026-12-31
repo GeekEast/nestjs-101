@@ -1,6 +1,8 @@
 # Keep clinical cover and follow-through on the care item
 
-Status · Proposed
+Status · Accepted
+
+Adopted in [#272](https://github.com/GeekEast/nestjs-101/pull/272). See [P2.1 delivery](../product/roadmap.md#p21-delivery) for the five-session check and [ADR 0074](0074-dev-clinician-cover.md) for the second test clinician.
 
 ## Context
 
