@@ -149,7 +149,7 @@ Open `/support` on the verified Preview host or use [Support in Dev](web-deliver
 
 ## Clinical safety net
 
-Use separate North clinic sessions for a synthetic patient, the visit clinician, a second clinician, a manager and reception. Start from Inbox → Action centre in each portal. Review [ADR 0073](../decisions/0073-clinical-safety-net.md) for time limits.
+Use separate North clinic sessions for a synthetic patient, the visit clinician, a second clinician, a manager and reception. In Dev, first run [the five-identity check](dev-portals.md#add-a-second-north-clinician-for-handover) with `pnpm dev:smoke --with-peer`. Start from Inbox → Action centre in each portal. Review [ADR 0073](../decisions/0073-clinical-safety-net.md) for time limits.
 
 1. Complete a synthetic visit. Request an investigation due two Sydney days ago. Check escalation in the clinician and manager queues. Mark the reminder read as manager. Confirm the clinician's reminder and the work remain.
 2. Offer that item to the other clinician. Confirm reception cannot route it and the candidate sees no patient or subject. Accept, confirm only this item opens, and verify that the previous clinician cannot update it. Check recent handovers.

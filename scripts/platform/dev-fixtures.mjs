@@ -1,25 +1,43 @@
-// Called by the deployment operator through a migration-owner transaction.
-// Never rebind a pre-existing person or role, including fixture name collisions.
-// Add a manager separately, even on a fresh install. The operator must validate
-// the complete configuration with devE2e before opening this transaction.
-export async function createDevManager(tx, issuer, config) {
-  const { manager, manager_north: id, client } = config;
-  if (!manager || !id || !client || !issuer) throw Error('Incomplete manager fixture');
-  const subject = 'dev-e2e:' + client + ':' + manager;
+// Call from a migration-owner transaction after validating the full configuration
+// with devE2e. These insert-only steps never rebind an existing person or role.
+async function addStaff(tx, issuer, config, key, insert) {
+  const { client } = config;
+  const raw = config[key];
+  const id = config[key + '_north'];
+  if (!raw || !id || !client || !issuer) throw Error('Incomplete staff fixture');
+  const subject = 'dev-e2e:' + client + ':' + raw;
   const { rows } = await tx.query(
     `SELECT 1 FROM oidc_members WHERE issuer=$1 AND subject IN ($2,$3)
        UNION ALL SELECT 1 FROM patient_accounts WHERE issuer=$1 AND subject IN ($2,$3)`,
-    [issuer, subject, manager],
+    [issuer, subject, raw],
   );
   if (rows.length) throw Error('Identity already linked');
-  await tx.query(
-    `INSERT INTO members (id,clinic,role,handle,name,password)
-      VALUES ($1,'north','admin','e2e_manager','Sample Manager','')`,
-    [id],
-  );
+  await tx.query(insert, [id]);
   await tx.query(
     "INSERT INTO oidc_members(issuer,subject,clinic,member_id) VALUES ($1,$2,'north',$3)",
     [issuer, subject, id],
+  );
+}
+
+export async function createDevManager(tx, issuer, config) {
+  await addStaff(
+    tx,
+    issuer,
+    config,
+    'manager',
+    `INSERT INTO members (id,clinic,role,handle,name,password)
+      VALUES ($1,'north','admin','e2e_manager','Sample Manager','')`,
+  );
+}
+
+export async function createDevPeer(tx, issuer, config) {
+  await addStaff(
+    tx,
+    issuer,
+    config,
+    'peer',
+    `INSERT INTO members (id,clinic,role,handle,name,password,specialty,qualification)
+      VALUES ($1,'north','practitioner','e2e_peer','Dr Sample Peer','','general','Demo GP')`,
   );
 }
 

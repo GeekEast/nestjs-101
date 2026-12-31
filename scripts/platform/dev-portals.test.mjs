@@ -12,7 +12,7 @@ import {
   verifyTeam,
   teamHeading,
 } from './dev-portals.mjs';
-import { createDevFixtures, createDevManager } from './dev-fixtures.mjs';
+import { createDevFixtures, createDevManager, createDevPeer } from './dev-fixtures.mjs';
 
 const credentials = {
   issuer: 'https://unit.us.auth0.com/',
@@ -26,12 +26,20 @@ const credentials = {
 test('Dev portal automation has no arbitrary URLs, roles, or credential paths', () => {
   assert.deepEqual(selection(['smoke']), ['patient', 'clinician', 'support', 'manager']);
   assert.deepEqual(selection(['login', 'all']), ['patient', 'clinician', 'support']);
-  for (const p of selection(['smoke'])) {
+  const extended = selection(['smoke', '--with-peer']);
+  assert.deepEqual(extended, [...selection(['smoke']), 'peer']);
+  for (const p of extended) {
     assert.deepEqual(selection(['login', p]), [p]);
     assert.equal(
       targetOrigin(p, { ...credentials, email: 'e2e-' + p + '@example.invalid' }),
       'https://careflow-dev-' +
-        (p === 'patient' ? 'web' : p === 'manager' ? 'support' : p) +
+        (p === 'patient'
+          ? 'web'
+          : p === 'manager'
+            ? 'support'
+            : p === 'peer'
+              ? 'clinician'
+              : p) +
         '.example.ts.net',
     );
   }
@@ -136,11 +144,11 @@ function board(kind) {
 }
 
 test('inbox smoke uses one scoped read and limits results for each role', async () => {
-  for (const who of ['patient', 'clinician', 'support', 'manager']) {
+  for (const who of selection(['smoke', '--with-peer'])) {
     const reception = who === 'support' || who === 'manager';
     const sent = [];
     const response = board(reception ? 'reception' : 'message');
-    if (who === 'clinician') response.body.staff.push({});
+    if (who === 'clinician' || who === 'peer') response.body.staff.push({});
     if (who === 'patient') response.body.medicines.push({});
     assert.equal(
       await checkInbox(who, (...args) => {
@@ -190,6 +198,8 @@ test('inbox smoke rejects leaked role data, malformed pages and inconsistent cou
     ['patient', { items: [{ kind: 'task', state: 'assigned' }] }],
     ['patient', { items: [{ kind: 'document', state: 'draft' }] }],
     ['patient', { staff: [{}] }],
+    ['peer', { medicines: [{}] }],
+    ['peer', { items: [{ kind: 'reception', state: 'open' }] }],
     ['clinician', { medicines: [{}] }],
     ['clinician', { items: [{ kind: 'reception', state: 'open' }] }],
     ['support', { items: [{ kind: 'document', state: 'open' }] }],
@@ -344,4 +354,48 @@ test('operator fixture creation only inserts, with clinic-specific patient recor
   );
   assert.ok(byTable('medical_records').every((s) => s.text.includes('false')));
   assert.equal(byTable('oidc_members').length, 4);
+});
+
+test('peer uses the clinician portal with a distinct credential, North member and fixed role', async () => {
+  const account = { ...credentials, email: 'e2e-peer@example.invalid', north: randomUUID() };
+  assert.throws(() =>
+    targetOrigin('peer', { ...account, email: 'e2e-clinician@example.invalid' }),
+  );
+  const session = {
+    id: account.north,
+    clinic: 'north',
+    workplaces: ['north'],
+    role: 'practitioner',
+  };
+  verifyMember(session, account, 'peer', 'north');
+  assert.throws(() =>
+    verifyMember({ ...session, id: credentials.north }, account, 'peer', 'north'),
+  );
+  const config = {
+    client: account.client,
+    peer: 'auth0|' + randomUUID(),
+    peer_north: account.north,
+  };
+  const writes = [];
+  const tx = {
+    query: async (text, args) => {
+      if (text.startsWith('SELECT')) return { rows: [] };
+      writes.push({ text, args });
+    },
+  };
+  await assert.rejects(createDevPeer(tx, account.issuer, { ...config, peer: undefined }));
+  await assert.rejects(
+    createDevPeer({ query: async () => ({ rows: [{}] }) }, account.issuer, config),
+    /already linked/,
+  );
+  await createDevPeer(tx, account.issuer, config);
+  assert.equal(writes.length, 2);
+  assert.match(writes[0].text, /'north','practitioner','e2e_peer'/);
+  assert.deepEqual(writes[0].args, [account.north]);
+  assert.match(writes[1].text, /^INSERT INTO oidc_members/);
+  assert.deepEqual(writes[1].args, [
+    account.issuer,
+    'dev-e2e:' + config.client + ':' + config.peer,
+    account.north,
+  ]);
 });
