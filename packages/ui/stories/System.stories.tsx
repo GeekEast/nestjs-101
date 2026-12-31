@@ -631,6 +631,14 @@ export const PortalSectionLoading: Story = {
   ),
 };
 
+export const InboxLoading: Story = {
+  render: () => (
+    <Page title="My inbox">
+      <Skeleton variant="rows" label="Loading inbox" />
+    </Page>
+  ),
+};
+
 export const Feedback: Story = {
   render: () => (
     <Page title="Feedback">

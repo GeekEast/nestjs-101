@@ -39,10 +39,7 @@ export function State({ error = false, label }: { error?: boolean; label?: strin
       <Button onClick={refresh}>Try again</Button>
     </>
   ) : (
-    <Skeleton
-      variant={label ? 'section' : 'line'}
-      label={label ?? 'Loading clinic information'}
-    />
+    <Skeleton variant={label ? 'rows' : 'line'} label={label ?? 'Loading clinic information'} />
   );
 }
 export function Empty({ children }: { children: ReactNode }) {

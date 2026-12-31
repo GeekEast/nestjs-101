@@ -44,6 +44,7 @@ type Draft = {
 };
 function AddAvailability({
   draft,
+  refreshing,
   services,
   update,
   days,
@@ -52,6 +53,7 @@ function AddAvailability({
   close,
 }: {
   draft: Draft;
+  refreshing: boolean;
   services?: Service[];
   update: (value: Draft) => void;
   days: string[];
@@ -184,7 +186,9 @@ function AddAvailability({
               ))}
             </SelectField>
             <Button
-              disabled={!!expired || overlaps || (!!services && !optionIds?.length)}
+              disabled={
+                refreshing || !!expired || overlaps || (!!services && !optionIds?.length)
+              }
               onClick={() => submit({ startsAt, endsAt, optionIds })}
             >
               Publish {count} {count === 1 ? 'slot' : 'slots'}
@@ -290,12 +294,14 @@ export function ClinicianSchedule({
   const [revision, refresh] = useState(0);
   const [snapshot, setSnapshot] = useState<{
     owner: Session;
+    revision: number;
     from: string;
     rows: Entry[];
     services?: Service[];
   }>();
   const entries =
     snapshot?.owner === practitioner && snapshot.from === from ? snapshot.rows : undefined;
+  const refreshing = !!entries && snapshot?.revision !== revision;
   const axis = useMemo(
     () => weekAxis(from, entries?.map((e) => e.startsAt) ?? []),
     [from, entries],
@@ -337,6 +343,7 @@ export function ClinicianSchedule({
         if (!ctrl.signal.aborted) {
           setSnapshot({
             owner: practitioner,
+            revision,
             from,
             services,
             rows: rows.sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt)),
@@ -347,7 +354,10 @@ export function ClinicianSchedule({
       .catch((error) => {
         if (ctrl.signal.aborted) return;
         if (error instanceof SessionChanged) recheck();
-        else setFailed(true);
+        else {
+          setSnapshot(undefined);
+          setFailed(true);
+        }
       });
     return () => {
       ctrl.abort();
@@ -357,7 +367,8 @@ export function ClinicianSchedule({
   function load(date: string, message?: Notice) {
     if (date !== from) selectDay(undefined);
     if (date !== from || message?.tone === 'success') setDraft(undefined);
-    setSnapshot(undefined);
+    // Never carry the week across a date change or a write with an uncertain result.
+    if (date !== from || message) setSnapshot(undefined);
     setFailed(false);
     setNotice(message);
     const url = new URL(location.href);
@@ -367,7 +378,7 @@ export function ClinicianSchedule({
     refresh((n) => n + 1);
   }
   async function save(edit: Edit) {
-    if (busy.current) return;
+    if (busy.current || refreshing) return;
     busy.current = true;
     setSaving(true);
     const withdrawing = 'id' in edit;
@@ -413,7 +424,7 @@ export function ClinicianSchedule({
     (row) => row.patientName === null && Date.parse(row.startsAt) > now,
   ).length;
   return (
-    <main className="clinician-schedule">
+    <main className="clinician-schedule" aria-busy={refreshing}>
       <aside className="schedule-rail">
         <Month from={from} today={today} load={load} disabled={saving} />
         {entries && !saving && !failed && from === current && (
@@ -434,7 +445,7 @@ export function ClinicianSchedule({
         </div>
         <Button
           ref={add}
-          disabled={!entries || saving || !!draft || from < current}
+          disabled={!entries || refreshing || saving || !!draft || from < current}
           onClick={() =>
             setDraft({
               date:
@@ -448,21 +459,6 @@ export function ClinicianSchedule({
           Add availability
         </Button>
       </div>
-      {entries &&
-        !saving &&
-        !failed &&
-        (next ? (
-          <section aria-label="Next patient" className="next-patient">
-            <a href="#next-booking" onClick={() => selectDay(undefined)}>
-              Next patient · {next.patientName}
-              <time dateTime={next.startsAt}>
-                {dateLabel(localDate(Date.parse(next.startsAt)))} · {timeLabel(next.startsAt)}
-              </time>
-            </a>
-          </section>
-        ) : (
-          <p className="no-patients">No upcoming patients this week.</p>
-        ))}
       <div className="schedule-tools week-controls">
         <div className="week-heading">
           <Button
@@ -499,12 +495,31 @@ export function ClinicianSchedule({
             <CalendarDays size={16} aria-hidden />
             Today
           </Button>
-          <Button variant="secondary" disabled={saving} onClick={() => load(from)}>
+          <Button
+            variant="secondary"
+            disabled={saving || refreshing}
+            onClick={() => load(from)}
+          >
             <RefreshCw size={16} aria-hidden />
             Refresh
           </Button>
         </div>
       </div>
+      {entries &&
+        !saving &&
+        !failed &&
+        (next ? (
+          <section aria-label="Next patient" className="next-patient">
+            <a href="#next-booking" onClick={() => selectDay(undefined)}>
+              Next patient · {next.patientName}
+              <time dateTime={next.startsAt}>
+                {dateLabel(localDate(Date.parse(next.startsAt)))} · {timeLabel(next.startsAt)}
+              </time>
+            </a>
+          </section>
+        ) : (
+          <p className="no-patients">No upcoming patients this week.</p>
+        ))}
       {notice && <Alert tone={notice.tone}>{notice.text}</Alert>}
       {failed ? (
         <Card className="schedule-error">
@@ -513,7 +528,7 @@ export function ClinicianSchedule({
         </Card>
       ) : saving || !entries ? (
         <Skeleton
-          variant={saving ? 'line' : 'section'}
+          variant={saving ? 'line' : 'rows'}
           label={saving ? 'Saving changes' : 'Loading schedule'}
         />
       ) : (
@@ -521,6 +536,7 @@ export function ClinicianSchedule({
           {draft && (
             <AddAvailability
               draft={draft}
+              refreshing={refreshing}
               services={snapshot?.services}
               update={setDraft}
               entries={entries}
@@ -653,6 +669,7 @@ export function ClinicianSchedule({
                               <button
                                 type="button"
                                 className="time-tile available"
+                                disabled={refreshing}
                                 style={style}
                               >
                                 <strong className="tile-time">{time}</strong>

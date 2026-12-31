@@ -1,4 +1,4 @@
-import type { ComponentProps, ReactNode } from 'react';
+import { useEffect, useState, type ComponentProps, type ReactNode } from 'react';
 import { CircleCheck, CircleAlert, Info, TriangleAlert } from 'lucide-react';
 
 export function Brand() {
@@ -70,25 +70,53 @@ export function Card({ className = '', ...props }: ComponentProps<'section'>) {
   );
 }
 
+// Reserve space and announce the read immediately. Fast reads never paint the bars.
+function SectionSkeleton({ label, rows }: { label: string; rows: boolean }) {
+  const [visible, reveal] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => reveal(true), 150);
+    return () => clearTimeout(timer);
+  }, []);
+  return (
+    <div role="status" className="grid gap-4 py-5">
+      <span className="sr-only">{label}</span>
+      <div
+        aria-hidden="true"
+        className={`grid gap-4 ${visible ? 'animate-pulse' : 'invisible'}`}
+      >
+        {rows ? (
+          [1, 2, 3].map((row) => (
+            <div
+              key={row}
+              className="flex items-center justify-between gap-4 rounded-field border border-border p-4"
+            >
+              <div className="grid w-2/3 gap-2">
+                <div className="h-4 w-2/3 rounded-field bg-border" />
+                <div className="h-3 w-full rounded-field bg-border" />
+              </div>
+              <div className="h-7 w-1/5 rounded-field bg-border" />
+            </div>
+          ))
+        ) : (
+          <>
+            <div className="h-4 w-1/3 rounded-field bg-border" />
+            <div className="h-3 w-11/12 rounded-field bg-border" />
+            <div className="h-3 w-2/3 rounded-field bg-border" />
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export function Skeleton({
   label,
   variant = 'line',
 }: {
   label: string;
-  variant?: 'line' | 'section';
+  variant?: 'line' | 'section' | 'rows';
 }) {
-  if (variant === 'section') {
-    return (
-      <div role="status" className="grid gap-4 py-5">
-        <span className="sr-only">{label}</span>
-        <div aria-hidden="true" className="grid animate-pulse gap-4">
-          <div className="h-4 w-1/3 rounded-field bg-border" />
-          <div className="h-3 w-11/12 rounded-field bg-border" />
-          <div className="h-3 w-2/3 rounded-field bg-border" />
-        </div>
-      </div>
-    );
-  }
+  if (variant !== 'line') return <SectionSkeleton label={label} rows={variant === 'rows'} />;
   return (
     <div role="status" className="animate-pulse rounded-field bg-border h-11">
       <span className="sr-only">{label}</span>

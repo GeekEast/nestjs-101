@@ -125,7 +125,11 @@ export function Appointments({
     };
   });
   const { moving } = filter;
-  const [snapshot, setSnapshot] = useState<{ owner: Session; data: Schedule }>();
+  const [snapshot, setSnapshot] = useState<{
+    owner: Session;
+    filter: Filter;
+    data: Schedule;
+  }>();
   const data = snapshot?.owner === patient ? snapshot.data : undefined;
   const [reviewing, setReviewing] = useState(false);
   const [byDoctor, setByDoctor] = useState(!!filter.doctorId);
@@ -252,7 +256,7 @@ export function Appointments({
                 : 'Your selected time is no longer available. Choose another time.',
           });
         }
-        setSnapshot({ owner: patient, data: result });
+        setSnapshot({ owner: patient, filter, data: result });
         setLoading(false);
       })
       .catch((error) => {
@@ -492,7 +496,7 @@ export function Appointments({
   const service = data?.services?.find((s) => s.options.some((o) => o.id === selected?.id));
   const switchingOption =
     loading && !moving && !!selected && !!filter.optionId && filter.optionId !== selected.id;
-  const showOpenings = !loading || switchingOption;
+  const showOpenings = !loading || switchingOption || snapshot?.filter === filter;
   const next = data?.visits.find((visit) => Date.parse(visit.startsAt) > Date.now());
   const practitioner = data?.directory.get(choice?.doctorId ?? filter.doctorId);
   const mode = moving?.terms?.mode ?? selected?.mode;
@@ -573,7 +577,7 @@ export function Appointments({
         </Card>
       ) : !data ? (
         <Skeleton
-          variant="section"
+          variant="rows"
           label={showVisits ? 'Loading appointments' : 'Loading available times'}
         />
       ) : (
@@ -847,10 +851,11 @@ export function Appointments({
                       variant="ghost"
                       size="icon"
                       aria-label="Refresh"
+                      aria-busy={loading}
                       disabled={loading || saving}
                       onClick={() => {
                         setNotice(undefined);
-                        refresh();
+                        retryRead();
                       }}
                     >
                       <RefreshCw size={15} aria-hidden />
@@ -932,7 +937,7 @@ export function Appointments({
                           <div className="booking-line">
                             <Button
                               variant="ghost"
-                              disabled={saving || !filter.offset}
+                              disabled={saving || loading || !filter.offset}
                               onClick={() => refresh(filter.doctorId, filter.offset - pageSize)}
                             >
                               Earlier times
@@ -940,7 +945,10 @@ export function Appointments({
                             <Button
                               variant="ghost"
                               disabled={
-                                saving || !data.more || filter.offset + pageSize > 10000
+                                saving ||
+                                loading ||
+                                !data.more ||
+                                filter.offset + pageSize > 10000
                               }
                               onClick={() => refresh(filter.doctorId, filter.offset + pageSize)}
                             >

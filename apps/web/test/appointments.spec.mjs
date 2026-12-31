@@ -183,6 +183,32 @@ async function reviewChange(page) {
   await expect(dialog.locator('time').last()).toHaveAttribute('datetime', later.startsAt);
 }
 
+test('refresh keeps openings in place but rechecks the selection before booking', async ({
+  page,
+}) => {
+  const writes = await mock(page);
+  await page.goto(booking);
+  await first(page).click();
+  const gate = Promise.withResolvers();
+  await page.route('**/api/slots?*', async (route) => {
+    await gate.promise;
+    return route.fulfill({ json: [] });
+  });
+  try {
+    await button(page, 'Refresh').click();
+    await expect(first(page)).toBeVisible();
+    await expect(first(page)).toBeDisabled();
+    await expect(button(page, 'Review booking')).toBeDisabled();
+    gate.resolve();
+    await expect(page.getByText('No available times', { exact: true })).toBeVisible();
+    await expect(first(page)).toHaveCount(0);
+    await expect(button(page, 'Review booking')).toBeDisabled();
+    expect(writes).toEqual([]);
+  } finally {
+    gate.resolve();
+  }
+});
+
 test('mobile patient reviews both times, keeps the original or moves it once', async ({
   page,
 }, info) => {

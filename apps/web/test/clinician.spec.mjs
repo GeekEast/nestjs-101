@@ -223,6 +223,35 @@ test('mobile prioritises the next patient and preserves an unpublished range', a
   expect(writes).toEqual([]);
 });
 
+for (const width of [390, 1440]) {
+  test(`week controls stay put while a different week loads at ${width}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 850 });
+    await mock(page, {
+      rows: [{ id: 'visit', startsAt: '2028-01-03T22:00:00Z', patientName: 'River Demo' }],
+    });
+    await expect(page.getByRole('link', { name: /Next patient/ })).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    const next = button(page, 'Next week');
+    const before = await next.boundingBox();
+    const gate = Promise.withResolvers();
+    await page.route('**/api/clinician/availability?*', async (route) => {
+      await gate.promise;
+      await route.fulfill({ json: [] });
+    });
+    try {
+      await next.click();
+      await expect(page.getByText('Loading schedule')).toBeAttached();
+      await expect(page.getByText(/River Demo/)).toHaveCount(0);
+      expect(await next.boundingBox()).toEqual(before);
+      gate.resolve();
+      await expect(page.getByText('No times published this week.')).toBeVisible();
+      expect(await next.boundingBox()).toEqual(before);
+    } finally {
+      gate.resolve();
+    }
+  });
+}
+
 test('a new overlapping slot blocks a restored draft', async ({ page }) => {
   const writes = await mock(page);
   await button(page, 'Add availability').click();

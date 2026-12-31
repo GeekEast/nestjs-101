@@ -50,6 +50,7 @@ function Invoices({ member, recheck }: Access) {
   const [error, setError] = useState(false);
   const [page, setPage] = useState(0);
   const [reload, setReload] = useState(0);
+  const [refreshing, setRefreshing] = useState(false);
   const [notice, setNotice] = useState<Notice>();
   const [reviewing, setReviewing] = useState(false);
   const [saving, setSaving] = useState<'stripe' | 'demo'>();
@@ -72,9 +73,14 @@ function Invoices({ member, recheck }: Access) {
         if (!response.ok || !Array.isArray(data) || !data.every(valid))
           throw Error('Invalid invoice list');
         setRows(data);
+        setRefreshing(false);
       })
       .catch(() => {
-        if (!ctrl.signal.aborted) setError(true);
+        if (!ctrl.signal.aborted) {
+          setRefreshing(false);
+          setRows(undefined);
+          setError(true);
+        }
       });
     return () => ctrl.abort();
   }, [member.clinic, page, reload, recheck]);
@@ -91,15 +97,16 @@ function Invoices({ member, recheck }: Access) {
 
   function refresh(next = page, message?: Notice) {
     setNotice(message);
-    setRows(undefined);
+    if (next === page && rows && !message) setRefreshing(true);
+    else setRows(undefined);
     setError(false);
     setPage(next);
     setReload((n) => n + 1);
-    title.current?.focus();
+    if (next !== page || message || !rows) title.current?.focus();
   }
 
   async function pay(row: Invoice) {
-    if (payment.current) return;
+    if (payment.current || refreshing) return;
     const ctrl = new AbortController();
     payment.current = ctrl;
     setNotice(undefined);
@@ -175,7 +182,7 @@ function Invoices({ member, recheck }: Access) {
             onOpenChange={setReviewing}
             trigger={
               <Button
-                disabled={!!saving}
+                disabled={!!saving || refreshing}
                 aria-label={'Pay now for ' + row.clinician + ', ' + date}
               >
                 Pay now
@@ -226,7 +233,12 @@ function Invoices({ member, recheck }: Access) {
         <p>Test payments only. No money changes hands.</p>
       </PatientHeading>
       <PatientTools clinic={member.clinic}>
-        <Button variant="ghost" onClick={() => refresh()} disabled={!!saving || !rows}>
+        <Button
+          variant="ghost"
+          aria-busy={refreshing}
+          onClick={() => refresh()}
+          disabled={!!saving || refreshing || !rows}
+        >
           <RefreshCw size={16} aria-hidden /> Refresh
         </Button>
       </PatientTools>
@@ -251,7 +263,7 @@ function Invoices({ member, recheck }: Access) {
           <Button onClick={() => refresh(page, notice)}>Try again</Button>
         </div>
       ) : !rows ? (
-        <Skeleton variant="section" label="Loading invoices" />
+        <Skeleton variant="rows" label="Loading invoices" />
       ) : (
         <>
           {!rows.length && (
@@ -284,14 +296,16 @@ function Invoices({ member, recheck }: Access) {
             <nav aria-label="Invoice pages">
               <Button
                 variant="secondary"
-                disabled={!!saving || !page}
+                disabled={!!saving || refreshing || !page}
                 onClick={() => refresh(page - 1)}
               >
                 Previous
               </Button>
               <Button
                 variant="secondary"
-                disabled={!!saving || rows.length <= size || (page + 1) * size > 10000}
+                disabled={
+                  !!saving || refreshing || rows.length <= size || (page + 1) * size > 10000
+                }
                 onClick={() => refresh(page + 1)}
               >
                 Next

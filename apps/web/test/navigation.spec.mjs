@@ -45,9 +45,17 @@ async function switchSection(page, item, heading, touch) {
         window.sectionFrames = new Promise((resolve) => {
           const frames = [];
           function sample() {
+            const footer = document.querySelector('footer').getBoundingClientRect();
+            const nav = document.querySelector('.workspace-nav');
+            const bottom =
+              getComputedStyle(nav).position === 'fixed'
+                ? nav.getBoundingClientRect().top
+                : innerHeight;
             frames.push({
               current: link.getAttribute('aria-current'),
-              title: document.querySelector('main h1')?.innerText,
+              title: document.querySelector('.session-workspace h1')?.innerText,
+              // Support hides its footer below the desktop breakpoint.
+              footerInContent: footer.height > 0 && footer.bottom < bottom - 1,
             });
             if (frames.length < 3) requestAnimationFrame(sample);
             else resolve(frames);
@@ -61,10 +69,12 @@ async function switchSection(page, item, heading, touch) {
   if (touch) await item.tap();
   else await item.click();
   const frames = await page.evaluate(() => window.sectionFrames);
-  expect(frames).toEqual(Array(3).fill({ current: 'page', title: heading }));
+  expect(frames).toEqual(
+    Array(3).fill({ current: 'page', title: heading, footerInContent: false }),
+  );
   await expect(
     page
-      .locator('main')
+      .locator('.session-workspace')
       .getByRole('status')
       .filter({ hasText: /Loading|Checking/ })
       .first(),
@@ -77,6 +87,11 @@ const sections = {
   support: ['Schedule', 'Patients', 'Billing', 'Activity', 'Today'],
 };
 const headings = { Schedule: 'Day book', Today: 'Today’s queue' };
+const inboxTitles = {
+  patient: 'My inbox',
+  clinician: 'Clinical inbox',
+  support: 'Reception inbox',
+};
 
 for (const width of [390, 1440]) {
   test.describe('First frame at ' + width, () => {
@@ -100,6 +115,15 @@ for (const width of [390, 1440]) {
               .getByRole(portal === 'support' ? 'button' : 'link', { name, exact: true });
             await switchSection(page, item, headings[name] ?? name, touch);
           }
+          await switchSection(
+            page,
+            page.getByRole('link', { name: 'Open inbox' }),
+            inboxTitles[portal],
+            touch,
+          );
+          await expect(
+            page.locator('.care-inbox [role=status] [aria-hidden=true]').first(),
+          ).toBeVisible();
         } finally {
           gate.resolve();
         }
@@ -107,6 +131,126 @@ for (const width of [390, 1440]) {
     }
   });
 }
+
+for (const width of [390, 1440]) {
+  for (const [portal, view, endpoint, content] of [
+    ['clinician', '', '/api/clinician/availability', '.week-board'],
+    ['patient', 'billing', '/api/invoices', '.bill-line'],
+    ['support', 'patients', '/api/support/patients/search', '.patientrow'],
+  ]) {
+    test(`${portal} keeps the current content through refresh at ${width}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 850 });
+      const gate = Promise.withResolvers();
+      let reads = 0;
+      await page.route('**/api/**', async (route) => {
+        const path = new URL(route.request().url()).pathname;
+        if (path === '/api/auth/session')
+          return route.fulfill({
+            json: { ...member(destinations[portal].role), expiresAt: '2028-01-02T22:15:00Z' },
+          });
+        if (path === '/api/care-catalogue') return route.fulfill({ status: 404, json: {} });
+        if (path !== endpoint) return route.fulfill({ json: [] });
+        if (++reads > 1) await gate.promise;
+        const name = reads === 1 ? 'Casey Example' : 'Jamie Example';
+        const startsAt = '2028-01-03T22:00:00Z';
+        const row =
+          portal === 'clinician'
+            ? { id: 'slot', startsAt, patientName: name }
+            : portal === 'support'
+              ? { id: 'person', handle: 'person', name }
+              : {
+                  appointmentId: 'visit',
+                  startsAt,
+                  clinician: name,
+                  cents: 6500,
+                  status: 'pending',
+                  channel: null,
+                };
+        await route.fulfill({ json: [row] });
+      });
+      try {
+        await page.clock.setFixedTime(new Date('2028-01-02T22:00:00Z'));
+        await page.goto('/' + portal + '?clinic=north&view=' + view);
+        const body = page.locator(content).first();
+        await expect(body).toContainText('Casey Example');
+        await page.evaluate(() => document.fonts.ready);
+        const refresh = page.getByRole('button', {
+          name: portal === 'support' ? 'Refresh workspace' : 'Refresh',
+          exact: true,
+        });
+        await refresh.evaluate((button, selector) => {
+          button.addEventListener(
+            'click',
+            () => {
+              const original = document.querySelector(selector);
+              const top = document.querySelector('footer').offsetTop;
+              window.refreshFrames = new Promise((resolve) => {
+                const frames = [];
+                function sample() {
+                  frames.push(
+                    original.isConnected &&
+                      original.offsetHeight > 0 &&
+                      document.querySelector('footer').offsetTop === top,
+                  );
+                  if (frames.length === 5) resolve(frames);
+                  else requestAnimationFrame(sample);
+                }
+                requestAnimationFrame(sample);
+              });
+            },
+            { once: true, capture: true },
+          );
+        }, content);
+        const started = page.waitForRequest((r) => new URL(r.url()).pathname === endpoint);
+        await refresh.click();
+        await started;
+        expect(await page.evaluate(() => window.refreshFrames)).toEqual(Array(5).fill(true));
+        await expect(body).toContainText('Casey Example');
+        if (portal === 'patient')
+          await expect(page.getByRole('button', { name: /Pay now/ })).toBeDisabled();
+        if (portal === 'clinician')
+          await expect(page.getByRole('button', { name: 'Add availability' })).toBeDisabled();
+        gate.resolve();
+        await expect(body).toContainText('Jamie Example');
+      } finally {
+        gate.resolve();
+      }
+    });
+  }
+}
+
+test('a slow inbox reserves space immediately but only paints bars after 150 ms', async ({
+  page,
+}) => {
+  const time = new Date('2028-01-02T22:00:00Z');
+  await page.clock.install({ time });
+  await page.clock.pauseAt(new Date(time.getTime() + 1000));
+  const gate = Promise.withResolvers();
+  await page.route('**/api/**', async (route) => {
+    if (new URL(route.request().url()).pathname === '/api/auth/session')
+      return route.fulfill({
+        json: { ...member('practitioner'), expiresAt: '2028-01-02T22:15:00Z' },
+      });
+    await gate.promise;
+    return route.abort();
+  });
+  try {
+    await page.goto('/clinician?clinic=north&view=inbox');
+    const status = page.getByRole('status').filter({ hasText: 'Loading inbox' });
+    await expect(status).toBeVisible();
+    const bars = status.locator('[aria-hidden=true]').first();
+    const before = await status.boundingBox();
+    await page.clock.fastForward(149);
+    await expect(bars).toHaveCSS('visibility', 'hidden');
+    await page.clock.fastForward(1);
+    await expect(bars).toBeVisible();
+    expect((await status.boundingBox()).height).toBe(before.height);
+  } finally {
+    gate.resolve();
+  }
+});
 
 test('patient entry waits for the destination before showing a booking or visits title', async ({
   page,

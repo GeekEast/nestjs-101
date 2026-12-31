@@ -286,10 +286,11 @@
   .schedule-rail:empty {
     display: none;
   }
-  .schedule-heading {
+  .schedule-heading,
+  .week-controls {
     order: 0;
   }
-  .clinician-schedule > :not(.schedule-heading, .schedule-rail) {
+  .clinician-schedule > :not(.schedule-heading, .week-controls, .schedule-rail) {
     order: 2;
   }
   .today-count {

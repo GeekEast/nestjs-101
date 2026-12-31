@@ -28,6 +28,7 @@ for (const example of [
   'feedback',
   'portal-opening',
   'portal-section-loading',
+  'inbox-loading',
   'appointment-states',
   'availability-states',
   'reschedule-states',
