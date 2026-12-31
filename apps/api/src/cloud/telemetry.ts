@@ -185,4 +185,36 @@ export function workflowMetrics(db: DataSource) {
       // Missing data must not report a healthy queue.
     }
   }, gauges);
+
+  const orders = meter().createObservableGauge('stripe_sandbox_refunds');
+  const oldest = meter().createObservableGauge('stripe_sandbox_refund_oldest_age_seconds');
+  meter().addBatchObservableCallback(
+    async (result) => {
+      try {
+        for (const row of await refundBacklog(db)) {
+          const attributes = { state: row.state };
+          result.observe(orders, row.count, attributes);
+          result.observe(oldest, row.age, attributes);
+        }
+      } catch {
+        // Keep a failed refund query independent of checkout and notification telemetry.
+      }
+    },
+    [orders, oldest],
+  );
+}
+
+// Both API replicas observe the same work. Export only bounded labels and
+// aggregate ages from the original request, including leased and retried rows.
+export async function refundBacklog(db: DataSource) {
+  const states = ['queued', 'pending', 'exception'];
+  const rows = await db.query<{ state: string; count: string; age: string }[]>(
+    `SELECT state, count(*) AS count, EXTRACT(EPOCH FROM now()-min(requested_at)) AS age
+     FROM refund_orders WHERE state=ANY($1::text[]) GROUP BY state`,
+    [states],
+  );
+  return states.map((state) => {
+    const row = rows.find((r) => r.state === state);
+    return { state, count: Number(row?.count ?? 0), age: Math.max(0, Number(row?.age ?? 0)) };
+  });
 }

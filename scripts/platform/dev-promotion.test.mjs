@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { parse } from 'yaml';
 import { validatePR, targets, matchingRun, mergePromotion } from './dev-promotion.mjs';
+import { checkCompatibility, checkOperations, requirementsFile } from './dev-compatibility.mjs';
 
 function sample(target) {
   const repo = 'owner/project';
@@ -72,6 +73,86 @@ test('Dev promotions can follow a peer release and only a peer release', () => {
       assert.throws(check);
     }
   }
+});
+
+test('the standalone portal requirements match the checked-in API contract', () => {
+  const required = JSON.parse(readFileSync(requirementsFile, 'utf8'));
+  assert.deepEqual(Object.keys(required).sort(), ['clinician', 'patient', 'support']);
+  const document = JSON.parse(readFileSync('apps/api/openapi.json', 'utf8'));
+  for (const [portal, operations] of Object.entries(required)) {
+    assert.ok(operations.length > 0);
+    checkOperations(portal, operations, document);
+  }
+});
+
+function releases() {
+  const revision = 'a'.repeat(40);
+  const base = 'b'.repeat(40);
+  const api = { revision: 'c'.repeat(40), digest: 'sha256:' + '0'.repeat(64) };
+  const portal = { revision: 'd'.repeat(40) };
+  const schema = 'apps/api/openapi.json';
+  const existing = { '/continuity': { get: { operationId: 'list' } } };
+  const added = { '/new': { post: { operationId: 'new' } } };
+  const old = { patient: ['GET /continuity'], clinician: [], support: [] };
+  const files = {
+    [api.revision]: { [schema]: { paths: { ...existing, ...added } } },
+    [revision]: {
+      [schema]: { paths: {} },
+      [requirementsFile]: { ...old, patient: [...old.patient, 'POST /new'] },
+    },
+    [portal.revision]: { [schema]: { paths: existing }, [requirementsFile]: old },
+    [base]: Object.fromEntries(
+      Object.entries(targets).map(([name, { file }]) => [file, name === 'api' ? api : portal]),
+    ),
+  };
+  function git(command, arg, path, file) {
+    if (command === 'ls-tree') return Object.hasOwn(files[arg], file) ? 'blob' : '';
+    assert.equal(command, 'cat-file');
+    const [commit, key] = path.split(':');
+    return JSON.stringify(files[commit][key]);
+  }
+  return {
+    files,
+    api,
+    revision,
+    portal,
+    schema,
+    check(target, confirmation, publishing = true) {
+      checkCompatibility({ target, revision, base, git, targets, publishing, confirmation });
+    },
+  };
+}
+
+test('hold the dependent reader only, even if Git has already promoted the new API', () => {
+  const { check, api, revision, files, schema } = releases();
+  check('support');
+  check('clinician');
+  const ready = [revision, api.revision, api.digest, Date.now()];
+  check('patient', ready.join('/'));
+  for (const value of [
+    undefined,
+    [...ready, 'extra'].join('/'),
+    ...ready.map((_, i) =>
+      ready.with(i, i === 3 ? Date.now() - 31 * 60 * 1000 : 'x').join('/'),
+    ),
+    ready.with(3, Date.now() + 60000).join('/'),
+  ])
+    assert.throws(() => check('patient', value), /healthy API/);
+  delete files[api.revision][schema].paths['/new'];
+  assert.throws(() => check('patient', ready.join('/')), /patient needs POST/);
+  assert.throws(() => check('patient', undefined, false), /patient needs POST/);
+});
+
+test('reject API rollback behind an active portal including before the first manifest', () => {
+  const { check, files, revision, portal, schema } = releases();
+  assert.throws(() => check('api', undefined, false), /patient needs GET/);
+  delete files[portal.revision][requirementsFile];
+  assert.throws(() => check('api'), /patient needs GET/);
+  assert.throws(() => check('patient'), /healthy API/);
+  files[revision][schema] = files[portal.revision][schema];
+  files[revision][requirementsFile].patient = ['GET /continuity'];
+  check('api');
+  check('patient');
 });
 
 test('allow the configured app and reject unrelated bots', () => {
@@ -337,6 +418,11 @@ test('only single-record PRs use the focused pull request checks. Infrastructure
   assert.equal(propose.permissions.actions, 'read');
   assert.equal(propose.environment, 'dev-promotion');
   const caller = workflow('publish-web').jobs.portals;
+  assert.match(caller.with.api_ready, /inputs\.api_ready/);
+  const guard = propose.steps.findIndex((s) => s.env?.API_READY);
+  assert.ok(guard >= 0 && guard < propose.steps.findIndex((s) => s.id === 'app'));
+  assert.match(propose.steps[guard].run, /dev-promotion\.mjs base/);
+  assert.match(propose.steps[guard].env.API_READY, /inputs\.api_ready/);
   const required = workflow('publish-cloud').on.workflow_call.secrets;
   assert.deepEqual(Object.keys(caller.secrets).sort(), Object.keys(required).sort());
   for (const key of ['PROMOTION_CLIENT_ID', 'PROMOTION_PRIVATE_KEY']) {

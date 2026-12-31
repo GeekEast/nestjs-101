@@ -125,6 +125,12 @@ Use the [product roadmap](../product/roadmap.md) to agree on scope. When a miles
 
 Documentation and platform changes should describe their own verification and rollback. Mark inapplicable product gates with a reason.
 
+## Preserving work during changes
+
+Follow [ADR 0072](../decisions/0072-in-progress-work.md) for inbox reads, private reply edits and settlement. Test stale revisions, lost responses, identity boundaries, long threads, tied sort keys and large text. Keep search terms and drafts out of logs and persistent browser storage. Restore focus to the selected heading and return to the original row when available.
+
+For independent releases document required operations and exercise the previous API. Use the [release procedure](../runbooks/dev-delivery.md) for new hard dependencies and rollback. Preserve in-flight Temporal histories, test replay and budget each provider path against the claim lease. Check missing samples separately from empty work queues.
+
 ## Reliable HTTP commands
 
 - Use the [problem contract](../decisions/0055-request-reliability.md) for API failures. Branch on code and status, never localized detail. Correlate reports by request ID. Keep server exceptions, provider data and arbitrary request values out of responses.

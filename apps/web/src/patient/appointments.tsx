@@ -1034,7 +1034,6 @@ export function Appointments({
                 {quick ? (
                   <Button
                     className="first-opening"
-                    aria-label="Select earliest"
                     disabled={saving || loading}
                     onClick={() => {
                       const slot = firstOpening.current;
@@ -1044,7 +1043,7 @@ export function Appointments({
                       }
                     }}
                   >
-                    Select earliest<span aria-hidden> · {availableAt(earliest)}</span>
+                    Select earliest<span> · {availableAt(earliest)}</span>
                   </Button>
                 ) : (
                   <Dialog

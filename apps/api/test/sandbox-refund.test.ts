@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { SandboxGateway } from '../src/care/checkout';
-import { RequestRefundHandler } from '../src/continuity/refunds';
+import { RequestRefundHandler, reconcileRefunds } from '../src/continuity/refunds';
+import { refundBacklog } from '../src/cloud/telemetry';
 import type { DataSource } from 'typeorm';
 import { ServiceUnavailableException } from '@nestjs/common';
 import type { Settings } from '../src/settings';
@@ -92,4 +93,63 @@ test('[OPS-001 BIL-002] provider identity, retry window and idempotency bind a f
   receipt.metadata.request = 'different';
   await assert.rejects(gateway.refund(order));
   assert.deepEqual(keys, [order.request]);
+});
+
+test('[OPS-001] slow refund calls overlap and a failed commit waits for the rest of the claimed batch', async () => {
+  const batch = ['first', 'second', 'third'];
+  const started: string[] = [];
+  let release!: () => void;
+  const hold = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let writes = 0;
+  const db = {
+    query: async () => batch.map((request) => ({ request })),
+    transaction: async () => {
+      if (++writes === 1) throw Error('private database detail');
+    },
+  } as unknown as DataSource;
+  const work = reconcileRefunds(db, {
+    async refund(order) {
+      started.push(order.request);
+      if (order.request !== 'first') await hold;
+      return { id: 're_' + order.request, state: 'pending' };
+    },
+  });
+  let finished = false;
+  const result = assert.rejects(work, { message: 'Refund settlement unavailable' }).then(() => {
+    finished = true;
+  });
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  try {
+    assert.deepEqual(started, batch);
+    assert.equal(writes, 1);
+    assert(!finished);
+  } finally {
+    release();
+  }
+  await result;
+  assert.equal(writes, 3);
+});
+
+test('[OPS-001] refund gauges expose fixed aggregate labels and distinguish missing data from an empty queue', async () => {
+  const db = {
+    query: async () => [
+      { state: 'pending', count: '2', age: '372.5', request: 'private' },
+      { state: 'exception', count: '1', age: '-1' },
+      { state: 'unexpected', count: '3', age: '7' },
+    ],
+  } as unknown as DataSource;
+  assert.deepEqual(await refundBacklog(db), [
+    { state: 'queued', count: 0, age: 0 },
+    { state: 'pending', count: 2, age: 372.5 },
+    { state: 'exception', count: 1, age: 0 },
+  ]);
+  await assert.rejects(
+    refundBacklog({
+      query: async () => {
+        throw Error('unavailable');
+      },
+    } as unknown as DataSource),
+  );
 });

@@ -24,14 +24,10 @@ export class DurableWorkflows implements OnApplicationBootstrap, OnModuleDestroy
     workflowMetrics(this.db);
     this.running = import('./worker').then(({ serve }) =>
       serve(this.db, this.stop.signal, 'careflow-dev', {
-        reconcile: this.config.stripe?.polling
-          ? async () => {
-              try {
-                await this.checkout.reconcileDue();
-                await reconcileRefunds(this.db, this.gateway);
-              } catch {
-                throw Error('Sandbox reconciliation unavailable');
-              }
+        billing: this.config.stripe?.polling
+          ? {
+              reconcile: sanitized(() => this.checkout.reconcileDue()),
+              reconcileRefunds: sanitized(() => reconcileRefunds(this.db, this.gateway)),
             }
           : undefined,
       }),
@@ -41,4 +37,14 @@ export class DurableWorkflows implements OnApplicationBootstrap, OnModuleDestroy
     this.stop.abort();
     await this.running;
   }
+}
+
+function sanitized(scan: () => Promise<void>) {
+  return async () => {
+    try {
+      await scan();
+    } catch {
+      throw Error('Sandbox reconciliation unavailable');
+    }
+  };
 }

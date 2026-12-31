@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
+import { checkCompatibility } from './dev-compatibility.mjs';
 
 const git = (...args) => {
   const output = execFileSync('git', args, { encoding: 'utf8' });
@@ -211,9 +212,20 @@ async function promote() {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  if (process.argv[2] === 'base')
-    validateBase(process.env.TARGET, process.env.GITHUB_SHA, git('rev-parse', 'HEAD'));
-  else if (process.argv[2] === 'check') {
+  if (process.argv[2] === 'base') {
+    const { TARGET: target, GITHUB_SHA: revision, API_READY: confirmation } = process.env;
+    const base = git('rev-parse', 'HEAD');
+    validateBase(target, revision, base);
+    checkCompatibility({
+      target,
+      revision,
+      base,
+      targets,
+      git,
+      publishing: true,
+      confirmation,
+    });
+  } else if (process.argv[2] === 'check') {
     const {
       GITHUB_REPOSITORY: repo,
       PROMOTION_BOT: bot,
@@ -247,6 +259,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
         'Use a previously promoted release',
       );
     }
+    checkCompatibility({ target, revision, base, targets, git });
     appendFileSync(
       GITHUB_OUTPUT,
       'target=' + target + '\nchart=' + chart + '\ndigest=' + digest + '\n',

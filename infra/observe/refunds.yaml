@@ -1,0 +1,21 @@
+groups:
+  - name: careflow-refunds
+    rules:
+      - alert: CareFlowRefundException
+        expr: max(stripe_sandbox_refunds{state="exception"}) > 0
+        for: 1m
+        labels: { severity: warning }
+        annotations:
+          summary: A sandbox refund needs manager review. See the private Dev payments runbook.
+      - alert: CareFlowRefundDelayed
+        expr: max(stripe_sandbox_refund_oldest_age_seconds{state=~"queued|pending"}) > 300
+        for: 2m
+        labels: { severity: warning }
+        annotations:
+          summary: Check the refund queue, API worker and provider status before retrying.
+      - alert: CareFlowRefundTelemetryMissing
+        expr: absent_over_time(stripe_sandbox_refunds[3m]) and on() max(notification_handoff_pending)
+        for: 1m
+        labels: { severity: warning }
+        annotations:
+          summary: Durable notifications report data but refund samples are missing.

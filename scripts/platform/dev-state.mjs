@@ -6,6 +6,7 @@ import { catalog } from '../context/catalog.mjs';
 import { run, sandboxContext, selectedContext } from './developer.mjs';
 import { portals } from '../ci/components.mjs';
 import { targets } from './dev-promotion.mjs';
+import { apiConfirmation } from './dev-compatibility.mjs';
 
 const read = (file) => readFileSync(file, 'utf8');
 const hash = /^[a-f0-9]{40}$/;
@@ -256,9 +257,13 @@ async function main() {
   const {
     values,
     positionals: [command, role, ...extra],
-  } = parseArgs({ allowPositionals: true, options: { json: { type: 'boolean' } } });
+  } = parseArgs({
+    allowPositionals: true,
+    options: { json: { type: 'boolean' }, 'api-ready': { type: 'boolean' } },
+  });
   if (
     extra.length ||
+    (values['api-ready'] && (command !== 'release' || values.json)) ||
     !['status', 'release', 'logs', 'catalog'].includes(command) ||
     (command === 'logs' ? !['api', 'worker', 'relay'].includes(role) : role !== undefined)
   )
@@ -270,6 +275,14 @@ async function main() {
       run,
       command === 'catalog' ? undefined : selectedContext(),
     );
+    if (values['api-ready']) {
+      const confirmation = apiConfirmation(result);
+      if (!confirmation) {
+        console.error('No confirmation. The API has not converged on its Git pin.');
+        process.exitCode = 1;
+      } else console.log(confirmation);
+      return;
+    }
     if (values.json) console.log(JSON.stringify(result));
     else display(result);
     if (result.ok === false) process.exitCode = 1;
@@ -288,7 +301,7 @@ async function main() {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)
   main().catch(() => {
     console.error(
-      'Usage: dev:catalog | dev:status | dev:release | dev:logs <api|worker|relay> [--json]',
+      'Usage: dev:catalog | dev:status | dev:release [--api-ready] | dev:logs <api|worker|relay> [--json]',
     );
     process.exitCode = 2;
   });

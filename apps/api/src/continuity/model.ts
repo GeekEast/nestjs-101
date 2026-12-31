@@ -1,3 +1,4 @@
+import { Type } from 'class-transformer';
 import { ApiProperty as Field, ApiPropertyOptional as Optional } from '@nestjs/swagger';
 import {
   IsDateString,
@@ -7,6 +8,7 @@ import {
   IsUUID,
   Length,
   Matches,
+  NotContains,
   Max,
   Min,
   ValidateIf,
@@ -79,15 +81,61 @@ export class CareItem {
   @Field() doctor!: string;
   @Field() updated!: string;
   @Field() unread!: boolean;
+  @Optional() canAssign?: boolean;
   @Optional({ nullable: true, type: String }) due!: string | null;
   @Optional({ nullable: true, type: String }) assigned!: string | null;
   @Field({ type: 'integer' }) revision!: number;
 }
+const filters = ['active', 'all', 'unread', 'overdue', 'mine'] as const;
+export class CareSearch {
+  @Optional({ type: 'integer', minimum: 1, maximum: 50, default: 25 })
+  @optional()
+  @IsInt()
+  @Min(1)
+  @Max(50)
+  limit?: number;
+  @Optional() @optional() @Matches(/^[A-Za-z0-9_-]{1,128}$/) after?: string;
+  @Optional() @optional() @Matches(/^[A-Za-z0-9_-]{1,128}$/) visitAfter?: string;
+  @Optional({ enum: [...kinds] }) @optional() @IsIn(kinds) kind?: Kind;
+  @Optional({ enum: [...filters] })
+  @optional()
+  @IsIn(filters)
+  status?: (typeof filters)[number];
+  @Optional({ maxLength: 120 })
+  @optional()
+  @IsString()
+  @Length(0, 120)
+  @NotContains('\0')
+  search?: string;
+  @Optional({ format: 'uuid' }) @optional() @IsUUID() selected?: string;
+}
 export class CareBoard {
+  @Optional() next?: string;
+  @Optional() nextVisit?: string;
+  @Optional({ type: 'integer' }) unread?: number;
+  @Optional({ type: 'integer' }) overdue?: number;
+  @Optional({ type: 'integer' }) total?: number;
+  @Optional({ type: CareItem }) focused?: CareItem;
   @Field({ type: [CareItem] }) items!: CareItem[];
   @Field({ type: [Choice] }) visits!: Choice[];
   @Field({ type: [Choice] }) staff!: Choice[];
   @Field({ type: [Medicine] }) medicines!: Medicine[];
+}
+export class HistoryPage {
+  @Optional({ type: 'integer', minimum: 1, maximum: 50 })
+  @optional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(50)
+  limit?: number;
+  @Optional({ type: 'integer', minimum: 1 })
+  @optional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(2147483647)
+  before?: number;
 }
 export class Entry {
   @Field() action!: string;

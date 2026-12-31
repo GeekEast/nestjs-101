@@ -3,6 +3,8 @@ import { URL, URLSearchParams } from 'node:url';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import {
+  checkInbox,
+  checkPractice,
   selection,
   targetOrigin,
   verifyStart,
@@ -116,6 +118,138 @@ test('manager smoke accepts the decorative title period but no other heading', (
     assert.match(title, teamHeading.name);
   for (const title of ['Manage team access', 'Team access history', 'Team access!'])
     assert.doesNotMatch(title, teamHeading.name);
+});
+
+function board(kind) {
+  return {
+    status: 200,
+    body: {
+      items: kind ? [{ kind, state: 'open' }] : [],
+      visits: [],
+      staff: [],
+      medicines: [],
+      total: kind ? 3 : 0,
+      unread: 0,
+      overdue: 0,
+    },
+  };
+}
+
+test('inbox smoke uses one scoped read and limits results for each role', async () => {
+  for (const who of ['patient', 'clinician', 'support', 'manager']) {
+    const reception = who === 'support' || who === 'manager';
+    const sent = [];
+    const response = board(reception ? 'reception' : 'message');
+    if (who === 'clinician') response.body.staff.push({});
+    if (who === 'patient') response.body.medicines.push({});
+    assert.equal(
+      await checkInbox(who, (...args) => {
+        sent.push(args);
+        return response;
+      }),
+      'paged',
+    );
+    assert.deepEqual(sent, [
+      [
+        (reception ? '/support' : '') + '/continuity/board/search',
+        { method: 'POST', clinic: 'north', data: { limit: 1 } },
+      ],
+    ]);
+    assert.equal(await checkInbox(who, () => board()), 'paged');
+  }
+});
+
+test('only an absent search endpoint permits a previous-version board read', async () => {
+  const calls = [];
+  const fallback = board('reception');
+  fallback.body.items.push({ kind: 'reception', state: 'open' });
+  delete fallback.body.total;
+  assert.equal(
+    await checkInbox('manager', (...args) => {
+      calls.push(args);
+      return calls.length === 1 ? { status: 404 } : fallback;
+    }),
+    'legacy',
+  );
+  assert.deepEqual(calls[1], ['/support/continuity', { clinic: 'north' }]);
+  for (const status of [401, 403, 429, 500]) {
+    let attempts = 0;
+    await assert.rejects(
+      checkInbox('patient', () => {
+        attempts++;
+        return { status };
+      }),
+      /Portal check failed/,
+    );
+    assert.equal(attempts, 1);
+  }
+});
+
+test('inbox smoke rejects leaked role data, malformed pages and inconsistent counts without echoing content', async () => {
+  for (const [who, overrides] of [
+    ['patient', { items: [{ kind: 'task', state: 'assigned' }] }],
+    ['patient', { items: [{ kind: 'document', state: 'draft' }] }],
+    ['patient', { staff: [{}] }],
+    ['clinician', { medicines: [{}] }],
+    ['clinician', { items: [{ kind: 'reception', state: 'open' }] }],
+    ['support', { items: [{ kind: 'document', state: 'open' }] }],
+    ['manager', { visits: [{}] }],
+    ['support', { focused: { title: 'private' } }],
+    [
+      'patient',
+      {
+        items: [
+          { kind: 'message', state: 'open' },
+          { kind: 'message', state: 'open' },
+        ],
+      },
+    ],
+    ['patient', { unread: 5 }],
+    ['patient', { total: -1 }],
+    ['patient', { overdue: 1.5 }],
+  ]) {
+    const response = board(who === 'support' || who === 'manager' ? 'reception' : 'message');
+    Object.assign(response.body, overrides);
+    await assert.rejects(
+      checkInbox(who, () => response),
+      { message: 'Portal check failed' },
+    );
+  }
+});
+
+test('only a manager can read practice reports and neither staff check issues a write', async () => {
+  const report = {
+    month: '2027-01',
+    slots: 2,
+    booked: 1,
+    attended: 1,
+    cancelled: 0,
+    collected: 1000,
+    outstanding: 0,
+    refunded: 0,
+  };
+  const allowed = { status: 200, body: { services: [], reviews: [], report } };
+  const denied = { status: 403 };
+  const calls = [];
+  for (const [who, response] of [
+    ['support', denied],
+    ['manager', allowed],
+  ]) {
+    await checkPractice(who, (...args) => {
+      calls.push(args);
+      return response;
+    });
+  }
+  assert.deepEqual(calls, Array(2).fill(['/support/practice', { clinic: 'north' }]));
+  await assert.rejects(checkPractice('support', () => allowed));
+  await assert.rejects(checkPractice('support', () => ({ status: 401 })));
+  await assert.rejects(checkPractice('manager', () => denied));
+  report.collected = -1;
+  await assert.rejects(checkPractice('manager', () => allowed));
+  await assert.rejects(
+    checkPractice('clinician', () => assert.fail()),
+    /Portal check failed/,
+  );
 });
 
 test('manager smoke requires an exact protected self and reception must be denied', () => {

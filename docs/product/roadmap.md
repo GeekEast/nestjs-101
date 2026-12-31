@@ -54,6 +54,46 @@ CareFlow is an online-first clinic with video and in-person consultations. A pat
 | P1-09 | Financial operations | Implemented | Reserve full test refunds and reconcile provider outcomes. Restricted keys may leave exceptions. [#262](https://github.com/GeekEast/nestjs-101/pull/262) |
 | P1-10 | Operational analytics | Implemented | View Sydney visit-month capacity, attendance and net collected fees by clinic. [#262](https://github.com/GeekEast/nestjs-101/pull/262) |
 
+## P2 · Clinical operations
+
+Start with P2.0 (P2-00). Review the next capabilities in dependency order. Establish a responsible clinician and a traceable decision before combining work queues. Revisit outbound calling separately under P0-17.
+
+| ID | Capability | Status | Outcome |
+|---|---|---|---|
+| P2-00 | Engineering and experience foundations | In progress | Protect ongoing work and close the five [acceptance batches](#p20-acceptance) across the independent portals. |
+| P2-01 | Unified action centre | Proposed | Show each role its next actionable work, with separate notification and conversation read states. |
+| P2-02 | Clinical safety net | Proposed | Track investigations, referrals, owners and deadlines through an explicit clinical disposition. |
+| P2-03 | Smart scheduling and waitlist | Proposed | Offer released slots with expiry and a single winner for each opening. |
+| P2-04 | PDF and image documents | Proposed | Quarantine, scan and control access before releasing additional document formats. |
+| P2-05 | Pre-consultation brief | Proposed | Present sourced drafts alongside confirmed facts and require clinician review. |
+| P2-06 | Document intelligence | Proposed | Link extracted claims to the reviewed version of each document. |
+| P2-07 | Care plans | Proposed | Carry goals, accountable owners and follow-up dates across visits. |
+| P2-08 | Clinical handover | Proposed | Preserve immediate suspension and route existing and new work to an authorized clinician with audited, time-limited coverage. |
+| P2-09 | Patient engagement | Proposed | Coordinate reminders and patient actions with preferences and consent. |
+| P2-10 | Practice operations | Proposed | Bring capacity and financial exceptions to the right clinic staff. |
+| P2-11 | Clinical assistant | Proposed | Help prepare drafts without autonomous clinical decisions or publication. |
+| P2-12 | Audit and governance | Proposed | Trace sensitive access, handovers, retention and document decisions. |
+
+### P2.0 acceptance
+
+1. **Inbox recovery**. Keep an unsent reply through conflicts, action changes and list navigation in the verified workspace. Require review before sending again. Restore keyboard focus and clear private edits at identity boundaries.
+2. **Responsive and accessible controls**. Keep account and clinic actions reachable at large text sizes. Align visible and accessible button names, search contrast and mobile hit areas across all three portals.
+3. **Delivery**. Protect dependent UI from older APIs while retaining independent releases. Measure individual portal builds and promotions, including missing evidence.
+4. **Settlement**. Bound checkout and refund work independently. Observe pending work and exceptions. Test slow responses, recovery and the manager-only path with synthetic payments.
+5. **Bounded reads and documents**. Page role-scoped work, keep counts consistent and measure large boards. Enforce one UTF-8 byte limit across files, pasted text and the API.
+
+### Handover design checkpoint
+
+Before implementing P2-08, review the following boundaries with the clinic. Suspension takes effect immediately even with outstanding work. A manager needs counts and types for existing items, incoming replies, future clinician-specific recalls and overdue reviews. Clinical text stays private. A designated, active clinician at the same clinic needs a scoped assignment, expiry, acceptance and an audited return path. Define a fallback for an unaccepted assignment and a new message to a suspended clinician. Test revocation, late replies and failed reassignment before enabling coverage. This checkpoint grants no additional access in P2.0.
+
+### Suggested sequence after acceptance
+
+- P2.1 brings the minimum of P2-08 and P2-12 into P2-02 before P2-01 aggregates the work.
+- P2.2 combines P2-03 and P2-10 around reliable notifications and financial reporting.
+- P2.3 extends P2-12 before opening P2-04 to additional formats.
+- P2.4 requires offline evidence checks and revocation tests before P2-05 and P2-06.
+- P2.5 evaluates P2-07, P2-09 and P2-11 with clinicians and patients.
+
 ## Maintenance
 
 Keep an item's ID when its priority changes. Update the scope and evidence in the PR that changes the outcome. Keep unapproved ideas marked Proposed. Follow [context maintenance](../engineering/context.md#product-roadmap-and-decisions) for checks and the [decision log](../decisions/README.md) for architecture.

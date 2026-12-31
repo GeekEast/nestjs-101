@@ -113,7 +113,7 @@
   align-items: start;
 }
 .care-split aside {
-  max-height: calc(100dvh - 240px);
+  max-height: max(18rem, calc(100dvh - 240px));
   overflow-y: auto;
   padding: 4px;
   scrollbar-gutter: stable;
@@ -172,14 +172,6 @@
   grid-template-columns: minmax(0, 1fr) 160px auto;
   align-items: end;
 }
-@media (max-width: 980px) {
-  .workspace-bar {
-    gap: 4px;
-  }
-  .workspace-nav {
-    gap: 10px;
-  }
-}
 @media (max-width: 800px) {
   .care-inbox {
     margin: 20px auto 32px;
@@ -207,30 +199,21 @@
     padding: 16px;
   }
 }
-@media (max-width: 425px) {
-  .workspace-bar .inbox-link {
-    width: 40px;
-  }
-  .workspace-bar {
-    gap: 0;
-  }
-  .workspace-bar .workspace-clinic {
-    font-size: 0.68rem;
-    padding-left: 4px;
-  }
+.care-inbox :is(input, textarea)::placeholder {
+  color: var(--color-muted);
+  opacity: 1;
 }
-@media (max-width: 377px) {
-  .workspace-bar > :first-child {
-    font-size: 1.05rem;
-    gap: 3px;
-    margin-right: 2px;
-  }
-  .workspace-bar > :first-child svg {
-    width: 18px;
-  }
-  .workspace-bar .workspace-clinic {
-    white-space: normal;
-    line-height: 1.25;
-    max-width: 48px;
-  }
+.care-inbox .care-inline {
+  flex-wrap: wrap;
+}
+.care-inbox .care-inline select {
+  flex: 1 1 7rem;
+}
+.care-inbox :is(button, a) {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.care-inbox :focus-visible {
+  scroll-margin-block: 12px calc(var(--dock) + 12px);
 }

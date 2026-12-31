@@ -1171,12 +1171,12 @@ test('provider notes show the notice, voice labels and original evidence without
   await expect(review).toHaveValue(/Subjective.*No fever reported.*Objective.*Not documented/s);
   await clinician.getByText('Check SOAP sources').click();
   await expect(clinician.getByText(/1-S2 — I have no fever/)).toBeVisible();
-  await button(clinician, 'Find Subjective in draft').click();
+  await button(clinician, 'Find in draft · Subjective').click();
   expect(
     await review.evaluate((el) => el.value.slice(el.selectionStart, el.selectionEnd)),
   ).toBe('No fever reported.');
   await review.fill('Manually amended');
-  await expect(button(clinician, 'Find Subjective in draft')).toHaveCount(0);
+  await expect(button(clinician, 'Find in draft · Subjective')).toHaveCount(0);
   await expect(clinician.getByText(/original wording only/)).toBeVisible();
   await expect(clinician.getByLabel('Internal notes', { exact: true })).toHaveValue('');
   await expect(page.getByText('Live transcript')).toHaveCount(0);

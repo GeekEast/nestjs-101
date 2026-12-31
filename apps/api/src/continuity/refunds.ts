@@ -79,7 +79,13 @@ export async function reconcileRefunds(
  SELECT o.clinic,o.visit,o.requested_by AS actor,o.check_after::text AS lease,o.request_id AS request,o.provider_id AS provider,
  o.requested_at>now()-interval '23 hours' AS recent,i.stripe_session AS session,i.stripe_attempt AS attempt,i.stripe_payment AS payment,i.cents
  FROM leased o JOIN invoices i ON i.clinic=o.clinic AND i.appointment_id=o.visit WHERE i.status='paid'`);
-  for (const order of due) {
+  // At most three orders per claim, each with up to three serial provider reads/writes.
+  // Drain all started work before surfacing a database failure to Temporal.
+  const settled = await Promise.allSettled(due.map(settle));
+  if (settled.some((item) => item.status === 'rejected'))
+    throw Error('Refund settlement unavailable');
+
+  async function settle(order: Order) {
     let result: RefundResult | undefined;
     try {
       result = await gateway.refund(order);

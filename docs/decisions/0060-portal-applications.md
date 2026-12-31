@@ -2,6 +2,8 @@
 
 Status · Accepted
 
+[ADR 0072](0072-in-progress-work.md) adds an operation compatibility check at promotion.
+
 ## Context
 
 A Support-only change used to replace the Web image that also served Patient and Clinician. The three experiences already have separate entry URLs and authenticated actors. Rebuilding the same React toolchain or introducing a service per audience would add maintenance without improving their session boundaries.

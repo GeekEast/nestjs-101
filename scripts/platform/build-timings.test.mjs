@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { parse } from 'yaml';
-import { cohorts, measurePR, measurePush, percentiles, table } from '../ci/timings.mjs';
+import { cohorts, measurePR, releaseReport, percentiles, table } from '../ci/timings.mjs';
 import { timings } from '../bazel/timing.mjs';
 
 const at = (n) => new Date(n * 1000).toISOString();
@@ -57,21 +57,89 @@ test('PR wall time includes queueing, counts parallel checks once and requires r
   assert.equal(measurePR([run], jobs), undefined);
 });
 
-test('promotion ends at the actual merge step, not the end of notification jobs', () => {
-  const image = step('Build once from the reviewed commit', 10, 50);
-  const merge = step('Validate and merge the exact promotion', 80, 100);
-  const jobs = [
-    step('web / publish', 3, 60, [image]),
-    step('web / propose', 75, 105, [merge]),
-    step('web / refresh', 120, 150),
+function release(prefix, start = 0) {
+  return [
+    step(prefix + 'publish', start, start + 60, [
+      step('Build once from the reviewed commit', start + 10, start + 50),
+    ]),
+    step(prefix + 'propose', start + 75, start + 105, [
+      step('Validate and merge the exact promotion', start + 80, start + 100),
+    ]),
+    step(prefix + 'refresh', start + 120, start + 150),
   ];
-  assert.deepEqual(measurePush(run, jobs, true), {
-    'Image build': 40,
-    'Push to promotion step': 100,
+}
+
+test('time each selected portal through its own merge, keeping API and historical Web separate', async () => {
+  const patient = release('portals (patient) / ');
+  const support = release('portals (support) / ', 160);
+  support[0].steps[0].completed_at = at(215);
+  support[0].steps.push(step('Restore pinned Bazel downloads', 160, 168));
+  const history = [
+    [...support, ...patient],
+    release('web / '),
+    release('portals (clinician) / '),
+  ];
+  let reads = 0;
+  const result = await releaseReport(
+    history.map((_, id) => ({ ...run, id, head_sha: String(id) })),
+    true,
+    ({ id }) => {
+      reads++;
+      return history[id];
+    },
+  );
+  assert.equal(reads, 3);
+  assert.match(
+    result,
+    /patient releases · Earlier publisher[^#]*Image build \| 1 \| 40[^#]*promotion step \| 1 \| 100/,
+  );
+  assert.match(
+    result,
+    /support releases · Bazel with download cache[^#]*Image build \| 1 \| 45[^#]*promotion step \| 1 \| 260/,
+  );
+  assert.match(result, /clinician releases[^#]*promotion step \| 1 \| 100/);
+  assert.match(result, /legacy Web releases[^#]*promotion step \| 1 \| 100/);
+  assert.doesNotMatch(result, /Missing release/);
+  const api = await releaseReport([{ ...run, id: 1 }], false, () => release(''));
+  assert.match(api, /API releases[^#]*promotion step \| 1 \| 100/);
+});
+
+test('missing evidence is explicit and cannot improve the sample or borrow a peer merge', async () => {
+  const [patient] = release('portals (patient) / ');
+  const support = release('portals (support) / ');
+  support[0].steps[0].conclusion = 'skipped';
+  const clinician = release('portals (clinician) / ');
+  clinician[1].steps[0].completed_at = null;
+  const result = await releaseReport([{ ...run, id: 123 }], true, () => [
+    patient,
+    ...support,
+    ...clinician,
+  ]);
+  assert.equal(result.match(/No comparable/g).length, 3);
+  assert.match(result, /runs\/123\) · patient · No successful promotion/);
+  assert.match(result, /support · No successful image build/);
+  assert.match(result, /clinician · Incomplete or inconsistent/);
+  const renamed = await releaseReport([{ ...run, id: 42 }], true, () => release('unknown / '));
+  assert.match(renamed, /Unrecognized Web publisher/);
+  const empty = await releaseReport([{ ...run, id: 42 }], true, () => [
+    { name: 'portals', conclusion: 'skipped' },
+  ]);
+  assert.doesNotMatch(empty, /Missing release/);
+});
+
+test('a failed matrix peer leaves completed promotions visible without counting retries', async () => {
+  const attempts = [
+    { ...run, id: 42, conclusion: 'failure' },
+    { ...run, id: 43, head_sha: 'other', run_attempt: 2 },
+  ];
+  const held = release('portals (patient) / ');
+  held[1].conclusion = 'failure';
+  const result = await releaseReport(attempts, true, ({ id }) => {
+    assert.equal(id, 42);
+    return [...held, ...release('portals (support) / ')];
   });
-  assert.equal(measurePush(run, jobs, false), undefined);
-  image.conclusion = 'skipped';
-  assert.equal(measurePush(run, jobs, true), undefined);
+  assert.match(result, /support releases[^#]*promotion step \| 1 \| 100/);
+  assert.match(result, /patient · No successful promotion step/);
 });
 
 test('report exposes sample size and withholds a noisy tail on small samples', () => {

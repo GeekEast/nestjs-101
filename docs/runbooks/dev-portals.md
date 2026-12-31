@@ -21,8 +21,10 @@ The headless smoke command uses four independent contexts. It exits nonzero on a
 | --- | --- | --- |
 | Patient | Booking and available slots | Reject a South request using a North session. Switch North to South and back, reloading each time. |
 | Clinician | Schedule and availability | Reject reading or switching into South. Stay in North. |
-| Support · reception | Today’s queue | Deny the team directory, hide the menu and return a direct Team access link to the queue. Deny South. |
-| Support · manager | Today’s queue and Team access | Require a protected North manager, verify Members, Roles and Changes, and deny South. |
+| Support · reception | Today’s queue | Deny the practice report and team directory, hide the menu and return a direct Team access link to the queue. Deny South. |
+| Support · manager | Today’s queue, practice report and Team access | Require a protected North manager, verify Members, Roles and Changes, and deny South. |
+
+All four identities query their North inbox with no filters and a page size of one. The smoke test checks the page and counters, including empty boards, and rejects data outside the role. It never marks an entry read. Only a 404 on search permits a read of the previous board endpoint. The command reports that fallback so the operator can repeat the paged check after API rollout. It never logs inbox or report contents.
 
 Each successful smoke journey signs out and checks that restoring the session returns 401. Switching writes normal workspace audit events. The command does not book visits, send messages, change records or initiate payments. A failed run can leave an expiring server session. Never publish screenshots of hosted login, callback URLs, tokens or identity values.
 

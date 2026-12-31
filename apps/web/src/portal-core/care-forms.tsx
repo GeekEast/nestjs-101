@@ -9,6 +9,7 @@ type New = Schema['NewItem'];
 type Change = Schema['CareChange'];
 type Item = Schema['CareItem'];
 type Kind = Item['kind'];
+const reportLimit = 16_000;
 export const labels: Record<Kind, string> = {
   message: 'Clinical message',
   reception: 'Reception',
@@ -41,27 +42,41 @@ export const choices = (role: Session['role']) =>
       ? forDoctor
       : ['reception' as const];
 type Props = { member: Session; board: Board; busy: boolean };
+type Action = Change['action'];
+export type Draft = { text: string; revision: number | null };
+export type Drafts = Partial<Record<Action, Draft>>;
 export function Compose({
   member,
   board,
   busy,
   send,
   initial,
-}: Props & { send: (item: New) => void; initial?: string }) {
+  moreVisits,
+}: Props & {
+  send: (item: New) => void;
+  initial?: string;
+  moreVisits: (after: string) => Promise<Board>;
+}) {
   const [kind, choose] = useState<Kind>(initial ? 'renewal' : 'message');
   const [text, edit] = useState('');
   const [loading, load] = useState(false);
   const [problem, fail] = useState('');
+  const [older, setOlder] = useState<Pick<Board, 'visits' | 'nextVisit'>>();
+  const nextVisit = older ? older.nextVisit : board.nextVisit;
+  const visits = [...board.visits, ...(older?.visits ?? [])];
   const [id] = useState(() => crypto.randomUUID());
   const meds = board.medicines.filter((m) => m.status === 'active');
   const doc = kind === 'document',
     renew = kind === 'renewal';
+  const reportBytes = doc ? new TextEncoder().encode(text).byteLength : 0;
+  const oversized = reportBytes > reportLimit;
   const dated = kind === 'task' || kind === 'investigation' || kind === 'referral';
   return (
     <form
       className="care-form"
       onSubmit={(event) => {
         event.preventDefault();
+        if (busy || loading || oversized) return;
         const data = new FormData(event.currentTarget);
         const value = (key: string) => String(data.get(key) ?? '').trim();
         const drug = meds.find((m) => m.id === value('medicine'));
@@ -101,17 +116,41 @@ export function Compose({
       <p>{prompts[kind]}</p>
       <label>
         Completed visit
-        <select name="visit" required defaultValue="">
+        <select name="visit" required defaultValue="" disabled={busy}>
           <option value="" disabled>
             Choose a visit
           </option>
-          {board.visits.map((v) => (
+          {visits.map((v) => (
             <option key={v.id} value={v.id}>
               {v.name}
             </option>
           ))}
         </select>
       </label>
+      {nextVisit && (
+        <Button
+          type="button"
+          variant="secondary"
+          disabled={busy || loading}
+          onClick={async () => {
+            load(true);
+            fail('');
+            try {
+              const result = await moreVisits(nextVisit);
+              setOlder({
+                visits: [...(older?.visits ?? []), ...result.visits],
+                nextVisit: result.nextVisit,
+              });
+            } catch {
+              fail('Could not load earlier visits. Try again.');
+            } finally {
+              load(false);
+            }
+          }}
+        >
+          Show more visits
+        </Button>
+      )}
       <fieldset key={kind} className="care-form" disabled={busy || loading}>
         {renew ? (
           <label>
@@ -157,18 +196,19 @@ export function Compose({
         )}
         {doc && (
           <label>
-            Upload text (.txt, up to 16 KB)
+            Upload text (.txt, up to 16,000 bytes)
             <input
               type="file"
               accept=".txt,text/plain"
               onChange={async (e) => {
                 const file = e.target.files?.[0];
                 if (!file) return;
+                // The editable report is the source of truth, even after a rejected upload.
+                e.target.value = '';
                 load(true);
                 fail('');
-                edit('');
                 try {
-                  if (file.size > 16000 || !file.name.toLowerCase().endsWith('.txt'))
+                  if (file.size > reportLimit || !file.name.toLowerCase().endsWith('.txt'))
                     throw Error();
                   const contents = new TextDecoder('utf-8', { fatal: true }).decode(
                     await file.arrayBuffer(),
@@ -176,7 +216,9 @@ export function Compose({
                   if (contents.includes('\0') || !contents.trim()) throw Error();
                   edit(contents);
                 } catch {
-                  fail('Choose a non-empty UTF-8 text file up to 16 KB.');
+                  fail(
+                    'Choose a non-empty UTF-8 text file up to 16,000 bytes. Your report text is unchanged.',
+                  );
                 } finally {
                   load(false);
                 }
@@ -194,16 +236,28 @@ export function Compose({
             required
             rows={doc ? 9 : 5}
             value={text}
-            maxLength={doc ? 16000 : 4000}
+            maxLength={doc ? undefined : 4000}
+            aria-invalid={oversized || undefined}
+            aria-describedby={doc ? 'report-size' : undefined}
             onChange={(e) => {
               edit(e.target.value);
               fail('');
             }}
           />
         </label>
+        {doc && (
+          <small
+            id="report-size"
+            className={oversized ? 'care-late' : undefined}
+            role={oversized ? 'alert' : undefined}
+          >
+            {oversized ? 'Shorten the report. ' : ''}
+            {reportBytes.toLocaleString('en-AU')} of 16,000 UTF-8 bytes
+          </small>
+        )}
         {problem && <Alert tone="danger">{problem}</Alert>}
         <div>
-          <Button type="submit" disabled={busy || loading || !text.trim()}>
+          <Button type="submit" disabled={busy || loading || oversized || !text.trim()}>
             {
               {
                 referral: 'Save draft',
@@ -247,7 +301,9 @@ function actions(i: Item, member: Session, board: Board): Change['action'][] {
         : ['reply', 'resolve'];
   if (member.role === 'patient') return k === 'renewal' && s === 'requested' ? ['cancel'] : [];
   if (k === 'task' && s === 'assigned')
-    return board.visits.some((v) => v.id === i.visit) ? ['complete', 'assign'] : ['complete'];
+    return (i.canAssign ?? board.visits.some((v) => v.id === i.visit))
+      ? ['complete', 'assign']
+      : ['complete'];
   if (s === 'received' || s === 'shared') return ['review'];
   if (k === 'investigation' && s === 'ordered') return ['result'];
   if (k === 'referral') return s === 'draft' ? ['sent'] : s === 'sent' ? ['response'] : [];
@@ -260,10 +316,22 @@ export function Respond({
   item,
   busy,
   send,
-}: Props & { item: Item; send: (change: Change) => void }) {
+  drafts,
+  edit,
+}: Props & {
+  item: Item;
+  send: (change: Change) => void;
+  drafts: Drafts;
+  edit: (action: Action, draft?: Draft) => void;
+}) {
   const options = actions(item, member, board);
-  const [action, set] = useState(options[0]);
-  if (!action) return null;
+  const [chosen, set] = useState(() => options.find((a) => drafts[a]) ?? options[0]);
+  const action = options.includes(chosen) ? chosen : options[0];
+  const draft = drafts[action];
+  const review = draft && draft.revision !== item.revision;
+  // After a resolution or decision, preserve text without moving it to a different action.
+  const archived = (Object.keys(drafts) as Action[]).filter((a) => !options.includes(a));
+  if (!action && !archived.length) return null;
   const write = [
     'reply',
     'result',
@@ -278,6 +346,7 @@ export function Respond({
       className="care-form"
       onSubmit={(e) => {
         e.preventDefault();
+        if (!action || busy || review) return;
         const data = new FormData(e.currentTarget);
         const body = String(data.get('body') ?? '').trim();
         if (write && !body) return;
@@ -289,10 +358,28 @@ export function Respond({
         });
       }}
     >
+      {archived.map((a) => (
+        <div className="care-stack" key={a}>
+          <label>
+            Unsent draft · {names[a]}
+            <textarea readOnly value={drafts[a]?.text} rows={3} />
+          </label>
+          <p>This action is no longer available. You can copy or discard your draft.</p>
+          <div>
+            <Button variant="secondary" type="button" disabled={busy} onClick={() => edit(a)}>
+              Discard draft
+            </Button>
+          </div>
+        </div>
+      ))}
       {options.length > 1 && (
         <label>
           Next step
-          <select value={action} onChange={(e) => set(e.target.value as Change['action'])}>
+          <select
+            value={action}
+            disabled={busy}
+            onChange={(e) => set(e.target.value as Action)}
+          >
             {options.map((op) => (
               <option key={op} value={op}>
                 {names[op]}
@@ -304,7 +391,7 @@ export function Respond({
       {action === 'assign' && (
         <label>
           Assign to
-          <select required name="assigned">
+          <select required disabled={busy} name="assigned">
             {board.staff
               .filter((m) => m.id !== item.assigned)
               .map((s) => (
@@ -324,7 +411,7 @@ export function Respond({
       {action === 'review' && (
         <p>The patient will see your review and any recorded result or reply.</p>
       )}
-      {item.kind === 'renewal' && (
+      {action && item.kind === 'renewal' && (
         <p>Training only. This decision does not issue a prescription.</p>
       )}
       {write && (
@@ -336,14 +423,52 @@ export function Respond({
               : action === 'result' || action === 'response'
                 ? 'Report for review'
                 : 'Decision notes'}
-          <textarea key={action} name="body" required maxLength={4000} rows={3} />
+          <textarea
+            name="body"
+            required
+            disabled={busy}
+            maxLength={4000}
+            rows={3}
+            value={draft?.text ?? ''}
+            onChange={(e) => {
+              const text = e.target.value;
+              edit(
+                action,
+                text || review
+                  ? { text, revision: draft ? draft.revision : item.revision }
+                  : undefined,
+              );
+            }}
+          />
         </label>
       )}
-      <div>
-        <Button type="submit" disabled={busy}>
-          {names[action]}
-        </Button>
-      </div>
+      {review && (
+        <>
+          <Alert tone="warning">
+            Check the latest entries before sending. Your draft may already be there.
+          </Alert>
+          <div className="care-line">
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={busy}
+              onClick={() => edit(action, { ...draft, revision: item.revision })}
+            >
+              I checked the latest entries
+            </Button>
+            <Button variant="ghost" type="button" disabled={busy} onClick={() => edit(action)}>
+              Discard draft
+            </Button>
+          </div>
+        </>
+      )}
+      {action && (
+        <div>
+          <Button type="submit" disabled={busy || !!review || (write && !draft?.text.trim())}>
+            {names[action]}
+          </Button>
+        </div>
+      )}
     </form>
   );
 }

@@ -187,7 +187,7 @@
     outline-offset: 2px;
   }
   & .lookup input {
-    height: 42px;
+    height: 44px;
     min-width: 0;
     width: 100%;
     outline: none;
@@ -205,6 +205,8 @@
     display: flex;
     align-items: center;
     gap: 7px;
+    min-width: 44px;
+    justify-content: center;
     min-height: 46px;
   }
   & .tabs button[aria-pressed='true']:after {

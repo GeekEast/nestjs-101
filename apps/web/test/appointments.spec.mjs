@@ -176,7 +176,7 @@ async function reviewChange(page) {
   await expect(page.locator('.opening-times button')).toHaveCount(1);
   await expect(page.locator('.opening-times button')).toContainText('Dr Lee');
   await expect(button(page, 'Refresh')).toHaveCSS('white-space', 'nowrap');
-  await button(page, 'Select earliest').click();
+  await page.getByRole('button', { name: /^Select earliest(?: · .+)?$/ }).click();
   await button(page, 'Review change').press('Enter');
   const dialog = page.getByRole('dialog');
   await expect(dialog.locator('time').first()).toHaveAttribute('datetime', times[0].startsAt);
@@ -377,7 +377,7 @@ test('clinician cards keep keyboard focus and earliest selection identifies the 
   await portrait.evaluate((el) => el.removeAttribute('style'));
   await page.screenshot({ path: info.outputPath('clinicians.png'), fullPage: true });
   await button(page, 'By time').click();
-  await button(page, 'Select earliest').click();
+  await page.getByRole('button', { name: /^Select earliest(?: · .+)?$/ }).click();
   await expect(
     page.getByRole('button', { name: /11:00 am .*Dr Arjun Patel/i }),
   ).toHaveAttribute('aria-pressed', 'true');
@@ -510,7 +510,7 @@ test('later openings use the next offset and clear the previous selection', asyn
   await first(page).click();
   await button(page, 'Later times').click();
   await expect(page.locator('.opening-times button')).toHaveCount(1);
-  await expect(button(page, 'Select earliest')).toBeEnabled();
+  await expect(page.getByRole('button', { name: /^Select earliest(?: · .+)?$/ })).toBeEnabled();
   await button(page, 'Earlier times').click();
   await expect(page.locator('.opening-times button')).toHaveCount(24);
   expect(offsets).toEqual([0, 24, 0]);
@@ -544,7 +544,7 @@ test('mobile selection stays in reach, refreshes and restores the same review', 
   }));
   const writes = await mock(page, 'normal', doctors, slots);
   await page.goto(portal);
-  await button(page, 'Select earliest').press('Enter');
+  await page.getByRole('button', { name: /^Select earliest(?: · .+)?$/ }).press('Enter');
   const review = button(page, 'Review booking');
   await expect(review).toBeInViewport({ ratio: 1 });
   await page.keyboard.press('Tab');
@@ -559,7 +559,7 @@ test('mobile selection stays in reach, refreshes and restores the same review', 
   await revisit(page);
   await expect(page.getByText(/selected time is no longer available/i)).toBeVisible();
   await expect(review).toHaveCount(0);
-  await expect(button(page, 'Select earliest')).toBeEnabled();
+  await expect(page.getByRole('button', { name: /^Select earliest(?: · .+)?$/ })).toBeEnabled();
   expect(writes).toEqual([]);
 });
 
@@ -587,7 +587,7 @@ test('a verified change of patient discards an open review', async ({ page }) =>
   await revisit(page);
   await expect(button(page, 'Open patient account for AP')).toBeVisible();
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect(button(page, 'Select earliest')).toBeEnabled();
+  await expect(page.getByRole('button', { name: /^Select earliest(?: · .+)?$/ })).toBeEnabled();
   await button(page, 'Open patient account for AP').click();
   await expect(page.getByRole('dialog').getByText('Another patient')).toBeVisible();
   expect(writes).toEqual([]);
@@ -679,7 +679,7 @@ test('an unsuccessful session recheck hides and discards the booking review', as
   await expect(page.getByText(/River Demo/)).toHaveCount(0);
   resume();
   await button(page, 'Try again').click();
-  await expect(button(page, 'Select earliest')).toBeEnabled();
+  await expect(page.getByRole('button', { name: /^Select earliest(?: · .+)?$/ })).toBeEnabled();
 });
 
 test('review and book the selected practice at the quoted fee on a phone', async ({ page }) => {
@@ -695,7 +695,7 @@ test('review and book the selected practice at the quoted fee on a phone', async
   await expect(page.locator('.practice-result')).toHaveCount(1);
   await expect(page.getByRole('dialog')).toContainText('0.1 km');
   await page.locator('.practice-result').click();
-  await button(page, 'Select earliest').click();
+  await page.getByRole('button', { name: /^Select earliest(?: · .+)?$/ }).click();
   await button(page, 'Review booking').click();
   const dialog = page.getByRole('dialog');
   await expect(dialog).toContainText('Park Street');
@@ -726,7 +726,9 @@ for (const width of [390, 1280]) {
     const modes = page.getByRole('radiogroup', { name: 'Consultation type' });
     const position = () =>
       modes.evaluate((el) => [el.getBoundingClientRect().top, window.scrollY]);
-    await expect(button(page, 'Select earliest')).toBeVisible();
+    await expect(
+      page.getByRole('button', { name: /^Select earliest(?: · .+)?$/ }),
+    ).toBeVisible();
     await page.evaluate(() => document.fonts.ready);
     await page.evaluate(() => window.scrollTo(0, 150));
     const start = await position();
@@ -765,7 +767,9 @@ for (const width of [390, 1280]) {
         release();
       }
       await expect(mode).toBeChecked();
-      await expect(button(page, 'Select earliest')).toBeEnabled();
+      await expect(
+        page.getByRole('button', { name: /^Select earliest(?: · .+)?$/ }),
+      ).toBeEnabled();
       expect(await position()).toEqual(start);
     }
   });
@@ -837,7 +841,7 @@ test('old API still allows selecting a practice without guessing availability', 
   await button(page, 'Find a practice').click();
   await expect(page.getByText(/Distances and live times are unavailable/)).toBeVisible();
   await page.locator('.practice-result').filter({ hasText: 'Park' }).click();
-  await expect(button(page, 'Select earliest')).toBeEnabled();
+  await expect(page.getByRole('button', { name: /^Select earliest(?: · .+)?$/ })).toBeEnabled();
 });
 test('clinician search clears the prior choice and filters the Sydney week', async ({
   page,

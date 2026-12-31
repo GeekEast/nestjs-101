@@ -8,6 +8,10 @@ on:
         options: [all, patient, clinician, support]
         default: all
         required: true
+      api_ready:
+        description: Operator confirmation from pnpm dev:release --api-ready for new API dependencies
+        type: string
+        required: false
   push:
     branches: [main]
     paths:
@@ -71,6 +75,7 @@ jobs:
     uses: ./.github/workflows/publish-cloud.yml
     with:
       portal: ${{ matrix.portal }}
+      api_ready: ${{ inputs.api_ready || '' }}
     secrets:
       CAREFLOW_ACCOUNT_ID: ${{ secrets.CAREFLOW_ACCOUNT_ID }}
       # Forward the names explicitly. Only the main-only proposal job resolves their values.

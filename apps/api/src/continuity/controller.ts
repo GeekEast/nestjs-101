@@ -1,11 +1,20 @@
-import { Body, Controller, Get, Post, Param, ParseUUIDPipe, HttpCode } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Post,
+  Query,
+  Param,
+  ParseUUIDPipe,
+  HttpCode,
+} from '@nestjs/common';
 import { CommandBus, QueryBus } from '@nestjs/cqrs';
 import { ApiTags, ApiOkResponse, ApiNoContentResponse, ApiCookieAuth } from '@nestjs/swagger';
 import { Current, Roles, SupportOnly } from '../access/access';
 import { Requires } from '../access/authorization';
 import type { Actor } from '../appointments/domain';
 import { ReadCare, ReadEntries, OpenItem, ChangeItem } from './application';
-import { CareBoard, CareChange, Entry, NewItem } from './model';
+import { CareBoard, CareSearch, CareChange, HistoryPage, Entry, NewItem } from './model';
 
 @ApiTags('Continuity')
 @Controller('continuity')
@@ -20,11 +29,22 @@ export class ContinuityController {
   board(@Current() a: Actor) {
     return this.queries.execute(new ReadCare(a));
   }
+  @Post('board/search')
+  @Roles('patient', 'practitioner')
+  @HttpCode(200)
+  @ApiOkResponse({ type: CareBoard })
+  search(@Current() a: Actor, @Body() query: CareSearch) {
+    return this.queries.execute(new ReadCare(a, query));
+  }
   @Get(':id')
   @Roles('patient', 'practitioner')
   @ApiOkResponse({ type: [Entry] })
-  entries(@Current() a: Actor, @Param('id', ParseUUIDPipe) id: string) {
-    return this.queries.execute(new ReadEntries(a, id));
+  entries(
+    @Current() a: Actor,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query() page: HistoryPage,
+  ) {
+    return this.queries.execute(new ReadEntries(a, id, page));
   }
   @Post()
   @Roles('patient', 'practitioner')
@@ -60,11 +80,22 @@ export class ReceptionController {
   board(@Current() a: Actor) {
     return this.queries.execute(new ReadCare(a));
   }
+  @Post('board/search')
+  @Requires('schedule.read')
+  @HttpCode(200)
+  @ApiOkResponse({ type: CareBoard })
+  search(@Current() a: Actor, @Body() query: CareSearch) {
+    return this.queries.execute(new ReadCare(a, query));
+  }
   @Get(':id')
   @Requires('schedule.read')
   @ApiOkResponse({ type: [Entry] })
-  entries(@Current() a: Actor, @Param('id', ParseUUIDPipe) id: string) {
-    return this.queries.execute(new ReadEntries(a, id));
+  entries(
+    @Current() a: Actor,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query() page: HistoryPage,
+  ) {
+    return this.queries.execute(new ReadEntries(a, id, page));
   }
   @Post(':id')
   @Requires('appointment.create.on_behalf')

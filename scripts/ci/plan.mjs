@@ -21,6 +21,8 @@ export const rules = [
   [/^test\/.*\.ts$|^formal\//, []],
   [/^scripts\/bazel\/(image\.mjs|install\.sh|release\.sh|timing\.mjs)$/, ['cluster', 'bazel']],
   [/^scripts\/bazel\//, ['bazel']],
+  // Test both sides of portal compatibility, including the browser API reference.
+  [/^(apps\/api\/openapi|infra\/web\/required-api)\.json$/, ['browser', 'cluster', 'bazel']],
   [/^infra\//, ['cluster', 'terraform']],
   // The optional pnpm comparison imports the Web asset contract from here too.
   [/^scripts\/platform\//, ['cluster', 'terraform', 'bazel']],
@@ -29,8 +31,6 @@ export const rules = [
   [/^playwright\.config\.mjs$|^apps\/web\/test\//, ['browser']],
   [/^packages\/ui\/(stories|\.storybook)\//, ['browser', 'bazel']],
   [/^(apps\/web|packages\/ui|packages\/api-client)\//, ['browser', 'cluster', 'bazel']],
-  // A browser specification serves this document to the API reference page.
-  [/^apps\/api\/openapi\.json$/, ['browser', 'cluster', 'bazel']],
   [/^(apps\/api|packages\/contracts)\//, ['cluster', 'bazel']],
   [/^(pnpm-lock\.yaml|tsconfig\.base\.json)$/, ['browser', 'cluster', 'bazel']],
 ];

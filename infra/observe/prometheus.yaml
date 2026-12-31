@@ -1,4 +1,7 @@
 global:
   scrape_interval: 10s
+  evaluation_interval: 15s
+rule_files:
+  - /etc/prometheus/refunds.yaml
 otlp:
   promote_resource_attributes: [service.name, service.instance.id]

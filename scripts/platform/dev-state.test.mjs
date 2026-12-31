@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Buffer } from 'node:buffer';
 import { architecture, pins, report, safeLogs, summarize } from './dev-state.mjs';
+import { apiConfirmation } from './dev-compatibility.mjs';
 
 const { releases } = architecture();
 const expected = {
@@ -93,6 +94,25 @@ test('Release fails closed on revision drift, stale pods, incomplete rollouts an
     change(data);
     assert.equal(summarize(releases, data.objects, data.applications, expected).ok, false);
   }
+});
+
+test('confirm only a healthy, pinned API, independently of the other portals', () => {
+  const { objects, applications } = fixture();
+  const state = (pins) => summarize(releases, objects, applications, pins);
+  const timestamp = Date.now();
+  applications[1].status.health.status = 'Progressing';
+  assert.equal(apiConfirmation(state()), undefined);
+  assert.equal(
+    apiConfirmation(state(expected), timestamp),
+    [expected.main, expected.release.api.revision, expected.release.api.digest, timestamp].join(
+      '/',
+    ),
+  );
+  applications[0].status.health.status = 'Degraded';
+  assert.equal(apiConfirmation(state(expected)), undefined);
+  applications[0].status.health.status = 'Healthy';
+  objects[1].status.containerStatuses[0].imageID = expected.release.patient.digest;
+  assert.equal(apiConfirmation(state(expected)), undefined);
 });
 
 test('GitHub release records are read at one immutable main snapshot', async () => {

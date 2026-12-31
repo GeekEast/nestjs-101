@@ -240,6 +240,48 @@
           "legendFormat": "notification handoff age seconds"
         }
       ]
+    },
+    {
+      "id": 11,
+      "title": "Open sandbox refunds",
+      "type": "timeseries",
+      "datasource": { "type": "prometheus", "uid": "prom" },
+      "gridPos": { "x": 0, "y": 35, "w": 12, "h": 7 },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (state) (stripe_sandbox_refunds)",
+          "legendFormat": "{{state}}"
+        }
+      ]
+    },
+    {
+      "id": 12,
+      "title": "Oldest open refund since original request (seconds)",
+      "type": "timeseries",
+      "datasource": { "type": "prometheus", "uid": "prom" },
+      "gridPos": { "x": 12, "y": 35, "w": 12, "h": 7 },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (state) (stripe_sandbox_refund_oldest_age_seconds)",
+          "legendFormat": "{{state}}"
+        }
+      ]
+    },
+    {
+      "id": 13,
+      "title": "Sandbox refund alerts",
+      "type": "timeseries",
+      "datasource": { "type": "prometheus", "uid": "prom" },
+      "gridPos": { "x": 0, "y": 42, "w": 24, "h": 5 },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "ALERTS{alertname=~\"CareFlowRefund.*\"}",
+          "legendFormat": "{{alertname}} · {{alertstate}}"
+        }
+      ]
     }
   ]
 }
