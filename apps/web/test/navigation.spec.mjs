@@ -314,3 +314,67 @@ test('cached history survives a slow refresh but never crosses clinician identit
   await expect(page.getByText('second example')).toBeVisible();
   await expect(first).toHaveCount(0);
 });
+
+for (const [portal, { role }] of Object.entries(destinations)) {
+  test(
+    portal + ' keeps clinic, inbox and account usable at large text sizes',
+    async ({ page }) => {
+      await page.route('**/api/**', async (route) => {
+        const path = new URL(route.request().url()).pathname;
+        return route.fulfill({
+          json:
+            path === '/api/auth/session'
+              ? { ...member(role), notifications: true, workplaces: ['north', 'south'] }
+              : path.endsWith('/board/search')
+                ? {
+                    items: [],
+                    staff: [],
+                    visits: [],
+                    medicines: [],
+                    total: 0,
+                    unread: 0,
+                    overdue: 0,
+                  }
+                : [],
+        });
+      });
+      await page.goto('/' + portal + '?clinic=north&view=inbox');
+      const search = page.getByRole('searchbox', { name: 'Search inbox' });
+      await expect(search).toBeVisible();
+      await page.evaluate(() => document.fonts.ready);
+      for (const width of [320, 360, 390, 800, 801, 820, 821, 1024, 1280, 1440]) {
+        await page.setViewportSize({ width, height: 844 });
+        for (const scale of [100, 200]) {
+          const errors = await page.evaluate((scale) => {
+            document.documentElement.style.fontSize = scale + '%';
+            const controls = [
+              ...document.querySelectorAll(
+                '.workspace-bar :is(a,button),.care-inbox input[type=search]',
+              ),
+            ];
+            const problems = controls
+              .filter((node) => {
+                const r = node.getBoundingClientRect();
+                const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+                return (
+                  r.x < -0.1 ||
+                  r.right > innerWidth + 0.1 ||
+                  r.width < 43.99 ||
+                  r.height < 43.99 ||
+                  !node.contains(hit) ||
+                  node.scrollWidth > node.clientWidth + 1
+                );
+              })
+              .map((node) => node.getAttribute('aria-label') || node.innerText);
+            if (document.documentElement.scrollWidth > innerWidth)
+              problems.push('horizontal overflow');
+            return problems;
+          }, scale);
+          expect(errors, portal + ' ' + width + 'px ' + scale + '%').toEqual([]);
+        }
+      }
+      await page.locator('.workspace-profile').click();
+      await expect(page.getByRole('dialog')).toBeVisible();
+    },
+  );
+}

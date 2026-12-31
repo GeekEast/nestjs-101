@@ -40,6 +40,7 @@
   margin-bottom: 24px;
 }
 .fu-tabs button {
+  min-width: 44px;
   padding: 10px 0 12px;
   color: var(--color-muted);
   font-weight: 600;

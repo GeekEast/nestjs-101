@@ -204,12 +204,11 @@ export function Week({
             <button
               key={d}
               disabled={future && d < today}
-              aria-label={dateLabel(d)}
+              aria-label={dateLabel(d).replace(',', '')}
               aria-pressed={date === d}
               onClick={() => onChange(d)}
             >
-              <span>{dateLabel(d).slice(0, 3)}</span>
-              <b>{Number(d.slice(-2))}</b>
+              <span>{dateLabel(d).slice(0, 3)}</span> <b>{Number(d.slice(-2))}</b>
               {d === today && <i />}
             </button>
           );

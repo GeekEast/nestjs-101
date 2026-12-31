@@ -219,7 +219,7 @@ function OriginalSources({
               {!edited && unique && sources.length > 0 && (
                 <Button
                   variant="ghost"
-                  aria-label={'Find ' + section.heading + ' in draft'}
+                  aria-label={'Find in draft · ' + section.heading}
                   onClick={() => {
                     const area = editor.current;
                     area?.focus();

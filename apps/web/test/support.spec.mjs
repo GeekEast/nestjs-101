@@ -123,6 +123,10 @@ test('Support keeps the clinic and heading in place across workspace layouts', a
     await expect(profile).toBeVisible();
     const target = await profile.boundingBox();
     expect(Math.min(target.width, target.height)).toBeGreaterThanOrEqual(44);
+    for (const tab of await page.locator('.fu-tabs button, .tabs button, .lookup').all()) {
+      const rect = await tab.boundingBox();
+      if (rect) expect(Math.min(rect.width, rect.height)).toBeGreaterThanOrEqual(44);
+    }
     const bar = await nav.boundingBox();
     if (width <= 800) {
       const clinic = await page.locator('.workspace-clinic').boundingBox();

@@ -3,6 +3,7 @@
   --dock: 0px;
 }
 .workspace-header {
+  container: header / inline-size;
   background: var(--color-paper);
   border-bottom: 1px solid var(--color-border);
 }
@@ -16,6 +17,8 @@
   width: min(1140px, 92%);
   margin-inline: auto;
   min-height: 70px;
+  flex-wrap: wrap;
+  row-gap: 0;
   gap: clamp(6px, 1.4vw, 20px);
 }
 .workspace-bar > :first-child {
@@ -29,7 +32,9 @@
 .workspace-clinic {
   font-size: 0.84rem;
   color: var(--color-muted);
-  white-space: nowrap;
+  line-height: 1.25;
+  min-width: 44px;
+  overflow-wrap: anywhere;
   border-left: 1px solid var(--color-border);
   padding-left: 16px;
 }
@@ -48,7 +53,7 @@
   border-radius: 50%;
   color: var(--color-selected);
   background: var(--color-tint);
-  font-size: 0.85rem;
+  font-size: min(0.85rem, 18px);
   font-weight: 700;
 }
 .account-details {
@@ -71,6 +76,9 @@
 }
 .workspace-nav > :is(a, button) {
   align-self: stretch;
+  min-height: 44px;
+  min-width: 44px;
+  justify-content: center;
   position: relative;
   padding: 0;
   color: var(--color-muted);
@@ -98,10 +106,10 @@
 }
 @media (max-width: 1020px) {
   .workspace-bar {
-    gap: 9px;
+    column-gap: 4px;
   }
   .workspace-nav {
-    gap: 16px;
+    gap: 10px;
   }
   .workspace-clinic {
     padding-left: 7px;
@@ -114,7 +122,7 @@
   }
   .workspace,
   .support {
-    --dock: calc(60px + env(safe-area-inset-bottom));
+    --dock: calc(max(60px, 5rem - 20px) + env(safe-area-inset-bottom));
     padding-bottom: var(--dock);
   }
   :is(.workspace, .support) :focus-visible {
@@ -122,12 +130,12 @@
   }
   .workspace-bar {
     min-height: 60px;
-    gap: 5px;
+    column-gap: 4px;
   }
   .workspace-bar > :first-child {
     margin-right: 4px;
     font-size: 1.35rem;
-    gap: 5px;
+    column-gap: 4px;
   }
   .workspace-bar > :first-child svg {
     width: 24px;
@@ -154,7 +162,9 @@
   }
   .workspace-nav > :is(a, button) {
     flex-direction: column;
-    justify-content: center;
+    text-align: center;
+    line-height: 1.15;
+    overflow-wrap: anywhere;
     gap: 3px;
     font-size: 0.75rem;
   }
@@ -170,16 +180,56 @@
     color: var(--color-selected);
   }
 }
-@media (max-width: 360px) {
+/* Measure the available line in text units as well as device pixels. */
+@media (min-width: 801px) {
+  @container header (max-width: 49rem) {
+    .workspace-nav {
+      order: 1;
+      width: 100%;
+      justify-content: space-between;
+      flex-wrap: wrap;
+    }
+    .workspace-clinic {
+      margin-right: auto;
+    }
+  }
+}
+@container header (max-width: 26rem) {
+  .workspace-bar {
+    column-gap: 0;
+    padding-block: 4px;
+  }
   .workspace-bar > :first-child {
-    font-size: 1.15rem;
+    font-size: 1.2rem;
+    gap: 4px;
+    margin-right: 5px;
+  }
+  .workspace-clinic {
+    padding-left: 6px;
+  }
+}
+@container header (max-width: 23rem) {
+  .workspace-bar > :first-child {
+    font-size: 1rem;
+    gap: 2px;
+    margin-right: 2px;
   }
   .workspace-bar > :first-child svg {
     width: 20px;
   }
   .workspace-clinic {
-    font-size: 0.7rem;
-    padding-left: 5px;
+    max-width: 4rem;
+    padding-left: 4px;
+  }
+}
+@container header (max-width: 19rem) {
+  .workspace-bar > :first-child {
+    width: 100%;
+    margin: 0;
+  }
+  .workspace-clinic {
+    padding-left: 0;
+    border: none;
   }
 }
 .session-opening {
