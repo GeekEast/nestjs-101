@@ -35,6 +35,59 @@ export function begin(role: Role, item: NewItem) {
     throw new BadRequestException();
   return initial[kind];
 }
+// A message read receipt never fulfils an explicit patient acknowledgement.
+export function trackingChange(
+  kind: Kind,
+  state: string,
+  tracking: string | null,
+  role: Role,
+  change: CareChange,
+  late: boolean,
+) {
+  const { action, body } = change;
+  const study = kind === 'referral' || kind === 'investigation';
+  if (action === 'reviewDiscussion' && !study) throw new BadRequestException();
+  if (!study) return;
+  if (
+    (action === 'review' || action === 'reviewDiscussion') &&
+    state === 'received' &&
+    role === 'practitioner'
+  ) {
+    return {
+      state: 'reviewed',
+      tracking: action === 'review' ? 'receipt' : 'requested_discussion',
+      days: 2,
+    };
+  }
+  if (
+    action === 'chase' &&
+    role === 'practitioner' &&
+    ['sent', 'ordered'].includes(state) &&
+    late
+  )
+    return { state, tracking: null, days: 1 };
+  if (state !== 'reviewed' || !tracking) return;
+  if (role === 'patient' && ['receipt', 'requested_discussion'].includes(tracking)) {
+    if (action === 'acknowledge' && !body)
+      return {
+        state,
+        tracking: tracking === 'receipt' ? 'acknowledged' : 'discussion',
+        days: 1,
+      };
+    if (action === 'discuss') return { state, tracking: 'discussion', days: 1 };
+  }
+  if (role === 'practitioner') {
+    if (
+      action === 'contact' &&
+      (tracking === 'discussion' ||
+        (['receipt', 'requested_discussion'].includes(tracking) && late))
+    )
+      return { state, tracking: 'contacted', days: 1 };
+    if (action === 'close' && ['acknowledged', 'contacted'].includes(tracking))
+      return { state, tracking: 'closed', days: null };
+  }
+  throw new RuleViolation('transition');
+}
 export function progress(role: Role, kind: Kind, state: string, change: CareChange) {
   const { action, body, assigned } = change;
   if (

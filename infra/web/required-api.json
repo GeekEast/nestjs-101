@@ -3,17 +3,23 @@
     "GET /continuity",
     "POST /continuity",
     "GET /continuity/{id}",
-    "POST /continuity/{id}"
+    "POST /continuity/{id}",
+    "GET /continuity/actions/board"
   ],
   "clinician": [
     "GET /continuity",
     "POST /continuity",
     "GET /continuity/{id}",
-    "POST /continuity/{id}"
+    "POST /continuity/{id}",
+    "GET /continuity/actions/board",
+    "POST /continuity/actions/{id}"
   ],
   "support": [
     "GET /support/continuity",
     "GET /support/continuity/{id}",
-    "POST /support/continuity/{id}"
+    "POST /support/continuity/{id}",
+    "GET /support/continuity/actions/board",
+    "POST /support/continuity/actions/{id}",
+    "POST /support/continuity/board/search"
   ]
 }

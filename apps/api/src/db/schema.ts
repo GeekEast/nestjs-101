@@ -1,3 +1,4 @@
+import { ClinicalSafety1780000000031 } from '../continuity/safety-schema';
 import { Continuity1780000000030 } from '../continuity/schema';
 import { FollowUps1780000000029 } from '../follow-ups/schema';
 import { StaffAccess1780000000028 } from './staff-access';
@@ -658,6 +659,7 @@ export function databaseOptions(
       StaffAccess1780000000028,
       FollowUps1780000000029,
       Continuity1780000000030,
+      ClinicalSafety1780000000031,
     ],
     poolSize: 5,
     connectTimeoutMS: 3000,

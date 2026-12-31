@@ -21,11 +21,11 @@ export const labels: Record<Kind, string> = {
 };
 const prompts: Record<Kind, string> = {
   message:
-    'Only the patient and treating clinician can read this conversation. For non-urgent questions only.',
+    'The patient and responsible clinician, including accepted cover, can read this conversation. For non-urgent questions only.',
   reception:
     'Reception can read this conversation. Keep it to appointments and billing. Leave out clinical details.',
   document:
-    'Share a synthetic plain-text report with the patient and treating clinician. You can also paste its contents.',
+    'Share a synthetic plain-text report with the patient and responsible clinician, including accepted cover. You can also paste its contents.',
   task: 'Visible to you and the assigned clinician. The rest of the chart stays private.',
   investigation:
     'Name the test and explain what the patient should do. Results are shared only after review.',
@@ -290,9 +290,25 @@ const names = {
   decline: 'Decline request',
   cancel: 'Cancel request',
   read: 'Mark as read',
+  acknowledge: 'Confirm receipt',
+  discuss: 'Request a discussion',
+  reviewDiscussion: 'Share and request discussion',
+  contact: 'Record discussion',
+  close: 'Close follow-up',
+  chase: 'Record follow-up attempt',
 };
 function actions(i: Item, member: Session, board: Board): Change['action'][] {
   const { kind: k, state: s } = i;
+  const overdue =
+    !!i.due &&
+    i.due <
+      new Intl.DateTimeFormat('en-CA', { timeZone: 'Australia/Sydney' }).format(new Date());
+  if (i.tracking) {
+    const waiting = ['receipt', 'requested_discussion'].includes(i.tracking);
+    if (member.role === 'patient') return waiting ? ['acknowledge', 'discuss'] : [];
+    if (i.tracking === 'discussion' || (waiting && overdue)) return ['contact'];
+    return ['acknowledged', 'contacted'].includes(i.tracking) ? ['close'] : [];
+  }
   if (k === 'message' || k === 'reception')
     return s === 'resolved'
       ? ['reopen']
@@ -304,7 +320,10 @@ function actions(i: Item, member: Session, board: Board): Change['action'][] {
     return (i.canAssign ?? board.visits.some((v) => v.id === i.visit))
       ? ['complete', 'assign']
       : ['complete'];
-  if (s === 'received' || s === 'shared') return ['review'];
+  if (s === 'received') return ['review', 'reviewDiscussion'];
+  if (s === 'shared') return ['review'];
+  if (overdue && s === 'ordered') return ['result', 'chase'];
+  if (overdue && s === 'sent') return ['response', 'chase'];
   if (k === 'investigation' && s === 'ordered') return ['result'];
   if (k === 'referral') return s === 'draft' ? ['sent'] : s === 'sent' ? ['response'] : [];
   if (k === 'renewal' && s === 'requested') return ['approve', 'decline'];
@@ -340,6 +359,11 @@ export function Respond({
     'approve',
     'decline',
     'complete',
+    'discuss',
+    'reviewDiscussion',
+    'contact',
+    'close',
+    'chase',
   ].includes(action);
   return (
     <form
@@ -408,7 +432,29 @@ export function Respond({
           sent externally.
         </p>
       )}
-      {action === 'review' && (
+      {action === 'acknowledge' && (
+        <p>
+          This confirms you received the review.{' '}
+          {item.tracking === 'requested_discussion'
+            ? 'Your clinician still needs to discuss it with you.'
+            : 'Choose “Request a discussion” above if you have questions.'}
+        </p>
+      )}
+      {action === 'contact' && (
+        <p>Only record a discussion that has taken place. The patient can read this note.</p>
+      )}
+      {action === 'close' && (
+        <p>
+          Summarise the outcome for the patient. This ends tracking and any temporary cover.
+        </p>
+      )}
+      {action === 'chase' && (
+        <p>
+          The patient will see this update. The next check is tomorrow. No message is sent
+          outside CareFlow.
+        </p>
+      )}
+      {(action === 'review' || action === 'reviewDiscussion') && (
         <p>The patient will see your review and any recorded result or reply.</p>
       )}
       {action && item.kind === 'renewal' && (
@@ -418,11 +464,19 @@ export function Respond({
         <label>
           {action === 'reply'
             ? 'Your reply'
-            : action === 'review'
-              ? 'Review for patient'
-              : action === 'result' || action === 'response'
-                ? 'Report for review'
-                : 'Decision notes'}
+            : action === 'discuss'
+              ? 'Question for your clinician'
+              : action === 'chase'
+                ? 'Follow-up details'
+                : action === 'contact'
+                  ? 'Discussion notes'
+                  : action === 'close'
+                    ? 'Final outcome'
+                    : action === 'review' || action === 'reviewDiscussion'
+                      ? 'Review for patient'
+                      : action === 'result' || action === 'response'
+                        ? 'Report for review'
+                        : 'Decision notes'}
           <textarea
             name="body"
             required

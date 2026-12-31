@@ -1,0 +1,59 @@
+.action-summary {
+  padding-block: 6px;
+  border-block: 1px solid var(--color-border);
+}
+.action-centre .action-summary .care-inline {
+  gap: 6px 20px;
+}
+.action-summary .practice-link {
+  gap: 8px;
+}
+.action-centre .action-back {
+  display: none;
+}
+.action-facts {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 8px 12px;
+  padding-block: 16px;
+  border-block: 1px solid var(--color-border);
+  margin: 0;
+}
+.action-facts dt {
+  color: var(--color-muted);
+}
+.action-facts dd {
+  font-weight: 600;
+  margin: 0;
+}
+.action-centre .action-reminder {
+  padding: 14px;
+  background: var(--color-tint);
+  border-radius: var(--radius-compact);
+}
+.action-log {
+  border-top: 1px solid var(--color-border);
+  padding-top: 16px;
+}
+.action-log ol {
+  padding-inline-start: 16px;
+  margin: 8px 0 0;
+  list-style: disc;
+}
+.action-log li::marker {
+  color: var(--color-selected);
+}
+.action-log li + li {
+  margin-top: 10px;
+}
+.action-centre .care-list small {
+  min-width: 0;
+}
+@media (max-width: 800px) {
+  .action-centre .action-back {
+    display: block;
+  }
+  .action-centre .care-split aside {
+    scrollbar-gutter: auto;
+  }
+}

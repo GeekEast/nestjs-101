@@ -1,4 +1,9 @@
-import { CheckoutService, SandboxGateway, reconcileRefunds } from '@careflow/api';
+import {
+  notificationActivities,
+  CheckoutService,
+  SandboxGateway,
+  reconcileRefunds,
+} from '@careflow/api';
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -287,6 +292,7 @@ test('[CNT-001] clinical threads, text reports and reception have disjoint acces
     .set(doctor.headers)
     .send({ action: 'review', revision: 1, body: 'Reviewed' })
     .expect(204);
+  await db.undoLastMigration(); // No safety-net records yet.
   await assert.rejects(db.undoLastMigration(), /Cannot remove continuity history/);
 });
 test('[CNT-002] delegated tasks, clinical review, referral replies and medication decisions', async (t) => {
@@ -482,5 +488,278 @@ test('[CNT-001] bounded search, exact counts and cursors at clinic scale', async
   assert.deepEqual(
     [exact.total, exact.unread, exact.overdue, exact.focused],
     [1, 10000, 0, undefined],
+  );
+});
+
+test('[CNT-003] accountable review, separate receipts and scoped cover through revocation', async (t) => {
+  const { http, doctor, owner, peer, support, open, db } = await setup(t);
+  const mgr = await support('admin'),
+    desk = await support('desk');
+  const root = '/continuity',
+    staff = '/support/continuity';
+  const item = open('investigation', { due: '2020-01-01' });
+  const url = root + '/' + item.id;
+  await http.post(root).set(doctor.headers).send(item).expect(204);
+  const board = async (headers: Record<string, string>, manager = false) =>
+    (
+      await http
+        .get((manager ? staff : root) + '/actions/board')
+        .set(headers)
+        .expect(200)
+    ).body;
+  const route = (
+    headers: Record<string, string>,
+    revision: number,
+    action: string,
+    extra = {},
+  ) =>
+    http
+      .post((headers === mgr || headers === desk ? staff : root) + '/actions/' + item.id)
+      .set(headers)
+      .send({ revision, action, ...extra });
+  const update = (
+    headers: Record<string, string>,
+    revision: number,
+    action: string,
+    body?: string,
+  ) => http.post(url).set(headers).send({ revision, action, body });
+  await http
+    .get(staff + '/actions/board')
+    .set(desk)
+    .expect(403);
+  const list = await board(mgr, true);
+  assert.equal(list.items[0].late, true);
+  assert(!JSON.stringify(list).includes('Example'));
+  assert(!list.items[0].patient);
+  const offer = { to: peer.id, hours: 24 };
+  await route(desk, 1, 'offer', offer).expect(403);
+  await route(mgr, 1, 'offer', { ...offer, to: owner.id }).expect(404);
+  await route(mgr, 1, 'offer', offer).expect(204);
+  await http.get(url).set(peer.headers).expect(404);
+  const invitation = (await board(peer.headers)).items[0];
+  assert(!invitation.title);
+  assert.equal(invitation.route, 'offered');
+  await route(owner.headers, 2, 'accept').expect(403);
+  const both = await Promise.all([
+    route(peer.headers, 2, 'accept'),
+    route(peer.headers, 2, 'accept'),
+  ]);
+  assert.deepEqual(both.map((r) => r.status).sort(), [204, 409]);
+  await http.get(url).set(peer.headers).expect(200);
+  await update(doctor.headers, 3, 'result', 'Wrong clinician').expect(404);
+  await update(peer.headers, 3, 'result', 'Sensitive evidence').expect(204);
+  const entries = async () => (await http.get(url).set(owner.headers).expect(200)).body;
+  assert(!JSON.stringify(await entries()).includes('Sensitive evidence'));
+  await update(peer.headers, 4, 'review', 'Test summary').expect(204);
+  assert(JSON.stringify(await entries()).includes('Sensitive evidence'));
+  await update(owner.headers, 5, 'read').expect(204);
+  assert.equal((await board(owner.headers)).items[0].step, 'receipt');
+  await update(peer.headers, 5, 'close', 'No acknowledgement').expect(409);
+  await update(owner.headers, 5, 'discuss', 'Please call me.').expect(204);
+  await update(peer.headers, 6, 'close', 'Missing contact').expect(409);
+  await route(mgr, 6, 'revoke').expect(204);
+  await http.get(url).set(peer.headers).expect(404);
+  await update(doctor.headers, 7, 'contact', 'Discussed with patient').expect(204);
+  await update(doctor.headers, 8, 'close', 'Completed discussion').expect(204);
+  assert.equal((await board(doctor.headers)).items.length, 0);
+  assert.equal((await board(owner.headers)).items.length, 0);
+  const [closed] = await db.query('SELECT tracking,cover_to FROM care_items WHERE id=$1', [
+    item.id,
+  ]);
+  assert.equal(closed.tracking, 'closed');
+  assert.equal(closed.cover_to, null);
+  await assert.rejects(db.undoLastMigration(), /Cannot remove safety history/);
+  const events = await db.query('SELECT action FROM audit WHERE target=$1', [item.id]);
+  for (const action of [
+    'cover.offer',
+    'cover.accept',
+    'cover.revoke',
+    'continuity.close',
+    'continuity.opened',
+  ])
+    assert(events.some((e: { action: string }) => e.action === action));
+});
+test('[CNT-003] overdue alerts, refusal, return, expiry and suspension survive retries', async (t) => {
+  const { http, doctor, peer, owner, open, support, staff, db } = await setup(t);
+  const manager = await support('admin');
+  const other = await staff('second', 'south');
+  const item = open('referral', { due: '2020-01-01' });
+  await http.post(path).set(doctor.headers).send(item).expect(204);
+  const command = (action: string, revision: number, extra = {}) => {
+    const team = action === 'offer' || action === 'revoke';
+    return http
+      .post((team ? '/support' : '') + path + '/actions/' + item.id)
+      .set(team ? manager : peer.headers)
+      .send({ action, revision, ...extra });
+  };
+  const get = async () =>
+    (await http.get('/support/continuity/actions/board').set(manager).expect(200)).body;
+  const scan = notificationActivities(db).checkClinicalWork;
+  await Promise.all([scan(), scan()]);
+  assert.equal((await get()).items[0].alert, 'escalated');
+  assert.equal(
+    (await db.query('SELECT * FROM care_alerts WHERE item=$1', [item.id])).length,
+    1,
+  );
+  await http
+    .post('/support/continuity/actions/' + item.id)
+    .set(manager)
+    .send({ action: 'dismiss', revision: 1, alert: 'escalated' })
+    .expect(204);
+  await scan();
+  assert.equal((await get()).items[0].alert, undefined);
+  assert.equal(
+    (await http.get(path + '/actions/board').set(doctor.headers)).body.items[0].alert,
+    'escalated',
+  );
+  await command('offer', 1, { to: other.id, hours: 8 }).expect(404);
+  const offer = { to: peer.id, hours: 8 };
+  await command('offer', 1, offer).expect(204);
+  await command('decline', 2).expect(204);
+  await command('offer', 3, offer).expect(204);
+  await command('accept', 4).expect(204);
+  await command('return', 5).expect(204);
+  await command('offer', 6, offer).expect(204);
+  await db.query("UPDATE care_items SET respond_by=now()-interval '1 minute' WHERE id=$1", [
+    item.id,
+  ]);
+  await command('accept', 7).expect(409);
+  await command('offer', 7, offer).expect(204);
+  await command('accept', 8).expect(204);
+  await db.query("UPDATE members SET access_state='suspended' WHERE id=$1", [peer.id]);
+  await db.query("UPDATE members SET access_state='active' WHERE id=$1", [peer.id]);
+  const fresh = await staff('second');
+  await http
+    .get(path + '/' + item.id)
+    .set(fresh.headers)
+    .expect(404);
+  await db.query("UPDATE members SET access_state='suspended' WHERE id=$1", [doctor.id]);
+  assert.equal((await get()).unowned, 1);
+  await scan();
+  assert.equal((await get()).items[0].alert, 'unowned');
+  await http
+    .get(path + '/' + item.id)
+    .set(owner.headers)
+    .expect(404);
+  await command('offer', 9, offer).expect(204);
+  await http
+    .post(path + '/actions/' + item.id)
+    .set(fresh.headers)
+    .send({ action: 'accept', revision: 10 })
+    .expect(204);
+  await http
+    .post(path + '/' + item.id)
+    .set(fresh.headers)
+    .send({ action: 'sent', revision: 11 })
+    .expect(204);
+  await db.query(
+    "UPDATE care_items SET respond_by=now()-interval '2 hours',cover_until=now()-interval '1 hour' WHERE id=$1",
+    [item.id],
+  );
+  await http
+    .get(path + '/' + item.id)
+    .set(fresh.headers)
+    .expect(404);
+  assert.equal((await get()).unowned, 1);
+  assert(!JSON.stringify(await get()).includes('Private report'));
+});
+test('[CNT-003] follow-up attempts keep the original deadline and receipt alone cannot settle a requested discussion', async (t) => {
+  const { http, doctor, owner, open, patient, db } = await setup(t);
+  const stranger = await patient();
+  for (const discussion of [false, true]) {
+    const item = open('referral', { due: '2020-01-01' });
+    await http.post(path).set(doctor.headers).send(item).expect(204);
+    const url = path + '/' + item.id;
+    const act = (
+      actor: typeof owner | typeof doctor,
+      revision: number,
+      action: string,
+      body?: string,
+    ) => http.post(url).set(actor.headers).send({ revision, action, body });
+    await act(doctor, 1, 'sent').expect(204);
+    await act(doctor, 2, 'chase', 'Checked the pending reply.').expect(204);
+    await act(doctor, 3, 'chase', 'Duplicate').expect(409);
+    const [dates] = await db.query(
+      'SELECT due::text, next_check>due AS deferred FROM care_items WHERE id=$1',
+      [item.id],
+    );
+    assert.equal(dates.due, '2020-01-01');
+    assert.equal(dates.deferred, true);
+    await act(doctor, 3, 'response', 'Test sample').expect(204);
+    await act(doctor, 4, discussion ? 'reviewDiscussion' : 'review', 'Example summary').expect(
+      204,
+    );
+    await act(stranger, 5, 'acknowledge').expect(404);
+    await act(doctor, 5, 'contact', 'Early').expect(409);
+    await act(owner, 5, 'acknowledge').expect(204);
+    await act(owner, 5, 'acknowledge').expect(409);
+    if (discussion) {
+      await act(doctor, 6, 'close', 'Premature').expect(409);
+      await act(doctor, 6, 'contact', 'Answered questions').expect(204);
+    }
+    const rev = discussion ? 7 : 6;
+    await act(doctor, rev, 'close').expect(400);
+    await act(doctor, rev, 'close', 'No further follow-up').expect(204);
+    await act(doctor, rev + 1, 'contact', 'Late').expect(409);
+  }
+});
+test('[CNT-003] a late message after suspension waits for new item-specific cover', async (t) => {
+  const { http, db, doctor, owner, peer, open, support } = await setup(t);
+  const manager = await support('admin');
+  const post = async () => {
+    const m = open('message');
+    await http.post(path).set(owner.headers).send(m).expect(204);
+    return m.id;
+  };
+  const first = await post();
+  await db.query("UPDATE members SET access_state='suspended' WHERE id=$1", [doctor.id]);
+  await http
+    .post(path + '/' + first)
+    .set(owner.headers)
+    .send({ action: 'reply', revision: 1, body: 'Another question' })
+    .expect(204);
+  const second = await post();
+  const board = async () =>
+    (await http.get('/support/continuity/actions/board').set(manager).expect(200)).body;
+  assert.equal((await board()).unowned, 2);
+  await http
+    .post('/support/continuity/actions/' + first)
+    .set(manager)
+    .send({ action: 'offer', to: peer.id, revision: 2, hours: 24 })
+    .expect(204);
+  const accept = { action: 'accept', revision: 3 };
+  await http
+    .post(path + '/actions/' + first)
+    .set(peer.headers)
+    .send(accept)
+    .expect(204);
+  await http
+    .get(path + '/' + second)
+    .set(peer.headers)
+    .expect(404);
+  await http
+    .post(path + '/actions/' + first)
+    .set(peer.headers)
+    .send({ action: 'return', revision: 4 })
+    .expect(409);
+  await http
+    .post(path + '/' + first)
+    .set(owner.headers)
+    .send({ action: 'reply', revision: 4, body: 'Pending reply' })
+    .expect(204);
+  await http
+    .post('/support/continuity/actions/' + first)
+    .set(manager)
+    .send({ action: 'revoke', revision: 4 })
+    .expect(409);
+  assert.equal((await board()).unowned, 1);
+  assert.equal(
+    (
+      await http
+        .get(path + '/' + first)
+        .set(peer.headers)
+        .expect(200)
+    ).body.at(-1).body,
+    'Pending reply',
   );
 });

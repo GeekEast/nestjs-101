@@ -4,6 +4,8 @@ Use these terms in discussions, DTOs and reviews. [The ontology](ontology.md) re
 
 | Term | Meaning in this lab | Code or storage |
 |---|---|---|
+| Clinical cover | A temporary responsibility for one item accepted by another active clinician in its source clinic. | `care_responsibility` |
+| Action centre | The current role's open work. Reading a reminder leaves the conversation and patient receipt unchanged. | `care_signal`, `care_alerts`, `care_alert_seen` |
 | Care item | A clinic conversation, assigned task, text report, investigation, referral or medicine renewal linked to a completed visit. | `care_items`, `care_entries`, `care_seen` |
 | Refund order | A manager-approved request to reconcile one full provider refund on a reviewed paid test invoice. | `refund_orders` |
 | Hosted enrollment | A verified new identity confirms a display name before choosing a service. A pending setup cannot access patient data. | `oidc_signup`, `oidc_members` |

@@ -8,6 +8,10 @@ erDiagram
   CARE_ITEM ||--|{ CARE_ENTRY : retains
   MEMBER ||--o{ CARE_ENTRY : writes
   CARE_ITEM ||--o{ CARE_SEEN : marks
+  MEMBER |o--o{ CARE_ITEM : covers
+  CARE_ITEM ||--o{ CARE_ALERT : raises
+  CARE_ALERT ||--o{ CARE_ALERT_SEEN : tracks
+  MEMBER ||--o{ CARE_ALERT_SEEN : reads
   HEALTHCARE_SERVICE ||--o{ SERVICE_EDIT : records
   INVOICE ||--o| REFUND_ORDER : reserves
   PATIENT_ACCOUNT ||--o{ ACCOUNT_SESSION : precedes_membership

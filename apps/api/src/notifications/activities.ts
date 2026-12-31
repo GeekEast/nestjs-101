@@ -25,6 +25,13 @@ async function authoritative(tx: EntityManager, change: Change): Promise<VisitPl
 
 export function activities(db: DataSource, sink = mailpit) {
   return {
+    // PostgreSQL owns deadlines and access. The timer carries no identifiers.
+    async checkClinicalWork() {
+      await db.query(`INSERT INTO care_alerts(clinic,item,revision,kind)
+      SELECT r.clinic,r.id,r.revision,r.signal FROM care_signal r WHERE r.signal IS NOT NULL
+      AND NOT EXISTS(SELECT FROM care_alerts a WHERE a.item=r.id AND a.revision=r.revision AND a.kind=r.signal)
+      ORDER BY r.deadline,r.id LIMIT 200 ON CONFLICT DO NOTHING`);
+    },
     async recalls() {
       return prepareRecalls(db);
     },

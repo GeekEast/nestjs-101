@@ -117,6 +117,8 @@ Run [the local exercise](../runbooks/authorization.md#recovery) separately from 
 
 ## Reminder evidence
 
+For CNT-003 pair [Handover](../../formal/delivery/Handover.tla) with real SQL, browser and worker tests. Remove the membership revision check or let a read close work to reproduce counterexamples. Exercise competing accepts and verify that a stale claim, withdrawal or a new conversation cannot widen rights. Existing Lean proofs govern other transitions.
+
 For EVT-005 run [the notification lab](../runbooks/notifications.md). Generated tests cover lead times and exact window boundaries. Time skipping checks signal order, rescheduling, worker replacement and replay. The bounded [Reminders model](../../formal/delivery/Reminders.tla) interleaves claims, cancellations, stale wakes and crashes for two appointment versions and one reminder kind. Removing the version fence or uniqueness guard must produce a counterexample. SQL and browser tests cover isolation, read state and preference conflicts. No Lean theorem changes because the scheduling transition function is unchanged.
 
 ## Conditional writes and identity

@@ -10,6 +10,7 @@ import {
   appointmentNotifications,
   changed,
   followUpRecalls,
+  clinicalSafetyNet,
   sandboxReconciliation,
   sandboxRefundReconciliation,
 } from './workflow';
@@ -157,6 +158,14 @@ async function poll(
           await client.withDeadline(Date.now() + 10000, () =>
             client.workflow.start(followUpRecalls, {
               workflowId: 'careflow-follow-ups-v1-' + queue,
+              taskQueue: queue,
+              workflowIdConflictPolicy: 'USE_EXISTING',
+            }),
+          );
+        if (!refunds)
+          await client.withDeadline(Date.now() + 10000, () =>
+            client.workflow.start(clinicalSafetyNet, {
+              workflowId: 'careflow-clinical-safety-v1-' + queue,
               taskQueue: queue,
               workflowIdConflictPolicy: 'USE_EXISTING',
             }),

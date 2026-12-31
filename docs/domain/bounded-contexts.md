@@ -4,7 +4,7 @@ These are responsibility boundaries within a modular monolith. The [workspace gr
 
 | Context | Authoritative writes | Collaborates through | Does not decide |
 |---|---|---|---|
-| [Continuity](../decisions/0071-continuity.md) | Messages, assigned work, plain-text reports, investigations, referral replies and renewal reviews | Completed visits and current medicine versions | Medical record changes, external delivery or prescriptions |
+| [Continuity](../decisions/0071-continuity.md) | Messages, assigned work, plain-text reports, investigations, referral replies, renewal reviews, [item cover and clinical closure](../decisions/0073-clinical-safety-net.md) | Completed visits and current medicine versions | Medical record changes, external delivery or prescriptions |
 | [Practice](../decisions/0071-continuity.md) | Service edits and approved Sandbox refund orders | Catalogue, Support, billing and Temporal reconciliation | Historical prices and live payments |
 | [Follow-ups](../decisions/0070-follow-up-recall.md) | A clinic return window, linked visit, contact history and patient decision | Completion, scheduling, patient inbox and reception queue | Appointment validity, clinical advice or an external communication channel |
 | [Support](../decisions/0054-support-portal.md) | Clinic billing review requests and resolution | Scheduling commands, waiting room arrival, simulated billing, delivery receipts and staff audit | Clinical decisions, consent, cross-clinic records or provider settlement |

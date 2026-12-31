@@ -37,6 +37,12 @@ const actions = [
   'cancel',
   'assign',
   'read',
+  'acknowledge',
+  'discuss',
+  'contact',
+  'close',
+  'chase',
+  'reviewDiscussion',
 ] as const;
 const optional = () => ValidateIf((_, value) => value !== undefined);
 export type Kind = (typeof kinds)[number];
@@ -82,6 +88,8 @@ export class CareItem {
   @Field() updated!: string;
   @Field() unread!: boolean;
   @Optional() canAssign?: boolean;
+  @Optional() tracking?: string;
+  @Optional() covered?: boolean;
   @Optional({ nullable: true, type: String }) due!: string | null;
   @Optional({ nullable: true, type: String }) assigned!: string | null;
   @Field({ type: 'integer' }) revision!: number;

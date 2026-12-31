@@ -592,6 +592,38 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/continuity/actions/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['ContinuityController_route'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/continuity/actions/board': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['ContinuityController_actions'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/continuity/board/search': {
     parameters: {
       query?: never;
@@ -1200,6 +1232,38 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/support/continuity/actions/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['ReceptionController_route'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/support/continuity/actions/board': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['ReceptionController_actions'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/support/continuity/board/search': {
     parameters: {
       query?: never;
@@ -1636,6 +1700,14 @@ export interface components {
       id: string;
       name: string;
     };
+    ActionBoard: {
+      clinicians: components['schemas']['Person'][];
+      items: components['schemas']['CareAction'][];
+      overdue: number;
+      recalls: number;
+      total: number;
+      unowned: number;
+    };
     AllergyReview: {
       /** Format: uuid */
       appointmentId: string;
@@ -1675,6 +1747,29 @@ export interface components {
       /** Format: uuid */
       slotId: string;
     };
+    CareAction: {
+      /** @enum {string} */
+      alert?: 'due' | 'escalated' | 'unowned' | 'expired';
+      canReturn?: boolean;
+      due?: string;
+      escalated: boolean;
+      events?: components['schemas']['RoutingEvent'][];
+      fallbackId?: string;
+      id: string;
+      kind: string;
+      late: boolean;
+      original?: string;
+      originalId?: string;
+      owner?: string;
+      patient?: string;
+      recipient?: string;
+      respondBy?: string;
+      revision: number;
+      route?: string;
+      step: string;
+      title?: string;
+      until?: string;
+    };
     CareBoard: {
       focused?: components['schemas']['CareItem'];
       items: components['schemas']['CareItem'][];
@@ -1706,7 +1801,13 @@ export interface components {
         | 'decline'
         | 'cancel'
         | 'assign'
-        | 'read';
+        | 'read'
+        | 'acknowledge'
+        | 'discuss'
+        | 'contact'
+        | 'close'
+        | 'chase'
+        | 'reviewDiscussion';
       /** Format: uuid */
       assigned?: string;
       body?: string;
@@ -1715,6 +1816,7 @@ export interface components {
     CareItem: {
       assigned?: string | null;
       canAssign?: boolean;
+      covered?: boolean;
       doctor: string;
       due?: string | null;
       id: string;
@@ -1731,6 +1833,7 @@ export interface components {
       revision: number;
       state: string;
       title: string;
+      tracking?: string;
       unread: boolean;
       updated: string;
       visit: string;
@@ -1740,6 +1843,17 @@ export interface components {
       id: string;
       name: string;
       timeZone: string;
+    };
+    CareRouting: {
+      /** @enum {string} */
+      action: 'offer' | 'accept' | 'decline' | 'revoke' | 'return' | 'dismiss';
+      /** @enum {string} */
+      alert?: 'due' | 'escalated' | 'unowned' | 'expired';
+      /** @enum {integer} */
+      hours?: 8 | 24 | 48;
+      revision: number;
+      /** Format: uuid */
+      to?: string;
     };
     CareSearch: {
       after?: string;
@@ -2275,6 +2389,10 @@ export interface components {
       /** @enum {string} */
       channel: 'card' | 'medicare';
     };
+    Person: {
+      id: string;
+      name: string;
+    };
     PersonalTemplate: {
       /** @description Reusable text with optional [drafting hints]. */
       body: string;
@@ -2485,6 +2603,12 @@ export interface components {
       speaker: 'room';
       text: string;
       voice?: string;
+    };
+    RoutingEvent: {
+      action: string;
+      actor: string;
+      at: string;
+      recipient?: string;
     };
     SampleRequest: {
       /** @description Reusable text with optional [drafting hints]. */
@@ -4017,6 +4141,60 @@ export interface operations {
       default: components['responses']['Problem'];
     };
   };
+  ContinuityController_route: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
+        'x-careflow-portal'?: 'patient' | 'clinician' | 'support';
+        'x-clinic'?: 'north' | 'south';
+      };
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CareRouting'];
+      };
+    };
+    responses: {
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      default: components['responses']['Problem'];
+    };
+  };
+  ContinuityController_actions: {
+    parameters: {
+      query?: {
+        offset?: number;
+      };
+      header?: {
+        /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
+        'x-careflow-portal'?: 'patient' | 'clinician' | 'support';
+        'x-clinic'?: 'north' | 'south';
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ActionBoard'];
+        };
+      };
+      default: components['responses']['Problem'];
+    };
+  };
   ContinuityController_search: {
     parameters: {
       query?: never;
@@ -5184,6 +5362,60 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+      default: components['responses']['Problem'];
+    };
+  };
+  ReceptionController_route: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Support session only. */
+        'x-careflow-portal': 'support';
+        'x-clinic'?: 'north' | 'south';
+      };
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CareRouting'];
+      };
+    };
+    responses: {
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      default: components['responses']['Problem'];
+    };
+  };
+  ReceptionController_actions: {
+    parameters: {
+      query?: {
+        offset?: number;
+      };
+      header: {
+        /** @description Support session only. */
+        'x-careflow-portal': 'support';
+        'x-clinic'?: 'north' | 'south';
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ActionBoard'];
+        };
       };
       default: components['responses']['Problem'];
     };

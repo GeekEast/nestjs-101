@@ -5868,6 +5868,129 @@
         ]
       }
     },
+    "/continuity/actions/board": {
+      "get": {
+        "operationId": "ContinuityController_actions",
+        "parameters": [
+          {
+            "name": "offset",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-clinic",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "north",
+                "south"
+              ],
+              "default": "north"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-careflow-portal",
+            "required": false,
+            "description": "Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "patient",
+                "clinician",
+                "support"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActionBoard"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "tags": [
+          "Continuity"
+        ]
+      }
+    },
+    "/continuity/actions/{id}": {
+      "post": {
+        "operationId": "ContinuityController_route",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-clinic",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "north",
+                "south"
+              ],
+              "default": "north"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-careflow-portal",
+            "required": false,
+            "description": "Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "patient",
+                "clinician",
+                "support"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CareRouting"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "tags": [
+          "Continuity"
+        ]
+      }
+    },
     "/continuity": {
       "get": {
         "operationId": "ContinuityController_board",
@@ -6175,6 +6298,135 @@
         },
         "tags": [
           "Continuity"
+        ]
+      }
+    },
+    "/support/continuity/actions/board": {
+      "get": {
+        "operationId": "ReceptionController_actions",
+        "parameters": [
+          {
+            "name": "offset",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-clinic",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "north",
+                "south"
+              ],
+              "default": "north"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-careflow-portal",
+            "required": true,
+            "description": "Support session only.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "support"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActionBoard"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "supportCookie": []
+          }
+        ],
+        "tags": [
+          "Support"
+        ]
+      }
+    },
+    "/support/continuity/actions/{id}": {
+      "post": {
+        "operationId": "ReceptionController_route",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-clinic",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "north",
+                "south"
+              ],
+              "default": "north"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-careflow-portal",
+            "required": true,
+            "description": "Support session only.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "support"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CareRouting"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "supportCookie": []
+          }
+        ],
+        "tags": [
+          "Support"
         ]
       }
     },
@@ -10201,6 +10453,206 @@
           "retry"
         ]
       },
+      "RoutingEvent": {
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          },
+          "actor": {
+            "type": "string"
+          },
+          "recipient": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "at",
+          "action",
+          "actor"
+        ]
+      },
+      "CareAction": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "step": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "late": {
+            "type": "boolean"
+          },
+          "escalated": {
+            "type": "boolean"
+          },
+          "due": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "patient": {
+            "type": "string"
+          },
+          "owner": {
+            "type": "string"
+          },
+          "original": {
+            "type": "string"
+          },
+          "originalId": {
+            "type": "string"
+          },
+          "fallbackId": {
+            "type": "string"
+          },
+          "recipient": {
+            "type": "string"
+          },
+          "until": {
+            "type": "string"
+          },
+          "respondBy": {
+            "type": "string"
+          },
+          "route": {
+            "type": "string"
+          },
+          "alert": {
+            "type": "string",
+            "enum": [
+              "due",
+              "escalated",
+              "unowned",
+              "expired"
+            ]
+          },
+          "canReturn": {
+            "type": "boolean"
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RoutingEvent"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "step",
+          "revision",
+          "late",
+          "escalated"
+        ]
+      },
+      "Person": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
+      "ActionBoard": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CareAction"
+            }
+          },
+          "clinicians": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Person"
+            }
+          },
+          "total": {
+            "type": "integer"
+          },
+          "overdue": {
+            "type": "integer"
+          },
+          "unowned": {
+            "type": "integer"
+          },
+          "recalls": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "clinicians",
+          "total",
+          "overdue",
+          "unowned",
+          "recalls"
+        ]
+      },
+      "CareRouting": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "offer",
+              "accept",
+              "decline",
+              "revoke",
+              "return",
+              "dismiss"
+            ]
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "to": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "hours": {
+            "type": "integer",
+            "enum": [
+              8,
+              24,
+              48
+            ]
+          },
+          "alert": {
+            "type": "string",
+            "enum": [
+              "due",
+              "escalated",
+              "unowned",
+              "expired"
+            ]
+          }
+        },
+        "required": [
+          "action",
+          "revision"
+        ]
+      },
       "CareItem": {
         "type": "object",
         "properties": {
@@ -10241,6 +10693,12 @@
             "type": "boolean"
           },
           "canAssign": {
+            "type": "boolean"
+          },
+          "tracking": {
+            "type": "string"
+          },
+          "covered": {
             "type": "boolean"
           },
           "due": {
@@ -10508,7 +10966,13 @@
               "decline",
               "cancel",
               "assign",
-              "read"
+              "read",
+              "acknowledge",
+              "discuss",
+              "contact",
+              "close",
+              "chase",
+              "reviewDiscussion"
             ]
           },
           "revision": {

@@ -125,6 +125,12 @@ Use the [product roadmap](../product/roadmap.md) to agree on scope. When a miles
 
 Documentation and platform changes should describe their own verification and rollback. Mark inapplicable product gates with a reason.
 
+## Clinical work and temporary cover
+
+Follow [ADR 0073](../decisions/0073-clinical-safety-net.md). Derive current rights on the server before projecting a list, count, detail or action. Lock and recheck the item and membership on writes. Use item revisions for competing decisions, membership revisions for grants and database time for expiry. Keep manager routing separate from clinical content. Test suspension, reactivation, late replies and absence of a fallback.
+
+Treat reading, acknowledging a review, documenting a discussion and closing a follow-up as separate facts. Timers can raise reminders. Only an authorized clinician can record an outcome. Keep workflow inputs, audit reasons, URLs and logs free of clinical text.
+
 ## Preserving work during changes
 
 Follow [ADR 0072](../decisions/0072-in-progress-work.md) for inbox reads, private reply edits and settlement. Test stale revisions, lost responses, identity boundaries, long threads, tied sort keys and large text. Keep search terms and drafts out of logs and persistent browser storage. Restore focus to the selected heading and return to the original row when available.
