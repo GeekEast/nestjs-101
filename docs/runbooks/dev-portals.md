@@ -52,6 +52,17 @@ Each successful smoke journey signs out and checks that restoring the session re
 4. Extend only the existing `CAREFLOW_DEV_E2E` string in the Dev API secret. Preserve other values and promote only if the source version is still current. Refresh replicas, confirm the exact setting and rerun `pnpm dev:smoke`. Manager actions can change access and simulated billing. Keep verification read-only apart from session and workspace events.
 5. For manager-only revocation, block just the dedicated manager identity, suspend its exact membership and revoke its sessions in a reviewed owner transaction. Verify projection convergence, remove the two manager settings together and refresh replicas. Confirm denial without disabling the other three identities.
 
+## Add a second North clinician for handover
+
+Follow [ADR 0074](../decisions/0074-dev-clinician-cover.md) after deploying the compatible API. The four-identity smoke command and `dev:login all` keep their previous scope. Never reuse the first clinician's login.
+
+1. Check that the closed connection is exclusive to the Dev test application. Create only `e2e-peer@example.invalid` there. Generate a separate random password, disable verification email and verify one unlinked identity on the expected connection. Stop on a collision.
+2. Protect `peer.dpapi` with the same Windows account and fields as the first clinician, using the new email, password and a new North member UUID. Keep the password out of the activation configuration. Validate a copy of the existing configuration with only `peer` (verified subject) and `peer_north` (fresh UUID) added. Use `devE2e` before any database writes.
+3. Verify the existing bindings. Run [createDevPeer](../../scripts/platform/dev-fixtures.mjs) inside a migration-owner transaction on the Dev database. Verify a single new active North practitioner, handle `e2e_peer`, and the exact issuer and reserved binding. Roll back on conflict. Wait for projection convergence.
+4. Extend only the `CAREFLOW_DEV_E2E` string using the existing [secret rollout procedure](hosted-login.md#activate-hosted-login-in-private-dev). Preserve the source version and other fields, refresh API replicas and confirm the effective configuration. Run `pnpm dev:smoke --with-peer` for all five isolated sessions. A missing peer is a failure in this mode.
+5. For [clinical handover](product-acceptance.md#clinical-safety-net) use `pnpm dev:login clinician` and `pnpm dev:login peer` in separate contexts. Use the synthetic patient and manager sessions for the same North visit. The smoke command only checks access. Run the business journey separately.
+6. To revoke only this identity, block the dedicated peer in Auth0, suspend that exact member and revoke its sessions in a reviewed transaction. Remove both optional keys, refresh the API, verify lost access and rerun the four-identity smoke test. Preserve the other identities and audit history.
+
 ## Diagnose and revoke
 
 - **Encrypted Windows credential** — check the Windows profile and provisioned filenames. A different user needs separate provisioning.

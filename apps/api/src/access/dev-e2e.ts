@@ -49,6 +49,10 @@ export function devE2e(value: string | undefined, allowed: boolean, primary: str
   // request, email address or the presence of a Support login.
   if (Object.hasOwn(data, 'manager') || Object.hasOwn(data, 'manager_north'))
     grants.push(fixture('manager', 'admin', 'support'));
+  // Cover is a separate North practitioner on the same portal, never a role switch.
+  if (Object.hasOwn(data, 'peer_south')) throw invalid();
+  if (Object.hasOwn(data, 'peer') || Object.hasOwn(data, 'peer_north'))
+    grants.push(fixture('peer', 'practitioner', 'clinician'));
   return {
     client,
     secret,

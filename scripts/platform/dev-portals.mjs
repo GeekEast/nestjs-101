@@ -3,14 +3,15 @@ import { join } from 'node:path';
 import { URL, pathToFileURL } from 'node:url';
 import { chromium } from '@playwright/test';
 
+const practitioner = {
+  slug: 'clinician',
+  role: 'practitioner',
+  page: /^My schedule/,
+  read: '/clinician/availability',
+};
 const identities = {
   patient: { slug: 'web', role: 'patient', page: /^Book a visit/, read: '/slots' },
-  clinician: {
-    slug: 'clinician',
-    role: 'practitioner',
-    page: /^My schedule/,
-    read: '/clinician/availability',
-  },
+  clinician: practitioner,
   support: {
     slug: 'support',
     role: 'receptionist',
@@ -23,6 +24,7 @@ const identities = {
     page: /^Today.s queue/,
     read: '/support/day',
   },
+  peer: practitioner,
 };
 const callback = '/api/auth/oidc/callback';
 const requireCheck = (value) => {
@@ -31,7 +33,10 @@ const requireCheck = (value) => {
 
 export function selection(args) {
   const [mode, target, ...extra] = args;
-  if (mode === 'smoke' && args.length === 1) return Object.keys(identities);
+  if (mode === 'smoke' && args.length === 1)
+    return ['patient', 'clinician', 'support', 'manager'];
+  if (mode === 'smoke' && target === '--with-peer' && !extra.length)
+    return Object.keys(identities);
   if (
     mode === 'login' &&
     !extra.length &&
@@ -40,7 +45,7 @@ export function selection(args) {
     // Opening every portal for everyday use must not leave a privileged window open.
     return target === 'all' ? ['patient', 'clinician', 'support'] : [target];
   throw Error(
-    'Usage: pnpm dev:login <patient|clinician|support|manager|all> or pnpm dev:smoke',
+    'Usage: pnpm dev:login <patient|clinician|peer|support|manager|all> or pnpm dev:smoke [--with-peer]',
   );
 }
 
@@ -188,7 +193,8 @@ const count = (value) => Number.isSafeInteger(value) && value >= 0;
 // This POST executes a query. Do not open entries, mark them read or retry a denied call.
 export async function checkInbox(identity, send) {
   requireCheck(Object.hasOwn(identities, identity));
-  const support = identity === 'support' || identity === 'manager';
+  const support = identities[identity].slug === 'support';
+  const clinician = identities[identity].slug === 'clinician';
   const board = support ? '/support/continuity' : '/continuity';
   const page = await send(board + '/board/search', {
     method: 'POST',
@@ -204,14 +210,14 @@ export async function checkInbox(identity, send) {
     requireCheck([total, unread, overdue].every(count));
     requireCheck(items.length === Math.min(total, 1) && unread <= total && overdue <= total);
   }
-  requireCheck(identity === 'clinician' || staff.length === 0);
+  requireCheck(clinician || staff.length === 0);
   requireCheck(identity === 'patient' || medicines.length === 0);
   requireCheck(!support || visits.length === 0);
   for (const item of items) {
     requireCheck(item?.kind && item.state);
     if (support) requireCheck(item.kind === 'reception');
     if (identity === 'patient') requireCheck(item.kind !== 'task' && item.state !== 'draft');
-    if (identity === 'clinician') requireCheck(item.kind !== 'reception');
+    if (clinician) requireCheck(item.kind !== 'reception');
   }
   return legacy ? 'legacy' : 'paged';
 }
@@ -266,7 +272,7 @@ async function checkTeam(page, origin, identity, id) {
 // No saved storage state, recordings, callback URLs or raw browser failures.
 export async function runPortal(context, identity, account, smoke, step) {
   const origin = targetOrigin(identity, account);
-  const portal = identity === 'manager' ? 'support' : identity;
+  const portal = identity === 'patient' ? 'patient' : identities[identity].slug;
   const { page: heading, read } = identities[identity];
   const page = await context.newPage();
   page.setDefaultTimeout(18000);
@@ -391,7 +397,7 @@ async function main(args) {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   main(process.argv.slice(2)).catch(() => {
     console.error(
-      'Use pnpm dev:login <patient|clinician|support|manager|all> or pnpm dev:smoke on Windows with Playwright Chromium.',
+      'Use pnpm dev:login <patient|clinician|peer|support|manager|all> or pnpm dev:smoke [--with-peer] on Windows with Playwright Chromium.',
     );
     process.exitCode = 1;
   });

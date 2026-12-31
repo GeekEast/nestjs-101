@@ -224,7 +224,7 @@ IAM-016:
   source: apps/api/src/access/workspaces.ts
   anchor: UPDATE sessions SET digest=$1,clinic=$2,member_id=$3
 IAM-017:
-  rule: A Dev E2E session requires the dedicated OIDC client, an exact synthetic subject and an existing binding to the pinned clinic, member and role. It cannot enroll or add a membership. Only a separately pinned North manager may access team management through Support.
+  rule: Dev E2E requires its own OIDC client and distinct synthetic subjects bound to exact members, roles and clinics. No enrollment or new memberships. Cover requires a separate North practitioner. Only the pinned North manager can manage staff.
   source: apps/api/src/access/dev-e2e.ts
   anchor: "g.binding === binding"
 IAM-018:

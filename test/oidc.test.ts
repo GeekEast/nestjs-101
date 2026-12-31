@@ -14,6 +14,8 @@ async function hosted(t: TestContext, signup = false, automation = false) {
     secret: randomUUID(),
     patient: 'auth0|' + randomUUID(),
     clinician: 'auth0|' + randomUUID(),
+    peer: 'auth0|' + randomUUID(),
+    peer_north: randomUUID(),
     support: 'auth0|' + randomUUID(),
     manager: 'auth0|' + randomUUID(),
     patient_north: randomUUID(),
@@ -535,12 +537,30 @@ test('[IAM-017] the E2E client is opt-in, pinned to Dev and cannot reuse the nor
   const { start, env, e2e } = await hosted(t, true);
   await start('patient', 'account').query({ connection: 'dev-e2e' }).expect(403);
   const opts = { ...env, CAREFLOW_DEV_E2E: JSON.stringify(e2e) };
-  const legacy = { ...e2e, manager: undefined, manager_north: undefined };
+  const legacy = {
+    ...e2e,
+    peer: undefined,
+    peer_north: undefined,
+    manager: undefined,
+    manager_north: undefined,
+  };
   const old = settings('care', { ...env, CAREFLOW_DEV_E2E: JSON.stringify(legacy) }, []).oidc!
     .e2e!;
   assert.ok(old.resolve('support', e2e.support));
+  assert.equal(old.resolve('clinician', e2e.peer), undefined);
+  const prior = { ...e2e, peer: undefined, peer_north: undefined };
+  const existing = settings('care', { ...env, CAREFLOW_DEV_E2E: JSON.stringify(prior) }, [])
+    .oidc!.e2e!;
+  assert.ok(existing.resolve('support', e2e.manager));
+  assert.ok(existing.resolve('clinician', e2e.clinician));
+  assert.equal(existing.resolve('clinician', e2e.peer), undefined);
   assert.equal(old.resolve('support', e2e.manager), undefined);
   for (const change of [
+    { CAREFLOW_DEV_E2E: JSON.stringify({ ...e2e, peer: undefined }) },
+    { CAREFLOW_DEV_E2E: JSON.stringify({ ...e2e, peer_north: undefined }) },
+    { CAREFLOW_DEV_E2E: JSON.stringify({ ...e2e, peer: e2e.clinician }) },
+    { CAREFLOW_DEV_E2E: JSON.stringify({ ...e2e, peer_north: e2e.clinician_north }) },
+    { CAREFLOW_DEV_E2E: JSON.stringify({ ...e2e, peer_south: randomUUID() }) },
     { CAREFLOW_DEV_E2E: JSON.stringify({ ...e2e, manager: undefined }) },
     { CAREFLOW_DEV_E2E: JSON.stringify({ ...e2e, manager_north: undefined }) },
     { CAREFLOW_DEV_E2E: JSON.stringify({ ...e2e, manager: e2e.support }) },
@@ -719,4 +739,57 @@ test('[IAM-010] enabling Dev smoke keeps normal sign-in on Google and denies tes
   google.params.set('testSubject', 'google-oauth2|' + randomUUID());
   await google.finish().expect(303);
   assert.equal((await db.query('SELECT * FROM oidc_signup')).length, 1);
+});
+
+test('[IAM-017] two North clinicians use the same callback with independent grants and revocation', async (t) => {
+  const { db, launch, issuer, header, http, e2e, opts, env } = await hosted(t, true, true);
+  const enter = async (subject: string, portal = 'clinician', automation = true) => {
+    const attempt = await launch(portal, 'account', automation ? 'dev-e2e' : false);
+    attempt.params.set('testSubject', subject);
+    return attempt;
+  };
+  await (await enter(e2e.peer)).finish().expect(403);
+  for (const key of ['clinician', 'peer'] as const) {
+    const id = key === 'peer' ? e2e.peer_north : e2e.clinician_north;
+    await db.query(
+      "INSERT INTO members(id,clinic,role,handle,name,password) VALUES($1,'north','practitioner',$2,'Test','')",
+      [id, 'e2e_' + key],
+    );
+    await db.query(
+      "INSERT INTO oidc_members(issuer,subject,clinic,member_id) VALUES($1,$2,'north',$3)",
+      [issuer, 'dev-e2e:' + e2e.client + ':' + e2e[key], id],
+    );
+  }
+  for (const portal of ['patient', 'support'])
+    await (await enter(e2e.peer, portal)).finish().expect(403);
+  await (await enter(e2e.peer, 'clinician', false)).finish().expect(403);
+  const signIn = async (subject: string) => {
+    const res = await (await enter(subject)).finish().expect(303);
+    return (res.headers['set-cookie'] as unknown as string[])
+      .find((c) => c.startsWith('sid-clinician='))!
+      .split(';')[0];
+  };
+  const session = (cookie: string, site = 'north') =>
+    http
+      .get('/auth/session')
+      .set(header, 'clinician')
+      .set('x-clinic', site)
+      .set('Cookie', cookie);
+  const first = await signIn(e2e.clinician);
+  const second = await signIn(e2e.peer);
+  assert.equal((await session(first).expect(200)).body.id, e2e.clinician_north);
+  const me = (await session(second).expect(200)).body;
+  assert.equal(me.id, e2e.peer_north);
+  assert.deepEqual(me.workplaces, ['north']);
+  assert.equal(me.role, 'practitioner');
+  await session(second, 'south').expect(403);
+  const withoutPeer = { ...e2e, peer: undefined, peer_north: undefined };
+  opts.oidc!.e2e = settings(
+    'care',
+    { ...env, CAREFLOW_DEV_E2E: JSON.stringify(withoutPeer) },
+    [],
+  ).oidc!.e2e;
+  await session(second).expect(401);
+  await (await enter(e2e.peer)).finish().expect(403);
+  await session(first).expect(200);
 });
