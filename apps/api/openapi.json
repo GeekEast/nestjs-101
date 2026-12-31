@@ -5973,6 +5973,68 @@
         ]
       }
     },
+    "/continuity/board/search": {
+      "post": {
+        "operationId": "ContinuityController_search",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-clinic",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "north",
+                "south"
+              ],
+              "default": "north"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-careflow-portal",
+            "required": false,
+            "description": "Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "patient",
+                "clinician",
+                "support"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CareSearch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CareBoard"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "tags": [
+          "Continuity"
+        ]
+      }
+    },
     "/continuity/{id}": {
       "get": {
         "operationId": "ContinuityController_entries",
@@ -5983,6 +6045,25 @@
             "in": "path",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 50,
+              "type": "integer"
+            }
+          },
+          {
+            "name": "before",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "type": "integer"
             }
           },
           {
@@ -6152,6 +6233,71 @@
         ]
       }
     },
+    "/support/continuity/board/search": {
+      "post": {
+        "operationId": "ReceptionController_search",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-clinic",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "north",
+                "south"
+              ],
+              "default": "north"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-careflow-portal",
+            "required": true,
+            "description": "Support session only.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "support"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CareSearch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CareBoard"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "supportCookie": []
+          }
+        ],
+        "tags": [
+          "Support"
+        ]
+      }
+    },
     "/support/continuity/{id}": {
       "get": {
         "operationId": "ReceptionController_entries",
@@ -6162,6 +6308,25 @@
             "in": "path",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 50,
+              "type": "integer"
+            }
+          },
+          {
+            "name": "before",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "type": "integer"
             }
           },
           {
@@ -10075,6 +10240,9 @@
           "unread": {
             "type": "boolean"
           },
+          "canAssign": {
+            "type": "boolean"
+          },
           "due": {
             "type": "string",
             "nullable": true
@@ -10145,6 +10313,24 @@
       "CareBoard": {
         "type": "object",
         "properties": {
+          "next": {
+            "type": "string"
+          },
+          "nextVisit": {
+            "type": "string"
+          },
+          "unread": {
+            "type": "integer"
+          },
+          "overdue": {
+            "type": "integer"
+          },
+          "total": {
+            "type": "integer"
+          },
+          "focused": {
+            "$ref": "#/components/schemas/CareItem"
+          },
           "items": {
             "type": "array",
             "items": {
@@ -10176,6 +10362,53 @@
           "staff",
           "medicines"
         ]
+      },
+      "CareSearch": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50,
+            "default": 25
+          },
+          "after": {
+            "type": "string"
+          },
+          "visitAfter": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "message",
+              "reception",
+              "task",
+              "document",
+              "investigation",
+              "referral",
+              "renewal"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "all",
+              "unread",
+              "overdue",
+              "mine"
+            ]
+          },
+          "search": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "selected": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
       },
       "Entry": {
         "type": "object",

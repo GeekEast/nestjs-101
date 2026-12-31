@@ -25,7 +25,9 @@ export function begin(role: Role, item: NewItem) {
     (kind === 'renewal') !== !!medicine ||
     !!medicine !== !!medicineRevision ||
     ['task', 'investigation', 'referral'].includes(kind) !== !!due ||
-    (kind !== 'document' && item.body.length > 4000) ||
+    (kind === 'document'
+      ? Buffer.byteLength(item.body, 'utf8') > 16000
+      : item.body.length > 4000) ||
     (due && due < '2000-01-01') ||
     item.body.includes('\0') ||
     item.title.includes('\0')

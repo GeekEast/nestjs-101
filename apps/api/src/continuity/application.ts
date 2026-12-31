@@ -5,11 +5,20 @@ import {
   type ICommandHandler,
   type IQueryHandler,
 } from '@nestjs/cqrs';
+import { isISO8601, isUUID } from 'class-validator';
 import { DataSource, type EntityManager } from 'typeorm';
 import { type Actor, RuleViolation } from '../appointments/domain';
 import { audit } from '../db/audit';
 import { sampleClinicians } from '../db/sample-schedule';
-import type { CareBoard, CareChange, CareItem, Entry, NewItem } from './model';
+import type {
+  HistoryPage,
+  CareSearch,
+  CareBoard,
+  CareChange,
+  CareItem,
+  Entry,
+  NewItem,
+} from './model';
 import { begin, progress } from './policy';
 
 const display = (handle: string, name: string) => sampleClinicians.get(handle)?.name ?? name;
@@ -34,34 +43,109 @@ const scope = (a: Actor) => "i.clinic=$1 AND a.status='completed' AND (" + visib
 const medicationList = `SELECT DISTINCT ON (entry_id) entry_id AS id,revision,detail->>'label' AS name,
  detail->>'detail' AS detail,detail->>'status' AS status,detail->>'verification' AS verification
  FROM medical_record_revisions WHERE clinic=$1 AND patient_id=$2 AND kind='medication' ORDER BY entry_id,revision DESC`;
+const clinicianNames = Object.fromEntries(
+  [...sampleClinicians].map(([handle, clinician]) => [handle, clinician.name]),
+);
+const visitLimit = 50;
+
+// Keep the six fractional digits from PostgreSQL: JS Dates round away tied microseconds.
+const stampFor = (column: string) =>
+  `to_char(${column} AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
+function position(cursor?: string) {
+  if (!cursor) return [null, null];
+  const [time, id, ...extra] = Buffer.from(cursor, 'base64url').toString('utf8').split('|');
+  if (
+    extra.length ||
+    !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}Z$/.test(time) ||
+    !isISO8601(time, { strict: true }) ||
+    time.startsWith('0000') ||
+    typeof id !== 'string' ||
+    !isUUID(id)
+  )
+    throw new BadRequestException();
+  return [time, id];
+}
+function cursor(row: { updated: string; id: string }) {
+  return Buffer.from(row.updated + '|' + row.id).toString('base64url');
+}
+
 export class ReadCare {
-  constructor(readonly actor: Actor) {}
+  constructor(
+    readonly actor: Actor,
+    readonly query?: CareSearch,
+  ) {}
 }
 @QueryHandler(ReadCare)
 class BoardHandler implements IQueryHandler<ReadCare> {
   constructor(private readonly db: DataSource) {}
-  async execute({ actor: a }: ReadCare): Promise<CareBoard> {
+  async execute({ actor: a, query }: ReadCare): Promise<CareBoard> {
     const params = [a.clinic, a.id];
-    const items = await this.db.query<(CareItem & { handle: string })[]>(
-      `SELECT i.id,i.title,i.state,i.visit,i.kind,i.revision,i.due::text,i.assigned,
- i.updated_at AS updated,p.name AS patient,d.name AS doctor,d.handle,COALESCE(r.revision,0)<i.revision AS unread
+    // GET remains available to older portals during independent rollout and rollback.
+    const limit = query ? (query.limit ?? 25) : null;
+    const [board] = await this.db.query<
+      Pick<CareBoard, 'items' | 'total' | 'overdue' | 'unread' | 'focused'>[]
+    >(
+      `WITH allowed AS (
+ SELECT i.id,i.title,i.state,i.visit,i.kind,i.revision,i.due,i.assigned,i.updated_at,
+ i.kind='task' AND i.state='assigned' AND a."doctorId"=$2 AS "canAssign",
+ p.name AS patient,COALESCE($3::jsonb ->> d.handle,d.name) AS doctor,
+ COALESCE(r.revision,0)<i.revision AS unread,
+ i.state NOT IN ('approved','declined','cancelled','resolved','completed','reviewed') AS active
  ${fromItem}
  JOIN members p ON p.clinic=a.clinic AND p.id=a."patientId"
  JOIN members d ON d.clinic=a.clinic AND d.id=a."doctorId"
  LEFT JOIN care_seen r ON r.item=i.id AND r.reader=$2
  WHERE ${scope(a)}
- ORDER BY i.updated_at DESC,i.id`,
-      params,
+ ), scoped AS (
+ SELECT *, active AND due < (now() AT TIME ZONE 'Australia/Sydney')::date AS late
+ FROM allowed
+ ), matching AS (
+ SELECT * FROM scoped
+ WHERE ($4::text IS NULL OR kind=$4)
+ AND ($5::text='' OR strpos(lower(title || ' ' || patient || ' ' || doctor),lower($5))>0)
+ AND CASE $6::text WHEN 'active' THEN active WHEN 'unread' THEN unread
+ WHEN 'mine' THEN active AND assigned=$2 WHEN 'overdue' THEN late ELSE TRUE END
+ ), page AS (
+ SELECT * FROM matching WHERE $7::timestamptz IS NULL OR updated_at < $7 OR (updated_at=$7 AND id>$8::uuid)
+ ORDER BY updated_at DESC,id LIMIT $9
+ )
+ SELECT (SELECT count(*)::int FROM scoped WHERE unread) AS unread,
+ (SELECT count(*)::int FROM scoped WHERE late) AS overdue,
+ (SELECT count(*)::int FROM matching) AS total,
+ (SELECT row_to_json(f) FROM (SELECT id,title,state,visit,kind,revision,due,assigned,
+ ${stampFor('updated_at')} AS updated,patient,doctor,unread,"canAssign" FROM scoped WHERE id=$10::uuid) f) AS focused,
+ COALESCE((SELECT json_agg(p ORDER BY updated DESC,id) FROM (
+ SELECT id,title,state,visit,kind,revision,due,assigned,${stampFor('updated_at')} AS updated,patient,doctor,unread,"canAssign" FROM page) p),'[]') AS items`,
+      [
+        ...params,
+        clinicianNames,
+        query?.kind,
+        query?.search?.trim() ?? '',
+        query?.status ?? 'all',
+        ...position(query?.after),
+        limit === null ? null : limit + 1,
+        query?.selected,
+      ],
     );
+    if (!board.focused) delete board.focused;
+    const next =
+      limit && board.items.length > limit ? cursor(board.items[limit - 1]) : undefined;
+    if (next) board.items.pop();
     const visits = support(a)
       ? []
-      : await this.db.query<(Named & { stamp: string })[]>(
+      : await this.db.query<(Named & { stamp: string; updated: string })[]>(
           `
- SELECT a.id,to_char(a."startsAt" AT TIME ZONE 'Australia/Sydney','DD Mon YYYY HH24:MI') AS stamp,m.name,m.handle
+ SELECT a.id,to_char(a."startsAt" AT TIME ZONE 'Australia/Sydney','DD Mon YYYY HH24:MI') AS stamp,m.name,m.handle,
+ ${stampFor('a."startsAt"')} AS updated
  FROM appointments a JOIN members m ON m.clinic=a.clinic AND m.id=a."${a.role === 'patient' ? 'doctorId' : 'patientId'}"
- WHERE a.clinic=$1 AND ${visitScope(a)} AND a.status='completed' ORDER BY a."startsAt" DESC`,
-          params,
+ WHERE a.clinic=$1 AND ${visitScope(a)} AND a.status='completed'
+ AND ($3::timestamptz IS NULL OR a."startsAt"<$3 OR (a."startsAt"=$3 AND a.id>$4::uuid))
+ ORDER BY a."startsAt" DESC,a.id LIMIT $5`,
+          [...params, ...position(query?.visitAfter), query ? visitLimit + 1 : null],
         );
+    const nextVisit =
+      query && visits.length > visitLimit ? cursor(visits[visitLimit - 1]) : undefined;
+    if (nextVisit) visits.pop();
     const staff =
       a.role === 'practitioner'
         ? await this.db.query<Named[]>(
@@ -78,7 +162,9 @@ class BoardHandler implements IQueryHandler<ReadCare> {
           )
         : [];
     return {
-      items: items.map(({ handle, ...i }) => ({ ...i, doctor: display(handle, i.doctor) })),
+      ...board,
+      next,
+      nextVisit,
       visits: visits.map((v) => ({
         id: v.id,
         name: v.stamp + ' · ' + (a.role === 'patient' ? display(v.handle, v.name) : v.name),
@@ -108,21 +194,29 @@ export class ReadEntries {
   constructor(
     readonly actor: Actor,
     readonly id: string,
+    readonly page: HistoryPage,
   ) {}
 }
 @QueryHandler(ReadEntries)
 class EntriesHandler implements IQueryHandler<ReadEntries> {
   constructor(private readonly db: DataSource) {}
-  execute({ actor: a, id }: ReadEntries) {
+  execute({ actor: a, id, page }: ReadEntries) {
     return this.db.transaction('REPEATABLE READ', async (tx) => {
       const row = await find(tx, a, id);
       const entries = await tx.query<(Entry & { handle: string; role: string })[]>(
         `SELECT e.action,e.body,e.revision,e.at,m.name AS author,m.handle,m.role FROM care_entries e
  JOIN members m ON m.id=e.author AND m.clinic=e.clinic
- WHERE e.clinic=$1 AND e.item=$2 AND ($3 OR e.action NOT IN ('result','response')) ORDER BY e.revision`,
-        [a.clinic, id, a.role !== 'patient' || row.state === 'reviewed'],
+ WHERE e.clinic=$1 AND e.item=$2 AND ($3 OR e.action NOT IN ('result','response'))
+ AND ($4::int IS NULL OR e.revision<$4) ORDER BY e.revision DESC LIMIT $5`,
+        [
+          a.clinic,
+          id,
+          a.role !== 'patient' || row.state === 'reviewed',
+          page.before,
+          page.limit ?? (page.before ? 25 : null),
+        ],
       );
-      return entries.map(({ handle, role, ...e }) => ({
+      return entries.reverse().map(({ handle, role, ...e }) => ({
         ...e,
         author:
           role === 'practitioner'
