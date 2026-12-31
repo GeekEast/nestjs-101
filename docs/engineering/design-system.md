@@ -44,7 +44,9 @@ Show the bell only when the session enables notifications. Only describe reminde
 
 Keep the brand and account control aligned when moving between wide and narrow pages. Keep the active destination visible during slow reads. Show a neutral [opening state](http://127.0.0.1:6006/?path=/story/careflow-system--portal-opening) until authentication resolves. Session rechecks preserve the navigation frame and reserve the avatar space while concealing protected content. See [ADR 0056](../decisions/0056-portal-navigation.md).
 
-Use the [section skeleton](http://127.0.0.1:6006/?path=/story/careflow-system--portal-section-loading) below the new heading while the first read is pending. Name the pending content for screen readers. Reserve the single line for inline feedback. Leave counts and empty results unset until confirmed. On direct Patient entry without a destination, wait for the schedule before showing a selected tab or title.
+Use the [section skeleton](http://127.0.0.1:6006/?path=/story/careflow-system--portal-section-loading) below the new heading or [rows](http://127.0.0.1:6006/?path=/story/careflow-system--inbox-loading) for a list. Both reserve space and announce the read immediately. The bars appear after 150 ms. Keep the footer at the bottom of the viewport or below the content. Reserve the single line for inline feedback. Leave counts and empty results unset until confirmed. On direct Patient entry without a destination, wait for the schedule before showing a selected tab or title.
+
+On a refresh of the same schedule or invoice page, keep the verified rows in place and disable actions that depend on the new result. Discard stale results when authority changes or a write needs reconciliation. The [frame checks](../../apps/web/test/navigation.spec.mjs) hold reads open to catch temporary collapse on desktop and mobile.
 
 ## Verification
 

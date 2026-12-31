@@ -62,7 +62,8 @@ export function useRead<K extends keyof typeof read>(
   delay = 0,
 ) {
   const { member, checking } = useDesk();
-  const [settled, setSettled] = useState<string>();
+  // The first empty search is ready immediately. Debounce subsequent typing.
+  const [settled, setSettled] = useState('');
   useEffect(() => {
     if (!delay || !enabled) return;
     const timer = setTimeout(() => setSettled(value), delay);

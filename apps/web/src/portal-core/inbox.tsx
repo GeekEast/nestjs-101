@@ -292,8 +292,19 @@ function InboxView({ member, checking, recheck }: Props) {
       lock(false);
     }
   }
-  if (checking) return <Skeleton variant="section" label="Checking access" />;
-  if (board.isError)
+  const title = support
+    ? 'Reception inbox'
+    : member.role === 'practitioner'
+      ? 'Clinical inbox'
+      : 'My inbox';
+  if (checking || (!data && !board.isError))
+    return (
+      <section className="care-inbox" aria-label="Care inbox">
+        <h1 className="cf-title">{title}</h1>
+        <Skeleton variant="rows" label={checking ? 'Checking access' : 'Loading inbox'} />
+      </section>
+    );
+  if (board.isError || !data)
     return (
       <Alert tone="danger">
         Inbox unavailable.{' '}
@@ -302,7 +313,6 @@ function InboxView({ member, checking, recheck }: Props) {
         </Button>
       </Alert>
     );
-  if (!data) return <Skeleton variant="section" label="Loading inbox" />;
   if (centre && !selected)
     return (
       <ActionCentre
@@ -322,9 +332,7 @@ function InboxView({ member, checking, recheck }: Props) {
     <section className="care-inbox" aria-label="Care inbox">
       <div className="care-line">
         <div>
-          <h1 className="cf-title">
-            {support ? 'Reception inbox' : doctor ? 'Clinical inbox' : 'My inbox'}
-          </h1>
+          <h1 className="cf-title">{title}</h1>
           <p>
             {data.unread} unread · {data.overdue} overdue · Sydney time
           </p>
