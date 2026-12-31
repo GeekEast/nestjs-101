@@ -424,15 +424,17 @@ export function ClinicianSchedule({
     (row) => row.patientName === null && Date.parse(row.startsAt) > now,
   ).length;
   return (
-    <main className="clinician-schedule" aria-busy={refreshing}>
+    <main className="clinician-schedule" aria-busy={refreshing || (!entries && !failed)}>
       <aside className="schedule-rail">
         <Month from={from} today={today} load={load} disabled={saving} />
-        {entries && !saving && !failed && from === current && (
+        {!saving && !failed && from === current && (
           <div className="today-count">
             <strong>Today · {dateLabel(today)}</strong>
-            <p>
-              {todayBooked} booked · {todayOpen} available
-            </p>
+            {entries && (
+              <p>
+                {todayBooked} booked · {todayOpen} available
+              </p>
+            )}
           </div>
         )}
       </aside>
@@ -505,8 +507,7 @@ export function ClinicianSchedule({
           </Button>
         </div>
       </div>
-      {entries &&
-        !saving &&
+      {!saving &&
         !failed &&
         (next ? (
           <section aria-label="Next patient" className="next-patient">
@@ -518,7 +519,15 @@ export function ClinicianSchedule({
             </a>
           </section>
         ) : (
-          <p className="no-patients">No upcoming patients this week.</p>
+          <p className="week-summary" role="status">
+            {!entries ? (
+              <span className="schedule-pending">Loading schedule</span>
+            ) : entries.length === 0 ? (
+              'No times published this week.'
+            ) : (
+              'No upcoming patients this week.'
+            )}
+          </p>
         ))}
       {notice && <Alert tone={notice.tone}>{notice.text}</Alert>}
       {failed ? (
@@ -526,14 +535,11 @@ export function ClinicianSchedule({
           <Alert tone="danger">We could not load your schedule.</Alert>
           <Button onClick={() => load(from, notice)}>Try again</Button>
         </Card>
-      ) : saving || !entries ? (
-        <Skeleton
-          variant={saving ? 'line' : 'rows'}
-          label={saving ? 'Saving changes' : 'Loading schedule'}
-        />
+      ) : saving ? (
+        <Skeleton label="Saving changes" />
       ) : (
         <>
-          {draft && (
+          {draft && entries && (
             <AddAvailability
               draft={draft}
               refreshing={refreshing}
@@ -552,31 +558,35 @@ export function ClinicianSchedule({
             />
           )}
           <section className="week-board" aria-label="Weekly schedule">
-            {entries.length > 0 && (
-              <div className="day-strip" role="group" aria-label="Focus on a day">
-                {days.map((date, i) => (
-                  <button
-                    key={date}
-                    type="button"
-                    aria-pressed={selectedDay === date}
-                    aria-controls="week-days"
-                    onClick={() => {
-                      setShowEmpty(false);
-                      selectDay(selectedDay === date ? undefined : date);
-                    }}
-                  >
-                    {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][i]}{' '}
-                    <strong>{Number(date.slice(-2))}</strong>
-                    <span className="sr-only"> {dateLabel(date).split(' ').at(-1)}</span>
-                  </button>
-                ))}
-              </div>
-            )}
+            <div className="day-strip" role="group" aria-label="Focus on a day">
+              {days.map((date, i) => (
+                <button
+                  key={date}
+                  type="button"
+                  disabled={!entries}
+                  aria-pressed={selectedDay === date}
+                  aria-controls="week-days"
+                  onClick={() => {
+                    setShowEmpty(false);
+                    selectDay(selectedDay === date ? undefined : date);
+                  }}
+                >
+                  {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][i]}{' '}
+                  <strong>{Number(date.slice(-2))}</strong>
+                  <span className="sr-only"> {dateLabel(date).split(' ').at(-1)}</span>
+                </button>
+              ))}
+            </div>
             <div className="week-legend">
               <strong>Week</strong>
-              <span>{open} available</span>
-              <span>{booked} booked</span>
-              {entries.length > 0 &&
+              {entries && (
+                <>
+                  <span>{open} available</span>
+                  <span>{booked} booked</span>
+                </>
+              )}
+              {entries &&
+                entries.length > 0 &&
                 days.some(
                   (date) =>
                     !entries.some((row) => localDate(Date.parse(row.startsAt)) === date),
@@ -595,117 +605,112 @@ export function ClinicianSchedule({
                   </Button>
                 )}
             </div>
-            {entries.length === 0 && (
-              <p className="week-empty">No times published this week.</p>
-            )}
-            {entries.length > 0 && (
-              <div
-                id="week-days"
-                className="week-days"
-                data-expanded={showEmpty || !!selectedDay}
-                style={{
-                  gridTemplateRows: 'auto repeat(' + axis.times.length + ', minmax(48px,auto))',
-                }}
-              >
-                <div className="time-axis" aria-hidden="true">
-                  <span>Time</span>
-                  {axis.times.map((tick, i) => (
-                    <span key={i}>{tick}</span>
-                  ))}
-                </div>
-                {days.map((date) => {
-                  const items = entries.filter(
-                    (s) => localDate(Date.parse(s.startsAt)) === date,
-                  );
-                  return (
-                    <section
-                      key={date}
-                      aria-label={dateLabel(date)}
-                      data-hidden={!!selectedDay && selectedDay !== date}
-                    >
-                      <h3 aria-current={date === today ? 'date' : undefined}>
-                        {dateLabel(date)}
-                      </h3>
-                      {!items.length && <p className="empty-day">No slots</p>}
-                      {items.map((slot) => {
-                        const time = timeLabel(slot.startsAt);
-                        const style = { gridRow: axis.row(slot.startsAt) };
-                        if (slot.patientName !== null)
-                          return (
-                            <div
-                              className="time-tile reserved"
+            <div
+              id="week-days"
+              className="week-days"
+              data-expanded={showEmpty || !!selectedDay}
+              style={{
+                gridTemplateRows: 'auto repeat(' + axis.times.length + ', minmax(48px,auto))',
+              }}
+            >
+              <div className="time-axis" aria-hidden="true">
+                <span>Time</span>
+                {axis.times.map((tick, i) => (
+                  <span key={i}>{tick}</span>
+                ))}
+              </div>
+              {days.map((date) => {
+                const items = (entries ?? []).filter(
+                  (s) => localDate(Date.parse(s.startsAt)) === date,
+                );
+                return (
+                  <section
+                    key={date}
+                    aria-label={dateLabel(date)}
+                    data-hidden={!!selectedDay && selectedDay !== date}
+                  >
+                    <h3 aria-current={date === today ? 'date' : undefined}>
+                      {dateLabel(date)}
+                    </h3>
+                    {entries && entries.length > 0 && !items.length && (
+                      <p className="empty-day">No slots</p>
+                    )}
+                    {items.map((slot) => {
+                      const time = timeLabel(slot.startsAt);
+                      const style = { gridRow: axis.row(slot.startsAt) };
+                      if (slot.patientName !== null)
+                        return (
+                          <div
+                            className="time-tile reserved"
+                            style={style}
+                            key={slot.id}
+                            id={next === slot ? 'next-booking' : undefined}
+                            tabIndex={next === slot ? -1 : undefined}
+                          >
+                            <strong className="tile-time">{time}</strong>
+                            <span>
+                              {slot.terms
+                                ? (slot.terms.location?.name ?? titles[slot.terms.mode])
+                                : next === slot
+                                  ? 'Next patient'
+                                  : 'Booked'}
+                            </span>
+                            <b>{slot.patientName}</b>
+                          </div>
+                        );
+                      if (Date.parse(slot.startsAt) <= now)
+                        return (
+                          <div className="time-tile elapsed" style={style} key={slot.id}>
+                            <strong className="tile-time">{time}</strong>Past
+                          </div>
+                        );
+                      return (
+                        <Dialog
+                          key={slot.id}
+                          title="Withdraw this time?"
+                          description="Patients will no longer see this opening. A booked visit cannot be withdrawn."
+                          confirm="Withdraw time"
+                          cancel="Keep available"
+                          destructive
+                          onConfirm={() => void save({ id: slot.id })}
+                          trigger={
+                            <button
+                              type="button"
+                              className="time-tile available"
+                              disabled={refreshing}
                               style={style}
-                              key={slot.id}
-                              id={next === slot ? 'next-booking' : undefined}
-                              tabIndex={next === slot ? -1 : undefined}
                             >
                               <strong className="tile-time">{time}</strong>
-                              <span>
-                                {slot.terms
-                                  ? (slot.terms.location?.name ?? titles[slot.terms.mode])
-                                  : next === slot
-                                    ? 'Next patient'
-                                    : 'Booked'}
-                              </span>
-                              <b>{slot.patientName}</b>
-                            </div>
-                          );
-                        if (Date.parse(slot.startsAt) <= now)
-                          return (
-                            <div className="time-tile elapsed" style={style} key={slot.id}>
-                              <strong className="tile-time">{time}</strong>Past
-                            </div>
-                          );
-                        return (
-                          <Dialog
-                            key={slot.id}
-                            title="Withdraw this time?"
-                            description="Patients will no longer see this opening. A booked visit cannot be withdrawn."
-                            confirm="Withdraw time"
-                            cancel="Keep available"
-                            destructive
-                            onConfirm={() => void save({ id: slot.id })}
-                            trigger={
-                              <button
-                                type="button"
-                                className="time-tile available"
-                                disabled={refreshing}
-                                style={style}
-                              >
-                                <strong className="tile-time">{time}</strong>
-                                <span>Available</span>
-                                <span className="withdraw-action">Withdraw</span>
-                                <span className="sr-only"> on {dateLabel(date)}</span>
-                              </button>
-                            }
-                          >
-                            <div>
-                              <Badge>{clinics[clinic]}</Badge>
-                              <p>
-                                {snapshot?.services
-                                  ?.flatMap((s) =>
-                                    s.options
-                                      .filter((o) => slot.optionIds?.includes(o.id))
-                                      .map((o) =>
-                                        o.mode === 'in_person'
-                                          ? o.location.name
-                                          : titles[o.mode],
-                                      ),
-                                  )
-                                  .join(' · ')}
-                              </p>
-                              <p>
-                                {dateLabel(date)} · {time}
-                              </p>
-                            </div>
-                          </Dialog>
-                        );
-                      })}
-                    </section>
-                  );
-                })}
-              </div>
-            )}
+                              <span>Available</span>
+                              <span className="withdraw-action">Withdraw</span>
+                              <span className="sr-only"> on {dateLabel(date)}</span>
+                            </button>
+                          }
+                        >
+                          <div>
+                            <Badge>{clinics[clinic]}</Badge>
+                            <p>
+                              {snapshot?.services
+                                ?.flatMap((s) =>
+                                  s.options
+                                    .filter((o) => slot.optionIds?.includes(o.id))
+                                    .map((o) =>
+                                      o.mode === 'in_person' ? o.location.name : titles[o.mode],
+                                    ),
+                                )
+                                .join(' · ')}
+                            </p>
+                            <p>
+                              {dateLabel(date)} · {time}
+                            </p>
+                          </div>
+                        </Dialog>
+                      );
+                    })}
+                  </section>
+                );
+              })}
+            </div>
           </section>
         </>
       )}
