@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { resume } from './release-gate.mjs';
+import { preparePromotion, reportReadiness } from './release-feedback.mjs';
 
 const digest = 'sha256:' + '1'.repeat(64);
 const pin = { revision: 'a'.repeat(40), digest };
@@ -92,4 +93,143 @@ test('a retry cannot replace a newer pending digest or reapply the active image'
   ]) {
     assert.equal(resume({ ...example(), pending }), 'superseded');
   }
+});
+
+function exercise(portal = 'patient') {
+  const snapshot = example();
+  snapshot.promotion.spec.stage = portal;
+  snapshot.promotion.status.message = 'provider detail';
+  const attempt = '00000000-0000-4000-8000-000000000001';
+  const request = {
+    portal,
+    source: 'c'.repeat(40),
+    base: 'd'.repeat(40),
+    candidate: { ...candidate, attempt },
+  };
+  snapshot.pending = request.candidate;
+  let now = 1800000000000;
+  const clock = () => now;
+  const ssm = {};
+  function put({ Name, Type, Value, Overwrite }) {
+    assert.equal(Overwrite, true);
+    assert.equal(Name, '/careflow/release-lab/readiness/' + portal);
+    assert.ok(!Value.includes('provider detail'));
+    ssm.Parameter = {
+      Name,
+      Type,
+      Value,
+      Version: (ssm.Parameter?.Version ?? 0) + 1,
+      LastModifiedDate: now / 1000,
+    };
+  }
+  const report = (inspect = () => snapshot) => reportReadiness(put, request, inspect, clock);
+  const prepare = (get = () => ssm) => preparePromotion(get, () => request, clock);
+  return {
+    report,
+    prepare,
+    ssm,
+    request,
+    snapshot,
+    advance: (ms) => {
+      now += ms;
+    },
+  };
+}
+
+test('each portal needs its own current evidence and loses eligibility on a failed inspection', () => {
+  for (const portal of ['patient', 'support', 'clinician']) {
+    const f = exercise(portal);
+    assert.equal(f.prepare(), undefined);
+    f.report();
+    const before = f.prepare();
+    before();
+    f.snapshot.objects.pop();
+    f.report();
+    assert.equal(f.prepare(), undefined);
+    assert.throws(before, /evidence changed/);
+    assert.throws(
+      () =>
+        f.report(() => {
+          throw Error('Unavailable');
+        }),
+      /Unavailable/,
+    );
+    assert.equal(f.prepare(), undefined);
+    assert.equal(f.ssm.Parameter.Version, 3);
+  }
+});
+
+test('a replacement, replay or stale Git snapshot cannot authorize a queued write', () => {
+  for (const change of [
+    (r) => (r.portal = 'support'),
+    (r) => (r.base = 'e'.repeat(40)),
+    (r) => (r.source = 'f'.repeat(40)),
+    (r) => (r.candidate.attempt = '00000000-0000-4000-8000-000000000002'),
+    (r) => (r.candidate.revision = pin.revision),
+    (r) => (r.candidate.digest = digest),
+    (r) => (r.candidate.api = { ...pin, digest: candidate.digest }),
+    (r) => (r.candidate.api = { ...pin, revision: candidate.revision }),
+  ]) {
+    const f = exercise();
+    f.report();
+    const before = f.prepare();
+    change(f.request);
+    assert.throws(before, /evidence changed/);
+    assert.equal(f.prepare(), undefined);
+  }
+  const f = exercise();
+  f.report();
+  const before = f.prepare();
+  f.report();
+  assert.throws(before, /evidence changed/);
+  f.prepare()();
+});
+
+test('expiry is measured from inspection, even across a delayed write or a replay', () => {
+  const f = exercise();
+  f.report(() => {
+    f.advance(250000);
+    return f.snapshot;
+  });
+  const before = f.prepare();
+  f.advance(49999);
+  before();
+  f.advance(1);
+  f.ssm.Parameter.LastModifiedDate += 50;
+  assert.equal(f.prepare(), undefined);
+  assert.throws(before, /expired/);
+  f.report();
+  f.advance(-1);
+  assert.equal(f.prepare(), undefined);
+});
+
+test('reject corrupt slots, failed transport and invalid targets without consulting a fallback', () => {
+  for (const fault of [
+    { Name: '/other' },
+    { Type: 'SecureString' },
+    { Version: 0 },
+    { Version: 1.5 },
+    { Value: '{}' },
+    { Value: '{' },
+    { Value: 'a'.repeat(4097) },
+    { LastModifiedDate: undefined },
+    { LastModifiedDate: 1800000006 },
+    { LastModifiedDate: 1799999994 },
+  ]) {
+    const f = exercise();
+    f.report();
+    Object.assign(f.ssm.Parameter, fault);
+    assert.equal(f.prepare(), undefined);
+  }
+  const f = exercise();
+  f.report();
+  let reads = 0;
+  const before = f.prepare(() => {
+    if (++reads > 1) throw Error('Timeout');
+    return f.ssm;
+  });
+  assert.throws(before, /Timeout/);
+  f.request.portal = '../patient';
+  assert.throws(() => f.prepare(), /Unknown release target/);
+  assert.throws(() => f.report(), /Unknown release target/);
 });

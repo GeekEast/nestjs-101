@@ -16,14 +16,19 @@ Keep Dev writes in the existing main-only promotion job. The GitHub App proposes
 
 Build the portals independently. Use GitHub Actions concurrency groups to queue eligible proposals and serialize changes to main. Re-read main inside the lock and reject intervening source changes and same-target changes, including a change followed by a revert. Recheck the API confirmation immediately before every merge request. Keep the private operator handoff until a separate review establishes a trustworthy way to return fresh evidence. Installing controllers or enabling automated feedback in Dev requires a separate decision.
 
+Rehearse the return path with one standard Systems Manager Parameter Store string per portal in the existing AWS Emulator. The observer publishes a short-lived readiness result against an immutable request. The publisher reads the latest value before queueing and checks the same version again before each write. Git owns the candidate and the selected release. This keeps the private side free of GitHub credentials and the publisher free of cluster credentials. A public webhook would add an inbound trust boundary. A second queue would still need a durable readiness check after a retry.
+
 ## Consequences
 
 - Source checks cost a compiler traversal. A shared component may be counted even when unreachable by a particular role. Treat the report as a conservative dependency inventory, never as an authorization policy.
 - The first release of the expanded manifest needs a one-time readiness check per portal. The old lists did not attest to the extra calls. Historical release checks remain bounded by the evidence at that revision.
 - A standby replica and analysis Jobs use temporary capacity. A failed bundle check retains the serving version. A destructive migration may prevent a safe API rollback and requires a forward fix.
 - A held image can exist without a promotion PR. The operator must dispatch the affected portal again. A busy queue can outlast a confirmation. A stale proposal stops and requires a new run against current main.
+- A five-minute observation bounds staleness and can expire during CI. Replacing even a positive observation invalidates a queued proposal. The lab assumes one trusted observer per portal. Overwriting a parameter cannot atomically coordinate multiple writers or prevent a health change after the final read.
 - The isolated trial adds no standing service. A hosted deployment would need controller upgrades, certificate lifecycle, scoped credentials, observability and an owner. Re-evaluate the cost against a smaller handoff using the current publisher.
 
 ## Revisit
 
 Before a Dev switch, repeat the [local failure cases](../runbooks/release-rehearsal.md#ef-02--wait-for-the-right-api) against protected test PRs. Check queue saturation, lost replies, credential boundaries, the capacity budget and a return to manual confirmation. A local rehearsal cannot attest to hosted scheduling or runtime health at the instant GitHub merges.
+
+For hosted feedback, first review delivery of the trusted request, observer identity and serialization, expiry and revocation, read visibility, IAM limits and the wake-up mechanism. A parameter update alone does not trigger a GitHub workflow. Keep the current operator path until those checks pass.

@@ -57,7 +57,7 @@ function secret(name, stringData) {
 
 // Keep the emulator's per-run keys in memory. curl reads credentials on
 // stdin, so neither kubectl arguments nor the command log contain secrets.
-function provisionQueues() {
+function provisionQueues(lab) {
   const dir = '/home/emulator/.aws/emulator/9297/';
   const file = (filename) =>
     execFileSync(
@@ -69,6 +69,63 @@ function provisionQueues() {
   const accessKeyId = creds.match(/aws_access_key_id\s*=\s*(\S+)/)?.[1];
   const secretAccessKey = creds.match(/aws_secret_access_key\s*=\s*(\S+)/)?.[1];
   if (!accessKeyId || !secretAccessKey) throw new Error('Missing AWS Emulator credentials');
+  if (mode === 'release') {
+    // Reuse this run's isolated emulator. No host AWS configuration or routable endpoint.
+    const call = (operation, body) => {
+      const response = execFileSync(
+        'kubectl',
+        [
+          '--context',
+          'kind-' + name,
+          'exec',
+          '-i',
+          'sqs',
+          '--',
+          'curl',
+          '-q',
+          '-sS',
+          '--max-time',
+          '5',
+          '--config',
+          '-',
+          '--cacert',
+          dir + 'ca.pem',
+          '--aws-sigv4',
+          'aws:amz:ap-southeast-2:ssm',
+          '-H',
+          'Content-Type: application/x-amz-json-1.1',
+          '-H',
+          'X-Amz-Target: AmazonSSM.' + operation,
+          '-d',
+          JSON.stringify(body),
+          '-w',
+          '\\n%{http_code}',
+          'https://127.0.0.1:9297/',
+        ],
+        {
+          env,
+          input: 'user = "' + accessKeyId + ':' + secretAccessKey + '"\n',
+          encoding: 'utf8',
+          timeout: 15000,
+        },
+      );
+      const status = response.slice(-3);
+      const data = JSON.parse(response.slice(0, -3));
+      if (
+        status === '400' &&
+        operation === 'GetParameter' &&
+        data.__type === 'ParameterNotFound'
+      )
+        return;
+      if (status !== '200')
+        throw Error('Local SSM ' + operation + ' failed with HTTP ' + status);
+      return data;
+    };
+    lab.ssm = {
+      get: (body) => call('GetParameter', body),
+      put: (body) => call('PutParameter', body),
+    };
+  }
   const { region, queueURL } = parse(read('infra/local/values.yaml'));
   const queue = new URL(queueURL);
   const [, account, source] = queue.pathname.split('/');
@@ -244,7 +301,7 @@ async function exercise(lab) {
   ]);
   const extended = !['helm', 'preview'].includes(mode);
   if (extended) await (await import('./drills.mjs')).proxy(lab);
-  const queues = provisionQueues();
+  const queues = provisionQueues(lab);
   if (mode === 'all' || mode === 'drills') {
     // Drop the SQL stream after the setup pod starts. A clean psql exit
     // alone must never release credentials for roles that do not exist.

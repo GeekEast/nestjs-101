@@ -19,7 +19,9 @@ sequenceDiagram
     participant G as Local Git
     participant A as Argo CD
     participant K as Kargo
-    participant C as CareFlow gate
+    participant C as Private observer
+    participant S as Emulated Parameter Store
+    participant P as Local publisher
     participant R as Argo Rollouts
     G->>K: Patient candidate by Git revision and digest
     G->>A: API with failing migration
@@ -29,7 +31,11 @@ sequenceDiagram
     A-->>K: Healthy and synced
     K-->>C: Promotion completed
     C->>C: Check candidate, revision, pods, migration and contract
-    C->>G: Select the waiting Patient image once
+    C->>S: Put readiness for this attempt
+    P->>G: Resolve pending source, pins and contract
+    P->>S: Read current readiness before queueing
+    P->>S: Recheck version and freshness before writing
+    P->>G: Select the waiting Patient image once
     G->>A: Pinned Patient manifest
     A->>R: Evaluate the standby version
 ```
@@ -44,15 +50,25 @@ The harness impersonates both service accounts with their groups. Expect denial 
 
 ### B · Verify recovery
 
-The [driver](../../scripts/platform/release-lab.mjs) replaces the controller Pod during the failed migration and again after success, before accepting the candidate. Look for two different replacements, the same Promotion UID and a single Git selection after a simulated lost acknowledgement. Only repeatable waits run in Kargo. The driver reads Git and the cluster again on replay. The failed migration must leave the previous portal usable. An errored or timed-out Promotion requires investigation and a fresh eligibility check.
+The [driver](../../scripts/platform/release-lab.mjs) replaces the controller Pod during the failed migration and again after success, before accepting the candidate. Look for two different replacements, the same Promotion UID and a single Git selection after a simulated lost acknowledgement. Only repeatable waits run in Kargo. On replay the publisher checks the selected Git pin before considering another write. The failed migration must leave the previous portal usable. An errored or timed-out Promotion requires investigation and a fresh eligibility check.
 
 ### C · Check competing releases
 
 Run `pnpm exec node --test scripts/platform/promotion-race.test.mjs scripts/platform/dev-promotion.test.mjs`. The temporary Git histories cover a burst of builds, peer pin changes, a same-target rollback, reverted source changes and a held Patient image. Simulated GitHub responses cover an expired confirmation during retry and recovery after an ambiguous merge.
 
-Run `pnpm model:check`. The bounded [promotion model](../../formal/Promotion.tla) allows three successive builds, a competing peer merge, an API change, readiness changes and replay. Expect a clean reference run and four counterexamples when individually dropping the current build, parent, readiness and duplicate guards. The model checks safety only. It assumes an atomic protected merge and a fresh readiness observation. It does not prove queue fairness or a live health guarantee for the manual confirmation.
+Run `pnpm model:check`. The bounded [promotion model](../../formal/Promotion.tla) allows three successive builds, a competing peer merge, an API change, three observations, expiry and replay. Expect a clean reference run and six counterexamples when individually dropping the current build, parent, readiness, duplicate, observation version and lifetime checks. The model assumes an atomic protected merge and visibility of the latest observation. It cannot prove queue fairness, SSM consistency or live health at merge time.
 
-The trial has one synchronous local writer. It does not exercise a hosted queue, a private callback or a Dev installation. Keep [manual confirmation](dev-delivery.md#release-a-portal-that-needs-a-new-api) until the return path and protected merge races have been verified. Never wait for a deployment while holding a shared promotion lock.
+### D · Verify private feedback
+
+Run `pnpm release:rehearse` for the Patient round trip. The harness uses the [local AWS Emulator](../cloud.md#local-aws-testing). The observer and publisher have separate functions in one process. The local driver simulates scheduling the publisher. No real AWS credentials, private callback or GitHub token are involved.
+
+1. The observer runs the existing Kargo and runtime checks. It writes a compact result to `/careflow/release-lab/readiness/<portal>` with [PutParameter](https://docs.aws.amazon.com/systems-manager/latest/APIReference/API_PutParameter.html). The allowlist includes the attempt ID, portal, candidate commit, expected main commit, portal and API revision/digest pairs, observation time, schema and readiness. Keep provider messages and user data out. A failed inspection attempts to supersede the previous result with a negative one.
+2. The publisher resolves both pins and the operation list from Git. It reads the latest [GetParameter](https://docs.aws.amazon.com/systems-manager/latest/APIReference/API_GetParameter.html) result without a version selector. Require the same positive value and version at admission and immediately before each merge attempt. Evidence expires five minutes after inspection began. Allow five seconds of skew for the storage timestamp. Rewriting old evidence cannot extend the observation lifetime.
+3. Look for the blocked queued proposal after a second positive observation. A fresh proposal may then proceed. Lost acknowledgements reconcile against Git. Run `pnpm exec node --test scripts/platform/release-gate.test.mjs scripts/platform/dev-promotion.test.mjs` for all three portal identities, malformed results, stale bases, transport failures, expiry and a simulated GitHub retry.
+
+On refusal, keep the serving image. Recheck current Git and cluster state, request a fresh observation and start a new proposal. Never pin an old parameter version or convert a timeout into approval. If the observer cannot write a negative result, previous evidence may remain visible until expiry. The emulator does not verify IAM or cross-service consistency.
+
+Dev still uses [manual confirmation](dev-delivery.md#release-a-portal-that-needs-a-new-api). Before activation, verify single-writer ordering and scope a dedicated observer to parameter writes and the trusted publisher to exact-name reads. Keep these credentials out of Kargo, previews and PR checks. Never wait for deployment inside the shared promotion queue.
 
 ## EF-03 · Check old and new consumers
 

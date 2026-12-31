@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { parse } from 'yaml';
 import { validatePR, targets, matchingRun, mergePromotion } from './dev-promotion.mjs';
+import { preparePromotion } from './release-feedback.mjs';
 import {
   addedRequirements,
   checkCompatibility,
@@ -231,6 +232,7 @@ function publisher(target = 'support') {
   const writes = [],
     waits = [];
   const fixture = {
+    expected,
     pr,
     state,
     commit,
@@ -284,6 +286,46 @@ function publisher(target = 'support') {
 function fail(status) {
   throw Object.assign(Error('GitHub HTTP ' + status), { status });
 }
+
+test('a changed SSM observation stops a second merge request after an ambiguous gateway reply', async () => {
+  const f = publisher('patient');
+  const { revision, digest, base, target: portal } = f.expected;
+  const api = { revision: 'e'.repeat(40), digest: 'sha256:' + '8'.repeat(64) };
+  const attempt = '00000000-0000-4000-8000-000000000001';
+  const source = 'f'.repeat(40);
+  const observedAt = Date.now();
+  const Value = JSON.stringify({
+    schema: 1,
+    portal,
+    source,
+    base,
+    attempt,
+    image: { revision, digest },
+    api,
+    observedAt,
+    ready: true,
+  });
+  let version = 1;
+  const before = preparePromotion(
+    ({ Name }) => ({
+      Parameter: {
+        Name,
+        Version: version,
+        Type: 'String',
+        Value,
+        LastModifiedDate: observedAt / 1000,
+      },
+    }),
+    () => ({ portal, source, base, candidate: { revision, digest, api, attempt } }),
+  );
+  assert.equal(typeof before, 'function');
+  f.put = () => {
+    version++;
+    fail(502);
+  };
+  await assert.rejects(f.run(undefined, before), /evidence changed/);
+  assert.equal(f.writes.length, 1);
+});
 
 test('a retry refreshes the private readiness check before another merge attempt', async () => {
   const f = publisher('patient');

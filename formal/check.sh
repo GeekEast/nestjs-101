@@ -64,12 +64,14 @@ case "$target" in
   *) echo "Expected billing, scheduling, delivery, notifications, waiting, breaker, preview, promotion or all" >&2; exit 2 ;;
 esac
 if [ "$target" = all ] || [ "$target" = promotion ]; then
-  rules='CurrentBuild CurrentParent FreshEvidence SingleEffect'
+  rules='CurrentBuild CurrentParent FreshEvidence SingleEffect SameObservation WithinLifetime'
   protocol Promotion normal "$rules" safe
   protocol Promotion oldBuild "$rules" CurrentBuild
   protocol Promotion oldParent "$rules" CurrentParent
   protocol Promotion oldEvidence "$rules" FreshEvidence
   protocol Promotion replay "$rules" SingleEffect
+  protocol Promotion oldSlot "$rules" SameObservation
+  protocol Promotion expired "$rules" WithinLifetime
 fi
 if [ "$target" = all ] || [ "$target" = billing ]; then
   protocol Checkout normal 'OneReceipt Exclusive Verified' safe

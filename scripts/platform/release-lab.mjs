@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { until } from './drills.mjs';
 import { installControllers, verifyKargoAccess } from './release-controllers.mjs';
 import { resume } from './release-gate.mjs';
+import { preparePromotion, reportReadiness } from './release-feedback.mjs';
+import { checkOperations } from './dev-compatibility.mjs';
 
 const version = 'kargo.akuity.io/v1alpha1';
 const ns = 'release-lab';
@@ -124,6 +127,7 @@ export async function rehearseRelease(lab, { git, a, b, promote, sync, tags, pub
   const rollout = await patientRelease(lab, git, stable, a);
   const file = 'patient-release.json';
   const candidate = {
+    attempt: randomUUID(),
     revision: git.next,
     digest: next.split('@')[1],
     api: { revision: git.next, digest: b.split('@')[1] },
@@ -140,20 +144,42 @@ export async function rehearseRelease(lab, { git, a, b, promote, sync, tags, pub
     deployments: ['api', 'worker', 'relay'],
     migration: 'migrate',
   };
-  const decision = () =>
-    resume({
-      portal: name,
-      definition,
-      candidate: gitRead(source, file),
-      pending: gitRead('candidate', file),
-      active: rollout.active(),
-      pin: gitRead('main', 'infra/environments/dev/release.json'),
-      freight: kargo.freight,
-      promotion: kargo.status(),
-      applications: JSON.parse(get('-n', 'argocd', 'get', 'applications', '-o', 'json')).items,
-      objects: JSON.parse(get('get', 'deployments,jobs,pods', '-o', 'json')).items,
-      document: gitRead(candidate.api.revision, 'openapi.json'),
-      required: gitRead(candidate.revision, 'required-api.json').patient,
+  const pin = (ref) => gitRead(ref, 'infra/environments/dev/release.json');
+  const snapshot = () => ({
+    definition,
+    pending: gitRead('candidate', file),
+    active: rollout.active(),
+    pin: pin('main'),
+    freight: kargo.freight,
+    promotion: kargo.status(),
+    applications: JSON.parse(get('-n', 'argocd', 'get', 'applications', '-o', 'json')).items,
+    objects: JSON.parse(get('get', 'deployments,jobs,pods', '-o', 'json')).items,
+    document: gitRead(candidate.api.revision, 'openapi.json'),
+    required: gitRead(candidate.revision, 'required-api.json').patient,
+  });
+  const decision = () => resume({ ...snapshot(), portal: name, candidate });
+  const head = () => git.git('rev-parse', 'main');
+  const report = () =>
+    reportReadiness(
+      lab.ssm.put,
+      { portal: name, source, base: head(), candidate: gitRead(source, file) },
+      snapshot,
+    );
+  // The Git writer cannot inspect the cluster. Re-read both Git refs instead
+  // of taking a target or a contract from the private observer.
+  const prepare = () =>
+    preparePromotion(lab.ssm.get, () => {
+      const base = head();
+      if (git.git('rev-parse', 'candidate') !== source) return;
+      const pending = gitRead(source, file);
+      const api = pin(base);
+      if (api.revision !== pending.api.revision || api.digest !== pending.api.digest) return;
+      checkOperations(
+        name,
+        gitRead(pending.revision, 'required-api.json')[name],
+        gitRead(api.revision, 'openapi.json'),
+      );
+      return { portal: name, source, base, candidate: pending };
     });
   await sync(git.broken, b, true);
   kargo.begin();
@@ -166,6 +192,9 @@ export async function rehearseRelease(lab, { git, a, b, promote, sync, tags, pub
   assert.equal(decision(), 'wait');
   await replaceController(lab, kargo, 'Running');
   assert.equal(decision(), 'wait');
+  assert.equal(lab.ssm.get({ Name: '/careflow/release-lab/readiness/patient' }), undefined);
+  report();
+  assert.equal(prepare(), undefined);
   console.log('Migration failed. Retained the original Patient release.');
   await rollout.check(stable);
   lab.probe();
@@ -180,15 +209,25 @@ export async function rehearseRelease(lab, { git, a, b, promote, sync, tags, pub
     240,
   );
   lab.probe();
+  assert.equal(prepare(), undefined);
+  report();
+  const superseded = prepare();
+  assert.equal(typeof superseded, 'function');
+  report();
+  assert.throws(superseded, /evidence changed/);
+  console.log('SSM replaced stale evidence and blocked a queued proposal.');
   const publishOnce = async (acknowledge = () => {}) => {
-    const base = git.git('rev-parse', 'main');
-    const result = decision();
-    if (result === 'promote') {
-      assert.equal(git.git('rev-parse', 'main'), base);
-      await rollout.release(next, gitRead(source, file));
-      acknowledge();
-    }
-    return result;
+    const active = rollout.active();
+    if (active.digest === candidate.digest && active.revision === candidate.revision)
+      return 'already active';
+    const base = head();
+    const beforeMerge = prepare();
+    assert.ok(beforeMerge, 'Missing fresh SSM evidence');
+    beforeMerge();
+    assert.equal(head(), base);
+    await rollout.release(next, gitRead(source, file));
+    acknowledge();
+    return 'promote';
   };
   await replaceController(lab, kargo, 'Succeeded');
   const parent = git.git('rev-parse', 'main');
@@ -199,6 +238,7 @@ export async function rehearseRelease(lab, { git, a, b, promote, sync, tags, pub
     /Lost acknowledgement/,
   );
   const selected = git.git('rev-parse', 'main');
+  assert.equal(prepare(), undefined);
   assert.equal(git.git('rev-list', '--count', parent + '..' + selected), '1');
   assert.equal(await publishOnce(), 'already active');
   assert.equal(git.git('rev-parse', 'main'), selected);
