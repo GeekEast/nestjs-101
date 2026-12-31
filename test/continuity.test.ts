@@ -210,6 +210,44 @@ test('[OPS-001 BIL-006] clinic-scoped pricing and independent settlement recover
 });
 
 const path = '/continuity';
+test('[CNT-001] an old inbox reader and paged writer see the same revision after expansion', async (t) => {
+  const { http, owner, doctor, peer, open } = await setup(t);
+  const message = open('message');
+  await http.post(path).set(owner.headers).send(message).expect(204);
+  const legacy = async () =>
+    (await http.get(path).set(doctor.headers).expect(200)).body.items[0];
+  const paged = async () =>
+    (
+      await http
+        .post(path + '/board/search')
+        .set(doctor.headers)
+        .send({ limit: 1 })
+        .expect(200)
+    ).body.items[0];
+  const old = await legacy();
+  assert.equal(old.id, message.id);
+  assert.equal(old.revision, 1);
+  const reply = (revision: number) =>
+    http
+      .post(path + '/' + message.id)
+      .set(doctor.headers)
+      .send({ action: 'reply', revision, body: 'Updated' });
+  await reply((await paged()).revision).expect(204);
+  await reply(old.revision).expect(409);
+  const fresh = await legacy();
+  assert.equal(fresh.revision, 2);
+  await reply(fresh.revision).expect(204);
+  assert.equal((await paged()).revision, 3);
+  for (const response of [
+    await http.get(path).set(peer.headers).expect(200),
+    await http
+      .post(path + '/board/search')
+      .set(peer.headers)
+      .send({ limit: 1 })
+      .expect(200),
+  ])
+    assert.deepEqual(response.body.items, []);
+});
 test('[CNT-001] clinical threads, text reports and reception have disjoint access and versioned reads', async (t) => {
   const { http, owner, doctor, peer, patient, support, open, db } = await setup(t);
   const desk = await support('desk'),

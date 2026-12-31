@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { URL } from 'node:url';
 import { tmpdir } from 'node:os';
@@ -10,7 +10,17 @@ import { parse, parseAllDocuments } from 'yaml';
 
 const mode = process.argv[2] ?? 'helm';
 if (
-  !['helm', 'preview', 'records', 'all', 'drills', 'gitops', 'load', 'observe'].includes(mode)
+  ![
+    'helm',
+    'preview',
+    'records',
+    'all',
+    'drills',
+    'gitops',
+    'release',
+    'load',
+    'observe',
+  ].includes(mode)
 )
   throw new Error('Unknown lab');
 const built = process.argv[3] === '--built';
@@ -175,7 +185,14 @@ async function exercise(lab) {
   const password = randomUUID();
   const cert = join(work, 'server.crt'),
     key = join(work, 'server.key');
-  run('openssl', [
+  const gitOpenSSL = join(
+    process.env.ProgramFiles ?? 'C:/Program Files',
+    'Git',
+    'mingw64',
+    'bin',
+    'openssl.exe',
+  );
+  run(process.platform === 'win32' && existsSync(gitOpenSSL) ? gitOpenSSL : 'openssl', [
     'req',
     '-x509',
     '-nodes',

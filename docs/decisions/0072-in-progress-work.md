@@ -2,6 +2,8 @@
 
 Status · Accepted
 
+[ADR 0075](0075-release-verification.md) proposes generated operation lists and a local rehearsal of the readiness handoff.
+
 ## Context
 
 Three portals share a private API. A reply can race with another member, the API can roll out after a portal, and a slow test refund can outlive a checkout scan. The [post-visit rules](0071-continuity.md) on ownership, clinician review and original booking terms still apply.

@@ -11,12 +11,27 @@ const docker = (...args) => cli('docker', ...args);
 const ip = (name) =>
   docker('inspect', '-f', '{{.NetworkSettings.Networks.kind.IPAddress}}', name);
 
-export function install({ kube }) {
+export async function install({ kube, get }) {
   const manifest = cli(process.execPath, 'scripts/platform/argo-core.mjs');
   kube(['create', 'namespace', 'argocd']);
   kube(['apply', '--server-side', '-n', 'argocd', '-f', '-'], manifest);
   // Include the Core CRDs in validation without installing Dev credentials or an ingress.
-  kube(['wait', '--for=condition=Established', 'crd/appprojects.argoproj.io', '--timeout=60s']);
+  // The first CRD watch event may have null conditions. Some kubectl clients
+  // treat that as an accessor error instead of continuing to wait.
+  await until(
+    'Argo CRDs established',
+    () =>
+      get(
+        'get',
+        'crd',
+        'appprojects.argoproj.io',
+        'applicationsets.argoproj.io',
+        'applications.argoproj.io',
+        '-o',
+        'go-template={{range .items}}{{range .status.conditions}}{{if eq .type "Established"}}{{.status}}{{end}}{{end}}{{end}}',
+      ) === 'TrueTrueTrue',
+    60,
+  );
   kube([
     'apply',
     '--server-side',
@@ -52,9 +67,14 @@ export function initLabRepo(work) {
   return { repo, git };
 }
 
-function fixture({ work, read }, server) {
+function fixture({ work, read }, server, release) {
   const { repo, git } = initLabRepo(work);
   cpSync('infra/chart', join(repo, 'infra/chart'), { recursive: true });
+  if (release) {
+    cpSync('apps/api/openapi.json', join(repo, 'openapi.json'));
+    cpSync('infra/web/required-api.json', join(repo, 'required-api.json'));
+    git('add', 'openapi.json', 'required-api.json');
+  }
   const commit = (message) => {
     git('add', 'infra/chart');
     git('commit', '-qm', message);
@@ -85,7 +105,7 @@ function fixture({ work, read }, server) {
     git('add', path);
     git('commit', '-qm', 'Promote ' + revision);
   };
-  return { first, broken, next, unhealthy, promote, url };
+  return { first, broken, next, unhealthy, promote, url, repo, git };
 }
 
 export function serveLabRepo(repo, server) {
@@ -143,7 +163,11 @@ function publish({ name, run, work }, registry, tags) {
     ['build', '-t', upgrade, '-'],
     'FROM careflow:preflight\nLABEL exercise=upgrade\n',
   );
-  return ['careflow:preflight', upgrade].map((tag, index) => {
+  return pushImages(work, host, ['careflow:preflight', upgrade]);
+}
+
+function pushImages(work, host, images) {
+  return images.map((tag, index) => {
     const archive = join(work, 'release.tar');
     docker('image', 'save', '-o', archive, tag);
     const digest = docker(
@@ -160,7 +184,7 @@ function publish({ name, run, work }, registry, tags) {
       '--digestfile',
       '/dev/stdout',
       'docker-archive:/image.tar',
-      'docker://' + host + '/careflow:r' + index,
+      'docker://' + host + '/careflow:' + tag.split(':')[0] + '-r' + index,
     );
     assert.match(digest, /^sha256:[\da-f]{64}$/);
     return host + '/careflow@' + digest;
@@ -175,8 +199,8 @@ export async function rehearse(lab, mode) {
   const values = parse(read('infra/local/values.yaml'));
   const cleanup = [];
   try {
-    install(lab);
-    const git = fixture(lab, server);
+    await install(lab);
+    const git = fixture(lab, server, mode === 'release');
     const [a, b] = publish(lab, registry, tags);
     assert.notEqual(a, b);
     if (['observe', 'load', 'all'].includes(mode))
@@ -215,7 +239,7 @@ export async function rehearse(lab, mode) {
       },
     });
     // Exercise the real Git file generator. The fault drills still edit their lab Application directly.
-    const useSet = mode === 'gitops';
+    const useSet = mode === 'gitops' || mode === 'release';
     const [project, set] = lab.gitops;
     if (useSet) {
       const generator = set.spec.generators[0].git;
@@ -229,11 +253,18 @@ export async function rehearse(lab, mode) {
       set.spec.template.spec.destination = target.destination;
       set.spec.template.spec.syncPolicy.retry = { limit: 0 };
       apply(project);
-      apply(set);
     }
+    let bootstrapped = false;
     const promote = (revision, image) => {
       if (useSet) {
         git.promote(revision, image);
+        // Let the first reconciliation see a populated repository. Otherwise a
+        // refresh can race the empty initial result cached by the repo server.
+        if (!bootstrapped) {
+          apply(set);
+          bootstrapped = true;
+          return;
+        }
         kube([
           '-n',
           'argocd',
@@ -307,6 +338,18 @@ export async function rehearse(lab, mode) {
     };
     await sync(git.first, a);
     probe();
+    if (mode === 'release') {
+      const { rehearseRelease } = await import('./release-lab.mjs');
+      return await rehearseRelease(lab, {
+        git,
+        a,
+        b,
+        promote,
+        sync,
+        tags,
+        publish: (images) => pushImages(lab.work, registry + ':5000', images),
+      });
+    }
     kube(['scale', 'deployment/careflow-api', '--replicas=1']);
     await until(
       'Argo repaired replica drift',
@@ -347,23 +390,27 @@ export async function rehearse(lab, mode) {
         mode === 'all' ? ['smoke', 'spike', ...process.argv.slice(3)] : process.argv.slice(3),
       );
   } catch (e) {
-    kube(['-n', 'argocd', 'get', 'pods']);
-    kube([
-      '-n',
-      'argocd',
-      'get',
-      'applicationsets',
-      '-o',
-      'jsonpath={.items[*].status.conditions}',
-    ]);
-    kube([
-      '-n',
-      'argocd',
-      'get',
-      'applications',
-      '-o',
-      'jsonpath={.items[*].status.conditions} {.items[*].status.operationState.message}',
-    ]);
+    try {
+      kube(['-n', 'argocd', 'get', 'pods']);
+      kube([
+        '-n',
+        'argocd',
+        'get',
+        'applicationsets',
+        '-o',
+        'jsonpath={.items[*].status.conditions}',
+      ]);
+      kube([
+        '-n',
+        'argocd',
+        'get',
+        'applications',
+        '-o',
+        'jsonpath={.items[*].status.conditions} {.items[*].status.operationState.message}',
+      ]);
+    } catch {
+      console.warn('Argo diagnostics unavailable during bootstrap');
+    }
     throw e;
   } finally {
     for (const fn of cleanup) {

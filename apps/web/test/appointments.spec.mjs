@@ -930,6 +930,37 @@ test('booking stays readable across the sign-in and workspace breakpoints', asyn
   }
 });
 
+for (const status of [404, 403, 500]) {
+  test('notification feed compatibility on HTTP ' + status, async ({ page }) => {
+    await mock(page);
+    await page.route('**/api/auth/session', (route) =>
+      route.fulfill({
+        json: {
+          ...patient,
+          notifications: true,
+          expiresAt: new Date(Date.now() + 900000).toISOString(),
+        },
+      }),
+    );
+    let reads = 0;
+    await page.route('**/api/notifications/inbox?*', (route) => route.fulfill({ status }));
+    await page.route('**/api/notifications?*', (route) => {
+      reads++;
+      return route.fulfill({
+        json: {
+          preferences: { revision: 1, email: false, reminders: false },
+          unread: 0,
+          total: 0,
+          items: [],
+        },
+      });
+    });
+    await page.goto(portal + '&view=notifications');
+    if (status === 404) await expect(page.getByText('No notifications yet')).toBeVisible();
+    else await expect(page.getByText(/Could not refresh notifications/)).toBeVisible();
+    expect(reads > 0).toBe(status === 404);
+  });
+}
 test('the booking review follows the inbox setting across phone and desktop', async ({
   page,
 }, info) => {

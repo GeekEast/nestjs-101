@@ -7,6 +7,9 @@ import { pathToFileURL } from 'node:url';
 import SwaggerParser from '@apidevtools/swagger-parser';
 import openapiTS, { astToString } from 'openapi-typescript';
 import { format, resolveConfig } from 'prettier';
+import { portals } from './ci/components.mjs';
+import { targets } from './platform/dev-promotion.mjs';
+import { checkOperations, pinnedRequirements } from './platform/dev-compatibility.mjs';
 
 const schema = 'apps/api/openapi.json';
 const client = 'packages/api-client/src/schema.ts';
@@ -66,6 +69,22 @@ export function compare(before, after) {
     rmSync(work, { recursive: true, force: true });
   }
 }
+// Keep local component references and security definitions intact. Check the
+// methods used by this deployed reader, even when main has already moved on.
+export function readerContract(portal, operations, document) {
+  checkOperations(portal, operations, document);
+  const paths = {};
+  for (const operation of operations) {
+    const [method, path] = operation.split(' ');
+    const verb = method.toLowerCase();
+    const source = document.paths[path];
+    paths[path] ??= {};
+    paths[path][verb] = source[verb];
+    if (source.parameters) paths[path].parameters = source.parameters;
+  }
+  return { ...document, paths };
+}
+
 function diff(ref) {
   const git = (...args) =>
     execFileSync('git', args, { encoding: 'utf8' }).replaceAll('\r\n', '\n');
@@ -81,11 +100,21 @@ function diff(ref) {
   }
   const before = git('show', base + ':' + schema);
   const after = read(schema);
-  if (before === after) {
-    console.log('Cloud API is unchanged.');
-    return;
+  if (before === after) console.log('Cloud API is unchanged.');
+  else compare(before, after);
+  // Read only Git data from the base. Do not let a PR redefine the supported readers.
+  const candidate = JSON.parse(after);
+  for (const portal of portals) {
+    const { revision } = JSON.parse(git('show', base + ':' + targets[portal].file));
+    assert.match(revision, /^[a-f0-9]{40}$/);
+    const expected = git('show', revision + ':' + schema);
+    const required = pinnedRequirements(git, revision, portal);
+    const previous = readerContract(portal, required, JSON.parse(expected));
+    const next = readerContract(portal, required, candidate);
+    console.log(portal, revision, required.length, 'pinned requirements');
+    if (expected !== after && expected !== before)
+      compare(JSON.stringify(previous), JSON.stringify(next));
   }
-  compare(before, after);
 }
 async function build(write) {
   const document = JSON.parse(

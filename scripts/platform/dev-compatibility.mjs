@@ -4,8 +4,9 @@ import { portals } from '../ci/components.mjs';
 export const requirementsFile = 'infra/web/required-api.json';
 const schema = 'apps/api/openapi.json';
 
-function supports(document, operation) {
-  const [, method, path] = /^(GET|POST|PUT|PATCH|DELETE) (\/\S+)$/.exec(operation) ?? [];
+export function supports(document, operation) {
+  const [, method, path] =
+    /^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|TRACE) (\/\S+)$/.exec(operation) ?? [];
   return Boolean(method && document.paths[path]?.[method.toLowerCase()]?.operationId);
 }
 
@@ -41,6 +42,28 @@ export function checkConfirmation(confirmation, revision, api, now = Date.now())
   );
 }
 
+function read(git, sha, file) {
+  assert.match(sha, /^[0-9a-f]{40}$/);
+  return JSON.parse(git('cat-file', 'blob', sha + ':' + file));
+}
+
+// The source report, contract diff and promotion must agree after a rollback.
+export function pinnedRequirements(git, sha, portal) {
+  assert.match(sha, /^[0-9a-f]{40}$/);
+  if (git('ls-tree', sha, '--', requirementsFile)) {
+    const operations = read(git, sha, requirementsFile)[portal];
+    assert.ok(Array.isArray(operations), 'Missing API requirements for ' + portal);
+    return operations;
+  }
+  // Releases predating the manifest already use the inbox operations in their own
+  // contract. Only infer the legacy inbox, never grandfather a future dependency.
+  const historical = read(git, sha, schema);
+  const path = portal === 'support' ? '/support/continuity' : '/continuity';
+  return ['GET ', 'POST ']
+    .flatMap((verb) => [verb + path, verb + path + '/{id}'])
+    .filter((operation) => supports(historical, operation));
+}
+
 // Read data only from pinned Git objects. An API rollback must also satisfy all
 // currently promoted readers. A portal can only depend on an already pinned operation.
 export function checkCompatibility({
@@ -52,24 +75,10 @@ export function checkCompatibility({
   publishing,
   confirmation,
 }) {
-  const read = (sha, file) => {
-    assert.match(sha, /^[0-9a-f]{40}$/);
-    return JSON.parse(git('cat-file', 'blob', sha + ':' + file));
-  };
-  const pin = (name) => read(base, targets[name].file);
+  const pin = (name) => read(git, base, targets[name].file);
   const api = target === 'api' ? { revision } : pin('api');
-  const document = read(api.revision, schema);
-  const requirements = (sha, portal) => {
-    assert.match(sha, /^[0-9a-f]{40}$/);
-    if (git('ls-tree', sha, '--', requirementsFile)) return read(sha, requirementsFile)[portal];
-    // Releases predating the manifest already use the inbox operations in their own
-    // contract. Only infer the legacy inbox, never grandfather a future dependency.
-    const historical = read(sha, schema);
-    const path = portal === 'support' ? '/support/continuity' : '/continuity';
-    return ['GET ', 'POST ']
-      .flatMap((verb) => [verb + path, verb + path + '/{id}'])
-      .filter((operation) => supports(historical, operation));
-  };
+  const document = read(git, api.revision, schema);
+  const requirements = (sha, portal) => pinnedRequirements(git, sha, portal);
   if (target === 'api') {
     for (const portal of portals)
       checkOperations(portal, requirements(pin(portal).revision, portal), document);

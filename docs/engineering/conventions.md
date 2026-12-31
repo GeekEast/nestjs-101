@@ -63,6 +63,10 @@ Start with [architecture principles](architecture-principles.md), [API design](a
 
 ## Build and release boundaries
 
+Prefer maintained, self-hostable tools that fit the existing release and trust boundaries. Identify the remaining project-specific rule before adding custom machinery. Test the integration and its recovery cost before adding a standing service.
+
+Run `pnpm release:dependencies` for portal changes. Regenerate with `--write` after reviewing the operations. Keep the generated manifest in Git. Classify optional readers at their call sites and test the previous API and permission failures. See the [release rehearsal](../runbooks/release-rehearsal.md).
+
 - Give Patient, Clinician and Support their own composition roots. Share typed REST transport, session controls and design tokens. Extract genuinely shared features instead of importing a sibling workspace. Match Bazel inputs, Preview fingerprints, Dev selection and gateway asset prefixes. Run the [standalone checks](../runbooks/portal-apps.md) and retain the aggregate Web fallback until its retirement is approved. See [ADR 0060](../decisions/0060-portal-applications.md).
 
 - Keep the [Dev Argo CD dashboard](../decisions/0046-private-argocd-dashboard.md) read-only. Bootstrap its identity and ingress separately under operator control. Keep release changes in Git and never grant a workload project deployment rights in the controller namespace.
