@@ -10,20 +10,36 @@ const preview = 'patient-candidate';
 const apiVersion = 'argoproj.io/v1alpha1';
 
 // Run the same check against the candidate and the active Service, without an ingress.
-const smoke = String.raw`
- const url='http://'+process.argv[1]+':8080';
- async function read(path){
-  const r=await fetch(url+path,{signal:AbortSignal.timeout(5000)});
-  if(!r.ok)throw Error('Unexpected status '+r.status+' at '+path);
-  return r;
- }
- const html=await (await read('/patient')).text();
- const asset=html.match(/src="(\/assets\/[^"]+\.js)"/)?.[1];
- if(!asset) throw Error('Patient bundle missing');
- const bundle=await read(asset);
- if(!/javascript/i.test(bundle.headers.get('content-type')??'')) throw Error('Expected a script');
- await read('/api/health/ready');
-`;
+export async function probePatient(host, request = globalThis.fetch) {
+  const { setTimeout: delay } = await import('node:timers/promises');
+  const url = 'http://' + host + ':8080';
+  // Pod readiness can precede kube-proxy routing the first connection.
+  // Retry only a refused connection within the same five-second deadline.
+  async function read(path) {
+    const signal = globalThis.AbortSignal.timeout(5000);
+    for (;;) {
+      try {
+        const response = await request(url + path, { signal });
+        if (!response.ok) throw Error('Unexpected status ' + response.status + ' at ' + path);
+        return response;
+      } catch (error) {
+        if (signal.aborted || error.cause?.code !== 'ECONNREFUSED') throw error;
+        await delay(250, undefined, { signal });
+      }
+    }
+  }
+  const html = await (await read('/patient')).text();
+  const asset = html.match(/src="(\/assets\/[^"]+\.js)"/)?.[1];
+  if (!asset) throw Error('Patient bundle missing');
+  const bundle = await read(asset);
+  if (!/javascript/i.test(bundle.headers.get('content-type') ?? ''))
+    throw Error('Expected a script');
+  await read('/api/health/ready');
+}
+
+// Keep the probe self-contained so the stock API image can run it unchanged.
+const smoke = 'await (' + probePatient.toString() + ')(process.argv[1]);';
+
 function manifest(web, api) {
   const yaml = execFileSync(
     'helm',
@@ -47,7 +63,7 @@ function manifest(web, api) {
             job: {
               spec: {
                 activeDeadlineSeconds: 60,
-                backoffLimit: 1,
+                backoffLimit: 0,
                 template: {
                   spec: {
                     restartPolicy: 'Never',
