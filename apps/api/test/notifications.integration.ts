@@ -4,7 +4,12 @@ import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { Worker } from '@temporalio/worker';
 import { TestWorkflowEnvironment } from '@temporalio/testing';
-import { ensureReconciliation, signal } from '../src/notifications/worker';
+import {
+  ensureReconciliation,
+  ensureRefundReconciliation,
+  refundQueue,
+  signal,
+} from '../src/notifications/worker';
 import { offsets, type Change, type Notice, type Plan } from '../src/notifications/timing';
 import { mailpit, envelope } from '../src/notifications/mailpit';
 
@@ -90,19 +95,19 @@ test('real Mailpit can resolve an ambiguous acknowledgement by receipt tag', asy
 });
 
 test(
-  '[BIL-006] duplicate startup shares a durable sweep, retries failure and resumes after worker loss',
+  '[BIL-006] duplicate startup shares the original checkout history across a worker upgrade',
   { timeout: 65000 },
   async (t) => {
     const env = await TestWorkflowEnvironment.createTimeSkipping();
     t.after(() => env.teardown());
     const taskQueue = 'billing-' + randomUUID();
     let calls = 0;
-    const create = () =>
+    const create = (workflowsPath: string) =>
       Worker.create({
         taskQueue,
         maxCachedWorkflows: 0,
         connection: env.nativeConnection,
-        workflowsPath: require.resolve('../src/notifications/workflow'),
+        workflowsPath,
         activities: {
           reconcile: async () => {
             if (++calls === 1) throw Error('Synthetic scan outage');
@@ -121,11 +126,91 @@ test(
       }
       assert(calls >= min);
     };
-    await (await create()).runUntil(() => until(2));
+    await (await create(require.resolve('./checkout-v1.fixture'))).runUntil(() => until(2));
     const n = calls;
     await env.sleep(1000);
     assert.equal(calls, n);
-    await (await create()).runUntil(() => until(n + 1));
+    await (
+      await create(require.resolve('../src/notifications/workflow'))
+    ).runUntil(() => until(n + 1));
     await a.terminate('Synthetic exercise complete');
+  },
+);
+
+test(
+  '[BIL-006 OPS-001] slow refund scans and an activity failure leave the checkout clock running',
+  { timeout: 75000 },
+  async (t) => {
+    const env = await TestWorkflowEnvironment.createTimeSkipping();
+    t.after(() => env.teardown());
+    const queue = 'billing-' + randomUUID();
+    const options = {
+      connection: env.nativeConnection,
+      maxCachedWorkflows: 0,
+      workflowsPath: require.resolve('../src/notifications/workflow'),
+    };
+    let checkouts = 0,
+      refunds = 0;
+    let release!: () => void;
+    const slow = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const checkout = await Worker.create({
+      ...options,
+      taskQueue: queue,
+      activities: {
+        reconcile: async () => {
+          checkouts++;
+        },
+      },
+    });
+    const refund = await Worker.create({
+      ...options,
+      taskQueue: refundQueue(queue),
+      maxConcurrentActivityTaskExecutions: 1,
+      activities: {
+        reconcileRefunds: async () => {
+          if (++refunds === 1) {
+            await slow;
+            throw Error('Synthetic settlement interruption');
+          }
+        },
+      },
+    });
+    const [first, second] = await Promise.all([
+      ensureRefundReconciliation(env.client, queue),
+      ensureRefundReconciliation(env.client, queue),
+    ]);
+    assert.equal((await first.describe()).runId, (await second.describe()).runId);
+    const running = await ensureReconciliation(env.client, queue);
+    await checkout.runUntil(() =>
+      refund.runUntil(async () => {
+        try {
+          for (let i = 0; i < 25 && (checkouts < 2 || refunds < 1); i++) {
+            await env.sleep(1000);
+            await delay(50);
+          }
+          assert(checkouts >= 2);
+          assert.equal(refunds, 1);
+        } finally {
+          release();
+        }
+        for (let i = 0; i < 30 && refunds < 2; i++) {
+          await env.sleep(1000);
+          await delay(50);
+        }
+        assert(refunds >= 2);
+        const events = (await first.fetchHistory()).events ?? [];
+        const activity = events.find(
+          (e) => e.activityTaskScheduledEventAttributes,
+        )?.activityTaskScheduledEventAttributes;
+        assert.equal(Number(activity?.startToCloseTimeout?.seconds), 30);
+        assert.equal(Number(activity?.scheduleToCloseTimeout?.seconds), 45);
+        assert.equal(activity?.retryPolicy?.maximumAttempts, 1);
+        assert(events.some((e) => e.activityTaskFailedEventAttributes));
+        await first.terminate('Synthetic exercise complete');
+        await running.terminate('Synthetic exercise complete');
+      }),
+    );
   },
 );

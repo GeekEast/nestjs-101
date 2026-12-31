@@ -1,4 +1,6 @@
 import {
+  ActivityFailure,
+  isCancellation,
   continueAsNew,
   sleep,
   condition,
@@ -86,8 +88,8 @@ export async function followUpRecalls(): Promise<void> {
   await continueAsNew<typeof followUpRecalls>();
 }
 
-// One shared clock drives bounded SQL claims, including sessions that predate the cutover.
-// Roll the history after about an hour instead of retaining a timer event forever.
+// Preserve the original workflow, activity name and timer sequence for running histories.
+// The activity implementation now claims only checkout sessions.
 export async function sandboxReconciliation(): Promise<void> {
   const { reconcile } = proxyActivities<{ reconcile(): Promise<void> }>({
     startToCloseTimeout: '15s',
@@ -98,4 +100,25 @@ export async function sandboxReconciliation(): Promise<void> {
     await sleep('10s');
   }
   await continueAsNew<typeof sandboxReconciliation>();
+}
+
+// A separate clock keeps provider lag and failures off the checkout critical path.
+// Three concurrent orders each make at most three serial 6s Stripe calls. Allow
+// 12s extra for SQL and scheduling within the two-minute lease.
+export async function sandboxRefundReconciliation(): Promise<void> {
+  const { reconcileRefunds } = proxyActivities<{ reconcileRefunds(): Promise<void> }>({
+    startToCloseTimeout: '30s',
+    scheduleToCloseTimeout: '45s',
+    retry: { maximumAttempts: 1 },
+  });
+  for (let batch = 0; batch < 360; batch++) {
+    try {
+      await reconcileRefunds();
+    } catch (error) {
+      // After a worker loss a later scan can recover only expired SQL leases.
+      if (isCancellation(error) || !(error instanceof ActivityFailure)) throw error;
+    }
+    await sleep('10s');
+  }
+  await continueAsNew<typeof sandboxRefundReconciliation>();
 }

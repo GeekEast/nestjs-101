@@ -1,0 +1,57 @@
+rule_files: [../refunds.yaml]
+evaluation_interval: 15s
+tests:
+  - name: Replicas agree on one exception and the alert resolves after recovery
+    interval: 15s
+    input_series:
+      - series: 'stripe_sandbox_refunds{state="exception",instance="one"}'
+        values: '1+0x4 0'
+      - series: 'stripe_sandbox_refunds{state="exception",instance="two"}'
+        values: '1+0x4 0'
+    alert_rule_test:
+      - eval_time: 45s
+        alertname: CareFlowRefundException
+        exp_alerts: []
+      - eval_time: 1m
+        alertname: CareFlowRefundException
+        exp_alerts:
+          - exp_labels: { severity: warning }
+            exp_annotations:
+              summary: A sandbox refund needs manager review. See the private Dev payments runbook.
+      - eval_time: 75s
+        alertname: CareFlowRefundException
+        exp_alerts: []
+  - name: A leased refund has time to recover before the delay alert
+    interval: 15s
+    input_series:
+      - series: 'stripe_sandbox_refund_oldest_age_seconds{state="pending"}'
+        values: '300+15x10'
+      - series: 'stripe_sandbox_refund_oldest_age_seconds{state="exception"}'
+        values: '600+15x10'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: CareFlowRefundDelayed
+        exp_alerts: []
+      - eval_time: 135s
+        alertname: CareFlowRefundDelayed
+        exp_alerts:
+          - exp_labels: { severity: warning }
+            exp_annotations:
+              summary: Check the refund queue, API worker and provider status before retrying.
+  - name: An empty queue differs from missing refund samples
+    interval: 15s
+    input_series:
+      - series: 'notification_handoff_pending'
+        values: '0+0x20'
+      - series: 'stripe_sandbox_refunds{state="queued"}'
+        values: '0 stale'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: CareFlowRefundTelemetryMissing
+        exp_alerts: []
+      - eval_time: 255s
+        alertname: CareFlowRefundTelemetryMissing
+        exp_alerts:
+          - exp_labels: { severity: warning }
+            exp_annotations:
+              summary: Durable notifications report data but refund samples are missing.

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { privateMailpit } from './mailpit';
 import { Client, Connection } from '@temporalio/client';
-import { NativeConnection, Worker } from '@temporalio/worker';
+import { bundleWorkflowCode, NativeConnection, Worker } from '@temporalio/worker';
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { DataSource } from 'typeorm';
 import { activities } from './activities';
@@ -11,6 +11,7 @@ import {
   changed,
   followUpRecalls,
   sandboxReconciliation,
+  sandboxRefundReconciliation,
 } from './workflow';
 import type { Change } from './timing';
 
@@ -32,6 +33,18 @@ export async function ensureReconciliation(client: Client, queue: string) {
   return client.workflow.start(sandboxReconciliation, {
     workflowId: 'careflow-stripe-sandbox-v1',
     taskQueue: queue,
+    workflowIdConflictPolicy: 'USE_EXISTING',
+  });
+}
+
+// Previous API releases only poll the original queue. They cannot take new
+// workflow tasks, even while the two deployments overlap or during rollback.
+export const refundQueue = (queue: string) => queue + '-refunds';
+
+export function ensureRefundReconciliation(client: Client, queue: string) {
+  return client.workflow.start(sandboxRefundReconciliation, {
+    workflowId: 'careflow-stripe-refunds-v1',
+    taskQueue: refundQueue(queue),
     workflowIdConflictPolicy: 'USE_EXISTING',
   });
 }
@@ -65,12 +78,54 @@ export function devTransport(
   };
 }
 
+type Billing = {
+  reconcile(): Promise<void>;
+  reconcileRefunds(): Promise<void>;
+};
+
+// Share the deterministic workflow bundle across pollers and certificate renewals.
+let bundle: ReturnType<typeof bundleWorkflowCode> | undefined;
+function workflows() {
+  return (bundle ??= bundleWorkflowCode({ workflowsPath: require.resolve('./workflow') }).catch(
+    (error) => {
+      bundle = undefined;
+      throw error;
+    },
+  ));
+}
+
 export async function serve(
   db: DataSource,
   stop: AbortSignal,
   queue = taskQueue,
-  dev?: { reconcile?: (() => Promise<void>) | undefined },
+  dev?: { billing: Billing | undefined },
 ) {
+  await Promise.all([
+    poll(
+      db,
+      stop,
+      queue,
+      dev ? { kind: 'dev', reconcile: dev.billing?.reconcile } : { kind: 'local' },
+    ),
+    dev?.billing &&
+      poll(db, stop, queue, {
+        kind: 'refunds',
+        reconcileRefunds: dev.billing.reconcileRefunds,
+      }),
+  ]);
+}
+
+async function poll(
+  db: DataSource,
+  stop: AbortSignal,
+  queue: string,
+  mode:
+    | { kind: 'local' }
+    | { kind: 'dev'; reconcile?: Billing['reconcile'] }
+    | { kind: 'refunds'; reconcileRefunds: Billing['reconcileRefunds'] },
+) {
+  const dev = mode.kind !== 'local';
+  const refunds = mode.kind === 'refunds';
   while (!stop.aborted) {
     let native: NativeConnection | undefined;
     let connection: Connection | undefined;
@@ -80,26 +135,33 @@ export async function serve(
       connection = await Connection.connect(transport.options);
       const worker = await Worker.create({
         connection: native,
-        taskQueue: queue,
-        workflowsPath: require.resolve('./workflow'),
-        activities: {
-          ...activities(db, transport.sink),
-          ...(dev?.reconcile ? { reconcile: dev.reconcile } : {}),
-        },
-        maxCachedWorkflows: 20,
-        maxConcurrentActivityTaskExecutions: 3,
+        taskQueue: refunds ? refundQueue(queue) : queue,
+        workflowBundle: await workflows(),
+        activities: refunds
+          ? { reconcileRefunds: mode.reconcileRefunds }
+          : {
+              ...activities(db, transport.sink),
+              ...(dev && mode.reconcile ? { reconcile: mode.reconcile } : {}),
+            },
+        maxCachedWorkflows: refunds ? 0 : 20,
+        maxConcurrentActivityTaskExecutions: refunds ? 1 : 3,
         maxConcurrentWorkflowTaskExecutions: 3,
       });
       const client = new Client({ connection });
       await worker.runUntil(async () => {
-        await client.withDeadline(Date.now() + 10000, () =>
-          client.workflow.start(followUpRecalls, {
-            workflowId: 'careflow-follow-ups-v1-' + queue,
-            taskQueue: queue,
-            workflowIdConflictPolicy: 'USE_EXISTING',
-          }),
-        );
-        if (dev?.reconcile)
+        if (refunds)
+          await client.withDeadline(Date.now() + 10000, () =>
+            ensureRefundReconciliation(client, queue),
+          );
+        else
+          await client.withDeadline(Date.now() + 10000, () =>
+            client.workflow.start(followUpRecalls, {
+              workflowId: 'careflow-follow-ups-v1-' + queue,
+              taskQueue: queue,
+              workflowIdConflictPolicy: 'USE_EXISTING',
+            }),
+          );
+        if (mode.kind === 'dev' && mode.reconcile)
           await client.withDeadline(Date.now() + 10000, () =>
             ensureReconciliation(client, queue),
           );
@@ -110,6 +172,10 @@ export async function serve(
           !stop.aborted &&
           worker.getState() === 'RUNNING'
         ) {
+          if (refunds) {
+            await sleep(750);
+            continue;
+          }
           try {
             if (
               !(await forward(db, (change) =>
@@ -124,7 +190,11 @@ export async function serve(
         }
       });
     } catch {
-      console.warn('Notification worker unavailable. Retrying.');
+      console.warn(
+        refunds
+          ? 'Refund worker unavailable. Retrying.'
+          : 'Notification worker unavailable. Retrying.',
+      );
       await sleep(3000);
     } finally {
       await Promise.allSettled([connection?.close(), native?.close()]);
