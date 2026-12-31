@@ -6,6 +6,8 @@ Status · Accepted
 
 [ADR 0071](0071-continuity.md) extends reconciliation to approved test refund orders.
 
+[ADR 0072](0072-in-progress-work.md) separates refund scans from the original checkout clock.
+
 ## Context
 
 The [notification lab](0050-temporal-notifications.md) survives a worker restart. The SQLite database in a private Preview disappears with the Pod. In [private Dev](0033-payment-provider.md) every API replica also owns a ten-second timer for unpaid checkout sessions. Replica count determines scan load. Deployments interrupt those timers.

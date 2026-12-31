@@ -100,7 +100,7 @@ BIL-005:
   source: apps/api/src/care/checkout.ts
   anchor: async reconcileDue()
 BIL-006:
-  rule: In persistent Dev a single Temporal clock coordinates Stripe Sandbox scans across API replicas. Each scan leases existing pending sessions and retries cannot settle an invoice twice.
+  rule: In persistent Dev one Temporal clock coordinates Stripe Sandbox checkout scans across API replicas. A separate clock reconciles refunds. Each scan leases existing pending sessions and retries cannot settle an invoice twice.
   source: apps/api/src/notifications/worker.ts
   anchor: "workflowId: 'careflow-stripe-sandbox-v1'"
 EVT-001:
@@ -237,7 +237,7 @@ IAM-019:
   source: apps/api/src/support/staff.ts
   anchor: "member.id === actor.id || member.protected"
 CNT-001:
-  rule: A visit conversation stays with its clinic and intended participants. Support can read only reception items.
+  rule: A visit conversation stays with its clinic and intended participants. Support can read only reception items. Counts and selected items use that same scope. Text reports accept up to 16000 UTF-8 bytes.
   source: apps/api/src/continuity/application.ts
   anchor: "i.kind='reception'"
 CNT-002:

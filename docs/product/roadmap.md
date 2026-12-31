@@ -82,6 +82,10 @@ Start with P2.0 (P2-00). Review the next capabilities in dependency order. Estab
 4. **Settlement**. Bound checkout and refund work independently. Observe pending work and exceptions. Test slow responses, recovery and the manager-only path with synthetic payments.
 5. **Bounded reads and documents**. Page role-scoped work, keep counts consistent and measure large boards. Enforce one UTF-8 byte limit across files, pasted text and the API.
 
+### Handover design checkpoint
+
+Before implementing P2-08, review the following boundaries with the clinic. Suspension takes effect immediately even with outstanding work. A manager needs counts and types for existing items, incoming replies, future clinician-specific recalls and overdue reviews. Clinical text stays private. A designated, active clinician at the same clinic needs a scoped assignment, expiry, acceptance and an audited return path. Define a fallback for an unaccepted assignment and a new message to a suspended clinician. Test revocation, late replies and failed reassignment before enabling coverage. This checkpoint grants no additional access in P2.0.
+
 ### Suggested sequence after acceptance
 
 - P2.1 brings the minimum of P2-08 and P2-12 into P2-02 before P2-01 aggregates the work.

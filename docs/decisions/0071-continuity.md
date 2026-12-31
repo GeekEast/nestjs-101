@@ -2,6 +2,8 @@
 
 Status · Accepted
 
+[ADR 0072](0072-in-progress-work.md) adds scoped paging, conflict recovery and independent refund scans.
+
 ## Context
 
 [Follow-ups](0070-follow-up-recall.md) connect a return booking to the visit that requested it. Patients also need non-urgent advice, reports and renewal decisions. A receptionist may resolve an administrative conversation without reading a chart. The clinic manager needs the original booking terms even after a price change.
