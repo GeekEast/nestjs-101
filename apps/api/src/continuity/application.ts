@@ -19,7 +19,8 @@ import type {
   Entry,
   NewItem,
 } from './model';
-import { begin, progress } from './policy';
+import { safetyHandlers, activeMember, lockWork, endCover } from './safety';
+import { begin, progress, trackingChange } from './policy';
 
 const display = (handle: string, name: string) => sampleClinicians.get(handle)?.name ?? name;
 type Named = { id: string; name: string; handle: string };
@@ -36,9 +37,9 @@ const visible = (a: Actor) =>
     ? "i.kind='reception'"
     : a.role === 'patient'
       ? "a.\"patientId\"=$2 AND i.kind<>'task' AND i.state<>'draft'"
-      : "(i.kind NOT IN ('reception','task') AND a.\"doctorId\"=$2 OR i.kind='task' AND (i.assigned=$2 OR a.\"doctorId\"=$2))";
-const fromItem =
-  ' FROM care_items i JOIN appointments a ON a.clinic=i.clinic AND a.id=i.visit ';
+      : `(w.owner=$2 OR (i.kind='task' AND w.route<>'covered' AND a."doctorId"=$2))`;
+const fromItem = ` FROM care_items i JOIN appointments a ON a.clinic=i.clinic AND a.id=i.visit
+ LEFT JOIN care_responsibility w ON w.id=i.id AND w.clinic=i.clinic `;
 const scope = (a: Actor) => "i.clinic=$1 AND a.status='completed' AND (" + visible(a) + ')';
 const medicationList = `SELECT DISTINCT ON (entry_id) entry_id AS id,revision,detail->>'label' AS name,
  detail->>'detail' AS detail,detail->>'status' AS status,detail->>'verification' AS verification
@@ -86,11 +87,12 @@ class BoardHandler implements IQueryHandler<ReadCare> {
       Pick<CareBoard, 'items' | 'total' | 'overdue' | 'unread' | 'focused'>[]
     >(
       `WITH allowed AS (
- SELECT i.id,i.title,i.state,i.visit,i.kind,i.revision,i.due,i.assigned,i.updated_at,
+ SELECT i.id,i.title,i.state,i.visit,i.kind,i.revision,coalesce(i.next_check,i.due) AS due,i.assigned,i.updated_at,
+ i.tracking,CASE WHEN w.route='covered' AND w.owner=$2 THEN true END AS covered,
  i.kind='task' AND i.state='assigned' AND a."doctorId"=$2 AS "canAssign",
  p.name AS patient,COALESCE($3::jsonb ->> d.handle,d.name) AS doctor,
- COALESCE(r.revision,0)<i.revision AS unread,
- i.state NOT IN ('approved','declined','cancelled','resolved','completed','reviewed') AS active
+ COALESCE(r.revision,0)<COALESCE((SELECT max(e.revision) FROM care_entries e WHERE e.item=i.id),i.revision) AS unread,
+ i.state NOT IN ('approved','declined','cancelled','resolved','completed','reviewed') OR COALESCE(i.tracking<>'closed',false) AS active
  ${fromItem}
  JOIN members p ON p.clinic=a.clinic AND p.id=a."patientId"
  JOIN members d ON d.clinic=a.clinic AND d.id=a."doctorId"
@@ -104,7 +106,7 @@ class BoardHandler implements IQueryHandler<ReadCare> {
  WHERE ($4::text IS NULL OR kind=$4)
  AND ($5::text='' OR strpos(lower(title || ' ' || patient || ' ' || doctor),lower($5))>0)
  AND CASE $6::text WHEN 'active' THEN active WHEN 'unread' THEN unread
- WHEN 'mine' THEN active AND assigned=$2 WHEN 'overdue' THEN late ELSE TRUE END
+ WHEN 'mine' THEN active AND (assigned=$2 OR covered) WHEN 'overdue' THEN late ELSE TRUE END
  ), page AS (
  SELECT * FROM matching WHERE $7::timestamptz IS NULL OR updated_at < $7 OR (updated_at=$7 AND id>$8::uuid)
  ORDER BY updated_at DESC,id LIMIT $9
@@ -113,9 +115,9 @@ class BoardHandler implements IQueryHandler<ReadCare> {
  (SELECT count(*)::int FROM scoped WHERE late) AS overdue,
  (SELECT count(*)::int FROM matching) AS total,
  (SELECT row_to_json(f) FROM (SELECT id,title,state,visit,kind,revision,due,assigned,
- ${stampFor('updated_at')} AS updated,patient,doctor,unread,"canAssign" FROM scoped WHERE id=$10::uuid) f) AS focused,
+ ${stampFor('updated_at')} AS updated,patient,doctor,unread,"canAssign",tracking,covered FROM scoped WHERE id=$10::uuid) f) AS focused,
  COALESCE((SELECT json_agg(p ORDER BY updated DESC,id) FROM (
- SELECT id,title,state,visit,kind,revision,due,assigned,${stampFor('updated_at')} AS updated,patient,doctor,unread,"canAssign" FROM page) p),'[]') AS items`,
+ SELECT id,title,state,visit,kind,revision,due,assigned,${stampFor('updated_at')} AS updated,patient,doctor,unread,"canAssign",tracking,covered FROM page) p),'[]') AS items`,
       [
         ...params,
         clinicianNames,
@@ -175,15 +177,18 @@ class BoardHandler implements IQueryHandler<ReadCare> {
   }
 }
 
-type Locked = Pick<CareItem, 'kind' | 'state' | 'revision' | 'assigned'> & {
-  medicine: string;
-  medicine_revision: number;
-  patientId: string;
-  doctorId: string;
-};
+type Locked = { tracking: string | null; late: boolean; has_cover: boolean } & Pick<
+  CareItem,
+  'kind' | 'state' | 'revision' | 'assigned'
+> & {
+    medicine: string;
+    medicine_revision: number;
+    patientId: string;
+    doctorId: string;
+  };
 async function find(tx: EntityManager, a: Actor, id: string, lock = false) {
   const [row] = await tx.query<Locked[]>(
-    `SELECT i.kind,i.state,i.revision,i.assigned,i.medicine,i.medicine_revision,a."patientId",a."doctorId"
+    `SELECT i.kind,i.state,i.revision,i.assigned,i.medicine,i.medicine_revision,i.tracking,w.late,(i.cover_to IS NOT NULL) AS has_cover,a."patientId",a."doctorId"
  ${fromItem} WHERE ${scope(a)} AND i.id=$3 AND $2::uuid IS NOT NULL ${lock ? 'FOR UPDATE OF i' : ''}`,
     [a.clinic, a.id, id],
   );
@@ -202,7 +207,9 @@ class EntriesHandler implements IQueryHandler<ReadEntries> {
   constructor(private readonly db: DataSource) {}
   execute({ actor: a, id, page }: ReadEntries) {
     return this.db.transaction('REPEATABLE READ', async (tx) => {
+      await activeMember(tx, a);
       const row = await find(tx, a, id);
+      if (a.role === 'practitioner') await audit(tx, a, 'continuity.opened', id);
       const entries = await tx.query<(Entry & { handle: string; role: string })[]>(
         `SELECT e.action,e.body,e.revision,e.at,m.name AS author,m.handle,m.role FROM care_entries e
  JOIN members m ON m.id=e.author AND m.clinic=e.clinic
@@ -331,23 +338,56 @@ class ChangeHandler implements ICommandHandler<ChangeItem> {
   constructor(private readonly db: DataSource) {}
   async execute({ actor: a, id, input }: ChangeItem) {
     await this.db.transaction(async (tx) => {
+      await lockWork(tx, a, id);
       const item = await find(tx, a, id, true);
       const { action, revision, assigned } = input;
       if (revision !== item.revision) throw new RuleViolation('stale');
       if (action === 'read') return seen(tx, a, id, revision);
-      const state = progress(a.role, item.kind, item.state, input);
+      const next = trackingChange(
+        item.kind,
+        item.state,
+        item.tracking,
+        a.role,
+        input,
+        item.late,
+      );
+      if (
+        next &&
+        (assigned ||
+          (action !== 'acknowledge' && !input.body?.trim()) ||
+          (input.body?.length ?? 0) > 4000 ||
+          input.body?.includes('\0'))
+      )
+        throw new BadRequestException();
+      const state = next?.state ?? progress(a.role, item.kind, item.state, input);
       if (assigned) {
         if (a.id !== item.doctorId) throw new BadRequestException();
         await available(tx, a.clinic, assigned);
       }
       if (action === 'approve')
         await medicine(tx, a.clinic, item.patientId, item.medicine, item.medicine_revision);
+      const finished =
+        next?.tracking === 'closed' ||
+        (!next &&
+          ['completed', 'declined', 'cancelled', 'approved', 'resolved', 'reviewed'].includes(
+            state,
+          ));
       await tx.query(
-        'UPDATE care_items SET revision=revision+1,state=$3,updated_at=clock_timestamp(),assigned=COALESCE($4,assigned) WHERE clinic=$1 AND id=$2',
-        [a.clinic, id, state, assigned],
+        `UPDATE care_items SET revision=revision+1,state=$3,updated_at=clock_timestamp(),assigned=COALESCE($4,assigned),
+      tracking=$5, next_check=CASE WHEN $6::int IS NOT NULL THEN (statement_timestamp() AT TIME ZONE 'Australia/Sydney')::date+$6::int END
+      ${finished || assigned ? ',' + endCover : ''}
+      WHERE clinic=$1 AND id=$2`,
+        [a.clinic, id, state, assigned, next?.tracking, next?.days],
       );
+      if ((finished || assigned) && item.has_cover) await audit(tx, a, 'cover.ended', id);
       await append(tx, a, id, revision + 1, action, input.body ?? '');
     });
   }
 }
-export const careHandlers = [OpenHandler, ChangeHandler, BoardHandler, EntriesHandler];
+export const careHandlers = [
+  ...safetyHandlers,
+  OpenHandler,
+  ChangeHandler,
+  BoardHandler,
+  EntriesHandler,
+];

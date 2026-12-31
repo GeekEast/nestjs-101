@@ -24,7 +24,12 @@ test(
     const read = async () => (await http.get('/notifications').set(p.headers).expect(200)).body;
     assert.equal((await read()).total, 0);
     const other = await patient();
-    const { base } = await startConsultation(c, doctor, other, '2099-01-03T03:00:00Z');
+    const { base, id: source } = await startConsultation(
+      c,
+      doctor,
+      other,
+      '2099-01-03T03:00:00Z',
+    );
     await http
       .post(base + '/notes')
       .set(doctor.headers)
@@ -39,6 +44,19 @@ test(
       .query({ expectedRevision: 1 })
       .send({ from: today, to: '2099-01-03', anyDoctor: false, modes: ['video'] })
       .expect(201);
+    const work = randomUUID();
+    await http
+      .post('/continuity')
+      .set(doctor.headers)
+      .send({
+        id: work,
+        kind: 'investigation',
+        visit: source,
+        title: 'Review',
+        body: 'Synthetic only',
+        due: '2020-01-01',
+      })
+      .expect(204);
     const stop = new AbortController();
     const worker = runNotifications(db, stop.signal, 'test-' + randomUUID());
     c.cleanups.push(async () => {
@@ -67,6 +85,13 @@ test(
     }
     await expectDelivery('booked');
     await expectDelivery('recall');
+    for (let n = 0; n < 80; n++) {
+      if ((await db.query('SELECT 1 FROM care_alerts WHERE item=$1', [work])).length) break;
+      await delay(200);
+    }
+    assert.deepEqual(await db.query('SELECT kind FROM care_alerts WHERE item=$1', [work]), [
+      { kind: 'escalated' },
+    ]);
     await http
       .post('/appointments/' + id + '/reschedule')
       .set(p.headers)

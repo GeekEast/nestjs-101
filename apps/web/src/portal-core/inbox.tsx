@@ -11,6 +11,7 @@ import { ArrowLeft, Plus, Inbox as Tray, RefreshCw } from 'lucide-react';
 import { Compose, Respond, labels, type Drafts, type Draft } from './care-forms';
 import { currentPortal, type Session } from './identity';
 import './inbox.css';
+import { ActionCentre, stage } from './action-centre';
 
 type Item = components['schemas']['CareItem'];
 type Search = components['schemas']['CareSearch'];
@@ -28,7 +29,10 @@ const stamp = (s: string) =>
 const closed = ['approved', 'declined', 'cancelled', 'resolved', 'completed', 'reviewed'];
 const today = () =>
   new Intl.DateTimeFormat('en-CA', { timeZone: 'Australia/Sydney' }).format(new Date());
-const late = (i: Item) => i.due && i.due < today() && !closed.includes(i.state);
+const late = (i: Item) =>
+  i.due &&
+  i.due < today() &&
+  (i.tracking ? i.tracking !== 'closed' : !closed.includes(i.state));
 function download(body: string) {
   const url = URL.createObjectURL(new Blob([body], { type: 'text/plain;charset=utf-8' }));
   const a = document.createElement('a');
@@ -36,6 +40,17 @@ function download(body: string) {
   a.download = 'careflow-report.txt';
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+function entryLabel(action: string) {
+  const labels: Record<string, string> = {
+    reviewDiscussion: 'Discussion requested with review',
+    chase: 'Follow-up attempt',
+    acknowledge: 'Receipt confirmed',
+    discuss: 'Discussion requested',
+    contact: 'Discussion recorded',
+    close: 'Follow-up closed',
+  };
+  return labels[action] ?? action;
 }
 const entriesPath = support ? '/support/continuity/{id}' : '/continuity/{id}';
 const boardPath = support ? '/support/continuity' : '/continuity';
@@ -82,6 +97,7 @@ function InboxView({ member, checking, recheck }: Props) {
     [problem, fail] = useState(''),
     [busy, lock] = useState(false),
     [medicine, pick] = useState<string>();
+  const [centre, showCentre] = useState(false);
   const writing = useRef(false);
   const [drafts, setDrafts] = useState<Record<string, Drafts>>({});
   const [pages, page] = useState<string[]>([]);
@@ -156,8 +172,12 @@ function InboxView({ member, checking, recheck }: Props) {
     placeholderData: keepPreviousData,
     gcTime: 0,
     // Avoid replacing a reply in progress. The revision check rejects a stale decision.
-    refetchInterval: selected ? false : 15000,
-    refetchOnWindowFocus: !selected,
+    refetchInterval: selected
+      ? member.role === 'practitioner' && !newItem
+        ? 10000
+        : false
+      : 15000,
+    refetchOnWindowFocus: !selected || member.role === 'practitioner',
     retry: false,
     queryFn: async ({ signal }) => {
       const result = await fetchBoard(
@@ -283,6 +303,18 @@ function InboxView({ member, checking, recheck }: Props) {
       </Alert>
     );
   if (!data) return <Skeleton variant="section" label="Loading inbox" />;
+  if (centre && !selected)
+    return (
+      <ActionCentre
+        member={member}
+        recheck={recheck}
+        open={open}
+        back={() => {
+          showCentre(false);
+          open('');
+        }}
+      />
+    );
   const { items, staff, visits } = data;
   const patient = member.role === 'patient',
     doctor = member.role === 'practitioner';
@@ -298,6 +330,16 @@ function InboxView({ member, checking, recheck }: Props) {
           </p>
         </div>
         <div className="care-inline">
+          <Button
+            variant="secondary"
+            disabled={busy}
+            onClick={() => {
+              open('');
+              showCentre(true);
+            }}
+          >
+            Action centre
+          </Button>
           <Button
             size="icon"
             variant="ghost"
@@ -382,7 +424,7 @@ function InboxView({ member, checking, recheck }: Props) {
                     {labels[i.kind]}
                   </span>
                   <span className={late(i) ? 'care-late' : 'care-caption'}>
-                    {late(i) ? 'Overdue' : i.state}
+                    {late(i) ? 'Overdue' : i.tracking ? stage(i.tracking, patient) : i.state}
                   </span>
                 </span>
                 <strong>{i.title}</strong>
@@ -454,7 +496,7 @@ function InboxView({ member, checking, recheck }: Props) {
           {selected && (
             <div>
               <Button variant="ghost" disabled={busy} onClick={() => open('')}>
-                <ArrowLeft size={16} /> Inbox
+                <ArrowLeft size={16} /> {centre ? 'Back to actions' : 'Inbox'}
               </Button>
             </div>
           )}
@@ -484,14 +526,16 @@ function InboxView({ member, checking, recheck }: Props) {
             <div className="care-stack">
               <div>
                 <span className="care-caption">
-                  {labels[item.kind]} · {item.state}
+                  {labels[item.kind]} ·{' '}
+                  {item.tracking ? stage(item.tracking, patient) : item.state}
+                  {item.covered ? ' · Temporary cover' : ''}
                 </span>
                 <h2>{item.title}</h2>
                 <p>
                   {visits.find((v) => v.id === item.visit)?.name ??
                     (patient ? item.doctor : item.patient)}
                 </p>
-                {item.due && (
+                {item.due && item.tracking !== 'closed' && (
                   <p className={late(item) ? 'care-late' : ''}>
                     Due {item.due}{' '}
                     {item.assigned &&
@@ -523,7 +567,7 @@ function InboxView({ member, checking, recheck }: Props) {
                   {entries.data.map((e) => (
                     <div key={e.revision} className="care-entry">
                       <small>
-                        {e.author} · {stamp(e.at)} · {e.action}
+                        {e.author} · {stamp(e.at)} · {entryLabel(e.action)}
                       </small>
                       {e.body && <div>{e.body}</div>}
                       {item.kind === 'document' && e.revision === 1 && (

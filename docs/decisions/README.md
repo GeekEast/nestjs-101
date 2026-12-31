@@ -78,3 +78,4 @@ Keep accepted history. Record a replacement in a new [decision](template.md) and
 | 0070 | [Keep return plans distinct from booked visits](0070-follow-up-recall.md) | Accepted |
 | 0071 | [Keep post-visit work in its source clinic](0071-continuity.md) | Accepted |
 | 0072 | [Protect in-progress work across independent releases](0072-in-progress-work.md) | Accepted |
+| 0073 | [Keep clinical cover and follow-through on the care item](0073-clinical-safety-net.md) | Proposed |

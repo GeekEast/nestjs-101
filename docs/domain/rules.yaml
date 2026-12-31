@@ -237,13 +237,17 @@ IAM-019:
   source: apps/api/src/support/staff.ts
   anchor: "member.id === actor.id || member.protected"
 CNT-001:
-  rule: A visit conversation stays with its clinic and intended participants. Support can read only reception items. Counts and selected items use that same scope. Text reports accept up to 16000 UTF-8 bytes.
+  rule: A visit conversation stays with its clinic and intended participants. Support can read only reception content. Managers route clinical work from operational metadata. Counts and selected items use that same scope. Text reports accept up to 16000 UTF-8 bytes.
   source: apps/api/src/continuity/application.ts
   anchor: "i.kind='reception'"
 CNT-002:
   rule: An assigned task grants no chart access. Results require clinical review before disclosure and approval requires a current medicine.
   source: apps/api/src/continuity/application.ts
   anchor: "e.action NOT IN ('result','response')"
+CNT-003:
+  rule: Temporary clinical cover requires current same-clinic acceptance for one item. Suspension or expiry ends that grant. A new reviewed result closes only after a receipt or required contact and a clinician outcome.
+  source: apps/api/src/continuity/safety.ts
+  anchor: "r.route !== 'offered' || r.cover_to !== a.id"
 OPS-001:
   rule: Clinic managers change future fees only. One reserved test refund changes a paid invoice only after provider confirmation.
   source: apps/api/src/continuity/refunds.ts

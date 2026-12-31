@@ -88,6 +88,27 @@ export async function followUpRecalls(): Promise<void> {
   await continueAsNew<typeof followUpRecalls>();
 }
 
+// Independent of mail delivery and appointment reminders. Recover missed ticks
+// from current SQL state without replaying deliveries to a previous owner.
+export async function clinicalSafetyNet(): Promise<void> {
+  const { checkClinicalWork } = proxyActivities<
+    Pick<ReturnType<typeof activities>, 'checkClinicalWork'>
+  >({
+    startToCloseTimeout: '12s',
+    scheduleToCloseTimeout: '40s',
+    retry: { maximumAttempts: 2 },
+  });
+  for (let scan = 0; scan < 360; scan++) {
+    try {
+      await checkClinicalWork();
+    } catch (error) {
+      if (isCancellation(error) || !(error instanceof ActivityFailure)) throw error;
+    }
+    await sleep('1m');
+  }
+  await continueAsNew<typeof clinicalSafetyNet>();
+}
+
 // Preserve the original workflow, activity name and timer sequence for running histories.
 // The activity implementation now claims only checkout sessions.
 export async function sandboxReconciliation(): Promise<void> {

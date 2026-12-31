@@ -384,3 +384,127 @@ test('previous API keeps role-scoped filters and inbox counts during rollout', a
     historyEntries(26).map((entry) => entry.body),
   );
 });
+for (const width of [390, 1440]) {
+  for (const portal of ['support', 'patient', 'clinician']) {
+    test(portal + ' action centre at ' + width, async ({ page }) => {
+      const manager = portal === 'support',
+        patient = portal === 'patient';
+      const button = (name) => page.getByRole('button', { name, exact: true });
+      const base = manager ? '/api/support/continuity' : '/api/continuity';
+      const work = {
+        id: 'a17f2590-abc',
+        kind: 'investigation',
+        step: patient ? 'receipt' : 'received',
+        state: 'reviewed',
+        revision: 3,
+        late: false,
+        escalated: false,
+        ...(patient
+          ? {
+              title: 'Routine results',
+              tracking: 'receipt',
+              patient: 'Jamie',
+              doctor: 'Alex',
+              updated: '2026-11-03T00:00Z',
+              unread: true,
+              visit: 'v',
+            }
+          : {
+              owner: 'Dr Field',
+              original: 'Dr Field',
+              originalId: 'field',
+              route: manager ? 'primary' : 'offered',
+              recipient: manager ? undefined : 'Dr Park',
+            }),
+      };
+      const writes = [];
+      await page.setViewportSize({ width, height: 844 });
+      await page.route('**/api/**', async (route) => {
+        const request = route.request(),
+          path = new URL(request.url()).pathname;
+        const send = (json) => route.fulfill({ json });
+        if (path === '/api/auth/session')
+          return send({
+            id: 'self',
+            name: 'Alex',
+            clinic: 'north',
+            role: manager ? 'admin' : patient ? 'patient' : 'practitioner',
+            handle: 'example',
+            expiresAt: new Date(Date.now() + 900000).toISOString(),
+          });
+        if (path === base + '/board/search')
+          return send({
+            items: patient ? [work] : [],
+            staff: [],
+            medicines: [],
+            visits: [],
+            total: patient ? 1 : 0,
+            unread: patient ? 1 : 0,
+            overdue: 0,
+          });
+        if (path === base + '/actions/board')
+          return send({
+            items: [work],
+            clinicians: manager
+              ? [
+                  { id: 'field', name: 'Dr Field' },
+                  { id: 'park', name: 'Dr Park' },
+                ]
+              : [],
+            total: 1,
+            overdue: 0,
+            unowned: 0,
+            recalls: 0,
+          });
+        if (request.method() === 'POST' && path.startsWith(base)) {
+          writes.push(request.postDataJSON());
+          if (!patient) return route.fulfill({ status: 409 });
+          work.tracking = 'acknowledged';
+          work.revision++;
+          return route.fulfill({ status: 204 });
+        }
+        if (path === base + '/' + work.id)
+          return send([
+            {
+              action: 'review',
+              body: 'Please confirm receipt.',
+              at: work.updated,
+              revision: 3,
+              author: 'Dr Field',
+            },
+          ]);
+        return send([]);
+      });
+      await page.goto('/' + portal + '?clinic=north&view=inbox');
+      await button('Action centre').click();
+      await page.locator('.care-list button').first().click();
+      await expect(page.locator('article')).toBeVisible();
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+      ).toBeLessThanOrEqual(width);
+      if (patient) {
+        await button('Open item').click();
+        await expect(page.getByLabel('Next step')).toContainText('Request a discussion');
+        await button('Confirm receipt').click();
+        await expect(page.locator('article')).toContainText('Receipt confirmed');
+        expect(writes).toEqual([{ action: 'acknowledge', revision: 3 }]);
+        await button('Back to actions').click();
+        await expect(page.getByRole('heading', { name: 'Action centre' })).toBeVisible();
+      } else {
+        await expect(button('Open item')).toHaveCount(0);
+        if (manager) {
+          const select = page.getByLabel('Offer cover to');
+          await expect(select).not.toContainText('Dr Field');
+          await select.selectOption('park');
+          await button('Offer cover').click();
+        } else await button('Accept cover').click();
+        await expect(page.getByText(/Change not confirmed/)).toBeVisible();
+        expect(writes).toEqual([
+          manager
+            ? { action: 'offer', revision: 3, hours: 24, to: 'park' }
+            : { action: 'accept', revision: 3 },
+        ]);
+      }
+    });
+  }
+}

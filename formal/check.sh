@@ -115,6 +115,9 @@ if [ "$target" = all ] || [ "$target" = preview ]; then
   protocol Release skipSame "$rules" Republished
 fi
 if [ "$target" = all ] || [ "$target" = notifications ]; then
+  protocol Handover normal 'NoResurrection NoReadAsReceipt' safe
+  protocol Handover ignoreRevision NoResurrection NoResurrection
+  protocol Handover readCloses NoReadAsReceipt NoReadAsReceipt
   protocol Reminders normal 'Current Once' safe
   protocol Reminders stale Current Current
   protocol Reminders duplicate Once Once

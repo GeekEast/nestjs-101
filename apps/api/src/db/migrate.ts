@@ -48,7 +48,9 @@ async function migrate() {
       GRANT INSERT ON notification_outbox TO careflow_api;
       GRANT SELECT, UPDATE(lease,available_at,accepted_at) ON notification_outbox TO careflow_api;
       GRANT SELECT,INSERT,UPDATE(first_day,last_day,modes,any_doctor,state,booking,revision,help,review,callback) ON follow_ups TO careflow_api;
-      GRANT SELECT,INSERT ON care_entries,service_edits TO careflow_api;
+      GRANT SELECT,INSERT ON care_entries,service_edits,care_alerts,care_alert_seen TO careflow_api;
+      GRANT SELECT ON care_signal,care_responsibility TO careflow_api;
+      GRANT UPDATE(tracking,next_check,cover_to,cover_revision,respond_by,cover_until,accepted) ON care_items TO careflow_api;
       GRANT SELECT,INSERT,UPDATE(state,revision,updated_at,assigned,due) ON care_items TO careflow_api;
       GRANT SELECT,INSERT,UPDATE(revision) ON care_seen TO careflow_api;
       GRANT UPDATE(name,fee_cents) ON healthcare_services TO careflow_api;

@@ -147,6 +147,16 @@ Use a dedicated test sandbox with synthetic accounts. Local labs, CI and PR Prev
 
 Open `/support` on the verified Preview host or use [Support in Dev](web-delivery.md#support-in-dev). Sign in first, verify the active workplace and switch only if authorized. Follow the [desk and manager exercise](private-previews.md#support-acceptance) with separate synthetic identities. Test arrival for an in-person visit less than 30 minutes from its start. Check that a remote visit and an arrival exactly 30 minutes away are rejected.
 
+## Clinical safety net
+
+Use separate North clinic sessions for a synthetic patient, the visit clinician, a second clinician, a manager and reception. Start from Inbox → Action centre in each portal. Review [ADR 0073](../decisions/0073-clinical-safety-net.md) for time limits.
+
+1. Complete a synthetic visit. Request an investigation due two Sydney days ago. Check escalation in the clinician and manager queues. Mark the reminder read as manager. Confirm the clinician's reminder and the work remain.
+2. Offer that item to the other clinician. Confirm reception cannot route it and the candidate sees no patient or subject. Accept, confirm only this item opens, and verify that the previous clinician cannot update it. Check recent handovers.
+3. Record a result. Confirm the patient cannot see the report before review. Share a review. Open it as the patient and mark it read. Confirm receipt is still available. Request a discussion instead.
+4. Record a completed discussion as the covering clinician and close with a written outcome. Check access ends and the patient can still see the outcome. Repeat with a referral and ordinary acknowledgement. A clinician-requested discussion must still be recorded after acknowledgement.
+5. Withdraw another offer, try stale acceptance, and confirm the item returns to its active owner. Use isolated integration tests for suspension, expiry and unowned work. Check desktop and mobile, including return to the action list and ordinary reception messages.
+
 ## Continuity and practice
 
 Use only synthetic data in a single clinic with a completed visit. Open the inbox beside the profile button. Repeat on a narrow screen.

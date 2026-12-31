@@ -13,6 +13,8 @@ import { ApiTags, ApiOkResponse, ApiNoContentResponse, ApiCookieAuth } from '@ne
 import { Current, Roles, SupportOnly } from '../access/access';
 import { Requires } from '../access/authorization';
 import type { Actor } from '../appointments/domain';
+import { ReadActions, RouteItem } from './safety';
+import { ActionBoard, ActionPage, CareRouting } from './safety-model';
 import { ReadCare, ReadEntries, OpenItem, ChangeItem } from './application';
 import { CareBoard, CareSearch, CareChange, HistoryPage, Entry, NewItem } from './model';
 
@@ -23,6 +25,23 @@ export class ContinuityController {
     private readonly commands: CommandBus,
     private readonly queries: QueryBus,
   ) {}
+  @Get('actions/board')
+  @Roles('patient', 'practitioner')
+  @ApiOkResponse({ type: ActionBoard })
+  actions(@Current() a: Actor, @Query() page: ActionPage) {
+    return this.queries.execute(new ReadActions(a, page.offset));
+  }
+  @Post('actions/:id')
+  @Roles('practitioner')
+  @HttpCode(204)
+  @ApiNoContentResponse()
+  async route(
+    @Current() a: Actor,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() input: CareRouting,
+  ) {
+    await this.commands.execute(new RouteItem(a, id, input));
+  }
   @Get()
   @Roles('patient', 'practitioner')
   @ApiOkResponse({ type: CareBoard })
@@ -74,6 +93,23 @@ export class ReceptionController {
     private readonly commands: CommandBus,
     private readonly queries: QueryBus,
   ) {}
+  @Get('actions/board')
+  @Requires('staff.read')
+  @ApiOkResponse({ type: ActionBoard })
+  actions(@Current() a: Actor, @Query() page: ActionPage) {
+    return this.queries.execute(new ReadActions(a, page.offset));
+  }
+  @Post('actions/:id')
+  @Requires('staff.manage')
+  @HttpCode(204)
+  @ApiNoContentResponse()
+  async route(
+    @Current() a: Actor,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() input: CareRouting,
+  ) {
+    await this.commands.execute(new RouteItem(a, id, input));
+  }
   @Get()
   @Requires('schedule.read')
   @ApiOkResponse({ type: CareBoard })
