@@ -27,7 +27,7 @@ function example() {
         status: {
           sync: { revision: pin.revision, status: 'Synced' },
           health: { status: 'Healthy' },
-          operationState: { phase: 'Succeeded' },
+          operationState: { phase: 'Succeeded', syncResult: { revision: pin.revision } },
         },
       },
     ],
@@ -67,6 +67,9 @@ test('recheck the actual deployment and compatibility even after Kargo reports s
     (s) => s.objects.pop(),
     (s) => (s.applications[0].status.sync.revision = candidate.revision),
     (s) => (s.applications[0].status.health.status = 'Progressing'),
+    (s) => (s.applications[0].status.operationState.phase = 'Error'),
+    (s) => (s.applications[0].status.operationState.syncResult.revision = candidate.revision),
+    (s) => (s.applications[0].status.operationState.syncResult = undefined),
     (s) => (s.promotion.status.phase = 'Failed'),
     (s) => (s.promotion = undefined),
     (s) => (s.promotion.spec.stage = 'support'),

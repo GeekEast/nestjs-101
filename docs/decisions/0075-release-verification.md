@@ -12,15 +12,18 @@ Use the existing TypeScript compiler to discover requests from each portal entry
 
 Evaluate two self-hosted controllers in an isolated [release rehearsal](../runbooks/release-rehearsal.md). Kargo can wait on Argo CD. The CareFlow gate binds that wait to a pending candidate, the API release record, real processes and a completed migration. Argo Rollouts can test a second Patient version behind a separate Service before directing any ordinary traffic to it.
 
-Keep the current GitHub App as the sole Dev promotion writer. Installing controllers, granting Git or cluster access and replacing the manual handoff in Dev remain separate decisions. Portal releases continue through the protected PR flow. Do not give an application controller a Git write credential for this trial.
+Keep Dev writes in the existing main-only promotion job. The GitHub App proposes a single pin. The repository token merges the checked head through branch protection. Neither credential enters the cluster. Kargo can observe Argo CD and reconcile its own project. Its wait step can run again after controller replacement. Treat completion as a prompt to inspect fresh state. Never send a Git mutation from the wait step.
+
+Build the portals independently. Use GitHub Actions concurrency groups to queue eligible proposals and serialize changes to main. Re-read main inside the lock and reject intervening source changes and same-target changes, including a change followed by a revert. Recheck the API confirmation immediately before every merge request. Keep the private operator handoff until a separate review establishes a trustworthy way to return fresh evidence. Installing controllers or enabling automated feedback in Dev requires a separate decision.
 
 ## Consequences
 
 - Source checks cost a compiler traversal. A shared component may be counted even when unreachable by a particular role. Treat the report as a conservative dependency inventory, never as an authorization policy.
 - The first release of the expanded manifest needs a one-time readiness check per portal. The old lists did not attest to the extra calls. Historical release checks remain bounded by the evidence at that revision.
 - A standby replica and analysis Jobs use temporary capacity. A failed bundle check retains the serving version. A destructive migration may prevent a safe API rollback and requires a forward fix.
+- A held image can exist without a promotion PR. The operator must dispatch the affected portal again. A busy queue can outlast a confirmation. A stale proposal stops and requires a new run against current main.
 - The isolated trial adds no standing service. A hosted deployment would need controller upgrades, certificate lifecycle, scoped credentials, observability and an owner. Re-evaluate the cost against a smaller handoff using the current publisher.
 
 ## Revisit
 
-Before a Dev switch, prove that a controller restart, a concurrent main change and duplicate delivery cannot publish a superseded candidate. Require a single writer, protected PRs, fresh compatibility checks, independent releases and a tested recovery path. Verify that capacity and operational cost fit the environment.
+Before a Dev switch, repeat the [local failure cases](../runbooks/release-rehearsal.md#ef-02--wait-for-the-right-api) against protected test PRs. Check queue saturation, lost replies, credential boundaries, the capacity budget and a return to manual confirmation. A local rehearsal cannot attest to hosted scheduling or runtime health at the instant GitHub merges.

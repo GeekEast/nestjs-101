@@ -86,22 +86,62 @@ export async function installControllers({ work, kube, run, get }) {
     '543883c4ebbeff6675f2b3ac4190ccf6c2ac24f58d8df793665989038db9d6f4',
   );
   await ready('cert-manager');
+  kube(['apply', '--server-side', '-f', 'infra/local/kargo-access.yaml']);
   apply(
     'kargo',
     execFileSync(
       'helm',
-      [
-        'template',
-        'kargo',
-        chart,
-        '-n',
-        'kargo',
-        '--set',
-        'api.enabled=false,externalWebhooksServer.enabled=false',
-      ],
+      ['template', 'kargo', chart, '-n', 'kargo', '-f', 'infra/local/kargo-values.yaml'],
       { encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 },
     ),
   );
   await ready('argo-rollouts');
   await ready('kargo');
+}
+
+// Check the authorizer, including grants from other bindings. An API error
+// is not proof of a denial.
+export function verifyKargoAccess({ get }) {
+  function check(account, namespace, verb, resource, expected = 'no') {
+    const identity = 'system:serviceaccount:kargo:' + account;
+    let answer;
+    try {
+      answer = get(
+        'auth',
+        'can-i',
+        verb,
+        resource,
+        '-n',
+        namespace,
+        '--as',
+        identity,
+        '--as-group=system:serviceaccounts',
+        '--as-group=system:serviceaccounts:kargo',
+        '--as-group=system:authenticated',
+      );
+    } catch (error) {
+      if (error.status !== 1 || error.stdout?.trim() !== 'no') throw error;
+      answer = 'no';
+    }
+    assert.equal(answer, expected, [identity, namespace, verb, resource].join(' '));
+  }
+  for (const account of ['kargo-controller', 'kargo-webhooks-server']) {
+    for (const verb of ['get', 'list', 'watch', 'create', 'update', 'patch', 'delete']) {
+      check(account, 'default', verb, 'secrets');
+      check(account, 'careflow', verb, 'secrets');
+      check(account, 'argocd', verb, 'secrets');
+    }
+    for (const verb of ['create', 'update', 'patch', 'delete']) {
+      check(account, 'argocd', verb, 'applications.argoproj.io');
+      check(account, 'default', verb, 'rolebindings');
+      check(account, 'release-lab', verb, 'rolebindings');
+      check(account, 'careflow', verb, 'deployments.apps');
+    }
+    check(account, 'default', 'create', 'clusterrolebindings');
+    check(account, 'default', 'create', 'namespaces');
+    check(account, 'default', 'create', 'promotions.kargo.akuity.io');
+  }
+  check('kargo-controller', 'argocd', 'watch', 'applications.argoproj.io', 'yes');
+  check('kargo-controller', 'release-lab', 'create', 'promotions.kargo.akuity.io', 'yes');
+  console.log('Kargo access verified for the controller and admission webhook');
 }

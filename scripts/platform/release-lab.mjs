@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { until } from './drills.mjs';
-import { installControllers } from './release-controllers.mjs';
+import { installControllers, verifyKargoAccess } from './release-controllers.mjs';
 import { resume } from './release-gate.mjs';
 
 const version = 'kargo.akuity.io/v1alpha1';
@@ -10,13 +10,34 @@ const ns = 'release-lab';
 const name = 'patient';
 const meta = { namespace: ns, name };
 
+async function replaceController({ get, kube }, kargo, phase) {
+  const pods = () =>
+    JSON.parse(get('-n', 'kargo', 'get', 'pods', '-o', 'json')).items.filter((p) =>
+      p.metadata.name.startsWith('kargo-controller-'),
+    );
+  const before = pods();
+  assert.equal(before.length, 1);
+  const uid = kargo.status().metadata.uid;
+  kube(['-n', 'kargo', 'delete', 'pod', before[0].metadata.name, '--wait=false']);
+  await until('Controller replaced with Promotion ' + phase, () => {
+    const current = pods();
+    if (
+      current.length !== 1 ||
+      current[0].metadata.uid === before[0].metadata.uid ||
+      !current[0].status?.conditions?.some((c) => c.type === 'Ready' && c.status === 'True')
+    )
+      return false;
+    const promotion = kargo.status();
+    assert.equal(promotion.metadata.uid, uid);
+    assert.equal(promotion.status.phase, phase);
+    return true;
+  });
+}
+
 async function startKargo({ kube, get }, url, revision) {
   const apply = (kind, spec, metadata = meta) =>
     kube(['apply', '-f', '-'], JSON.stringify({ apiVersion: version, kind, metadata, spec }));
-  apply('Project', undefined, { name: ns });
-  await until('Kargo project ready', () =>
-    get('get', 'ns', ns, '--ignore-not-found', '-o', 'name'),
-  );
+  // Use only the pre-provisioned project namespace. No project admin or dynamic RBAC.
   apply('Warehouse', { subscriptions: [{ git: { repoURL: url, branch: 'candidate' } }] });
   apply('Stage', {
     requestedFreight: [{ origin: { kind: 'Warehouse', name }, sources: { direct: true } }],
@@ -25,7 +46,7 @@ async function startKargo({ kube, get }, url, revision) {
         steps: [
           {
             uses: 'argocd-wait',
-            retry: { timeout: '3m' },
+            retry: { timeout: '5m' },
             config: {
               apps: [
                 {
@@ -69,14 +90,20 @@ async function startKargo({ kube, get }, url, revision) {
           spec: { stage: name, freight },
         }),
       ),
-    status: () =>
-      resources('promotions').find((p) => p.spec.stage === name && p.spec.freight === freight),
+    status: () => {
+      const attempts = resources('promotions').filter(
+        (p) => p.spec.stage === name && p.spec.freight === freight,
+      );
+      assert.ok(attempts.length <= 1, 'Unexpected duplicate Promotion');
+      return attempts[0];
+    },
   };
 }
 
 export async function rehearseRelease(lab, { git, a, b, promote, sync, tags, publish }) {
   const { get, run } = lab;
   await installControllers(lab);
+  verifyKargoAccess(lab);
   const images = ['careflow-patient:preflight'];
   for (const key of ['broken', 'upgrade']) {
     const tag = lab.name + ':' + key + '-patient';
@@ -137,6 +164,8 @@ export async function rehearseRelease(lab, { git, a, b, promote, sync, tags, pub
     return status?.phase === 'Running';
   });
   assert.equal(decision(), 'wait');
+  await replaceController(lab, kargo, 'Running');
+  assert.equal(decision(), 'wait');
   console.log('Migration failed. Retained the original Patient release.');
   await rollout.check(stable);
   lab.probe();
@@ -151,17 +180,26 @@ export async function rehearseRelease(lab, { git, a, b, promote, sync, tags, pub
     240,
   );
   lab.probe();
-  const publishOnce = async () => {
+  const publishOnce = async (acknowledge = () => {}) => {
     const base = git.git('rev-parse', 'main');
     const result = decision();
     if (result === 'promote') {
       assert.equal(git.git('rev-parse', 'main'), base);
-      await rollout.release(next, candidate);
+      await rollout.release(next, gitRead(source, file));
+      acknowledge();
     }
     return result;
   };
-  assert.equal(await publishOnce(), 'promote');
+  await replaceController(lab, kargo, 'Succeeded');
+  const parent = git.git('rev-parse', 'main');
+  await assert.rejects(
+    publishOnce(() => {
+      throw Error('Lost acknowledgement');
+    }),
+    /Lost acknowledgement/,
+  );
   const selected = git.git('rev-parse', 'main');
+  assert.equal(git.git('rev-list', '--count', parent + '..' + selected), '1');
   assert.equal(await publishOnce(), 'already active');
   assert.equal(git.git('rev-parse', 'main'), selected);
   console.log('Duplicate completion created no second Git release.');

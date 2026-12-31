@@ -42,6 +42,9 @@ export function resume({
     promotion.status?.phase !== 'Succeeded'
   )
     return 'wait';
+  const operation = applications.find((app) => app.metadata.name === definition.application)
+    ?.status?.operationState;
+  if (operation?.syncResult?.revision !== pin.revision) return 'wait';
   const state = summarize({ api: definition }, objects, applications, {
     release: { api: pin },
   });

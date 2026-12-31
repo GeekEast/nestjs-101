@@ -64,6 +64,13 @@ export function pinnedRequirements(git, sha, portal) {
     .filter((operation) => supports(historical, operation));
 }
 
+export function addedRequirements({ target, revision, base, targets, git }) {
+  assert.ok(portals.includes(target));
+  const previous = read(git, base, targets[target].file);
+  const existing = pinnedRequirements(git, previous.revision, target);
+  return pinnedRequirements(git, revision, target).filter((op) => !existing.includes(op));
+}
+
 // Read data only from pinned Git objects. An API rollback must also satisfy all
 // currently promoted readers. A portal can only depend on an already pinned operation.
 export function checkCompatibility({
@@ -84,11 +91,7 @@ export function checkCompatibility({
       checkOperations(portal, requirements(pin(portal).revision, portal), document);
     return;
   }
-  const required = requirements(revision, target);
-  checkOperations(target, required, document);
-  if (publishing) {
-    const previous = requirements(pin(target).revision, target);
-    if (required.some((op) => !previous.includes(op)))
-      checkConfirmation(confirmation, revision, api);
-  }
+  checkOperations(target, requirements(revision, target), document);
+  if (publishing && addedRequirements({ target, revision, base, targets, git }).length)
+    checkConfirmation(confirmation, revision, api);
 }
