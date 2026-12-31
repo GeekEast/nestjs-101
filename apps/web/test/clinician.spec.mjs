@@ -223,34 +223,159 @@ test('mobile prioritises the next patient and preserves an unpublished range', a
   expect(writes).toEqual([]);
 });
 
+// Start before React handles the click. A retrying locator can miss a one-frame blank.
+async function watchWeek(control, monday) {
+  await control.evaluate((button, start) => {
+    const label = new Intl.DateTimeFormat('en-AU', {
+      weekday: 'short',
+      day: 'numeric',
+      month: 'short',
+      timeZone: 'UTC',
+    });
+    const dates = Array.from({ length: 7 }, (_, i) =>
+      label.format(Date.parse(start) + i * 86400000),
+    );
+    const board = document.querySelector('.week-board');
+    const grid = board.querySelector('.week-days');
+    const strip = board.querySelector('.day-strip');
+    const top = button.getBoundingClientRect().top;
+    button.addEventListener(
+      'click',
+      () => {
+        const trace = (window.weekTrace = { samples: 0, failures: [] });
+        function sample() {
+          const visible = (el) =>
+            el?.offsetHeight > 0 &&
+            el.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+          const days = grid?.querySelectorAll('h3');
+          const mobile = matchMedia('(max-width: 1050px)').matches;
+          const calendar =
+            visible(board) &&
+            grid?.isConnected &&
+            days.length === 7 &&
+            dates.every(
+              (date, i) =>
+                days[i].textContent === date &&
+                (mobile
+                  ? visible(strip?.children[i]) &&
+                    strip.children[i].querySelector('strong').textContent ===
+                      date.match(/\d+/)[0]
+                  : visible(days[i])),
+            ) &&
+            (mobile || visible(grid.querySelector('.time-axis')));
+          if (
+            !calendar ||
+            button.getBoundingClientRect().top !== top ||
+            document.querySelector('.time-tile, .next-patient, .withdraw-action')
+          ) {
+            trace.failures.push(trace.samples);
+          }
+          trace.samples++;
+          if (window.weekTrace === trace) requestAnimationFrame(sample);
+        }
+        requestAnimationFrame(sample);
+      },
+      { once: true, capture: true },
+    );
+  }, monday);
+}
+
 for (const width of [390, 1440]) {
-  test(`week controls stay put while a different week loads at ${width}`, async ({ page }) => {
-    await page.setViewportSize({ width, height: 850 });
-    await mock(page, {
-      rows: [{ id: 'visit', startsAt: '2028-01-03T22:00:00Z', patientName: 'River Demo' }],
+  test(`calendar survives every frame of week and month changes at ${width}`, async ({
+    page,
+  }, info) => {
+    await page.setViewportSize({ width, height: 844 });
+    const writes = await mock(page, {
+      now: '2028-01-23T22:00:00Z',
+      rows: [
+        { id: 'visit', startsAt: '2028-01-24T22:00:00Z', patientName: 'River Demo' },
+        { id: 'slot', startsAt: '2028-01-24T22:30:00Z', patientName: null },
+      ],
     });
     await expect(page.getByRole('link', { name: /Next patient/ })).toBeVisible();
     await page.evaluate(() => document.fonts.ready);
-    const next = button(page, 'Next week');
-    const before = await next.boundingBox();
-    const gate = Promise.withResolvers();
-    await page.route('**/api/clinician/availability?*', async (route) => {
-      await gate.promise;
-      await route.fulfill({ json: [] });
-    });
-    try {
-      await next.click();
-      await expect(page.getByText('Loading schedule')).toBeAttached();
-      await expect(page.getByText(/River Demo/)).toHaveCount(0);
-      expect(await next.boundingBox()).toEqual(before);
-      gate.resolve();
-      await expect(page.getByText('No times published this week.')).toBeVisible();
-      expect(await next.boundingBox()).toEqual(before);
-    } finally {
-      gate.resolve();
+    for (const [direction, monday] of [
+      ['Next week', '2028-01-31'],
+      ['Next week', '2028-02-07'],
+      ['Previous week', '2028-01-31'],
+    ]) {
+      const gate = Promise.withResolvers();
+      const route = async (r) => {
+        await gate.promise;
+        await r.fulfill({ json: [] });
+      };
+      const endpoint = '**/api/clinician/availability?*';
+      await page.route(endpoint, route);
+      try {
+        const control = button(page, direction);
+        await watchWeek(control, monday);
+        await control.click();
+        await expect(page.getByText('Loading schedule')).toBeAttached();
+        await page.waitForFunction(() => window.weekTrace.samples >= 5);
+        await expect(
+          page.getByText(/River Demo|No times published|No slots|0 available/),
+        ).toHaveCount(0);
+        await expect(button(page, 'Add availability')).toBeDisabled();
+        if (monday === '2028-02-07') {
+          await page.screenshot({ path: info.outputPath('loading-week.png') });
+        }
+        gate.resolve();
+        await expect(page.getByText('No times published this week.')).toBeVisible();
+        if (monday === '2028-02-07') {
+          await page.screenshot({ path: info.outputPath('empty-week.png') });
+        }
+        const failures = await page.evaluate(async () => {
+          await new Promise((resolve) =>
+            requestAnimationFrame(() => requestAnimationFrame(resolve)),
+          );
+          const trace = window.weekTrace;
+          delete window.weekTrace;
+          return trace.failures;
+        });
+        expect(failures).toEqual([]);
+      } finally {
+        gate.resolve();
+        await page.unroute(endpoint, route);
+      }
     }
+    expect(writes).toEqual([]);
   });
 }
+
+test('returning via the month picker cannot restore a late response for a different week', async ({
+  page,
+}) => {
+  const writes = await mock(page, {
+    rows: [{ id: 'first', startsAt: '2028-01-03T22:00:00Z', patientName: 'River Demo' }],
+  });
+  const first = page.getByRole('link', { name: /Next patient/ });
+  await expect(first).toBeVisible();
+  const gate = Promise.withResolvers();
+  const started = Promise.withResolvers();
+  await page.route('**/api/clinician/availability?from=2028-01-10', async (r) => {
+    started.resolve();
+    await gate.promise;
+    await r.fulfill({
+      json: [{ id: 'late', startsAt: '2028-01-10T22:00:00Z', patientName: 'Late Example' }],
+    });
+  });
+  try {
+    const grid = page.locator('.week-days');
+    await button(page, 'Next week').click();
+    await started.promise;
+    await expect(grid.getByRole('heading').first()).toHaveText(/Mon,? 10 Jan/);
+    await expect(first).toHaveCount(0);
+    await page.getByRole('button', { name: /Week of Mon,? 3 Jan/ }).click();
+    await expect(first).toContainText('River Demo');
+    gate.resolve();
+    await page.unrouteAll({ behavior: 'wait' });
+    await expect(grid.getByRole('heading').first()).toHaveText(/Mon,? 3 Jan/);
+    await expect(page.getByText(/Late Example/)).toHaveCount(0);
+  } finally {
+    gate.resolve();
+  }
+  expect(writes).toEqual([]);
+});
 
 test('a new overlapping slot blocks a restored draft', async ({ page }) => {
   const writes = await mock(page);
