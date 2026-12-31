@@ -1,6 +1,6 @@
 # CareFlow roadmap
 
-[Product](#product) · [P2.1 delivery](#p21-delivery) · [Engineering](#engineering) · [Design & UX](#design--ux) · [Next stages](#proposed-sequence)
+[Product](#product) · [P2.1 delivery](#p21-delivery) · [Engineering Foundation](#engineering-foundation) · [Engineering findings](#engineering-audit-findings) · [Design & UX](#design--ux) · [Next stages](#proposed-sequence)
 
 CareFlow is an online-first clinic with video and in-person consultations. A patient can book a Phone slot. Calling a mobile number from CareFlow remains deferred.
 
@@ -113,6 +113,60 @@ Each stage below is a planning decision to revisit with the team. Its product ro
 - **P2.5 · P2-07, P2-09 and P2-11.** Validate care plans, engagement and assistance with patients and clinicians. Check ownership and reminder preferences. Show the next action, who can see it and who must confirm it. No autonomous clinical publication.
 
 ## Engineering
+
+### Engineering Foundation
+
+Start with release dependencies and deployment orchestration. All eight stages are **Proposed**. Each describes a capability shared across teams and a way to demonstrate it. The [audit findings](#engineering-audit-findings) track individual problems separately. Context counts the findings once and leaves stage decisions to reviewers.
+
+#### EF-01 · Release Dependency Management
+
+Today each portal declares [required API operations](../../infra/web/required-api.json) by hand. The [promotion guard](../../scripts/platform/dev-compatibility.mjs) checks declared routes against the pinned API in both release directions (E02). Make missing declarations visible before merge.
+
+**Exit check.** Compare each portal's reachable API calls with its previous release and the target API. Report new requirements, tested fallbacks and unresolved calls. A new Patient-only dependency holds Patient while Clinician and Support remain eligible. Reject a rollback that removes an operation required by a promoted portal.
+
+#### EF-02 · Deployment Orchestration
+
+Replace the routine [manual readiness handoff](../runbooks/dev-delivery.md#release-a-portal-that-needs-a-new-api) with a trusted observation of the private deployment. Preserve independent builds, protected promotion PRs and a manual recovery path.
+
+**Exit check.** Let a portal finish first. Keep its current version serving during migration. Once the pinned API passes [runtime checks](../../scripts/platform/dev-state.mjs), resume the waiting image by digest exactly once. Recheck compatibility before promotion. A failed migration, stale signal or superseded candidate must leave the current portal untouched. Other releases can proceed while it waits.
+
+#### EF-03 · Contract Compatibility
+
+Extend the [Cloud contract workflow](../engineering/api-design.md#cloud-contract-workflow) beyond route existence to payloads, behaviour and database migrations.
+
+**Exit check.** Exercise an old reader against the expanded API and a new reader during a rolling upgrade. Demonstrate safe fallback or an explicit hold. Remove an old field or column only after supported readers and rollback targets have moved on.
+
+#### EF-04 · Progressive Delivery
+
+Limit exposure during a risky release. Define the health signal, observation window and safe recovery action before shifting traffic.
+
+**Exit check.** Rehearse a failing rollout with synthetic traffic. Stop expansion, restore a compatible version when safe and require a forward repair for an irreversible migration. Preserve the [Git release history](../runbooks/dev-delivery.md#promote-and-recover).
+
+#### EF-05 · Engineering Observability
+
+Extend [per-portal build timings](../engineering/testing.md#build-timings) (E09) through promotion, runtime readiness and recovery. Track deployment frequency, lead time, change failures and recovery time per component.
+
+**Exit check.** Trace a successful release and a failed release through recovery. Separate queue, build, dependency wait and rollout durations. Missing observations remain visible and never count as zero.
+
+#### EF-06 · Build Engineering
+
+Improve reproducibility and feedback time using the [existing Bazel targets](../engineering/bazel.md) and declared inputs.
+
+**Exit check.** Compare clean, warm and single-portal builds on the same revision. Verify equivalent outputs, report cache reuse and prove that a shared dependency invalidates every affected target while unrelated targets remain reusable.
+
+#### EF-07 · Performance Engineering
+
+Establish repeatable baselines for database, API and browser work. Start with the paginated inbox in E06.
+
+**Exit check.** At 1,000 and 10,000 synthetic items, compare query plans, p95 latency, response bytes and rendered rows under the same workload. Demonstrate a regression and its recovery before adopting a CI threshold.
+
+#### EF-08 · Developer Experience
+
+Connect [local discovery](../runbooks/developer.md), [private Preview](../runbooks/private-previews.md), release diagnostics and context checks into a repeatable contributor journey.
+
+**Exit check.** From a clean checkout, run a focused change, verify the Preview revision, diagnose a held promotion and find the recovery procedure without private chat history. Keep credentials and private endpoints out of shared reports.
+
+### Engineering audit findings
 
 The [original audit baseline](https://github.com/GeekEast/nestjs-101/tree/15baa731b652cd123bf9f9d00912593c0d03287b) and the [reviewed revision](https://github.com/GeekEast/nestjs-101/tree/d3dbca12c273207722324d20caedea7c06b11522) apply to both tables. Priority is the original urgency, independent of the product phase. The product ID is the primary related capability. A shipped feature can still have open findings.
 
