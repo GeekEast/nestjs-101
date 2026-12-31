@@ -1,13 +1,21 @@
-import { useRef, useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import {
+  keepPreviousData,
+  useInfiniteQuery,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
 import { createApiClient, type components } from '@careflow/api-client';
 import { Button, Alert, Skeleton } from '@careflow/ui';
 import { ArrowLeft, Plus, Inbox as Tray, RefreshCw } from 'lucide-react';
-import { Compose, Respond, labels } from './care-forms';
+import { Compose, Respond, labels, type Drafts, type Draft } from './care-forms';
 import { currentPortal, type Session } from './identity';
 import './inbox.css';
 
 type Item = components['schemas']['CareItem'];
+type Search = components['schemas']['CareSearch'];
+type Board = components['schemas']['CareBoard'];
+type Action = components['schemas']['CareChange']['action'];
 type Props = { member: Session; checking: boolean; recheck: () => void };
 const api = createApiClient(currentPortal);
 const support = currentPortal === 'support';
@@ -31,81 +39,231 @@ function download(body: string) {
 }
 const entriesPath = support ? '/support/continuity/{id}' : '/continuity/{id}';
 const boardPath = support ? '/support/continuity' : '/continuity';
-export function Inbox(props: Props) {
-  if (props.checking) return <Skeleton variant="section" label="Checking access" />;
-  return <InboxView key={props.member.id + props.member.clinic} {...props} />;
+const searchPath = support ? '/support/continuity/board/search' : '/continuity/board/search';
+
+// The previous API is still served during independent deployments.
+function legacyBoard(board: Board, query: Search, actor: string): Board {
+  const { kind, status, search, selected } = query;
+  const items = board.items.filter(
+    (i) =>
+      (!kind || kind === i.kind) &&
+      (status === 'all' ||
+        (status === 'unread'
+          ? i.unread
+          : status === 'overdue'
+            ? late(i)
+            : status === 'mine'
+              ? i.assigned === actor && !closed.includes(i.state)
+              : !closed.includes(i.state))) &&
+      [i.title, i.patient, i.doctor]
+        .join(' ')
+        .toLowerCase()
+        .includes(search?.toLowerCase() ?? ''),
+  );
+  return {
+    ...board,
+    items,
+    total: items.length,
+    focused: board.items.find((i) => i.id === selected),
+    unread: board.items.filter((i) => i.unread).length,
+    overdue: board.items.filter(late).length,
+  };
 }
-function InboxView({ member, recheck }: Props) {
+
+export function Inbox(props: Props) {
+  const { clinic, role, id } = props.member;
+  return <InboxView key={JSON.stringify([clinic, role, id])} {...props} />;
+}
+function InboxView({ member, checking, recheck }: Props) {
   const [selected, select] = useState(''),
-    [kind, filter] = useState(''),
-    [status, show] = useState(member.role === 'patient' ? 'all' : 'active');
+    [kind, filter] = useState<Search['kind']>(),
+    [status, show] = useState<Search['status']>(member.role === 'patient' ? 'all' : 'active');
   const [term, search] = useState(''),
     [problem, fail] = useState(''),
     [busy, lock] = useState(false),
     [medicine, pick] = useState<string>();
   const writing = useRef(false);
-  const key = [currentPortal, 'continuity', member.clinic, member.id];
+  const [drafts, setDrafts] = useState<Record<string, Drafts>>({});
+  const [pages, page] = useState<string[]>([]);
+  const [query, setQuery] = useState('');
+  const heading = useRef<HTMLElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const opener = useRef<HTMLElement | null>(null);
+  const searchField = useRef<HTMLInputElement>(null);
+  const focus = useRef<'detail' | 'page' | 'return' | null>(null);
+  const key = [currentPortal, 'continuity', member.clinic, member.id, member.role];
   const client = useQueryClient();
   const header = { 'x-clinic': member.clinic };
-  function check(r: Response) {
-    if ([401, 403].includes(r.status)) recheck();
+  const newItem = selected === 'new';
+  useEffect(() => {
+    if (term.trim() === query) return;
+    const timer = setTimeout(() => {
+      setQuery(term.trim());
+      page([]);
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [query, term]);
+  function edit(id: string, action: Action, draft?: Draft) {
+    setDrafts((all) => {
+      const changes = { ...all[id] };
+      if (draft) changes[action] = draft;
+      else delete changes[action];
+      const next = { ...all };
+      if (Object.keys(changes).length) next[id] = changes;
+      else delete next[id];
+      return next;
+    });
+  }
+  function forget(id: string) {
+    setDrafts((all) => {
+      if (!all[id]) return all;
+      const next = { ...all };
+      delete next[id];
+      return next;
+    });
+  }
+  function check(r: Response, id?: string) {
+    if ([401, 403, 404].includes(r.status)) {
+      if (r.status === 404 && id) forget(id);
+      else setDrafts({});
+      if (r.status !== 404) recheck();
+    }
     if (!r.ok) throw Error();
   }
+  const request: Search = {
+    limit: 25,
+    status,
+    kind,
+    after: pages.at(-1),
+    search: query || undefined,
+    selected: newItem ? undefined : selected || undefined,
+  };
+  async function fetchBoard(body: Search, signal: AbortSignal) {
+    const result = await api.POST(searchPath, { params: { header }, body, signal });
+    if (result.response.status === 404) {
+      const legacy = await api.GET(boardPath, { params: { header }, signal });
+      check(legacy.response);
+      if (!legacy.data) throw Error();
+      return legacyBoard(legacy.data, body, member.id);
+    }
+    check(result.response);
+    if (!result.data) throw Error();
+    return result.data;
+  }
   const board = useQuery({
-    queryKey: key,
+    queryKey: [...key, 'board', request],
+    enabled: !checking,
+    placeholderData: keepPreviousData,
     gcTime: 0,
     // Avoid replacing a reply in progress. The revision check rejects a stale decision.
     refetchInterval: selected ? false : 15000,
     refetchOnWindowFocus: !selected,
     retry: false,
     queryFn: async ({ signal }) => {
-      const { response, data } = await api.GET(boardPath, {
-        params: { header },
-        signal: AbortSignal.any([signal, AbortSignal.timeout(10000)]),
-      });
-      check(response);
-      if (!data) throw Error();
-      return data;
+      const result = await fetchBoard(
+        request,
+        AbortSignal.any([signal, AbortSignal.timeout(10000)]),
+      );
+      // A selected object is independently scoped even when no longer on this page.
+      const id = request.selected;
+      if (
+        !signal.aborted &&
+        id &&
+        result.focused?.id !== id &&
+        !result.items.some((i) => i.id === id)
+      )
+        forget(id);
+      return result;
     },
   });
   const data = board.data;
-  const item = data?.items.find((i) => i.id === selected);
-  const entries = useQuery({
+  const item =
+    data?.focused?.id === selected ? data.focused : data?.items.find((i) => i.id === selected);
+  const entries = useInfiniteQuery({
     queryKey: [...key, selected, item?.revision],
-    enabled: !!item,
+    enabled: !!item && !checking && !board.isPlaceholderData,
     gcTime: 0,
     retry: false,
-    queryFn: async ({ signal }) => {
+    initialPageParam: 0,
+    queryFn: async ({ signal, pageParam }) => {
       const result = await api.GET(entriesPath, {
-        params: { header, path: { id: selected } },
+        params: {
+          header,
+          path: { id: selected },
+          query: { limit: 26, before: pageParam || undefined },
+        },
         signal: AbortSignal.any([signal, AbortSignal.timeout(10000)]),
       });
-      check(result.response);
+      check(result.response, selected);
       if (!result.data) throw Error();
-      return result.data;
+      // Legacy deployments return the entire thread and ignore the cursor. Keep it intact,
+      // including an exactly 26-entry thread where the second request repeats the first.
+      const rows = pageParam
+        ? result.data.filter((entry) => entry.revision < pageParam)
+        : result.data;
+      return rows.length === 26
+        ? { entries: rows.slice(1), before: rows[1].revision }
+        : { entries: rows, before: undefined };
     },
+    getNextPageParam: (last) => last.before,
+    select: ({ pages }) => [...pages].reverse().flatMap((p) => p.entries),
   });
+  useLayoutEffect(() => {
+    if (checking || !focus.current || !data || board.isPlaceholderData) return;
+    if (focus.current === 'detail') {
+      const target = heading.current?.querySelector('h2');
+      if (target) {
+        target.tabIndex = -1;
+        target.focus();
+      }
+    } else {
+      const first = list.current?.querySelector('button');
+      const target =
+        focus.current === 'return' && opener.current?.isConnected ? opener.current : first;
+      (target ?? searchField.current)?.focus();
+    }
+    focus.current = null;
+  }, [selected, data, checking, board.isPlaceholderData]);
   const refresh = () => client.invalidateQueries({ queryKey: key });
-  function open(id: string, med?: string) {
+  function open(id: string, trigger?: HTMLElement, med?: string) {
+    if (trigger) opener.current = trigger;
+    focus.current = id ? 'detail' : 'return';
     pick(med);
     fail('');
     select(id);
-    window.scrollTo(0, 0);
   }
-  async function save(call: () => Promise<{ response: Response }>, id: string) {
+  async function save(
+    call: () => Promise<{ response: Response }>,
+    id: string,
+    action?: Action,
+  ) {
     if (writing.current) return;
     writing.current = true;
     lock(true);
     fail('');
     try {
       const { response } = await call();
-      check(response);
+      check(response, id);
+      if (action) edit(id, action);
       await refresh();
       open(id);
+      page([]);
       show('all');
-      filter('');
+      filter(undefined);
       search('');
+      setQuery('');
     } catch {
+      if (action && drafts[id]?.[action]) {
+        // A lost response can be a committed write. Make a deliberate review mandatory.
+        setDrafts((all) => {
+          const draft = all[id]?.[action];
+          return draft
+            ? { ...all, [id]: { ...all[id], [action]: { ...draft, revision: null } } }
+            : all;
+        });
+        await refresh();
+        return;
+      }
       fail(
         'Could not confirm the change. Refresh and check the latest entry before trying again.',
       );
@@ -114,6 +272,7 @@ function InboxView({ member, recheck }: Props) {
       lock(false);
     }
   }
+  if (checking) return <Skeleton variant="section" label="Checking access" />;
   if (board.isError)
     return (
       <Alert tone="danger">
@@ -125,22 +284,8 @@ function InboxView({ member, recheck }: Props) {
     );
   if (!data) return <Skeleton variant="section" label="Loading inbox" />;
   const { items, staff, visits } = data;
-  const visible = items.filter(
-    (i) =>
-      (!kind || kind === i.kind) &&
-      (status === 'all' ||
-        (status === 'unread'
-          ? i.unread
-          : status === 'overdue'
-            ? late(i)
-            : status === 'mine'
-              ? i.assigned === member.id && !closed.includes(i.state)
-              : !closed.includes(i.state))) &&
-      [i.title, i.patient, i.doctor].join(' ').toLowerCase().includes(term.toLowerCase()),
-  );
   const patient = member.role === 'patient',
     doctor = member.role === 'practitioner';
-  const newItem = selected === 'new';
   return (
     <section className="care-inbox" aria-label="Care inbox">
       <div className="care-line">
@@ -149,8 +294,7 @@ function InboxView({ member, recheck }: Props) {
             {support ? 'Reception inbox' : doctor ? 'Clinical inbox' : 'My inbox'}
           </h1>
           <p>
-            {items.filter((i) => i.unread).length} unread ·{' '}
-            {items.filter((i) => late(i)).length} overdue · Sydney time
+            {data.unread} unread · {data.overdue} overdue · Sydney time
           </p>
         </div>
         <div className="care-inline">
@@ -164,7 +308,7 @@ function InboxView({ member, recheck }: Props) {
             <RefreshCw size={18} />
           </Button>
           {!support && !!visits.length && (
-            <Button disabled={busy || newItem} onClick={() => open('new')}>
+            <Button disabled={busy || newItem} onClick={(e) => open('new', e.currentTarget)}>
               <Plus size={17} /> New
             </Button>
           )}
@@ -174,7 +318,10 @@ function InboxView({ member, recheck }: Props) {
       <div className="care-split" data-detail={!!selected}>
         <aside className="care-stack">
           <input
+            ref={searchField}
             type="search"
+            disabled={busy}
+            maxLength={120}
             aria-label="Search inbox"
             placeholder={
               patient ? 'Search by subject or clinician' : 'Search by subject or patient'
@@ -185,8 +332,12 @@ function InboxView({ member, recheck }: Props) {
           <div className="care-inline">
             <select
               aria-label="Filter by status"
+              disabled={busy}
               value={status}
-              onChange={(e) => show(e.target.value)}
+              onChange={(e) => {
+                show(e.target.value as Search['status']);
+                page([]);
+              }}
             >
               <option value="active">Open</option>
               <option value="unread">Unread</option>
@@ -197,8 +348,12 @@ function InboxView({ member, recheck }: Props) {
             {!support && (
               <select
                 aria-label="Filter by type"
-                value={kind}
-                onChange={(e) => filter(e.target.value)}
+                disabled={busy}
+                value={kind ?? ''}
+                onChange={(e) => {
+                  filter((e.target.value || undefined) as Search['kind']);
+                  page([]);
+                }}
               >
                 <option value="">All types</option>
                 {Object.entries(labels)
@@ -211,18 +366,19 @@ function InboxView({ member, recheck }: Props) {
               </select>
             )}
           </div>
-          <div className="care-list">
-            {visible.map((i) => (
+          <div ref={list} className="care-list" aria-busy={board.isPlaceholderData}>
+            {items.map((i) => (
               <button
                 key={i.id}
-                disabled={busy}
+                disabled={busy || board.isPlaceholderData}
                 type="button"
                 aria-current={selected === i.id ? 'true' : undefined}
-                onClick={() => open(i.id)}
+                onClick={(e) => open(i.id, e.currentTarget)}
               >
                 <span className="care-line">
                   <span className="care-caption">
                     {i.unread && <b>Unread · </b>}
+                    {drafts[i.id] && <b>Draft · </b>}
                     {labels[i.kind]}
                   </span>
                   <span className={late(i) ? 'care-late' : 'care-caption'}>
@@ -236,9 +392,37 @@ function InboxView({ member, recheck }: Props) {
               </button>
             ))}
           </div>
-          {!visible.length && (
+          {(pages.length > 0 || data.next) && (
+            <div className="care-line">
+              <Button
+                variant="secondary"
+                disabled={busy || board.isPlaceholderData || pages.length === 0}
+                onClick={() => {
+                  focus.current = 'page';
+                  page(pages.slice(0, -1));
+                }}
+              >
+                Previous
+              </Button>
+              <small role="status">
+                Page {pages.length + 1} · {data.total} items
+              </small>
+              <Button
+                variant="secondary"
+                disabled={busy || board.isPlaceholderData || !data.next}
+                onClick={() => {
+                  if (!data.next) return;
+                  focus.current = 'page';
+                  page([...pages, data.next]);
+                }}
+              >
+                Next
+              </Button>
+            </div>
+          )}
+          {!items.length && (
             <p>
-              {!visits.length && !support && !items.length
+              {!visits.length && !support && !query && !kind && pages.length === 0
                 ? 'After a completed visit you can contact the clinic here.'
                 : 'No items match this view.'}
             </p>
@@ -256,7 +440,7 @@ function InboxView({ member, recheck }: Props) {
                     <Button
                       disabled={busy}
                       variant="secondary"
-                      onClick={() => open('new', m.id)}
+                      onClick={(e) => open('new', e.currentTarget, m.id)}
                     >
                       Request renewal
                     </Button>
@@ -266,7 +450,7 @@ function InboxView({ member, recheck }: Props) {
             </div>
           )}
         </aside>
-        <article className="care-detail">
+        <article className="care-detail" ref={heading}>
           {selected && (
             <div>
               <Button variant="ghost" disabled={busy} onClick={() => open('')}>
@@ -281,6 +465,9 @@ function InboxView({ member, recheck }: Props) {
               board={data}
               initial={medicine}
               busy={busy}
+              moreVisits={(visitAfter) =>
+                fetchBoard({ limit: 1, visitAfter }, AbortSignal.timeout(10000))
+              }
               send={(body) =>
                 void save(
                   () =>
@@ -300,7 +487,10 @@ function InboxView({ member, recheck }: Props) {
                   {labels[item.kind]} · {item.state}
                 </span>
                 <h2>{item.title}</h2>
-                <p>{visits.find((v) => v.id === item.visit)?.name ?? item.patient}</p>
+                <p>
+                  {visits.find((v) => v.id === item.visit)?.name ??
+                    (patient ? item.doctor : item.patient)}
+                </p>
                 {item.due && (
                   <p className={late(item) ? 'care-late' : ''}>
                     Due {item.due}{' '}
@@ -317,6 +507,19 @@ function InboxView({ member, recheck }: Props) {
                 <Skeleton variant="section" label="Loading conversation" />
               ) : (
                 <>
+                  {entries.hasNextPage && (
+                    <div>
+                      <Button
+                        variant="secondary"
+                        disabled={busy || entries.isFetching || board.isPlaceholderData}
+                        onClick={() => void entries.fetchNextPage()}
+                      >
+                        {entries.isFetchingNextPage
+                          ? 'Loading earlier entries'
+                          : 'Show earlier entries'}
+                      </Button>
+                    </div>
+                  )}
                   {entries.data.map((e) => (
                     <div key={e.revision} className="care-entry">
                       <small>
@@ -335,7 +538,7 @@ function InboxView({ member, recheck }: Props) {
                     <div>
                       <Button
                         variant="secondary"
-                        disabled={busy}
+                        disabled={busy || board.isPlaceholderData}
                         onClick={() =>
                           void save(
                             () =>
@@ -352,11 +555,13 @@ function InboxView({ member, recheck }: Props) {
                     </div>
                   )}
                   <Respond
-                    key={item.id + ':' + item.revision}
+                    key={item.id}
                     member={member}
                     item={item}
                     board={data}
-                    busy={busy}
+                    drafts={drafts[item.id] ?? {}}
+                    edit={(action, draft) => edit(item.id, action, draft)}
+                    busy={busy || board.isPlaceholderData}
                     send={(body) =>
                       void save(
                         () =>
@@ -366,6 +571,7 @@ function InboxView({ member, recheck }: Props) {
                             signal: AbortSignal.timeout(12000),
                           }),
                         item.id,
+                        body.action,
                       )
                     }
                   />
