@@ -21,6 +21,7 @@ const everything = [api, ...apiTests, ...web, ...webTypes, ...ui, ...stories, ..
 const changes = [
   ['docs/labs.md', [], []],
   ['infra/chart/values.yaml', ['cluster', 'terraform'], []],
+  ['infra/web/required-api.json', ['browser', 'cluster', 'bazel'], []],
   ['apps/web/src/style.css', ['browser', 'cluster', 'bazel'], web],
   ['apps/api/src/availability.ts', ['cluster', 'bazel'], [api, ...apiTests]],
   [

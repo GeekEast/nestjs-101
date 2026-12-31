@@ -183,6 +183,57 @@ export function verifyTeam(identity, id, result) {
   requireCheck(Array.isArray(result.body.changes));
 }
 
+const count = (value) => Number.isSafeInteger(value) && value >= 0;
+
+// This POST executes a query. Do not open entries, mark them read or retry a denied call.
+export async function checkInbox(identity, send) {
+  requireCheck(Object.hasOwn(identities, identity));
+  const support = identity === 'support' || identity === 'manager';
+  const board = support ? '/support/continuity' : '/continuity';
+  const page = await send(board + '/board/search', {
+    method: 'POST',
+    clinic: 'north',
+    data: { limit: 1 },
+  });
+  const legacy = page.status === 404;
+  const result = legacy ? await send(board, { clinic: 'north' }) : page;
+  requireCheck(result.status === 200 && result.body);
+  const { items, visits, medicines, staff, focused, total, unread, overdue } = result.body;
+  requireCheck(!focused && [items, visits, medicines, staff].every(Array.isArray));
+  if (!legacy) {
+    requireCheck([total, unread, overdue].every(count));
+    requireCheck(items.length === Math.min(total, 1) && unread <= total && overdue <= total);
+  }
+  requireCheck(identity === 'clinician' || staff.length === 0);
+  requireCheck(identity === 'patient' || medicines.length === 0);
+  requireCheck(!support || visits.length === 0);
+  for (const item of items) {
+    requireCheck(item?.kind && item.state);
+    if (support) requireCheck(item.kind === 'reception');
+    if (identity === 'patient') requireCheck(item.kind !== 'task' && item.state !== 'draft');
+    if (identity === 'clinician') requireCheck(item.kind !== 'reception');
+  }
+  return legacy ? 'legacy' : 'paged';
+}
+
+export async function checkPractice(identity, send) {
+  requireCheck(identity === 'manager' || identity === 'support');
+  const result = await send('/support/practice', { clinic: 'north' });
+  if (identity === 'support') return requireCheck(result.status === 403);
+  requireCheck(result.status === 200 && result.body);
+  const { services, reviews, report } = result.body;
+  requireCheck(
+    Array.isArray(services) &&
+      Array.isArray(reviews) &&
+      /^\d{4}-(0[1-9]|1[0-2])$/.test(report?.month),
+  );
+  requireCheck(
+    ['slots', 'booked', 'attended', 'cancelled', 'collected', 'outstanding', 'refunded'].every(
+      (name) => count(report[name]),
+    ),
+  );
+}
+
 // Chromium includes the Support title's CSS-generated period in its accessible name.
 export const teamHeading = { level: 1, name: /^Team access(?: ?\.)?$/ };
 
@@ -194,12 +245,14 @@ async function checkTeam(page, origin, identity, id) {
   const dialog = page.getByRole('dialog');
   await dialog.waitFor();
   const team = button(dialog, 'Team access');
+  const practice = dialog.getByRole('link', { name: 'Practice management', exact: true });
   if (identity === 'support') {
-    requireCheck((await team.count()) === 0);
+    requireCheck((await team.count()) === 0 && (await practice.count()) === 0);
     await page.goto(origin + '/support?clinic=north&view=access');
     await page.getByRole('heading', { name: identities.support.page }).first().waitFor();
     return;
   }
+  await practice.waitFor();
   await team.click();
   await page.getByRole('heading', teamHeading).waitFor();
   await page.getByRole('button', { name: /\(you\)/ }).click();
@@ -247,6 +300,14 @@ export async function runPortal(context, identity, account, smoke, step) {
   ]);
   requireCheck(response.ok());
   await check('north');
+  const send = (path, options) => request(page, origin, portal, path, options);
+  step('inbox visibility');
+  if ((await checkInbox(identity, send)) === 'legacy')
+    console.warn(identity + ' inbox used the previous API. Paged search remains unverified.');
+  if (portal === 'support') {
+    step('practice access boundary');
+    await checkPractice(identity, send);
+  }
   step('clinic boundary');
   await session(page, origin, portal, 'south', 403);
   if (portal === 'patient') {

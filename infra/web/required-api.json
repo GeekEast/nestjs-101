@@ -1,0 +1,19 @@
+{
+  "patient": [
+    "GET /continuity",
+    "POST /continuity",
+    "GET /continuity/{id}",
+    "POST /continuity/{id}"
+  ],
+  "clinician": [
+    "GET /continuity",
+    "POST /continuity",
+    "GET /continuity/{id}",
+    "POST /continuity/{id}"
+  ],
+  "support": [
+    "GET /support/continuity",
+    "GET /support/continuity/{id}",
+    "POST /support/continuity/{id}"
+  ]
+}

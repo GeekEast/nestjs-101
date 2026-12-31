@@ -67,6 +67,7 @@ test('Dev and Preview select the same standalones and never leave an uncovered s
   );
   assert.deepEqual(affected(['apps/web/Dockerfile']), portals);
   assert.deepEqual(affected(['infra/web/templates/web.yaml']), portals);
+  assert.deepEqual(affected(['infra/web/required-api.json']), portals);
   const before = hashes();
   assert.equal(new Set(Object.values(before)).size, 4);
   for (const [path, expected] of [

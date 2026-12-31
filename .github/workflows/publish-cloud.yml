@@ -5,6 +5,9 @@ on:
       portal:
         type: string
         default: ''
+      api_ready:
+        type: string
+        default: ''
     secrets:
       CAREFLOW_ACCOUNT_ID:
         required: true
@@ -127,6 +130,7 @@ jobs:
           persist-credentials: false
       - name: Pin the published release
         env:
+          API_READY: ${{ inputs.api_ready }}
           RELEASE: ${{ inputs.portal && format('infra/environments/dev/{0}-release.json', inputs.portal) || 'infra/environments/dev/release.json' }}
         run: |
           node scripts/platform/dev-promotion.mjs base

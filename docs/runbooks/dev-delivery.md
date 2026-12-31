@@ -57,6 +57,22 @@ Watch the ApplicationSet conditions, Application sync revision, PreSync job and 
 
 Before manual teardown stop publication, remove the ApplicationSet first, then the Application, workloads, namespaces and controller. Remove the separate CI roles through their operator-owned root before removing the platform OIDC provider. Review each destroy plan independently. Empty only the Dev image repository. Keep the bootstrap budget and state bucket. Follow the [residue checks](sandbox.md#close-the-experiment).
 
+## Release a portal that needs a new API
+
+API and portal builds can finish in either order. A promotion merge records intent. Only private checks can see whether the migration and the running processes have converged.
+
+1. Prefer an additive endpoint with a tested previous-version path. For example, the inbox can still read the old board when search returns 404. Keep authentication and authorization errors visible. Never replay a write as a fallback.
+2. When a portal cannot work without a new operation, add its method and exact OpenAPI path to [that portal's requirements](../../infra/web/required-api.json). The list starts with mandatory inbox operations. It covers declared routes only. Keep schema checks and mixed-version tests for changes to fields or behaviour.
+3. Release the additive API first. The [promotion guard](../../scripts/platform/dev-compatibility.mjs) checks candidate portal requirements against the pinned API contract. It checks API proposals and rollbacks against the three pinned readers. Adding a requirement holds that portal before opening the promotion PR, even if the API pin has already advanced. The job exits and releases the shared lock. Unchanged requirements promote automatically.
+4. From a trusted checkout on the private network, run `pnpm dev:release --api-ready`. The command prints a confirmation only when the API matches its Git pin, Argo reports a successful healthy sync, the migration succeeded and the running roles match the digest. Exercise the new operation with synthetic data. Dispatch [Publish CareFlow Web](../../.github/workflows/publish-web.yml) on main for the affected portal, using the confirmation as `api_ready`. Repeat the check if main changes before dispatch, the API pin changes or the confirmation is older than 30 minutes at proposal time.
+5. Verify `pnpm dev:release` and the affected portal journey. Before a manual rollback verify the historical reader against the live API. Revert dependent portals before removing operations. Allow time for older tabs to drain.
+
+The confirmation is a trusted operator's statement. Anyone with dispatch access could reconstruct it. CI checks the revision, digest and freshness without access to the cluster. It cannot detect a later outage. Manual rollback PRs require historical records, compatible operations and human review.
+
+## Read the release timings
+
+The [timing report](../engineering/testing.md#build-timings) groups API, Patient, Clinician, Support and historical combined Web releases separately. Each portal sample pairs its own publisher with its own promotion. A failed matrix peer leaves successful samples intact. Image build time excludes queueing. Push to promotion includes time spent waiting for earlier matrix jobs. Check the linked runs for missing, skipped or inconsistent steps. Reusing a digest supplies no build duration. A portal omitted by selection supplies no sample. Measure Argo convergence independently.
+
 ## Private refresh
 
 The [refresh decision](../decisions/0052-dev-refresh.md) preserves Git as the release authority. The operator manages [the queue and roles](../../infra/refresh/main.tf) separately from Dev. Initialize the root with the private backend bucket and the same project and immutable GitHub subject prefix as the CI root. Validate and test with the mock provider. Review the saved plan and obtain approval before apply. Expect one queue, two roles, two policies and one Pod Identity association.
