@@ -11,7 +11,6 @@ function scan(sources, generated) {
 
 test('the scan includes hidden contributor documents and excludes ignored build dependencies', () => {
   const files = repositoryFiles();
-  assert.ok(files.includes('.claude/skills/careflow-design/SKILL.md'));
   assert.ok(files.includes('.github/pull_request_template.md'));
   assert.ok(!files.some((file) => file.startsWith('node_modules/')));
 });

@@ -260,7 +260,7 @@ test('replaces only owned media and recorded SHA, preserving human text and line
   }
 });
 
-test('Screenplay MP4 and Capture WebM can refresh the same Demo without touching human text', () => {
+test('MP4 and WebM can refresh the same Demo without touching human text', () => {
   const prefix = '## Intent\r\nPreserve this line.  ';
   const tail = '\r\nManual note\r\n## Review\r\nKeep this';
   const webm = demoBody(prefix, sha, 'video');

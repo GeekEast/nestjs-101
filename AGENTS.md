@@ -2,12 +2,12 @@
 
 CareFlow is a public NestJS and TypeScript engineering lab for a synthetic multi-clinic telehealth platform. Preserve the progressive labs and their small, explicit failure cases. Use English for all repository content, commits and PRs. Use only synthetic data. Keep secrets, real clinical documents and personal records out of fixtures, logs and commits.
 
-Use this file as the shared project instructions for Codex and Claude Code. Review [agent setup](docs/engineering/context.md#level-0-local-agent-hooks) if instructions or local hooks are missing. Keep local permissions and credentials out of the shared manifests.
+Use this file as the project instructions for all coding agents. Review [agent setup](docs/engineering/context.md#level-0-local-agent-hooks) for the optional Codex hooks. Keep local permissions and credentials out of shared configuration.
 
 ## Before editing
 
 - For product or roadmap work, read the [shared roadmap](docs/product/roadmap.md). Check Product, Engineering and Design & UX against the linked implementation and tests. Update affected milestones and findings, then review [ADR status](docs/engineering/context.md#product-roadmap-and-decisions) when scope changes. Proposed work requires a product decision.
-- For Claude Design and Codex, use the [Design Handoff Kit](docs/design-handoff/README.md). Pair Desktop and Mobile in one private Studio and use the attached native CareFlow Design System. Address both widths together unless the request explicitly targets one. Preserve the baseline and implement only approved changes.
+- For design work, use the [Design Handoff Kit](docs/design-handoff/README.md). Pair Desktop and Mobile in one private Studio and use the attached native CareFlow Design System. Address both widths together unless the request explicitly targets one. Preserve the baseline and implement only approved changes.
 - Read [CONTRIBUTING](CONTRIBUTING.md) and the [conventions](docs/engineering/conventions.md). Check [the baseline](docs/engineering/baseline.md) before interpreting a limitation as an intended production requirement.
 - For workflow changes consult the [glossary](docs/domain/glossary.md), [ontology](docs/domain/ontology.md), [ownership map](docs/domain/bounded-contexts.md) and [business rules](docs/domain/business-rules.md). Verify behavior in the owning source and tests.
 - For changes to contracts, persistence or deployment read the relevant [ADR](docs/decisions/README.md) and [failure boundaries](docs/architecture.md).

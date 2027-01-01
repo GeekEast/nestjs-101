@@ -49,9 +49,9 @@ Start with [architecture principles](architecture-principles.md), [API design](a
 ## Working across agents
 
 - Use one private [CareFlow Studio artifact](../design-handoff/README.md) for product design. Organize pages by journey and place Desktop and Mobile side by side under each screen ID. Use the attached native CareFlow Design System for shared controls. By default, one request covers both widths. Duplicate the pair, use synthetic content and review both results together. Record any intentional exceptions. Codex implements approved differences in the existing Web application and verifies behavior, accessibility and responsive layout. Keep exports and private links out of Git.
-- Keep [AGENTS.md](../../AGENTS.md) as the single project instruction source. Codex and Claude Code share the [context runner](../../scripts/agent-hooks/run.mjs). Keep agent-specific registration in each client's manifest. Never grant tool permissions, embed personal paths or commit local consent there.
+- Keep [AGENTS.md](../../AGENTS.md) as the single project instruction source. Codex registers the [context runner](../../scripts/agent-hooks/run.mjs) in its hook manifest. Keep agent-specific registration separate from the runner. Never grant tool permissions, embed personal paths or commit local consent there.
 - Start a fresh session from the repository root. Use a separate branch and worktree for concurrent work. Hand off the branch, revision, uncommitted changes, checks and remaining decisions. Recheck the diff before acting on another agent's report.
-- Run the same verification even when hooks are disabled. For visible changes the current agent owns the [PR demo](../runbooks/pr-demos.md) through verified playback. Codex uses Capture and Claude Code uses Agent Screenplay. Report unavailable tools and agree on any [handoff](../runbooks/pr-demos.md#handoff-between-agents). A handoff or a recording grants no merge permission.
+- Run the same verification even when hooks are disabled. For visible changes the current agent owns the [PR demo](../runbooks/pr-demos.md) through verified playback. Codex uses Capture. Report unavailable tools and agree on any [handoff](../runbooks/pr-demos.md#handoff-between-agents). A handoff or a recording grants no merge permission.
 
 ## Environment parity
 

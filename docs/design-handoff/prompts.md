@@ -1,6 +1,6 @@
 # Working in CareFlow Studio
 
-Start a single conversation in the private Design artifact. Name the journey and screen IDs. Use the same request for Desktop and Mobile. A manual edit affects only the selected layer, so ask Claude to carry an approved change across both boards.
+Start a single conversation in the private Design artifact. Name the journey and screen IDs. Use the same request for Desktop and Mobile. A manual edit affects only the selected layer, so request the approved change on both boards.
 
 ## Start an iteration
 
