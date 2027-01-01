@@ -8,3 +8,7 @@
 !scripts/platform/release-feedback.mjs
 !scripts/platform/release-runtime.mjs
 !scripts/platform/release-observer.mjs
+!scripts/platform/release-cluster.mjs
+!scripts/platform/release-trace.mjs
+!scripts/platform/release-history.mjs
+!scripts/platform/release-collector.mjs

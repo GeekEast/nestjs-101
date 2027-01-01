@@ -4,6 +4,8 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseAllDocuments } from 'yaml';
 import { until } from './drills.mjs';
+import { inspectPortal } from './release-runtime.mjs';
+import { sample } from './release-collector.mjs';
 
 const active = 'careflow-patient';
 
@@ -145,6 +147,7 @@ export async function patientRelease({ get, kube }, git, stable, api) {
     git.git('add', pin, path);
     git.git('commit', '-qm', 'Select Patient ' + record.digest);
     const revision = git.git('rev-parse', 'HEAD');
+    const selected = Date.now();
     kube(
       ['apply', '-f', '-'],
       JSON.stringify({
@@ -169,6 +172,7 @@ export async function patientRelease({ get, kube }, git, stable, api) {
         },
       }),
     );
+    return { revision, selected };
   }
   const list = (kind) => JSON.parse(get('get', kind, '-o', 'json')).items;
   const traffic = () =>
@@ -200,20 +204,71 @@ export async function patientRelease({ get, kube }, git, stable, api) {
     ]);
   }
   const record = () => JSON.parse(git.git('show', 'main:' + pin));
+  function observation(selection) {
+    return sample(
+      'patient',
+      list('rollouts')[0],
+      list('services').find((s) => s.metadata.name === active),
+      list('pods'),
+      JSON.parse(get('-n', 'argocd', 'get', 'application', 'patient', '-o', 'json')).status,
+      list('analysisruns'),
+      selection.revision,
+    );
+  }
+  // The lab's GitOps revision selects a manifest. The Pod annotation names the source.
+  async function healthy(selection, target, stage) {
+    await until('Argo CD and active Patient Rollout agree on ' + stage, () => {
+      const app = JSON.parse(
+        get('-n', 'argocd', 'get', 'application', 'patient', '-o', 'json'),
+      ).status;
+      if (
+        app?.sync?.revision !== selection.revision ||
+        app.sync.status !== 'Synced' ||
+        app.health?.status !== 'Healthy' ||
+        app.operationState?.phase !== 'Succeeded' ||
+        app.operationState.syncResult?.revision !== selection.revision
+      )
+        return false;
+      const workload = inspectPortal(
+        'patient',
+        list('rollouts,services,deployments,pods'),
+        target.revision,
+      );
+      return workload.ok && workload.image === target.digest;
+    });
+    const observed = Date.now();
+    console.log(
+      'Patient ' + stage + ' from pin to observed healthy (ms)',
+      observed - selection.selected,
+    );
+    return observed;
+  }
   commit(stable, { revision: git.first, digest: digest(stable) });
   await check(stable);
   return {
     check,
     active: record,
     async release(image, candidate) {
-      commit(image, candidate);
+      const selection = commit(image, candidate);
       await check(image);
-      assert.ok(list('analysisruns').some((r) => r.status?.phase === 'Successful'));
+      const hash = traffic();
+      assert.ok(
+        list('analysisruns').some(
+          (r) =>
+            r.status?.phase === 'Successful' &&
+            r.spec.args.some((a) => a.name === 'candidate-hash' && a.value === hash),
+        ),
+      );
+      await healthy(selection, candidate, 'promotion');
+      const observed = observation(selection);
+      assert.equal(observed?.analysis, 'Successful');
+      assert.equal(observed.digest, candidate.digest);
+      assert.equal(observed.revision, candidate.revision);
     },
     async reject(image) {
       const previous = record(),
         hash = traffic();
-      commit(image, { revision: git.unhealthy, digest: digest(image) });
+      const rejected = commit(image, { revision: git.unhealthy, digest: digest(image) });
       await until('Missing bundle rejected before switching traffic', () => {
         assert.equal(traffic(), hash);
         return (
@@ -221,6 +276,8 @@ export async function patientRelease({ get, kube }, git, stable, api) {
           list('rollouts')[0]?.status?.phase === 'Degraded'
         );
       });
+      const detected = Date.now();
+      assert.equal(observation(rejected)?.analysis, 'Failed');
       // A transient connection failure must not count as a successful fault drill.
       const probes = list('pods').filter(
         (p) => p.spec.containers[0].name === 'probe' && p.status.phase === 'Failed',
@@ -232,11 +289,13 @@ export async function patientRelease({ get, kube }, git, stable, api) {
         'The analysis must have reached the intentionally broken bundle',
       );
       await check(image.split('@')[0] + '@' + previous.digest);
-      commit(image.split('@')[0] + '@' + previous.digest, previous);
-      await until(
-        'Git rollback reconciled',
-        () => list('rollouts')[0]?.status?.phase === 'Healthy',
-      );
+      const rollback = commit(image.split('@')[0] + '@' + previous.digest, previous);
+      const restored = await healthy(rollback, previous, 'rollback');
+      assert.equal(traffic(), hash);
+      console.log('Patient rejection and recovery (ms)', {
+        detection: detected - rejected.selected,
+        reconciliation: restored - detected,
+      });
     },
   };
 }

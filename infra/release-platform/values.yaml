@@ -4,3 +4,4 @@ labRepository: ""
 allPortals: false
 # Operator only, outside the Kargo AppProject.
 observerImage: ""
+collectorImage: ""

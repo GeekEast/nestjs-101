@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { get } from 'node:https';
+import { cluster } from './release-cluster.mjs';
 import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { targets } from './dev-pins.mjs';
@@ -13,35 +12,7 @@ const definition = {
   deployments: ['api', 'worker', 'relay'],
   migration: 'migrate',
 };
-const tokenDir = '/var/run/secrets/kubernetes.io/serviceaccount/';
 const repo = 'GeekEast/nestjs-101';
-
-function cluster(path) {
-  return new Promise((resolve, reject) => {
-    const options = {
-      ca: readFileSync(tokenDir + 'ca.crt'),
-      headers: { Authorization: 'Bearer ' + readFileSync(tokenDir + 'token', 'utf8').trim() },
-      signal: globalThis.AbortSignal.timeout(8000),
-    };
-    get('https://kubernetes.default.svc' + path, options, (response) => {
-      response.setEncoding('utf8');
-      let body = '';
-      response.on('error', reject);
-      response.on('data', (chunk) => {
-        body += chunk;
-      });
-      response.on('end', () => {
-        try {
-          if (response.statusCode !== 200)
-            throw Object.assign(Error('Cluster read failed'), { status: response.statusCode });
-          resolve(JSON.parse(body));
-        } catch (error) {
-          reject(error);
-        }
-      });
-    }).on('error', reject);
-  });
-}
 
 async function immutable(sha, file) {
   assert.match(sha, /^[a-f0-9]{40}$/);

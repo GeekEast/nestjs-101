@@ -1,0 +1,160 @@
+{
+  "uid": "careflow-github",
+  "title": "CareFlow · GitHub history",
+  "schemaVersion": 39,
+  "time": {
+    "from": "now-30d",
+    "to": "now"
+  },
+  "timepicker": {
+    "hidden": true
+  },
+  "timezone": "utc",
+  "editable": false,
+  "panels": [
+    {
+      "id": 1,
+      "type": "table",
+      "title": "Pull request CI   /   Workflows and build jobs",
+      "description": "Up to 60 recent runs per workflow. Linux and Windows are actual jobs from the latest 20 Bazel runs. Fail % uses pass + fail only. Timed counts successes with valid duration. P95 requires 20. Workflow time includes queue, jobs exclude it. Other includes unavailable jobs.",
+      "gridPos": {"x": 0, "y": 0, "w": 24, "h": 8},
+      "datasource": {"uid": "lake", "type": "grafana-postgresql-datasource"},
+      "fieldConfig": {
+        "defaults": {"noValue": "—", "custom": {"minWidth": 52}},
+        "overrides": [
+          {
+            "matcher": {"id": "byName", "options": "Series"},
+            "properties": [{"id": "custom.width", "value": 102}]
+          },
+          {
+            "matcher": {"id": "byName", "options": "Cancelled"},
+            "properties": [{"id": "custom.width", "value": 95}]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT series AS \"Series\", samples AS \"Total\", passed AS \"Pass\", failed AS \"Fail\", failure_pct::float8 AS \"Fail %\", cancelled AS \"Cancelled\", skipped AS \"Skipped\", retries AS \"Retry\", other AS \"Other\", timed AS \"Timed\", p50::float8 AS \"P50 (s)\", p95::float8 AS \"P95 (s)\" FROM github_metrics ORDER BY array_position(ARRAY['Verify','Preflight','Bazel','Linux','Windows'],series)"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "table",
+      "title": "Component reach   /   Merged PRs",
+      "description": "A shared change counts once per affected image. Pin counts only single-file Dev pin changes. Neither column confirms a deployment. Unknown inputs and other changes stay in the PR table.",
+      "gridPos": {"x": 0, "y": 8, "w": 11, "h": 7},
+      "datasource": {"uid": "lake", "type": "grafana-postgresql-datasource"},
+      "fieldConfig": {
+        "defaults": {"noValue": "—", "custom": {"minWidth": 112}}
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT name AS \"Component\", count(*) FILTER (WHERE name = ANY(string_to_array(impact, ', '))) AS \"Image inputs\", count(*) FILTER (WHERE impact = 'Dev pin · ' || name) AS \"Dev pins\" FROM (VALUES ('API'),('Patient'),('Clinician'),('Support')) AS components(name) CROSS JOIN github_pulls GROUP BY name ORDER BY name"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "table",
+      "title": "Failures   /   Open a run in GitHub",
+      "description": "All failures in the CI sample, including superseded heads. A failed workflow and a failed job can refer to the same run.",
+      "gridPos": {"x": 11, "y": 8, "w": 13, "h": 7},
+      "datasource": {"uid": "lake", "type": "grafana-postgresql-datasource"},
+      "fieldConfig": {
+        "defaults": {"noValue": "—", "custom": {"minWidth": 94}},
+        "overrides": [
+          {
+            "matcher": {"id": "byName", "options": "Run"},
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Open in GitHub",
+                    "url": "https://github.com/GeekEast/nestjs-101/actions/runs/${__value.raw}",
+                    "targetBlank": true
+                  }
+                ]
+              },
+              {
+                "id": "custom.width",
+                "value": 138
+              }
+            ]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT run_id AS \"Run\", series AS \"Series\", left(head,8) AS \"Head\", seconds::float8 AS \"Time (s)\" FROM github_failures ORDER BY run_id DESC, series"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "table",
+      "title": "Merged to main   /   Latest workflow per final head",
+      "description": "Merged PRs from 25 recently updated closed PRs. Hours run from open to merge. A dash means no matching run in the sample. Successful times use creation to last update. Final heads must match during the PR lifetime. Click a PR number to inspect it.",
+      "gridPos": {"x": 0, "y": 15, "w": 24, "h": 17},
+      "datasource": {"uid": "lake", "type": "grafana-postgresql-datasource"},
+      "fieldConfig": {
+        "defaults": {"noValue": "—", "custom": {"minWidth": 75}},
+        "overrides": [
+          {
+            "matcher": {"id": "byName", "options": "PR"},
+            "properties": [{"id": "custom.width", "value": 70}]
+          },
+          {
+            "matcher": {"id": "byName", "options": "PR"},
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Open in GitHub",
+                    "url": "https://github.com/GeekEast/nestjs-101/pull/${__value.raw}",
+                    "targetBlank": true
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {"id": "byName", "options": "Merged UTC"},
+            "properties": [{"id": "custom.width", "value": 166}]
+          },
+          {
+            "matcher": {"id": "byName", "options": "Change"},
+            "properties": [{"id": "custom.width", "value": 239}]
+          },
+          {
+            "matcher": {"id": "byName", "options": "Hours"},
+            "properties": [{"id": "custom.width", "value": 75}]
+          },
+          {
+            "matcher": {"id": "byName", "options": "Head"},
+            "properties": [{"id": "custom.width", "value": 92}]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT pr AS \"PR\", to_char(merged AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI') AS \"Merged UTC\", left(head,8) AS \"Head\", hours::float8 AS \"Hours\", impact AS \"Change\", verify AS \"Verify\", bazel AS \"Bazel\", preflight AS \"Preflight\" FROM github_pulls ORDER BY merged DESC, pr DESC"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,71 @@
+# The lab runner supplies fresh credentials for each disposable project.
+services:
+  postgres:
+    image: postgres:16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93
+    environment:
+      POSTGRES_DB: lake
+      POSTGRES_PASSWORD: ${LAB_ADMIN:?Use the DevLake lab runner}
+      LAKE_PASSWORD: ${LAKE_PASSWORD:?Use the DevLake lab runner}
+      VIEW_PASSWORD: ${VIEW_PASSWORD:?Use the DevLake lab runner}
+    volumes:
+      - history:/var/lib/postgresql/data
+      - ./init.sql:/docker-entrypoint-initdb.d/roles.sql:ro
+    networks: [data]
+    healthcheck:
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, postgres, -d, lake]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  devlake:
+    image: apache/devlake:v1.0.3@sha256:2b0ed91dd227df1a2dbffd0ecc757dc0fac98469e261a6d2a6ee177922c54f01
+    depends_on:
+      postgres: {condition: service_healthy}
+    networks: [data]
+    environment:
+      DB_URL: postgres://lake:${LAKE_PASSWORD:?Use the DevLake lab runner}@postgres:5432/lake?sslmode=disable
+      ENCRYPTION_SECRET: ${LAKE_SECRET:?Use the DevLake lab runner}
+      REMOTE_PLUGIN_DIR: ""
+      LOGGING_LEVEL: Error
+      MODE: release
+      GIN_MODE: release
+      TZ: UTC
+    healthcheck:
+      test: [CMD, curl, -fsS, -o, /dev/null, http://127.0.0.1:8080/plugins/webhook/connections]
+      start_period: 5m
+      interval: 3s
+      timeout: 4s
+      retries: 45
+
+  grafana:
+    image: grafana/grafana:13.4.1@sha256:5733544633c2af3000acf7cb689848aaa9a87f8562d15e3f27b3f0f1341263a7
+    depends_on:
+      postgres: {condition: service_healthy}
+    networks: [data, default]
+    ports: ["127.0.0.1::3000"]
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:?Use the DevLake lab runner}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+      VIEW_PASSWORD: ${VIEW_PASSWORD:?Use the DevLake lab runner}
+    volumes:
+      - ./source.yaml:/etc/grafana/provisioning/datasources/lake.yaml:ro
+      - ../../observe/dashboards.yaml:/etc/grafana/provisioning/dashboards/lab.yaml:ro
+      - ./${LAB_DASHBOARD:-dashboard.json}:/lab/devlake.json:ro
+    healthcheck:
+      test: [CMD, wget, -qO-, http://127.0.0.1:3000/api/health]
+      start_period: 1m
+      interval: 3s
+      timeout: 4s
+      retries: 30
+
+networks:
+  data:
+    internal: true
+volumes:
+  history:

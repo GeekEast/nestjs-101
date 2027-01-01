@@ -1,0 +1,17 @@
+apiVersion: 1
+datasources:
+  - name: DevLake lab
+    uid: lake
+    type: grafana-postgresql-datasource
+    url: postgres:5432
+    user: report
+    access: proxy
+    isDefault: true
+    editable: false
+    jsonData:
+      database: lake
+      sslmode: disable
+      postgresVersion: 1600
+      maxOpenConns: 3
+    secureJsonData:
+      password: $VIEW_PASSWORD

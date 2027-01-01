@@ -1,0 +1,76 @@
+# Operator-owned. The collector can replace this one data object, never a release.
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: release-history, namespace: careflow-dev-release }
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: { name: release-collector, namespace: careflow-dev-release }
+automountServiceAccountToken: false
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: release-collector, namespace: careflow-dev-release }
+spec:
+  podSelector:
+    matchLabels: { app: release-collector }
+  policyTypes: [Ingress]
+  ingress: []
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: { name: release-collector, namespace: careflow-dev-release }
+rules:
+  - apiGroups: [""]
+    resources: [configmaps]
+    resourceNames: [release-history]
+    verbs: [get, update]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: { name: release-collector, namespace: careflow-dev-release }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: release-collector }
+subjects:
+  - { kind: ServiceAccount, name: release-collector, namespace: careflow-dev-release }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: { name: release-collector, namespace: argocd }
+rules:
+  - apiGroups: [argoproj.io]
+    resources: [applications]
+    resourceNames: [careflow-patient, careflow-clinician, careflow-support]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: { name: release-collector, namespace: argocd }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: release-collector }
+subjects:
+  - { kind: ServiceAccount, name: release-collector, namespace: careflow-dev-release }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: { name: release-collector, namespace: careflow }
+rules:
+  - apiGroups: [argoproj.io]
+    resources: [rollouts]
+    resourceNames: [careflow-patient, careflow-clinician, careflow-support]
+    verbs: [get]
+  - apiGroups: [""]
+    resources: [services]
+    resourceNames: [careflow-patient, careflow-clinician, careflow-support]
+    verbs: [get]
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [list]
+  - apiGroups: [argoproj.io]
+    resources: [analysisruns]
+    verbs: [list]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: { name: release-collector, namespace: careflow }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: release-collector }
+subjects:
+  - { kind: ServiceAccount, name: release-collector, namespace: careflow-dev-release }

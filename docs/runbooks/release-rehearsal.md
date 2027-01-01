@@ -134,3 +134,76 @@ Look for the successful migration repair, active Patient image, failed candidate
 3. Apply the [portal generator](../../scripts/platform/release.mjs) with `--gitops --patient` or the corresponding staff flag. Refresh the ApplicationSet. The project admits Services and Rollouts. Argo CD leaves only the Service hash selector to Argo Rollouts. Confirm the stable hash, endpoint, digest and private page through the original Service before retiring the original Deployment and warmup Service. During bootstrap failure keep the Deployment and restore its selector and previous generator. Never overlap their Pod selectors.
 4. Publish a fresh source revision. Observe its AnalysisRun and the active selector. Three checks five seconds apart must reach the expected Pod hash, portal HTML, nonempty JavaScript and proxied API readiness. A failed Job has no retry and a 100-second deadline. Stalled progress aborts after 180 seconds. Argo Rollouts retains the old ReplicaSet for 30 seconds after switching. Check `pnpm dev:release` and `pnpm dev:smoke --with-peer`. The synthetic check does not establish authenticated business health.
 5. If analysis fails, confirm the old Service still serves. Inspect the AnalysisRun and Job. Restore the previous compatible pin by protected PR or publish a repair. Historical charts without a Rollout cannot pass the pin check. Keep the controller running until all Rollouts are retired. Never delete shared CRDs as a rollback step.
+
+## EF-05A · Replay a release locally
+
+Run `pnpm lab:devlake` with Docker Compose. Allow a few minutes for the first migrations. Open the printed loopback Grafana URL. Use the printed `pnpm lab:devlake down <lab-project>` command to remove just that run and its PostgreSQL volume. For a self-cleaning run use `pnpm lab:devlake test`.
+
+The [runner](../../scripts/platform/devlake-lab.mjs) uses a new [Compose project](../../infra/local/devlake/compose.yaml) and temporary credentials per run. Only Grafana publishes a port. Anyone on this machine can view its fixed replay. Its database login can read a [restricted view](../../infra/local/devlake/report.sql). Keep the lab free of real credentials and patient data. No account, cloud access, live cluster or GitHub webhook is needed.
+
+The snapshot pairs [one Web workflow](https://github.com/GeekEast/nestjs-101/actions/runs/53093445311) with three promotion merges and the first observed healthy, active Service for each revision. Expect [Clinician](https://github.com/GeekEast/nestjs-101/pull/298) at 43 seconds, [Support](https://github.com/GeekEast/nestjs-101/pull/299) at 40 and [Patient](https://github.com/GeekEast/nestjs-101/pull/300) at 40. Polling adds delay. These intervals start at each pin merge and exclude the build and Kargo wait.
+
+Each portal has a separate DevLake webhook connection. The environment, component and pin merge identify a deployment. All three share a source commit. With one synthetic rejection and two confirmed portals the panel must return only two rows. After Patient succeeds the runner stops DevLake and checks all three rows through Grafana. It recreates all containers with the same volume, checks the panel before resending and replays the successful webhooks. Expect four stored outcomes and three successful rows. This exercise uses a fixed Dev query. It does not measure production DORA metrics or connect to live release automation.
+
+## EF-05B · Inspect GitHub history locally
+
+With Docker Compose, a full checkout and read access through the GitHub CLI, run `git fetch origin main` then `pnpm lab:devlake github`. Open the printed Grafana link. Each run creates a new snapshot and prints its own removal command. Use `pnpm lab:devlake github-test` to verify and clean up immediately. The offline EF-05A replay stays independent.
+
+The [collector](../../scripts/platform/devlake-github.mjs) reads public metadata on the host. The internal DevLake webhook receives merged PR numbers, dates, commit IDs and image attribution. It receives no original titles, authors, descriptions or credentials. GitHub Actions timings live in a [separate lab table](../../infra/local/devlake/github.sql) alongside the plugin tables. Grafana reads only three reporting views. Anyone on this machine can view the snapshot. No permanent GitHub integration or inbound endpoint is needed.
+
+- **Merged PRs.** Take merged entries among the 25 most recently updated closed PRs targeting main. Compare the merge against its first parent with the existing image input rules. An isolated Dev pin edit counts separately. Missing Git history or unsupported inputs show as unknown. A shared PR counts once per affected component and once in the PR table. Neither a changed input nor a pin proves rollout.
+- **Workflow health.** Sample the latest 60 PR runs per workflow, including superseded heads. Inspect the two actual matrix jobs on the latest 20 Bazel runs. Failure percentage is failures divided by successes plus failures. Keep cancellations, skips, reruns and other or unavailable outcomes outside that denominator. Successful durations use nearest-rank percentiles with P95 from 20 timed samples. Workflow elapsed time runs from creation to last update including queue time. Job time runs from start to completion.
+- **Final head.** A run must start within the PR lifetime, match its full head SHA and agree with any supplied PR references. Leave ambiguous matches unlinked. Show the latest run per workflow. A dash means missing evidence. Different sample windows can leave gaps. Use [build timings](../engineering/testing.md#build-timings) for the combined required-check clock.
+
+The runner redelivers a PR, checks row counts, then queries every panel through Grafana and compares it with the input. Follow a failed run link to investigate. A failed CI run alone does not establish a deployment failure.
+
+## EF-05C · Trace a portal release
+
+Use a full checkout, GitHub CLI read access and Docker Compose. No AWS session or cluster connection is needed for the replay.
+
+```sh
+git fetch origin main dev-candidates/patient dev-candidates/clinician dev-candidates/support
+pnpm lab:devlake trace
+```
+
+Open the printed loopback URL. Follow the source PR, run or pin links in Grafana. Use the printed cleanup command or run `pnpm lab:devlake trace-test` for a self-cleaning check. The [collector](../../scripts/platform/devlake-trace.mjs) reads job and PR metadata on the host. The [view](../../infra/local/devlake/trace.sql) joins the two PRs with DevLake deployment evidence by portal, source and selected pin. Each selected pin gets one row even if its proposal had to retry.
+
+- [Push from #294](https://github.com/GeekEast/nestjs-101/actions/runs/53092463009) selected pins #295–297. No matching active-selector timeline was saved. Expect three unobserved rows and no deployment durations.
+- [Manual publication at #297](https://github.com/GeekEast/nestjs-101/actions/runs/53093445311) built the exact merge of a Support pin. It selected #298–300. The merge-to-healthy clock includes 169 seconds before the manual dispatch. From run creation, expect Clinician at 210 seconds, Support at 352 and Patient at 457. Each has its own digest and one, two or three admission attempts respectively.
+
+**Read the clocks.** Queue sums job creation to start for publish, observe and propose. Gate sums compatibility, candidate publication and Kargo readiness polling across attempts. It cannot isolate controller execution. Other includes selection, setup, proposal checks and merge. Switch runs from pin merge to the first observed healthy active selector, including reconciliation and polling delay. Argo CD confirmation is a separate check with no exact sync timestamp. The chart groups elapsed seconds by category. Use it to compare totals, not event order.
+
+**Trace another run.** Pass a local file to `pnpm lab:devlake trace <file>` following the [snapshot format](../../infra/local/devlake/releases.json). Supply the source PR, first-attempt Web run and corresponding merged pin PRs. The collector requires one Git candidate in each wait window, the selected parent and matching image and API pins. Missing Git history, ambiguous attempts and inconsistent clocks stop the import. An absent observation remains unobserved. A mismatch remains unverified. Neither creates a successful deployment.
+
+Only attach a sanitized observation from the same rollout. Capture the first progressing target and healthy active selector in UTC, successful candidate analysis and the [release check](dev-delivery.md) for the same revision and running digest. The included snapshot combines active Service and Rollout samples with a subsequent matching release check. Never import raw cluster objects or credentials. This manual input is evidence for local analysis only.
+
+**Exercise recovery.** Run `pnpm release:rehearse` separately. The disposable kind cluster measures Kargo discovery and approval during an intentional migration failure, checks the promoted Patient hash and running image, rejects a broken bundle and times Git reconciliation back to the previous healthy release. Detection starts at the bad pin. Recovery starts when the rejection is observed. Traffic stays on the previous version, so these times do not measure patient downtime. Keep the fault drill separate from Dev data.
+
+## EF-05D · Continuous Dev portal history
+
+Follow [ADR 0077](../decisions/0077-release-history.md). A standalone process runs even when the operator laptop is offline. It reads public GitHub data every three minutes and checks the three Dev portals roughly every 20 seconds. The two inputs can arrive in either order. They share no credentials. These records cannot approve a release.
+
+### Install or upgrade
+
+Use the verified Sydney Dev context. Build the [observer image](../../.github/workflows/release-observer.yml) from the reviewed main SHA and inspect the resulting ECR digest. Select that immutable image as `$IMAGE` in the private operator environment. The collector uses a separate command and identity. Leave the running admission observer and Kargo project alone.
+
+```sh
+kubectl apply -f infra/release-platform/collector-access.yaml
+helm template release infra/release-platform -n careflow-dev-release --set-string collectorImage="$IMAGE" | kubectl apply -f -
+kubectl -n careflow-dev-release rollout status deployment/release-collector
+kubectl -n careflow-dev-release logs deployment/release-collector --tail=5
+kubectl -n careflow-dev-release get configmap release-history -o jsonpath='{.data.history\.json}'
+```
+
+Inspect the rendered change before applying. Reapplying the access file leaves the collector-owned data field untouched. To pause collection scale only `release-collector` to zero. To roll back, render its last working digest. Do not delete the ConfigMap during rollback.
+
+### Read and verify
+
+Use a trusted full checkout with the existing private operator context and GitHub CLI. Fetch the same branches as EF-05C. Run `pnpm lab:devlake trace dev` for a new loopback snapshot or `pnpm lab:devlake trace-test dev` for an isolated test with automatic disposal. The lab independently replays the newest 15 pins from Git and Actions, checks each row and reads every panel back from Grafana. Refresh by importing a new snapshot. No cluster credentials enter Compose.
+
+- **Runs.** Start with the latest completed main Web run and subsequent publications. Track up to 100 attempts including failures and cancellations. Inspect the latest 50 runs per poll, up to three pending attempts per pass, the latest 100 updated closed PRs and at most 100 jobs per attempt. A skipped build or failed run with no pin creates no deployment. A successful sibling in a failed matrix can still produce its own row.
+- **Rows.** Keep 150 selected merges and 150 independent controller receipts. Check the exact merge step, branch, parent chain, candidate windows, API pin, source revision and image digest. Count retries once per pin. Only a successful owned pre-promotion analysis, matching Argo CD operation, current generation, stable traffic selector and ready pods on the expected digest can establish Healthy. A rejected analysis cannot count as Healthy.
+- **Clocks.** Continuous traces split the final interval at AnalysisRun start and end at the Rollout Healthy transition. Argo CD and serving pods confirm that result separately. The historical EF-05C samples used polling bounds. Do not attribute the difference to a faster build.
+- **Gaps.** Inspect `checkedAt`, `githubUnavailable`, `windowGap`, `unavailable` and each attempt's `gaps`. Missing metadata is retried with bounded backoff. Investigate persistent gaps against the workflow steps and candidate history. Restore access and repeat the read. The current version can recover on restart from retained controller conditions. A superseded version without evidence stays unobserved. Never substitute a job finish timestamp for a switch.
+
+Run `pnpm release:rehearse` for the local success, rejection and recovery drill. Never inject a fault into Dev to test the collector.
