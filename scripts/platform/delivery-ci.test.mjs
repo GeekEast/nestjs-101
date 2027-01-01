@@ -72,11 +72,19 @@ test('publication and promotion do not share write authority or trigger a releas
       (p) => !p.startsWith('infra/environments') && !['**', 'infra/**'].includes(p),
     ),
   );
-  const { publish, propose } = delivery.jobs;
+  const { publish } = delivery.jobs;
+  const { propose, observe } = parse(read('.github/workflows/release-attempt.yml')).jobs;
   assert.equal(publish.permissions.contents, 'read');
   assert.equal(publish.permissions['id-token'], 'write');
-  assert.equal(propose.permissions['id-token'], undefined);
-  assert.equal(propose.needs, 'publish');
+  assert.equal(propose.permissions['id-token'], 'write');
+  assert.equal(propose.needs, 'observe');
+  for (const job of [propose, observe]) {
+    assert.equal(job.environment, 'dev-promotion');
+    const role = job.steps.filter((step) => step.with?.['role-to-assume']);
+    assert.equal(role.length, 1);
+    assert.ok(role[0].with['role-to-assume'].endsWith(':role/careflow-dev-release-reader'));
+    assert.ok(!JSON.stringify(job).includes('kubectl'));
+  }
   const proposal = propose.steps.find((s) => s.id === 'proposal');
   const files = proposal.with['add-paths'];
   assert.ok(

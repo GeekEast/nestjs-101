@@ -80,4 +80,4 @@ Keep accepted history. Record a replacement in a new [decision](template.md) and
 | 0072 | [Protect in-progress work across independent releases](0072-in-progress-work.md) | Accepted |
 | 0073 | [Keep clinical cover and follow-through on the care item](0073-clinical-safety-net.md) | Proposed |
 | 0074 | [Verify clinical cover with a second Dev practitioner](0074-dev-clinician-cover.md) | Accepted |
-| 0075 | [Verify portal dependencies before promoting a release](0075-release-verification.md) | Proposed |
+| 0075 | [Verify portal dependencies before promoting a release](0075-release-verification.md) | Accepted |

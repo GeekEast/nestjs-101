@@ -1,64 +1,14 @@
 // Run privileged steps only from a reviewed main checkout. Never execute PR files.
 import { readFileSync, appendFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { portals } from '../ci/components.mjs';
+import { git, targets, validateBase } from './dev-pins.mjs';
+import { guard as hostedGuard, peerOnly } from './release-hosted.mjs';
 import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { addedRequirements, checkCompatibility } from './dev-compatibility.mjs';
 
-const git = (...args) => {
-  const output = execFileSync('git', args, { encoding: 'utf8' });
-  return args[0] === 'cat-file' ? output : output.trimEnd();
-};
-import { portals } from '../ci/components.mjs';
-const dir = 'infra/environments/dev/';
-export const targets = {
-  ...Object.fromEntries(
-    portals.map((name) => [
-      name,
-      {
-        file: dir + name + '-release.json',
-        branch: 'automation/promote-' + name,
-        chart: 'infra/web',
-      },
-    ]),
-  ),
-  api: { file: dir + 'release.json', branch: 'automation/promote-dev', chart: 'infra/chart' },
-};
-
-export function validateBase(target, revision, base, read = git) {
-  assert.match(revision, /^[0-9a-f]{40}$/);
-  assert.match(base, /^[0-9a-f]{40}$/);
-  read('merge-base', '--is-ancestor', revision, base);
-  // A peer may have won the promotion lock after both builds started.
-  assert.ok(Object.hasOwn(targets, target));
-  const peers = Object.entries(targets)
-    .filter(([k]) => k !== target)
-    .map(([, v]) => v.file);
-  const changes = read('diff', '--no-renames', '--name-only', '-z', revision, base);
-  // A rollback can restore the original bytes. A pre-rollback build must
-  // still yield, even if the endpoint diff is empty.
-  const intervening = read(
-    'log',
-    '--first-parent',
-    '-1',
-    '--format=%H',
-    revision + '..' + base,
-    '--',
-    '.',
-    ...peers.map((path) => ':(exclude)' + path),
-  );
-  assert.ok(
-    !intervening &&
-      (!changes ||
-        (changes.endsWith('\0') &&
-          changes
-            .slice(0, -1)
-            .split('\0')
-            .every((path) => peers.includes(path)))),
-    'Stale build. Publish the latest main.',
-  );
-}
+export { targets, validateBase };
 
 export function validatePR(pr, expected, read = git) {
   assert.equal(pr.state, 'open');
@@ -198,6 +148,13 @@ export async function mergePromotion(expected, api = github, read = git, wait = 
   }
 }
 
+export function usesObserver(target, mode) {
+  if (target === 'api') return false;
+  assert.ok(portals.includes(target));
+  assert.ok(['all', 'patient', 'manual'].includes(mode), 'Unknown Dev release gate');
+  return mode === 'all' || mode === target;
+}
+
 async function promote() {
   const {
     TARGET: target,
@@ -212,17 +169,20 @@ async function promote() {
   assert.match(head, /^[0-9a-f]{40}$/);
   const base = git('rev-parse', 'HEAD');
   git('fetch', '--no-tags', 'origin', head);
+  const guard = process.env.GATED === 'true' ? hostedGuard(base) : undefined;
   const sha = await mergePromotion({
-    beforeMerge: () =>
-      checkCompatibility({
-        target,
-        revision,
-        base,
-        targets,
-        git,
-        publishing: true,
-        confirmation: process.env.API_READY,
-      }),
+    beforeMerge:
+      guard ??
+      (() =>
+        checkCompatibility({
+          target,
+          revision,
+          base,
+          targets,
+          git,
+          publishing: true,
+          confirmation: process.env.API_READY,
+        })),
     target,
     revision,
     digest,
@@ -249,7 +209,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       target === 'api'
         ? []
         : addedRequirements({ target, revision, base: revision, targets, git });
-    const held = added.length > 0 && !API_READY;
+    const gated = usesObserver(target, process.env.RELEASE_GATE ?? 'manual');
+    appendFileSync(GITHUB_OUTPUT, 'gated=' + gated + '\n');
+    const held = !gated && added.length > 0 && !API_READY;
     if (held) {
       const note =
         target +
@@ -265,15 +227,22 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     const { TARGET: target, GITHUB_SHA: revision, API_READY: confirmation } = process.env;
     const base = git('rev-parse', 'HEAD');
     validateBase(target, revision, base);
-    checkCompatibility({
-      target,
-      revision,
-      base,
-      targets,
-      git,
-      publishing: true,
-      confirmation,
-    });
+    if (process.env.GATED === 'true') {
+      if (process.env.ADMITTED_BASE !== base) {
+        peerOnly(target, process.env.ADMITTED_BASE, base);
+        assert.notEqual(process.env.FINAL_ATTEMPT, 'true', 'Peer admission budget exhausted');
+        appendFileSync(process.env.GITHUB_OUTPUT, 'retry=true\n');
+      } else hostedGuard(base);
+    } else
+      checkCompatibility({
+        target,
+        revision,
+        base,
+        targets,
+        git,
+        publishing: true,
+        confirmation,
+      });
   } else if (process.argv[2] === 'check') {
     const {
       GITHUB_REPOSITORY: repo,

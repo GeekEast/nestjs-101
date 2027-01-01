@@ -27,8 +27,8 @@ spec:
         - name: observer
           image: {{ .Values.observerImage | quote }}
           env:
-            - { name: RELEASE_PORTAL, value: patient }
-            - { name: RELEASE_PARAMETER, value: /careflow/dev/release/readiness/patient }
+            - name: RELEASE_PORTALS
+              value: {{ ternary "patient,clinician,support" "patient" .Values.allPortals | quote }}
           resources:
             requests: { cpu: 50m, memory: 128Mi }
             limits: { memory: 256Mi }

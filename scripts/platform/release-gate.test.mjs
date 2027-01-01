@@ -1,5 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { latest, observe, reconcile, live } from './release-observer.mjs';
+import { usesObserver } from './dev-promotion.mjs';
+import { peerOnly } from './release-hosted.mjs';
 import { resume } from './release-gate.mjs';
 import { preparePromotion, reportReadiness, publishWhenReady } from './release-feedback.mjs';
 
@@ -93,6 +96,90 @@ test('a retry cannot replace a newer pending digest or reapply the active image'
   ]) {
     assert.equal(resume({ ...example(), pending }), 'superseded');
   }
+});
+
+test('the hosted observer rejects a wrong branch and stale Freight before reading Git', () => {
+  const now = 1800000000000;
+  const origin = { kind: 'Warehouse', name: 'patient' };
+  const id = 'a'.repeat(40);
+  const commit = {
+    repoURL: 'https://github.com/GeekEast/nestjs-101.git',
+    branch: 'dev-candidates/patient',
+    id,
+  };
+  const metadata = { name: 'new', creationTimestamp: new Date(now).toISOString() };
+  const freight = { origin, metadata, commits: [commit] };
+  assert.deepEqual(latest([freight], 'patient', now), { source: id, freight: 'new' });
+  assert.equal(latest([freight], 'support', now), undefined);
+  assert.equal(latest([freight], 'patient', now + 900000), undefined);
+  for (const change of [
+    { branch: 'main' },
+    { id: 'HEAD' },
+    { repoURL: 'https://example.invalid' },
+  ])
+    assert.throws(() =>
+      latest([{ ...freight, commits: [{ ...commit, ...change }] }], 'patient', now),
+    );
+});
+
+test('only explicit pilot and manual modes opt portals out of automatic readiness', () => {
+  for (const portal of ['patient', 'clinician', 'support']) {
+    assert.equal(usesObserver(portal, 'patient'), portal === 'patient');
+    assert.equal(usesObserver(portal, 'manual'), false);
+    assert.equal(usesObserver(portal, 'all'), true);
+    assert.throws(() => usesObserver(portal, 'unexpected'));
+  }
+  assert.equal(usesObserver('api', 'all'), false);
+  const read = (...args) =>
+    args.at(-1) === 'infra/environments/dev/release.json' ? 'changed' : '';
+  assert.throws(
+    () => peerOnly('patient', pin.revision, candidate.revision, read),
+    /API changed/,
+  );
+});
+
+test('hosted evidence survives restarts, then a failed read withdraws it', async () => {
+  const { request, snapshot } = exercise('clinician');
+  request.dev = true;
+  let Parameter;
+  const clock = () => 1800000000000;
+  const ports = {
+    getSlot: async () => ({ Parameter }),
+    putSlot: async (input) => {
+      assert.equal(input.Name, '/careflow/dev/release/readiness/clinician');
+      Parameter = {
+        ...input,
+        Version: (Parameter?.Version ?? 0) + 1,
+        LastModifiedDate: clock() / 1000,
+      };
+    },
+    inspect: async () => snapshot,
+  };
+  await observe(ports, { request }, clock);
+  const check = preparePromotion(
+    () => ({ Parameter }),
+    () => request,
+    clock,
+  );
+  assert.ok(check);
+  await observe(ports, { request }, () => clock() + 1000);
+  check();
+  assert.equal(Parameter.Version, 1);
+  await assert.rejects(
+    observe(
+      {
+        ...ports,
+        inspect: async () => {
+          throw Error('unavailable');
+        },
+      },
+      { request },
+      clock,
+    ),
+  );
+  assert.equal(Parameter.Version, 2);
+  assert.equal(JSON.parse(Parameter.Value).ready, false);
+  assert.throws(check);
 });
 
 function exercise(portal = 'patient') {
@@ -390,4 +477,45 @@ test('an ambiguous Put can be retried after replacement without refreshing the s
   reportReadiness(outage, f.request, () => f.snapshot, clock);
   assert.equal(f.ssm.Parameter.Version, 2);
   assert.throws(accepted, /evidence changed/);
+});
+
+test('only a missing disabled projection can be omitted from the live checks', async () => {
+  const read = (mode, status) => async (path) => {
+    if (path.endsWith('/applications/careflow'))
+      return { spec: { source: { helm: { valuesObject: { devAuthorization: mode } } } } };
+    if (path.endsWith('careflow-projection')) throw Object.assign(Error('denied'), { status });
+    return { items: [] };
+  };
+  assert.equal((await live('patient', 'one', read('disabled', 404))).objects.length, 4);
+  for (const [mode, status] of [
+    ['project', 404],
+    ['enforce', 404],
+    ['disabled', 403],
+    ['disabled', 500],
+  ]) {
+    await assert.rejects(live('patient', 'one', read(mode, status)), /denied/);
+  }
+});
+
+test('losing discovery withdraws a cached decision even when the runtime cannot be read', async () => {
+  const { request, snapshot } = exercise();
+  request.dev = true;
+  let slot;
+  const ports = {
+    getSlot: async () => slot,
+    putSlot: async (input) => {
+      slot = { Parameter: input };
+    },
+    inspect: async () => snapshot,
+  };
+  const data = { request };
+  await observe(ports, data);
+  assert.equal(JSON.parse(slot.Parameter.Value).ready, true);
+  const cache = new Map([['patient', data]]);
+  await assert.rejects(
+    reconcile('patient', Promise.reject(Error('unavailable')), cache, ports),
+    /unavailable/,
+  );
+  assert.equal(JSON.parse(slot.Parameter.Value).ready, false);
+  assert.equal(cache.size, 0);
 });

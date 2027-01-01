@@ -74,6 +74,20 @@ export function checkReleasePlatform() {
   assert.equal(app.spec.source.path, path);
   assert.equal(app.spec.source.helm.parameters[0].value, 'false');
   assert.equal(app.spec.syncPolicy, undefined);
+  const expanded = objects(template('--set', 'enabled=true,allPortals=true'));
+  assert.equal(expanded.length, 7);
+  for (const portal of ['patient', 'clinician', 'support']) {
+    const named = expanded.filter((x) => x.metadata.name === portal);
+    assert.equal(named.length, 2);
+    assert.equal(
+      named.find((x) => x.kind === 'Warehouse').spec.subscriptions[0].git.branch,
+      'dev-candidates/' + portal,
+    );
+    assert.deepEqual(
+      named.find((x) => x.kind === 'Stage').spec.promotionTemplate,
+      spec('Stage').promotionTemplate,
+    );
+  }
   return yaml;
 }
 

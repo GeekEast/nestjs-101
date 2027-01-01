@@ -485,7 +485,8 @@ test('only single-record PRs use the focused pull request checks. Infrastructure
   assert.equal(checks.jobs.validate.if, 'github.event.pull_request.changed_files == 1');
   assert.match(checks.jobs.validate.name, /changed_files == 1 && matrix.check/);
   assert.doesNotMatch(JSON.stringify(checks), /secrets\.|pull_request_target|id-token/);
-  const { publish, propose } = workflow('publish-cloud').jobs;
+  const { publish, admit, retry, last } = workflow('publish-cloud').jobs;
+  const { propose, observe } = workflow('release-attempt').jobs;
   assert.equal(propose.permissions.actions, 'read');
   assert.equal(propose.environment, 'dev-promotion');
   const caller = workflow('publish-web').jobs.portals;
@@ -507,7 +508,16 @@ test('only single-record PRs use the focused pull request checks. Infrastructure
     '${{ steps.app.outputs.token }}',
   );
   assert.equal(publish.permissions.actions, undefined);
-  assert.equal(propose.permissions['id-token'], undefined);
+  assert.equal(propose.permissions['id-token'], 'write');
+  assert.equal(observe.concurrency, undefined);
+  assert.equal(observe.permissions.contents, 'read');
+  assert.equal(
+    observe.steps.find((s) => s.id === 'app').with['permission-pull-requests'],
+    undefined,
+  );
+  assert.equal(retry.if, "needs.admit.outputs.retry == 'true'");
+  assert.equal(last.with.final_attempt, true);
+  assert.match(propose.if, /inputs.gated && needs.observe.result == 'success'/);
   assert.equal(propose.concurrency.group, 'careflow-dev-promotion');
   assert.deepEqual(propose.concurrency, {
     group: 'careflow-dev-promotion',
@@ -515,7 +525,7 @@ test('only single-record PRs use the focused pull request checks. Infrastructure
     'cancel-in-progress': false,
   });
   assert.equal(workflow('publish-cloud').concurrency.queue, 'max');
-  assert.equal(propose.if, "needs.publish.outputs.eligible == 'true'");
+  assert.equal(admit.if, "needs.publish.outputs.eligible == 'true'");
   assert.equal(publish.outputs.eligible, '${{ steps.candidate.outputs.eligible }}');
   assert.match(publish.steps.at(-1).run, /dev-promotion\.mjs candidate/);
   assert.equal(publish.steps[0].with['fetch-depth'], 0);

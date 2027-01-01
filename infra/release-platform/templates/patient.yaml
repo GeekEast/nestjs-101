@@ -3,40 +3,45 @@
 {{- if and (not $lab) (or (ne .Release.Namespace "careflow-dev-release") .Values.labRepository) }}
 {{- fail "Use only the dedicated Dev project and the fixed repository" }}
 {{- end }}
+{{- $portals := ternary (list "patient" "clinician" "support") (list "patient") (and (not $lab) .Values.allPortals) }}
 apiVersion: kargo.akuity.io/v1alpha1
 kind: ProjectConfig
 metadata:
   name: {{ .Release.Namespace }}
-  namespace: {{ .Release.Namespace }}
+  namespace: {{ $.Release.Namespace }}
 spec:
   promotionPolicies:
-    - stageSelector: { name: patient }
+    {{- range $portals }}
+    - stageSelector: { name: {{ . }} }
       autoPromotionEnabled: true
+    {{- end }}
+{{- range $portals }}
 ---
 apiVersion: kargo.akuity.io/v1alpha1
 kind: Warehouse
 metadata:
-  name: patient
-  namespace: {{ .Release.Namespace }}
+  name: {{ . }}
+  namespace: {{ $.Release.Namespace }}
 spec:
+  interval: 30s
   subscriptions:
     - git:
         {{- if $lab }}
-        repoURL: {{ required "Use a disposable Git server" .Values.labRepository | quote }}
+        repoURL: {{ required "Use a disposable Git server" $.Values.labRepository | quote }}
         branch: candidate
         {{- else }}
         repoURL: https://github.com/GeekEast/nestjs-101.git
-        branch: dev-candidates/patient
+        branch: dev-candidates/{{ . }}
         {{- end }}
 ---
 apiVersion: kargo.akuity.io/v1alpha1
 kind: Stage
 metadata:
-  name: patient
-  namespace: {{ .Release.Namespace }}
+  name: {{ . }}
+  namespace: {{ $.Release.Namespace }}
 spec:
   requestedFreight:
-    - origin: { kind: Warehouse, name: patient }
+    - origin: { kind: Warehouse, name: {{ . }} }
       sources: { direct: true }
   promotionTemplate:
     spec:
@@ -48,4 +53,5 @@ spec:
               - name: careflow
                 namespace: argocd
                 waitFor: [health, sync, operation]
+{{- end }}
 {{- end }}
