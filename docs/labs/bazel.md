@@ -174,6 +174,34 @@ The last row is the first evidence that a backend change leaves the Web bundle a
 
 On Linux exclude `src/visits/intake.tsx` from the `web` sources and build. The bundle fails although the file exists in the output tree outside the sandbox. Then use `vite.config.mjs` instead of `vite.bazel.mjs` and read the error. The entry path has left the sandbox.
 
+## Compare disk cache restores
+
+Run `node scripts/bazel/compare-cache.mjs` at a trusted, committed revision using Git, tar, Node and Bazelisk. The [comparison](../../scripts/bazel/compare-cache.mjs) extracts HEAD to a temporary directory, prefetches the four build targets and uses a fresh output base and disk cache. It leaves the working copy and the usual action cache alone. The first fetch can reuse the CI download cache. Allow several minutes and several GB of temporary space.
+
+The seed populates the cache. Three rounds alternate which mode runs first. Each mode first cleans the temporary outputs, then builds all four targets twice and requests Patient alone. The last two calls reuse the output tree. Compare medians for each phase. Timings include the Bazel client, server work, profile and execution log generation. They exclude cleanup, hashing, initial fetching and image assembly.
+
+Look for seven compiler hits on the clean restores and no compiler executions on unchanged requests. Compare the number of extracted npm files written to disk. Bazel can leave empty package directories behind. The profile reports the longest npm extraction on the critical path when present. This includes restoring already cached results. The script checks relative paths and bytes in all seven first-party output directories, excluding compiler state. Compare the seed hashes between platforms as well. Keep raw logs private. A missed cache or different output fails the run. Wall-clock noise alone never fails CI.
+
+The separate edit probe changes one entry point, reverts it, changes the shared stylesheet and reverts it. Only Patient should rebuild for the entry edit. All three portals should rebuild for the stylesheet. Both reversions must recover the exact seed bytes from cache. Keep these samples out of the three-round medians.
+
+### EF-06B and C measurements
+
+Measured on [the same source revision](https://github.com/GeekEast/nestjs-101/commit/fc6a1d29ce33cfb2a20fbe87d621f8e8436c5767) on one workstation. Windows ran natively. Linux amd64 ran in Docker Desktop with its own filesystem. Both used four jobs, prefetched dependencies, a private disk cache, execution logging and the same four targets. Each cell is the median of three trials in seconds. The warm and Patient requests follow a clean restore in the same mode.
+
+| Request | Windows all | Windows on demand | Linux all | Linux on demand |
+|---|---:|---:|---:|---:|
+| Restore after cleaning outputs | 108.948 | 11.383 | 8.365 | 3.684 |
+| Repeat unchanged | 7.722 | 2.965 | 1.507 | 1.132 |
+| Request Patient alone, unchanged | 3.897 | 2.033 | 1.029 | 0.771 |
+
+The seven compiler results hit the cache under both settings. Full restore wrote the contents of 568 cached npm packages on Windows and 572 on Linux. The [new setting](../../.bazelrc) deferred those contents on complete hits. Both platforms produced matching paths and bytes for 631 files across the API, three portals and three libraries. Windows full restores ranged from 94.446 to 129.118 seconds and on-demand restores from 8.177 to 19.339 seconds. These measurements cover this local workload only. Hosted Windows CI already skips the action cache.
+
+The longest npm extraction on the Windows critical path took 36 to 53 seconds in full mode and less than one second in each on-demand run. The empty action cache seed took 113.535 seconds on Windows and 79.966 seconds on Linux. Each seed ran once with downloads already available. A new dependency still has to be fetched and extracted.
+
+The first edit may need deferred inputs. In a separate single Windows probe the Patient edit took 19.593 seconds after a full restore and 29.852 seconds after an on-demand restore. Including the preceding restore, total build time fell from 144.239 to 49.851 seconds. The equivalent Linux totals were 36.978 and 19.973 seconds. Treat these as examples of the trade-off. A clean cache hit alone overstates the saving for an edit session.
+
+Both platforms passed the entry and shared edit checks. A separate Linux comparison of the API, combined Web and three portal release layers found five byte-identical tar files with their expected entry points. The [release workflow](../engineering/bazel.md#build-release-images) still owns image assembly.
+
 ## Measured results
 
 Single runs on one Windows 11 workstation with Bazel 9.4.0, recorded on 2026-12-24. Treat differences under a few hundred milliseconds as noise. The disk cache started empty.

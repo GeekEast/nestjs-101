@@ -3,8 +3,10 @@ common --repo_env=DO_NOT_TRACK=1
 
 # Reuse action results across cleans, branches and worktrees on this machine.
 common --disk_cache=~/.cache/careflow-bazel
-# Restore declarations as well as JavaScript on a cache hit.
-common --remote_download_outputs=all
+# Restore requested outputs and inputs needed by executing actions. Keep npm trees lazy.
+common --remote_download_outputs=toplevel
+# TypeScript declarations and workspace package entry points can be indirect outputs.
+common --remote_download_regex=^bazel-out/[^/]+/bin/(apps/api|packages/(contracts|ui|api-client))/dist/.*
 
 # Keep output links in one ignored directory that repository scripts do not scan.
 build --symlink_prefix=.bazel/

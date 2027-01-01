@@ -19,7 +19,7 @@ import {
   differences,
   installConsumer,
 } from '../bazel/compare.mjs';
-import { configuration, expected, notExecuted } from '../bazel/executed.mjs';
+import { actionsFromLog, configuration, expected, notExecuted } from '../bazel/executed.mjs';
 
 const read = (file) => readFileSync(file, 'utf8');
 
@@ -32,6 +32,39 @@ test('Bazel uses the Node.js release pinned in package.json', () => {
 test('Bazel pins an exact release and keeps rule telemetry off', () => {
   assert.match(read('.bazelversion').trim(), /^\d+\.\d+\.\d+$/);
   assert.match(read('.bazelrc'), /^common --repo_env=DO_NOT_TRACK=1$/m);
+});
+
+test('cache hits restore first-party declarations without requesting npm trees', () => {
+  const rc = read('.bazelrc');
+  assert.deepEqual(
+    [...rc.matchAll(/^common --remote_download_outputs=(\S+)/gm)].map((m) => m[1]),
+    ['toplevel'],
+  );
+  const patterns = [...rc.matchAll(/^common --remote_download_regex=(\S+)/gm)].map(
+    (m) => new RegExp(m[1]),
+  );
+  const restore = (file) => patterns.some((p) => p.test('bazel-out/k8-fastbuild/bin/' + file));
+  for (const target of expected.TsProject) {
+    const dir = target.slice(2).split(':')[0];
+    for (const ext of ['js', 'd.ts', 'd.ts.map'])
+      assert.ok(restore(dir + '/dist/src/index.' + ext), dir);
+  }
+  for (const file of [
+    'node_modules/.aspect_rules_js/npm/pkg/dist/index.js',
+    'external/npm/packages/ui/dist/index.d.ts',
+    'apps/api/node_modules/rxjs/dist/index.js',
+    'packages/ui/src/index.ts',
+  ])
+    assert.ok(!restore(file), file);
+});
+
+test('an idle build can have an empty execution log without proving offline execution', () => {
+  assert.deepEqual(actionsFromLog(''), []);
+  assert.ok(notExecuted('').length);
+  assert.deepEqual(actionsFromLog('{\n "cacheHit":true\n}\r\n{\n "cacheHit":false\n}'), [
+    { cacheHit: true },
+    { cacheHit: false },
+  ]);
 });
 
 test('the artifact check rejects extra, missing and changed package files', (t) => {

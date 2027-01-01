@@ -21,7 +21,7 @@ import { manifest as webAssets } from '../platform/web-assets.mjs';
 // Compiler state records its own install paths and is never imported.
 const compilerState = /^[^/]+\.tsbuildinfo$/;
 
-function list(dir) {
+export function list(dir) {
   return globSync('**/*', { cwd: dir, withFileTypes: true })
     .filter((entry) => entry.isFile())
     .map((entry) => path.relative(dir, path.join(entry.parentPath, entry.name)))

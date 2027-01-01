@@ -33,9 +33,13 @@ export const configuration = Object.fromEntries(
   expected.Vite.map((label) => [label, ['apps/web/tsconfig.json', 'tsconfig.base.json']]),
 );
 
-export function notExecuted(log) {
+export function actionsFromLog(log) {
   // The log is a sequence of indented JSON objects without separators.
-  const actions = JSON.parse('[' + log.replaceAll(/^\}\s*\{/gm, '},{') + ']');
+  return JSON.parse('[' + log.replaceAll(/^\}\s*\{/gm, '},{') + ']');
+}
+
+export function notExecuted(log) {
+  const actions = actionsFromLog(log);
   const failures = [];
   for (const [mnemonic, labels] of Object.entries(expected)) {
     for (const label of labels) {
