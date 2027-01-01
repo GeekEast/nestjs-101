@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { resume } from './release-gate.mjs';
-import { preparePromotion, reportReadiness } from './release-feedback.mjs';
+import { preparePromotion, reportReadiness, publishWhenReady } from './release-feedback.mjs';
 
 const digest = 'sha256:' + '1'.repeat(64);
 const pin = { revision: 'a'.repeat(40), digest };
@@ -122,10 +122,12 @@ function exercise(portal = 'patient') {
       LastModifiedDate: now / 1000,
     };
   }
-  const report = (inspect = () => snapshot) => reportReadiness(put, request, inspect, clock);
+  const report = (inspect = () => snapshot) =>
+    reportReadiness({ get: () => ssm, put }, request, inspect, clock);
   const prepare = (get = () => ssm) => preparePromotion(get, () => request, clock);
   return {
     report,
+    put,
     prepare,
     ssm,
     request,
@@ -155,7 +157,7 @@ test('each portal needs its own current evidence and loses eligibility on a fail
       /Unavailable/,
     );
     assert.equal(f.prepare(), undefined);
-    assert.equal(f.ssm.Parameter.Version, 3);
+    assert.equal(f.ssm.Parameter.Version, 2);
   }
 });
 
@@ -180,7 +182,7 @@ test('a replacement, replay or stale Git snapshot cannot authorize a queued writ
   const f = exercise();
   f.report();
   const before = f.prepare();
-  f.report();
+  f.ssm.Parameter.Version++;
   assert.throws(before, /evidence changed/);
   f.prepare()();
 });
@@ -198,6 +200,7 @@ test('expiry is measured from inspection, even across a delayed write or a repla
   f.ssm.Parameter.LastModifiedDate += 50;
   assert.equal(f.prepare(), undefined);
   assert.throws(before, /expired/);
+  f.request.candidate.attempt = '00000000-0000-4000-8000-000000000002';
   f.report();
   f.advance(-1);
   assert.equal(f.prepare(), undefined);
@@ -232,4 +235,159 @@ test('reject corrupt slots, failed transport and invalid targets without consult
   f.request.portal = '../patient';
   assert.throws(() => f.prepare(), /Unknown release target/);
   assert.throws(() => f.report(), /Unknown release target/);
+});
+
+test('a restarted observer preserves the original timestamp and version, even after expiry', () => {
+  const f = exercise();
+  f.report();
+  const before = f.prepare();
+  const first = globalThis.structuredClone(f.ssm);
+  f.advance(120000);
+  f.report();
+  before();
+  f.advance(180000);
+  f.report();
+  assert.deepEqual(f.ssm, first);
+  assert.throws(before, /expired/);
+  f.request.candidate.attempt = '00000000-0000-4000-8000-000000000002';
+  f.report();
+  f.prepare()();
+  assert.equal(f.ssm.Parameter.Version, 2);
+});
+
+function scheduler(f) {
+  let time = 0;
+  const events = [];
+  return {
+    events,
+    options: {
+      current: () => f.request,
+      get: () => f.ssm,
+      git: () => '',
+      clock: () => 1800000000000 + time,
+      sleep(ms) {
+        events.push('wait');
+        time += ms;
+        f.advance(ms);
+      },
+      async enqueue(locked) {
+        events.push('lock');
+        try {
+          return await locked(() => events.push('write'));
+        } finally {
+          events.push('unlock');
+        }
+      },
+    },
+  };
+}
+
+test('a burst of three portals needs a fresh observation per winning peer outside the lock', async () => {
+  for (const [i, portal] of ['patient', 'clinician', 'support'].entries()) {
+    const f = exercise(portal);
+    f.report();
+    const { events, options } = scheduler(f);
+    let peers = 0;
+    const result = await publishWhenReady({
+      ...options,
+      enqueue(locked) {
+        if (peers < i) f.request.base = ['e', 'f'][peers++].repeat(40);
+        return options.enqueue(locked);
+      },
+      sleep(ms) {
+        assert.equal(events.at(-1), 'unlock');
+        options.sleep(ms);
+        f.report();
+      },
+    });
+    assert.equal(result, 'published');
+    assert.equal(f.ssm.Parameter.Version, i + 1);
+    assert.equal(events.filter((e) => e === 'write').length, 1);
+    assert.equal(events.filter((e) => e === 'lock').length, i + 1);
+  }
+});
+
+test('no readiness holds for ten minutes without entering the lock, a fresh dispatch recovers', async () => {
+  const f = exercise();
+  const { events, options } = scheduler(f);
+  assert.equal(await publishWhenReady(options), 'held');
+  assert.deepEqual(events, Array(40).fill('wait'));
+  f.report();
+  assert.equal(await publishWhenReady(options), 'published');
+});
+
+test('changed API or attempt, dirty history, repeated contention and a late denial never write', async () => {
+  for (const fault of ['api', 'attempt', 'history', 'busy', 'deny', 'slow']) {
+    const f = exercise();
+    f.report();
+    const { events, options } = scheduler(f);
+    let n = 0;
+    const run = publishWhenReady({
+      ...options,
+      git: (...args) => (fault === 'history' && args[0] === 'log' ? 'reverted' : ''),
+      sleep(ms) {
+        options.sleep(ms);
+        f.report();
+      },
+      enqueue(locked) {
+        if (fault === 'slow') options.sleep(601000);
+        else if (fault === 'deny') {
+          f.snapshot.objects.pop();
+          f.report();
+        } else {
+          f.request.base = String(++n).repeat(40);
+          if (fault === 'api') f.request.candidate.api = { ...pin, revision: 'f'.repeat(40) };
+          if (fault === 'attempt')
+            f.request.candidate.attempt = '00000000-0000-4000-8000-000000000002';
+        }
+        return options.enqueue(locked);
+      },
+    });
+    if (['busy', 'slow'].includes(fault)) assert.equal(await run, 'held');
+    else await assert.rejects(run, /Stale build|superseded|evidence changed/);
+    assert.ok(!events.includes('write'));
+    assert.ok(n <= 3);
+  }
+});
+
+test('an ambiguous Put can be retried after replacement without refreshing the slot', () => {
+  const f = exercise();
+  const clock = () => 1800000000000;
+  const get = () => f.ssm;
+  assert.throws(
+    () =>
+      reportReadiness(
+        {
+          get,
+          put(entry) {
+            f.put(entry);
+            throw Error('reply lost');
+          },
+        },
+        f.request,
+        () => f.snapshot,
+        clock,
+      ),
+    /reply lost/,
+  );
+  const accepted = f.prepare();
+  f.advance(3000);
+  f.report();
+  assert.equal(f.ssm.Parameter.Version, 1);
+  accepted();
+  const outage = {
+    get() {
+      throw Error('read unavailable');
+    },
+    put: f.put,
+  };
+  assert.throws(
+    () => reportReadiness(outage, f.request, () => f.snapshot, clock),
+    /read unavailable/,
+  );
+  assert.equal(f.ssm.Parameter.Version, 1);
+  f.snapshot.objects.pop();
+  reportReadiness(outage, f.request, () => f.snapshot, clock);
+  assert.equal(f.ssm.Parameter.Version, 2);
+  assert.throws(accepted, /evidence changed/);
 });

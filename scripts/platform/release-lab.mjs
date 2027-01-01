@@ -1,17 +1,16 @@
+import { execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { until } from './drills.mjs';
-import { installControllers, verifyKargoAccess } from './release-controllers.mjs';
+import { installControllers, verifyKargoAccess, verifyPilot } from './release-controllers.mjs';
 import { resume } from './release-gate.mjs';
-import { preparePromotion, reportReadiness } from './release-feedback.mjs';
+import { preparePromotion, reportReadiness, publishWhenReady } from './release-feedback.mjs';
 import { checkOperations } from './dev-compatibility.mjs';
 
-const version = 'kargo.akuity.io/v1alpha1';
 const ns = 'release-lab';
 const name = 'patient';
-const meta = { namespace: ns, name };
 
 async function replaceController({ get, kube }, kargo, phase) {
   const pods = () =>
@@ -38,32 +37,22 @@ async function replaceController({ get, kube }, kargo, phase) {
 }
 
 async function startKargo({ kube, get }, url, revision) {
-  const apply = (kind, spec, metadata = meta) =>
-    kube(['apply', '-f', '-'], JSON.stringify({ apiVersion: version, kind, metadata, spec }));
-  // Use only the pre-provisioned project namespace. No project admin or dynamic RBAC.
-  apply('Warehouse', { subscriptions: [{ git: { repoURL: url, branch: 'candidate' } }] });
-  apply('Stage', {
-    requestedFreight: [{ origin: { kind: 'Warehouse', name }, sources: { direct: true } }],
-    promotionTemplate: {
-      spec: {
-        steps: [
-          {
-            uses: 'argocd-wait',
-            retry: { timeout: '5m' },
-            config: {
-              apps: [
-                {
-                  name: 'careflow',
-                  namespace: 'argocd',
-                  waitFor: ['health', 'sync', 'operation'],
-                },
-              ],
-            },
-          },
-        ],
-      },
-    },
-  });
+  const yaml = execFileSync(
+    'helm',
+    [
+      'template',
+      'release',
+      'infra/release-platform',
+      '-n',
+      ns,
+      '--set',
+      'enabled=true',
+      '--set-string',
+      'labRepository=' + url,
+    ],
+    { encoding: 'utf8' },
+  );
+  kube(['apply', '-f', '-'], yaml);
   const resources = (kind) => JSON.parse(get('-n', ns, 'get', kind, '-o', 'json')).items;
   let freight;
   await until(
@@ -82,17 +71,7 @@ async function startKargo({ kube, get }, url, revision) {
   );
   return {
     freight,
-    // Kargo's admission webhook names the Promotion and copies the Stage steps.
-    begin: () =>
-      kube(
-        ['create', '-f', '-'],
-        JSON.stringify({
-          apiVersion: version,
-          kind: 'Promotion',
-          metadata: { namespace: ns, generateName: 'patient-' },
-          spec: { stage: name, freight },
-        }),
-      ),
+    // ProjectConfig must create the Promotion without a client-side write.
     status: () => {
       const attempts = resources('promotions').filter(
         (p) => p.spec.stage === name && p.spec.freight === freight,
@@ -137,6 +116,7 @@ export async function rehearseRelease(lab, { git, a, b, promote, sync, tags, pub
   git.git('commit', '-qm', 'Stage Patient while API migration is pending');
   const source = git.git('rev-parse', 'HEAD');
   git.git('branch', 'candidate', source);
+  await sync(git.broken, b, true);
   const kargo = await startKargo(lab, git.url, source);
   const gitRead = (ref, file) => JSON.parse(git.git('show', ref + ':' + file));
   const definition = {
@@ -161,28 +141,27 @@ export async function rehearseRelease(lab, { git, a, b, promote, sync, tags, pub
   const head = () => git.git('rev-parse', 'main');
   const report = () =>
     reportReadiness(
-      lab.ssm.put,
+      lab.ssm,
       { portal: name, source, base: head(), candidate: gitRead(source, file) },
       snapshot,
     );
   // The Git writer cannot inspect the cluster. Re-read both Git refs instead
   // of taking a target or a contract from the private observer.
-  const prepare = () =>
-    preparePromotion(lab.ssm.get, () => {
-      const base = head();
-      if (git.git('rev-parse', 'candidate') !== source) return;
-      const pending = gitRead(source, file);
-      const api = pin(base);
-      if (api.revision !== pending.api.revision || api.digest !== pending.api.digest) return;
-      checkOperations(
-        name,
-        gitRead(pending.revision, 'required-api.json')[name],
-        gitRead(api.revision, 'openapi.json'),
-      );
-      return { portal: name, source, base, candidate: pending };
-    });
-  await sync(git.broken, b, true);
-  kargo.begin();
+  const current = () => {
+    const base = head();
+    if (git.git('rev-parse', 'candidate') !== source) return;
+    const pending = gitRead(source, file);
+    const api = pin(base);
+    if (api.revision !== pending.api.revision || api.digest !== pending.api.digest) return;
+    checkOperations(
+      name,
+      gitRead(pending.revision, 'required-api.json')[name],
+      gitRead(api.revision, 'openapi.json'),
+    );
+    return { portal: name, source, base, candidate: pending };
+  };
+  const prepare = () => preparePromotion(lab.ssm.get, current);
+
   await until('Kargo processed the candidate during the failed migration', () => {
     const status = kargo.status()?.status;
     if (['Failed', 'Errored'].includes(status?.phase)) throw Error(status.message);
@@ -211,26 +190,52 @@ export async function rehearseRelease(lab, { git, a, b, promote, sync, tags, pub
   lab.probe();
   assert.equal(prepare(), undefined);
   report();
-  const superseded = prepare();
-  assert.equal(typeof superseded, 'function');
+  const queued = prepare();
+  assert.equal(typeof queued, 'function');
   report();
-  assert.throws(superseded, /evidence changed/);
-  console.log('SSM replaced stale evidence and blocked a queued proposal.');
+  queued();
+  console.log('Duplicate positive observation preserved the queued proposal.');
+  let parent;
+  function winQueue() {
+    const peer = 'infra/environments/dev/support-release.json';
+    writeFileSync(
+      join(git.repo, peer),
+      JSON.stringify({ revision: git.next, digest: candidate.digest }),
+    );
+    git.git('add', peer);
+    git.git('commit', '-qm', 'Select a peer portal in the disposable repo');
+    parent = head();
+    assert.throws(queued, /evidence changed/);
+    assert.equal(prepare(), undefined);
+  }
   const publishOnce = async (acknowledge = () => {}) => {
     const active = rollout.active();
     if (active.digest === candidate.digest && active.revision === candidate.revision)
       return 'already active';
-    const base = head();
-    const beforeMerge = prepare();
-    assert.ok(beforeMerge, 'Missing fresh SSM evidence');
-    beforeMerge();
-    assert.equal(head(), base);
-    await rollout.release(next, gitRead(source, file));
-    acknowledge();
-    return 'promote';
+    return publishWhenReady({
+      get: lab.ssm.get,
+      current,
+      git: git.git,
+      // The independent observer gets another turn outside the lock.
+      sleep() {
+        assert.ok(parent);
+        report();
+        prepare()();
+        console.log('Rechecked Patient against the new peer commit.');
+      },
+      enqueue(locked) {
+        if (!parent) winQueue();
+        return locked(async (beforeMerge) => {
+          beforeMerge();
+          await rollout.release(next, gitRead(source, file));
+          acknowledge();
+        });
+      },
+    });
   };
   await replaceController(lab, kargo, 'Succeeded');
-  const parent = git.git('rev-parse', 'main');
+  report();
+  queued();
   await assert.rejects(
     publishOnce(() => {
       throw Error('Lost acknowledgement');
@@ -245,4 +250,5 @@ export async function rehearseRelease(lab, { git, a, b, promote, sync, tags, pub
   console.log('Duplicate completion created no second Git release.');
   await rollout.reject(broken);
   await rollout.check(next);
+  verifyPilot(lab);
 }

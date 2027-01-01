@@ -1,0 +1,39 @@
+{{- if .Values.observerImage }}
+{{- if or (ne .Release.Namespace "careflow-dev-release") (not (regexMatch "^[0-9]{12}[.]dkr[.]ecr[.]ap-southeast-2[.]amazonaws[.]com/careflow-sandbox@sha256:[0-9a-f]{64}$" .Values.observerImage)) }}
+{{- fail "Pin the reviewed Dev observer image by digest" }}
+{{- end }}
+# Separately rendered by the operator. The Kargo AppProject cannot sync Deployments.
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: release-observer, namespace: careflow-dev-release }
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: { app: release-observer }
+  template:
+    metadata:
+      labels: { app: release-observer }
+    spec:
+      nodeSelector: { karpenter.sh/nodepool: careflow-workloads }
+      serviceAccountName: release-observer
+      automountServiceAccountToken: true
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: observer
+          image: {{ .Values.observerImage | quote }}
+          env:
+            - { name: RELEASE_PORTAL, value: patient }
+            - { name: RELEASE_PARAMETER, value: /careflow/dev/release/readiness/patient }
+          resources:
+            requests: { cpu: 50m, memory: 128Mi }
+            limits: { memory: 256Mi }
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
+{{- end }}

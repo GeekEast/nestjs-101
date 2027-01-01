@@ -64,11 +64,44 @@ Run `pnpm release:rehearse` for the Patient round trip. The harness uses the [lo
 
 1. The observer runs the existing Kargo and runtime checks. It writes a compact result to `/careflow/release-lab/readiness/<portal>` with [PutParameter](https://docs.aws.amazon.com/systems-manager/latest/APIReference/API_PutParameter.html). The allowlist includes the attempt ID, portal, candidate commit, expected main commit, portal and API revision/digest pairs, observation time, schema and readiness. Keep provider messages and user data out. A failed inspection attempts to supersede the previous result with a negative one.
 2. The publisher resolves both pins and the operation list from Git. It reads the latest [GetParameter](https://docs.aws.amazon.com/systems-manager/latest/APIReference/API_GetParameter.html) result without a version selector. Require the same positive value and version at admission and immediately before each merge attempt. Evidence expires five minutes after inspection began. Allow five seconds of skew for the storage timestamp. Rewriting old evidence cannot extend the observation lifetime.
-3. Look for the blocked queued proposal after a second positive observation. A fresh proposal may then proceed. Lost acknowledgements reconcile against Git. Run `pnpm exec node --test scripts/platform/release-gate.test.mjs scripts/platform/dev-promotion.test.mjs` for all three portal identities, malformed results, stale bases, transport failures, expiry and a simulated GitHub retry.
+3. Repeat the same inspection after controller replacement. The persisted timestamp and version must survive. An external rewrite, even with identical bytes, invalidates the original admission. Lost acknowledgements reconcile against Git. Run `pnpm exec node --test scripts/platform/release-gate.test.mjs scripts/platform/dev-promotion.test.mjs` for all three portal identities, malformed results, stale bases, transport failures, expiry and a simulated GitHub retry.
 
 On refusal, keep the serving image. Recheck current Git and cluster state, request a fresh observation and start a new proposal. Never pin an old parameter version or convert a timeout into approval. If the observer cannot write a negative result, previous evidence may remain visible until expiry. The emulator does not verify IAM or cross-service consistency.
 
-Dev still uses [manual confirmation](dev-delivery.md#release-a-portal-that-needs-a-new-api). Before activation, verify single-writer ordering and scope a dedicated observer to parameter writes and the trusted publisher to exact-name reads. Keep these credentials out of Kargo, previews and PR checks. Never wait for deployment inside the shared promotion queue.
+Dev still uses [manual confirmation](dev-delivery.md#release-a-portal-that-needs-a-new-api). Before activation, verify single-writer ordering and scope a dedicated observer to exact-name parameter reads and writes and the trusted publisher to exact-name reads. Keep these credentials out of Kargo, previews and PR checks. Never wait for deployment inside the shared promotion queue.
+
+### E1 · Reconcile outside the lock
+
+The [local driver](../../scripts/platform/release-lab.mjs) uses the same Patient chart as the proposed pilot with a disposable Git URL. [ProjectConfig](https://docs.kargo.io/user-guide/how-to-guides/working-with-projects) enables Kargo automatic Promotion for exactly Patient. Only the repeatable Argo wait runs there. The driver simulates the protected queue and exercises the actual feedback port.
+
+- Keep one writer per portal. Read the current slot after inspection. Preserve a matching result even after expiry. A fresh attempt must have a new ID. A negative transition invalidates the previous result. On a failed read never publish success. Still attempt to record a failed inspection.
+- Poll every 15 seconds for up to ten minutes of admission time. Missing evidence never acquires the lock. Recheck the original identity, base and version inside it. The caller must enforce a job timeout and call the supplied guard before every merge attempt.
+- In kind, Support advances main while Patient is queued. Reject the old parent and release the lock. Verify ancestry, diff and intervening commits, then read fresh evidence for that exact parent. Allow at most two parent advances. Replacing the source, changing the target or touching the API pin, including a change reverted before inspection, stops the attempt.
+- Leave the selected image alone on timeout. Reconcile an ambiguous write against Git, then dispatch a fresh attempt from current main if needed. Never turn a timeout into manual approval. Use `pnpm exec node --test scripts/platform/release-gate.test.mjs scripts/platform/promotion-race.test.mjs scripts/platform/dev-promotion.test.mjs scripts/platform/kargo-access.test.mjs` for the deterministic clock, all three identities, lost replies, revoked decisions and real Git rollback histories.
+
+### E2 · Review the inactive Dev pilot
+
+Dev continues its existing private manual check. Cloud preflight renders the chart and runs mock Terraform plans. It has no permissions to provision this root. No observer image, candidate branch, hosted polling job or live deployment is activated here.
+
+1. Use the [CI identity procedure](dev-delivery.md#establish-ci-trust-once) to verify the immutable repository prefix, Sydney project, private state bucket and main-only `dev-promotion` environment. The reader requires that exact environment and `refs/heads/main`. The observer trust fixes the cluster, namespace and service account. Check for existing names and state before planning. Use the operator's clean shell and keep the files private.
+2. Prepare [the separate root](../../infra/release-feedback/main.tf). Use a scratch checkout for offline validation if a real backend is already initialized.
+
+```sh
+cd infra/release-feedback
+terraform init -backend=false -lockfile=readonly
+terraform validate
+terraform test
+# Operator only, with the same account_id and github_prefix inputs as infra/ci
+terraform init -reconfigure -lockfile=readonly -backend-config="bucket=$STATE_BUCKET"
+terraform plan -out=../../.local/feedback.tfplan
+terraform show ../../.local/feedback.tfplan
+```
+
+3. Expect a new `dev-release-feedback/terraform.tfstate` boundary, two roles, two inline policies, one Pod Identity association and three standard String parameters at `/careflow/dev/release/readiness/{patient,clinician,support}`. Start with `unverified`. Terraform ignores subsequent value changes. Refresh can still include observed values in state. Keep payloads free of credentials and personal data. Review the exact plan and all four IAM policies. Stop for separate approval before applying.
+4. For local inspection run `pnpm exec node scripts/platform/release-platform.mjs` and render the separate access documents with `pnpm exec node scripts/platform/release-platform.mjs access`. Use the [installer's verified chart archive](../../scripts/platform/release-controllers.mjs) and render Kargo with `helm template kargo "$CHART" -n kargo -f infra/local/kargo-values.yaml -f infra/release-platform/controller.yaml`. Inspect cluster-scoped RBAC, webhook scope and certificates against existing cert-manager. The release drill checks both admission and effective reader permissions in kind.
+5. The [manual Argo application](../../infra/release-platform/gitops.yaml) renders nothing by default. Its project permits only ProjectConfig, Warehouse and Stage. Keep the [observer](../../infra/release-platform/templates/observer.yaml) separate under operator control. Only render a reviewed observer digest with `observerImage` in the dedicated namespace. The synthetic image in preflight is for server dry-run only. Never run a general application image as the observer. Its role lists Pods in the application namespace, so never log raw objects.
+6. Before E3, protect `dev-candidates/patient` and bind the immutable Git request to the actual published digest, attempt, API pin and matching Freight. Implement the hosted observer adapter, including fresh Git reads of `infra/web/required-api.json` and `apps/api/openapi.json`. Check single-writer recovery after abrupt node loss. Recreate prevents normal rollout overlap but cannot fence a partitioned process. Verify parameter visibility, read denials and loss of a pending notification. Agree on bounded cleanup for Freight and Promotions before leaving garbage collection disabled. Compare observations with manual checks first. Changing the publisher or admitting real promotions requires another review.
+7. Reserve 200m CPU and 512 MiB across three Pods on the workload pool. Check actual peak usage, node count, observer errors, stale evidence and queue wait. Inspect node retention after Preview teardown. If the pilot misbehaves, suspend candidate generation, stop the observer, remove the dedicated Stage and Warehouse under operator review and return to manual checks. Discard queued attempts. Leave selected pins, the shared refresh queue and business resources intact. Review infrastructure removal separately.
 
 ## EF-03 · Check old and new consumers
 

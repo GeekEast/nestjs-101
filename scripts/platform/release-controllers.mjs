@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { access, checkReleasePlatform } from './release-platform.mjs';
 import { until } from './drills.mjs';
 
 const images = {
@@ -85,6 +86,24 @@ export async function installControllers({ work, kube, run, get }) {
     readFileSync(chart),
     '543883c4ebbeff6675f2b3ac4190ccf6c2ac24f58d8df793665989038db9d6f4',
   );
+  const dev = execFileSync(
+    'helm',
+    [
+      'template',
+      'kargo',
+      chart,
+      '-n',
+      'kargo',
+      '-f',
+      'infra/local/kargo-values.yaml',
+      '-f',
+      'infra/release-platform/controller.yaml',
+    ],
+    { encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 },
+  );
+  const controller = Object.keys(images)[0];
+  assert.equal(dev.split(controller + '@sha256:' + images[controller]).length, 3);
+  assert.equal(dev.split('karpenter.sh/nodepool: careflow-workloads').length, 3);
   await ready('cert-manager');
   kube(['apply', '--server-side', '-f', 'infra/local/kargo-access.yaml']);
   apply(
@@ -101,9 +120,9 @@ export async function installControllers({ work, kube, run, get }) {
 
 // Check the authorizer, including grants from other bindings. An API error
 // is not proof of a denial.
-export function verifyKargoAccess({ get }) {
-  function check(account, namespace, verb, resource, expected = 'no') {
-    const identity = 'system:serviceaccount:kargo:' + account;
+function authorizer(get, home) {
+  return function check(account, namespace, verb, resource, expected = 'no') {
+    const identity = 'system:serviceaccount:' + home + ':' + account;
     let answer;
     try {
       answer = get(
@@ -116,7 +135,7 @@ export function verifyKargoAccess({ get }) {
         '--as',
         identity,
         '--as-group=system:serviceaccounts',
-        '--as-group=system:serviceaccounts:kargo',
+        '--as-group=system:serviceaccounts:' + home,
         '--as-group=system:authenticated',
       );
     } catch (error) {
@@ -124,7 +143,10 @@ export function verifyKargoAccess({ get }) {
       answer = 'no';
     }
     assert.equal(answer, expected, [identity, namespace, verb, resource].join(' '));
-  }
+  };
+}
+export function verifyKargoAccess({ get }) {
+  const check = authorizer(get, 'kargo');
   for (const account of ['kargo-controller', 'kargo-webhooks-server']) {
     for (const verb of ['get', 'list', 'watch', 'create', 'update', 'patch', 'delete']) {
       check(account, 'default', verb, 'secrets');
@@ -144,4 +166,28 @@ export function verifyKargoAccess({ get }) {
   check('kargo-controller', 'argocd', 'watch', 'applications.argoproj.io', 'yes');
   check('kargo-controller', 'release-lab', 'create', 'promotions.kargo.akuity.io', 'yes');
   console.log('Kargo access verified for the controller and admission webhook');
+}
+
+// Use only the harness's explicit kind context. Never install the Dev application.
+export function verifyPilot({ kube, get }) {
+  kube(['create', 'namespace', 'careflow']);
+  kube(['apply', '--server-side', '-f', '-'], access());
+  kube(['apply', '--dry-run=server', '-f', 'infra/release-platform/gitops.yaml']);
+  kube(['apply', '--dry-run=server', '-f', '-'], checkReleasePlatform());
+  const check = authorizer(get, 'careflow-dev-release');
+  for (const [ns, verb, resource, expected] of [
+    ['careflow', 'list', 'pods', 'yes'],
+    ['careflow', 'get', 'jobs.batch/careflow-migrate', 'yes'],
+    ['careflow', 'get', 'secrets', 'no'],
+    ['careflow', 'create', 'pods', 'no'],
+    ['careflow', 'patch', 'deployments.apps', 'no'],
+    ['argocd', 'get', 'applications.argoproj.io/careflow', 'yes'],
+    ['argocd', 'get', 'applications.argoproj.io/careflow-patient', 'no'],
+    ['argocd', 'patch', 'applications.argoproj.io', 'no'],
+    ['careflow-dev-release', 'list', 'promotions.kargo.akuity.io', 'yes'],
+    ['careflow-dev-release', 'create', 'promotions.kargo.akuity.io', 'no'],
+  ]) {
+    check('release-observer', ns, verb, resource, expected);
+  }
+  console.log('Pilot admission and observer access verified in kind');
 }

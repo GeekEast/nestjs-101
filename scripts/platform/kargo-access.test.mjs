@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { parse, parseAllDocuments } from 'yaml';
+import { access } from './release-platform.mjs';
 import { verifyKargoAccess } from './release-controllers.mjs';
 
 test('the release lab binds Kargo to a single project and read-only Argo applications', () => {
@@ -65,4 +66,50 @@ test('authorization errors, missing bindings and excess grants are never accepte
     );
   }
   assert.throws(() => verifyKargoAccess({ get: () => 'yes' }), /get secrets/);
+});
+
+test('only the observer reads the dedicated pilot resources with no Secret or mutation grant', () => {
+  const yaml = access();
+  assert.ok(!yaml.includes('release-lab'));
+  const docs = parseAllDocuments(yaml).map((d) => d.toJS());
+  const roles = docs.filter((o) => o.metadata.name === 'release-observer' && o.kind === 'Role');
+  const grants = docs.filter((o) => o.subjects?.some((s) => s.name === 'release-observer'));
+  assert.equal(grants.length, 3);
+  const resources = [];
+  for (const grant of grants) {
+    assert.equal(grant.kind, 'RoleBinding');
+    assert.deepEqual(grant.subjects, [
+      { kind: 'ServiceAccount', namespace: 'careflow-dev-release', name: 'release-observer' },
+    ]);
+    assert.equal(grant.roleRef.kind, 'Role');
+    const role = roles.find(
+      (r) =>
+        r.metadata.namespace === grant.metadata.namespace &&
+        r.metadata.name === grant.roleRef.name,
+    );
+    for (const rule of role.rules) {
+      for (const resource of rule.resources)
+        resources.push([
+          role.metadata.namespace,
+          rule.apiGroups,
+          resource,
+          rule.verbs,
+          rule.resourceNames ?? [],
+        ]);
+    }
+  }
+  assert.deepEqual(resources, [
+    ['careflow-dev-release', ['kargo.akuity.io'], 'freights', ['list'], []],
+    ['careflow-dev-release', ['kargo.akuity.io'], 'promotions', ['list'], []],
+    ['argocd', ['argoproj.io'], 'applications', ['get'], ['careflow']],
+    [
+      'careflow',
+      ['apps'],
+      'deployments',
+      ['get'],
+      ['careflow-api', 'careflow-worker', 'careflow-relay', 'careflow-projection'],
+    ],
+    ['careflow', ['batch'], 'jobs', ['get'], ['careflow-migrate']],
+    ['careflow', [''], 'pods', ['list'], []],
+  ]);
 });

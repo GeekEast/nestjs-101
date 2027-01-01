@@ -18,6 +18,10 @@ Build the portals independently. Use GitHub Actions concurrency groups to queue 
 
 Rehearse the return path with one standard Systems Manager Parameter Store string per portal in the existing AWS Emulator. The observer publishes a short-lived readiness result against an immutable request. The publisher reads the latest value before queueing and checks the same version again before each write. Git owns the candidate and the selected release. This keeps the private side free of GitHub credentials and the publisher free of cluster credentials. A public webhook would add an inbound trust boundary. A second queue would still need a durable readiness check after a retry.
 
+Prepare a disabled Patient pilot. A fixed [Kargo project](../../infra/release-platform/templates/patient.yaml) can automatically create a wait-only Promotion when a Warehouse discovers a candidate. Limit its Argo CD project to the three Kargo object types. Operators separately own controller installation, admission, RBAC and the observer. Keep the [IAM and parameters](../../infra/release-feedback/main.tf) in an independent operator state. The observer needs exact-name reads to recover a previous acknowledgement without extending its lifetime. The publisher has read-only access through a main-only environment. The pilot does not enable either hosted connection.
+
+Keep an unchanged result stable across restarts. After a peer portal wins the queue, discard the old admission, check Git history and obtain evidence for the new base outside the lock. Stop on a different attempt, API history change, source change, rollback of the target or exhausted budget. See the [pilot checks](../runbooks/release-rehearsal.md#e1--reconcile-outside-the-lock).
+
 ## Consequences
 
 - Source checks cost a compiler traversal. A shared component may be counted even when unreachable by a particular role. Treat the report as a conservative dependency inventory, never as an authorization policy.

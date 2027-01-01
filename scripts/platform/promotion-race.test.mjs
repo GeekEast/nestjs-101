@@ -6,6 +6,7 @@ import { dirname, join, resolve } from 'node:path';
 import test from 'node:test';
 import { requirementsFile } from './dev-compatibility.mjs';
 import { targets, validateBase } from './dev-promotion.mjs';
+import { publishWhenReady } from './release-feedback.mjs';
 import { initLabRepo } from './gitops.mjs';
 
 function history(t) {
@@ -80,4 +81,29 @@ test('only the dependent portal waits outside the shared promotion queue', (t) =
   for (const target of Object.keys(targets)) {
     assert.equal(candidate(target), 'eligible=' + (target !== 'patient'));
   }
+});
+
+test('an API pin change followed by rollback disqualifies a waiting reader', async (t) => {
+  const { git, commit } = history(t);
+  const api = { revision: 'a'.repeat(40), digest: 'sha256:' + 'a'.repeat(64) };
+  let base = commit({ [targets.api.file]: api });
+  const candidate = {
+    revision: base,
+    digest: 'sha256:' + 'b'.repeat(64),
+    api,
+    attempt: '00000000-0000-4000-8000-000000000001',
+  };
+  await assert.rejects(
+    publishWhenReady({
+      current: () => ({ portal: 'patient', source: 'e'.repeat(40), base, candidate }),
+      get: () => undefined,
+      git,
+      sleep() {
+        commit({ [targets.api.file]: { ...api, revision: 'b'.repeat(40) } });
+        base = commit({ [targets.api.file]: api });
+      },
+      enqueue: () => assert.fail('No admission after an API rollback'),
+    }),
+    /API changed during admission/,
+  );
 });

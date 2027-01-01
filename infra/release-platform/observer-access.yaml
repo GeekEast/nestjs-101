@@ -1,0 +1,68 @@
+# Operator-owned bindings. The Kargo project is deliberately credential-free.
+apiVersion: v1
+kind: ServiceAccount
+metadata: { name: release-observer, namespace: careflow-dev-release }
+automountServiceAccountToken: false
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: release-observer, namespace: careflow-dev-release }
+spec:
+  podSelector:
+    matchLabels: { app: release-observer }
+  policyTypes: [Ingress]
+  ingress: []
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: { name: release-observer, namespace: careflow-dev-release }
+rules:
+  - apiGroups: [kargo.akuity.io]
+    resources: [freights, promotions]
+    verbs: [list]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: { name: release-observer, namespace: careflow-dev-release }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: release-observer }
+subjects:
+  - { kind: ServiceAccount, name: release-observer, namespace: careflow-dev-release }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: { name: release-observer, namespace: argocd }
+rules:
+  - apiGroups: [argoproj.io]
+    resources: [applications]
+    resourceNames: [careflow]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: { name: release-observer, namespace: argocd }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: release-observer }
+subjects:
+  - { kind: ServiceAccount, name: release-observer, namespace: careflow-dev-release }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: { name: release-observer, namespace: careflow }
+rules:
+  - apiGroups: [apps]
+    resources: [deployments]
+    resourceNames: [careflow-api, careflow-worker, careflow-relay, careflow-projection]
+    verbs: [get]
+  - apiGroups: [batch]
+    resources: [jobs]
+    resourceNames: [careflow-migrate]
+    verbs: [get]
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [list]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: { name: release-observer, namespace: careflow }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: release-observer }
+subjects:
+  - { kind: ServiceAccount, name: release-observer, namespace: careflow-dev-release }
