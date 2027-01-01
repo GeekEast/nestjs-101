@@ -56,9 +56,9 @@ export function guidance(prompt, registry) {
   for (const topic of relevant)
     for (const id of topic.ids) if (Object.hasOwn(registry, id)) ids.add(id);
   const lines = [];
-  if (/\b(?:roadmap|product milestones?|P\d+-\d+[a-z]?|ADRs?)\b/i.test(prompt)) {
+  if (/\b(?:roadmap|product milestones?|P\d+-\d+[a-z]?|[ED]\d{2,}|ADRs?)\b/i.test(prompt)) {
     lines.push(
-      'Review docs/product/roadmap.md and docs/decisions/README.md. Verify changes against merged work and keep product acceptance separate from ADR status.',
+      'Review Product, Engineering and Design & UX in docs/product/roadmap.md and check docs/decisions/README.md. Verify affected findings against merged work and keep acceptance separate from ADR status.',
     );
   }
   if (buildTopic.test(prompt)) {

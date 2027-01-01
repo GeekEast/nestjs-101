@@ -17,9 +17,9 @@ export function repositoryFiles() {
     .sort();
 }
 
-function title(node) {
+export function markdownText(node) {
   if (node.type === 'html') return '';
-  return node.children?.map(title).join('') ?? node.value ?? '';
+  return node.children?.map(markdownText).join('') ?? node.value ?? '';
 }
 
 function inspect(text) {
@@ -27,7 +27,7 @@ function inspect(text) {
   const links = [];
   function visit(node) {
     if (node.type === 'heading') {
-      const base = title(node)
+      const base = markdownText(node)
         .trim()
         .toLowerCase()
         .replace(/[^\p{L}\p{N} _-]/gu, '')

@@ -25,12 +25,16 @@ The [Cloud API workflow](api-design.md#cloud-contract-workflow) validates the co
 
 ## Product roadmap and decisions
 
-The [roadmap](../product/roadmap.md) is the human-maintained record of product scope. Keep a stable ID, capability, status and scope in each row. Use Proposed for candidates, In progress for active work, Deferred for paused work and Implemented for scope on main. Include a link to the implementing CareFlow PR. When the PR number becomes available, add it to the branch before merge. For a multi-PR feature keep In progress until the final change. Keep acceptance evidence in the [feature PR](conventions.md#product-feature-acceptance).
+The [roadmap](../product/roadmap.md) is the single record for Product, Engineering and Design & UX. A product row owns the capability and shipped scope. An engineering or design row owns a separate acceptance criterion. Link each finding to one primary product ID. A completed product milestone can still have outstanding findings.
+
+- Give product rows a stable ID such as P2-03. In the [Engineering](../product/roadmap.md#engineering) and [Design & UX](../product/roadmap.md#design--ux) tables use E or D with at least two digits. Preserve those IDs when work moves. Record priority P0 through P3 separately from the product phase.
+- Use Proposed for candidates, In progress for partial work, Deferred for paused outcomes and Implemented for the stated scope on main. Name the remaining check for partial work. Include a relative link to the source, test or runbook for every finding. Link the implementing CareFlow PR when its number is available. Keep Preview acceptance, Dev verification and user sign-off separate in the [feature PR](conventions.md#product-feature-acceptance).
+- Before starting a stage, review all three tracks. During delivery update only the affected rows. After promotion record the verified revision, environment and boundaries, or leave the check pending. Use synthetic evidence and keep private reports, credentials and internal URLs out of the public repository.
 
 Review the related decisions when an implementation lands. Use Accepted for an adopted design. If a later decision changes only part of it, add a link above Context in the original record and preserve its Decision text. Use Superseded for a replacement of the whole decision. Check the [runbooks](../runbooks) for outdated operational instructions.
 
-- The shared agent hook points roadmap, milestone ID and ADR prompts to both records. Local and CI context reviews prompt authors when product code, contracts, rules or decisions change.
-- The static checks verify roadmap rows, unique IDs, recognised states, PR link format for Implemented items and local Markdown links. PR policy catches dropped IDs once an item leaves Proposed. Reviewers confirm the PR actually delivered the stated scope.
+- The shared agent hook recognises roadmap, milestone, finding and ADR prompts. Local and CI context reviews remind authors to check the affected tracks and decisions. When the roadmap changes, the review prints status counts per track in the Actions job summary.
+- The existing [verify job](../../.github/workflows/verify.yml) runs the same checks as local development. `pnpm context:check` requires all three tables, unique IDs, recognised states, valid finding priorities and product references, local evidence and a matching CareFlow PR number and URL for Implemented rows. `pnpm context:policy origin/main` also rejects removal of any finding or a product ID that has left Proposed. Reviewers confirm merge state and evidence quality. No job marks an item delivered.
 - The advisory review can inspect roadmap edits against existing guidance. Proposed features never become policy through the sampler. The generator refreshes the ADR index and leaves product priorities to the team.
 
 ## Level 0 local agent hooks

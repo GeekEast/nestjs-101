@@ -5,7 +5,7 @@ Which user-visible behavior or engineering decision changes? What can fail, and 
 ## Context review
 
 - [ ] Identify the affected bounded context and invariant IDs. Explain any intentional behavior change.
-- [ ] For a milestone change, review the [roadmap](https://github.com/GeekEast/nestjs-101/blob/main/docs/product/roadmap.md), its evidence and the status of related decisions.
+- [ ] Review affected Product, Engineering and Design & UX [roadmap rows](https://github.com/GeekEast/nestjs-101/blob/main/docs/product/roadmap.md), remaining checks, delivery evidence and related decision statuses.
 - [ ] Review generated changes, including message compatibility and the tests behind each rule.
 - [ ] Update the glossary, ontology, conventions, runbook or ADRs where the rationale or operating procedure changed. Explain why unchanged guidance still applies when relevant.
 - [ ] Check tenant scope, sensitive fields, migration order and rollback risks.

@@ -1,4 +1,6 @@
-# CareFlow product roadmap
+# CareFlow roadmap
+
+[Product](#product) · [P2.1 delivery](#p21-delivery) · [Engineering Foundation](#engineering-foundation) · [Engineering findings](#engineering-audit-findings) · [Design & UX](#design--ux) · [Next stages](#proposed-sequence)
 
 CareFlow is an online-first clinic with video and in-person consultations. A patient can book a Phone slot. Calling a mobile number from CareFlow remains deferred.
 
@@ -6,7 +8,9 @@ CareFlow is an online-first clinic with video and in-person consultations. A pat
 
 [Portal navigation](../decisions/0056-portal-navigation.md) keeps the verified workspace in place across Patient, Clinician and Support sections on desktop and mobile. [#199](https://github.com/GeekEast/nestjs-101/pull/199)
 
-## P0 · From booking to payment
+## Product
+
+### P0 · From booking to payment
 
 | ID | Capability | Status | Scope and evidence |
 |---|---|---|---|
@@ -33,15 +37,15 @@ CareFlow is an online-first clinic with video and in-person consultations. A pat
 | P0-21 | Clinical workspace | Implemented | Switch between Split view, Video focus and Chart focus during a video consultation. [#160](https://github.com/GeekEast/nestjs-101/pull/160) |
 | P0-22 | Patient medical record | Implemented | Review clinic history and grant or revoke [limited sharing](../decisions/0048-medical-records.md). [#163](https://github.com/GeekEast/nestjs-101/pull/163) |
 | P0-23 | Notifications | Implemented | [A–F](../decisions/0050-temporal-notifications.md) cover booking changes, pre-visit reminders and captured mail. [G–H](../decisions/0053-persistent-workflows.md) add persistent Dev workflows and Stripe reconciliation. [#173](https://github.com/GeekEast/nestjs-101/pull/173), [#183](https://github.com/GeekEast/nestjs-101/pull/183) |
-| P0-24 | Support portal | Implemented | Reception manages visits and requests billing review. Managers resolve reviews and refund simulated payments only. [Dev access](../runbooks/web-delivery.md#support-in-dev) uses a dedicated private host and clinic-scoped staff access. [#191](https://github.com/GeekEast/nestjs-101/pull/191) |
+| P0-24 | Support portal | Implemented | Reception manages visits and requests billing review. The original manager flow refunds simulated payments. P1-09 adds separate provider test refunds. [Dev access](../runbooks/web-delivery.md#support-in-dev) uses a dedicated private host and clinic-scoped staff access. [#191](https://github.com/GeekEast/nestjs-101/pull/191) |
 | P0-25 | Platform identity and clinic authorization | Implemented | A-E cover membership policy, [comparison and recovery](../runbooks/authorization.md). F-G shipped [clinic-free sign-in and workplace switching](../decisions/0064-clinic-free-sign-in.md) to Dev in [#229](https://github.com/GeekEast/nestjs-101/pull/229), with [automated Dev checks](../runbooks/dev-portals.md) in [#235](https://github.com/GeekEast/nestjs-101/pull/235). H adds [local SpiceDB enforcement](../decisions/0066-authorization-enforcement.md) for Support and shared facts. Stage I gates [private Dev enforcement](../decisions/0067-dev-authorization.md) on a projection checkpoint. Both stages ship in [#243](https://github.com/GeekEast/nestjs-101/pull/243). |
 | P0-26 | Organisation and access management | Implemented | [Team access](../decisions/0068-clinic-staff-access.md) in Support [#249](https://github.com/GeekEast/nestjs-101/pull/249). Preset permissions, operator-verified invitations, suspension, restoration, removal and change history. No real email. [Dev manager checks](../decisions/0069-dev-manager-tests.md) cover both sides of the Support boundary. |
 
-## P1 · Continuity of care
+### P1 · Continuity of care
 
 [Continuity and practice](../decisions/0071-continuity.md) use synthetic records only. Track [acceptance](../runbooks/product-acceptance.md#continuity-and-practice) by environment on each PR.
 
-| ID | Capability | Status | Proposed outcome |
+| ID | Capability | Status | Scope and evidence |
 |---|---|---|---|
 | P1-01 | Follow-up and recall | Implemented | [#257](https://github.com/GeekEast/nestjs-101/pull/257) [Request a return](../decisions/0070-follow-up-recall.md), book or decline, handle callbacks and reopen cancelled returns. [Three-portal acceptance](../runbooks/product-acceptance.md#follow-up-and-recall). |
 | P1-02 | Secure messaging | Implemented | Separate clinical and reception threads with read receipts, replies and reopening. [#262](https://github.com/GeekEast/nestjs-101/pull/262) |
@@ -54,27 +58,27 @@ CareFlow is an online-first clinic with video and in-person consultations. A pat
 | P1-09 | Financial operations | Implemented | Reserve full test refunds and reconcile provider outcomes. Restricted keys may leave exceptions. [#262](https://github.com/GeekEast/nestjs-101/pull/262) |
 | P1-10 | Operational analytics | Implemented | View Sydney visit-month capacity, attendance and net collected fees by clinic. [#262](https://github.com/GeekEast/nestjs-101/pull/262) |
 
-## P2 · Clinical operations
+### P2 · Clinical operations
 
-Build on P2.0 (P2-00). Review the next capabilities in dependency order. Establish a responsible clinician and a traceable decision before combining work queues. Revisit outbound calling separately under P0-17.
+P2.0 delivered the foundations. [P2.1](#p21-delivery) added item ownership and clinical decisions across all three portals. Revisit outbound calling separately under P0-17.
 
-| ID | Capability | Status | Outcome |
+| ID | Capability | Status | Scope and evidence |
 |---|---|---|---|
 | P2-00 | Engineering and experience foundations | Implemented | [#267](https://github.com/GeekEast/nestjs-101/pull/267) · Protect ongoing work and close the five [acceptance batches](#p20-acceptance) across the independent portals. |
-| P2-01 | Unified action centre | In progress | Show each role its next actionable work, with separate notification and conversation read states. |
-| P2-02 | Clinical safety net | In progress | Track investigations, referrals, owners and deadlines through an explicit clinical disposition. |
+| P2-01 | Unified action centre | Implemented | [#272](https://github.com/GeekEast/nestjs-101/pull/272) Show each role its next action in Inbox. Track conversation reads, notifications and reminders separately. |
+| P2-02 | Clinical safety net | Implemented | [#272](https://github.com/GeekEast/nestjs-101/pull/272) Track owners, deadlines, investigation results and referrals through review, patient response and clinician closure. |
 | P2-03 | Smart scheduling and waitlist | Proposed | Offer released slots with expiry and a single winner for each opening. |
 | P2-04 | PDF and image documents | Proposed | Quarantine, scan and control access before releasing additional document formats. |
 | P2-05 | Pre-consultation brief | Proposed | Present sourced drafts alongside confirmed facts and require clinician review. |
 | P2-06 | Document intelligence | Proposed | Link extracted claims to the reviewed version of each document. |
 | P2-07 | Care plans | Proposed | Carry goals, accountable owners and follow-up dates across visits. |
-| P2-08 | Clinical handover | In progress | Preserve immediate suspension and route existing and new work to an authorized clinician with audited, time-limited coverage. |
+| P2-08 | Clinical handover | In progress | [#272](https://github.com/GeekEast/nestjs-101/pull/272) delivered audited, time-limited cover for one item. Whole-roster planning and permanent reassignment remain outside P2.1. |
 | P2-09 | Patient engagement | Proposed | Coordinate reminders and patient actions with preferences and consent. |
 | P2-10 | Practice operations | Proposed | Bring capacity and financial exceptions to the right clinic staff. |
 | P2-11 | Clinical assistant | Proposed | Help prepare drafts without autonomous clinical decisions or publication. |
-| P2-12 | Audit and governance | In progress | Trace sensitive access, handovers, retention and document decisions. |
+| P2-12 | Audit and governance | In progress | [#272](https://github.com/GeekEast/nestjs-101/pull/272) records handovers, clinician access and decisions. Retention, access reviews and document governance remain open. |
 
-### P2.0 acceptance
+#### P2.0 acceptance
 
 1. **Inbox recovery**. Keep an unsent reply through conflicts, action changes and list navigation in the verified workspace. Require review before sending again. Restore keyboard focus and clear private edits at identity boundaries.
 2. **Responsive and accessible controls**. Keep account and clinic actions reachable at large text sizes. Align visible and accessible button names, search contrast and mobile hit areas across all three portals.
@@ -82,9 +86,15 @@ Build on P2.0 (P2-00). Review the next capabilities in dependency order. Establi
 4. **Settlement**. Bound checkout and refund work independently. Observe pending work and exceptions. Test slow responses, recovery and the manager-only path with synthetic payments.
 5. **Bounded reads and documents**. Page role-scoped work, keep counts consistent and measure large boards. Enforce one UTF-8 byte limit across files, pasted text and the API.
 
-### P2.1 · Clinical safety net and action centre
+#### P2.1 delivery
 
-[ADR 0073](../decisions/0073-clinical-safety-net.md) defines the item boundary. Follow the [acceptance journey](../runbooks/product-acceptance.md#clinical-safety-net) before marking the slice implemented.
+The five-session private Preview at `951c586` passed user acceptance before [#272](https://github.com/GeekEast/nestjs-101/pull/272) merged. [ADR 0073](../decisions/0073-clinical-safety-net.md) records the adopted decisions. Use the [acceptance journey](../runbooks/product-acceptance.md#clinical-safety-net) for a repeat run.
+
+- **Release.** Dev promoted the API [#273](https://github.com/GeekEast/nestjs-101/pull/273), Patient [#274](https://github.com/GeekEast/nestjs-101/pull/274), Clinician [#275](https://github.com/GeekEast/nestjs-101/pull/275) and Support [#276](https://github.com/GeekEast/nestjs-101/pull/276). [#277](https://github.com/GeekEast/nestjs-101/pull/277) added an [independent test clinician](../decisions/0074-dev-clinician-cover.md). [#278](https://github.com/GeekEast/nestjs-101/pull/278) promoted the updated API.
+- **Dev verification.** Five synthetic identities exercised the handover. The manager offered cover, a second clinician accepted the item, reviewed the result and handled the patient's request for discussion. Closure ended the covering clinician's access. Reception stayed outside clinical routing. This records the engineering check separately from Preview acceptance.
+- **Failure cases.** The [integration scenarios](../../test/continuity.test.ts) and [handover model](../../formal/delivery/Handover.tla) cover competing decisions, expiry and lost access. Suspension and reactivation belong in isolated tests. Run the clinical journey separately after the five-identity sign-in check.
+
+#### P2.1 scope
 
 - **A · Ownership** Each open clinical item has one effective clinician or appears in the clinic manager's unowned queue. Count clinician-specific recall exceptions without moving bookings.
 - **B · Handover** An active colleague at this clinic accepts time-limited cover for one item. Expiry, withdrawal and suspension end access. A late reply follows its item. A new thread needs its own offer.
@@ -93,16 +103,116 @@ Build on P2.0 (P2-00). Review the next capabilities in dependency order. Establi
 - **E · Action centre** All three portals open role-specific work from Inbox. Keep ordinary reception separate from manager routing. Link to existing follow-ups.
 - **F · Accountability** Record transitions and clinician access. Show recent routing events without clinical text.
 
-P2-08 still reserves broader workforce planning. P2-12 still covers retention, access review and document governance. No automatic reassignment of future appointments or clinician-specific recalls.
+### Proposed sequence
 
-### Suggested sequence after acceptance
+Each stage below is a planning decision to revisit with the team. Its product rows above own delivery status. The engineering and design checks below describe what would make the outcome usable.
 
-- P2.1 brings the minimum of P2-08 and P2-12 into P2-02 before P2-01 aggregates the work.
-- P2.2 combines P2-03 and P2-10 around reliable notifications and financial reporting.
-- P2.3 extends P2-12 before opening P2-04 to additional formats.
-- P2.4 requires offline evidence checks and revocation tests before P2-05 and P2-06.
-- P2.5 evaluates P2-07, P2-09 and P2-11 with clinicians and patients.
+- **P2.2 · P2-03 and P2-10.** Fill released slots and surface practice exceptions. Test two claimants, offer expiry, late notifications and settlement counts. On both widths, show the patient's deadline, the clinician's current capacity and the manager's exception queue. Carry E06, E08 and D08 into this review.
+- **P2.3 · P2-12 and P2-04.** Agree on access, retention and audit before accepting PDF or image uploads. Exercise quarantine and revocation. Make pending, rejected and released files distinguishable for each authorized role.
+- **P2.4 · P2-05 and P2-06.** Require E05 counterexamples, document versions and consent withdrawal tests before drafting from documents. Let clinicians return to the exact source, edit or reject each claim and distinguish drafts from confirmed facts.
+- **P2.5 · P2-07, P2-09 and P2-11.** Validate care plans, engagement and assistance with patients and clinicians. Check ownership and reminder preferences. Show the next action, who can see it and who must confirm it. No autonomous clinical publication.
+
+## Engineering
+
+### Engineering Foundation
+
+EF-01 through EF-04 are **Implemented** for the scopes below. Next is [EF-05](#ef-05--engineering-observability). Keep the [audit findings](#engineering-audit-findings) separate. Context counts those findings once. Reviewers maintain the stage status, delivery links and evidence against each exit check.
+
+#### EF-01 · Release Dependency Management
+
+**Implemented · Source CI and promotion checks.** [#286](https://github.com/GeekEast/nestjs-101/pull/286) introduced [TypeScript dependency discovery](../../scripts/platform/portal-requirements.mjs) and a checked [operation inventory](../../infra/web/required-api.json). The first inventory covered 58 Patient, 52 Clinician and 38 Support operations. Shared code can overestimate usage. The [dependency tests](../../scripts/platform/portal-requirements.test.mjs) cover discovery and fallbacks. The [promotion guard](../../scripts/platform/dev-compatibility.mjs) checks both release directions (E02).
+
+**Exit check.** Compare each portal's reachable API calls with its previous release and the target API. Report new requirements, tested fallbacks and unresolved calls. A new Patient-only dependency holds Patient while Clinician and Support remain eligible. Reject a rollback that removes an operation required by a promoted portal.
+
+#### EF-02 · Deployment Orchestration
+
+**Implemented · All three Dev portals.** [#286](https://github.com/GeekEast/nestjs-101/pull/286) rehearsed failed migrations, controller restarts and duplicate completion in kind. [#288](https://github.com/GeekEast/nestjs-101/pull/288) connected Kargo and the private observer to protected promotion PRs. [#293](https://github.com/GeekEast/nestjs-101/pull/293) aligned polling intervals. The [Dev procedure](../runbooks/release-rehearsal.md#e3--operate-hosted-feedback) retains manual recovery and keeps GitHub writes outside the cluster.
+
+[Patient pilot](https://github.com/GeekEast/nestjs-101/pull/289) and concurrent [Patient](https://github.com/GeekEast/nestjs-101/pull/290), [Clinician](https://github.com/GeekEast/nestjs-101/pull/291) and [Support](https://github.com/GeekEast/nestjs-101/pull/292) promotions verified independent pins. In the [later Dev run](https://github.com/GeekEast/nestjs-101/actions/runs/53093445311), Patient needed three observations as peers advanced main. Only [one Patient change](https://github.com/GeekEast/nestjs-101/pull/300) merged.
+
+**Exit check.** Let a portal finish first. Keep its current version serving during migration. Once the pinned API passes [runtime checks](../../scripts/platform/dev-state.mjs), resume the waiting image by digest exactly once. Recheck compatibility before promotion. A failed migration, stale signal or superseded candidate must leave the current portal untouched. Other releases can proceed while it waits.
+
+#### EF-03 · Contract Compatibility
+
+**Implemented · Source and selected releases.** [#294](https://github.com/GeekEast/nestjs-101/pull/294) extended the [Cloud contract workflow](../engineering/api-design.md#cloud-contract-workflow) to the actual reader and provider pins. The [rehearsal](../runbooks/release-rehearsal.md#ef-03--check-old-and-new-consumers) accepted an optional booking input and rejected a new required input and a removed response field. Nine database tests and seven browser cases passed locally. The conservative rollback check blocks changed migration sources. Review external SQL, client retirement and data safety separately.
+
+**Exit check.** Exercise an old reader against the expanded API and a new reader during a rolling upgrade. Demonstrate safe fallback or an explicit hold. Remove an old field or column only after supported readers and rollback targets have moved on.
+
+#### EF-04 · Progressive Delivery
+
+**Implemented · Dev portals.** [#294](https://github.com/GeekEast/nestjs-101/pull/294) introduced [blue-green routing](../decisions/0076-dev-blue-green.md). [#301](https://github.com/GeekEast/nestjs-101/pull/301) aligned diagnostics with the active Service. The API keeps its migration-aware Deployment. Preview keeps disposable Deployments.
+
+- **Local kind.** A broken JavaScript bundle failed analysis while the previous replica served. Restoring its Git pin reconciled the Rollout.
+- **Dev.** After [bootstrap](https://github.com/GeekEast/nestjs-101/actions/runs/53092463009), [Clinician](https://github.com/GeekEast/nestjs-101/pull/298), [Support](https://github.com/GeekEast/nestjs-101/pull/299) and [Patient](https://github.com/GeekEast/nestjs-101/pull/300) each passed automatic analysis before traffic moved. Each analysis took 18 seconds in that run. The active endpoints and image digests matched Git. Five synthetic identities passed the [portal checks](../runbooks/dev-portals.md).
+
+**Exit check.** Rehearse a failing rollout with synthetic traffic. Stop expansion, restore a compatible version when safe and require a forward repair for an irreversible migration. Preserve the [Git release history](../runbooks/dev-delivery.md#promote-and-recover).
+
+#### EF-05 · Engineering Observability
+
+**In progress · Architecture review only.** Evaluate Apache DevLake against the existing release evidence. Tool selection and implementation remain open.
+
+Extend [per-portal build timings](../engineering/testing.md#build-timings) (E09) through promotion, runtime readiness and recovery. Track deployment frequency, lead time, change failures and recovery time per component.
+
+**Exit check.** Trace a successful release and a failed release through recovery. Separate queue, build, dependency wait and rollout durations. Missing observations remain visible and never count as zero.
+
+#### EF-06 · Build Engineering
+
+**Proposed.** Improve reproducibility and feedback time using the [existing Bazel targets](../engineering/bazel.md) and declared inputs.
+
+**Exit check.** Compare clean, warm and single-portal builds on the same revision. Verify equivalent outputs, report cache reuse and prove that a shared dependency invalidates every affected target while unrelated targets remain reusable.
+
+#### EF-07 · Performance Engineering
+
+**Proposed.** Establish repeatable baselines for database, API and browser work. Start with the paginated inbox in E06.
+
+**Exit check.** At 1,000 and 10,000 synthetic items, compare query plans, p95 latency, response bytes and rendered rows under the same workload. Demonstrate a regression and its recovery before adopting a CI threshold.
+
+#### EF-08 · Developer Experience
+
+**Proposed.** Connect [local discovery](../runbooks/developer.md), [private Preview](../runbooks/private-previews.md), release diagnostics and context checks into a repeatable contributor journey.
+
+**Exit check.** From a clean checkout, run a focused change, verify the Preview revision, diagnose a held promotion and find the recovery procedure without private chat history. Keep credentials and private endpoints out of shared reports.
+
+### Engineering audit findings
+
+The [original audit baseline](https://github.com/GeekEast/nestjs-101/tree/15baa731b652cd123bf9f9d00912593c0d03287b) and the [reviewed revision](https://github.com/GeekEast/nestjs-101/tree/d3dbca12c273207722324d20caedea7c06b11522) apply to both tables. Priority is the original urgency, independent of the product phase. The product ID is the primary related capability. A shipped feature can still have open findings.
+
+| ID | Acceptance criterion | Status | Priority | Product | Evidence and remaining checks |
+|---|---|---|---|---|---|
+| E01 | Keep responsibility visible after suspension without granting chart access. | Implemented | P1 | P2-08 | [#272](https://github.com/GeekEast/nestjs-101/pull/272) [Cover tests](../../test/continuity.test.ts) exercise a single winner, revocation, expiry and a late reply. [Dev verification](#p21-delivery) uses two clinicians. |
+| E02 | Hold only portals that require an unavailable API operation. Reject an incompatible API rollback. | Implemented | P1 | P2-00 | [#267](https://github.com/GeekEast/nestjs-101/pull/267) [Promotion tests](../../scripts/platform/dev-promotion.test.mjs) cover both directions. [#288](https://github.com/GeekEast/nestjs-101/pull/288) automated [private readiness](../runbooks/dev-delivery.md#release-a-portal-that-needs-a-new-api). Manual confirmation remains available for recovery. |
+| E03 | Finish slow refund work independently of payment checks and recover a failed attempt. | Implemented | P1 | P2-00 | [#267](https://github.com/GeekEast/nestjs-101/pull/267) [Concurrent claims](../../apps/api/test/sandbox-refund.test.ts) and [workflow recovery](../../apps/api/test/notifications.integration.ts) cover blocked work, failed writes and a continuing checkout clock. |
+| E04 | Expose refund backlog and alert recovery. Include a test payment and refund in credential rotation. | Implemented | P1 | P2-00 | [#267](https://github.com/GeekEast/nestjs-101/pull/267) [Alert cases](../../infra/observe/tests/refunds.yaml) and [rotation procedure](../runbooks/operations.md#sandbox-refund-recovery) cover missing samples, exceptions and role checks. No credentials rotated for this review. |
+| E05 | Reject unsupported note claims even when the cited turn exists. | Proposed | P1 | P2-05 | [Draft validation](../../apps/api/src/care/note-templates.ts) accepted an allergy claim citing only a microphone check. It rejected missing and out-of-range citations. [Evaluation cases](../engineering/clinical-note-evals.md) are offline. Before P2.4, challenge unrelated turns, negation, corrected doses and speakers. Record input and model revision, require clinician confirmation and clear withdrawn evidence. |
+| E06 | Keep authorized inbox work bounded as the clinic history grows. | In progress | P2 | P2-00 | [#267](https://github.com/GeekEast/nestjs-101/pull/267) [Search tests](../../test/continuity.test.ts) reach 10,000 items and cover counts, isolation and cursors. [Exact counts and legacy readers](../decisions/0072-in-progress-work.md) remain. Compare SQL plans, payload, rendered rows and p95 at 1,000 and 10,000 items. |
+| E07 | Enforce the same 16,000 UTF-8 byte limit for pasted reports, uploads and API writes. Preserve edits after rejection. | Implemented | P2 | P2-00 | [#267](https://github.com/GeekEast/nestjs-101/pull/267) [Portal checks](../../apps/web/test/continuity.spec.mjs) cover invalid files and multibyte input. [Server tests](../../test/continuity.test.ts) cover the limit and one byte over. The [policy](../../apps/api/src/continuity/policy.ts) recheck with multibyte text and a newline accepted 15,999 and 16,000 bytes and rejected 16,001. |
+| E08 | Prove one refund effect across retries and staff permission changes. | In progress | P2 | P2-10 | [#267](https://github.com/GeekEast/nestjs-101/pull/267) [Synthetic settlement](../../test/continuity.test.ts) rejects reception, races manager requests and counts one refund after a late response. Add loss of manager and reception grants during this same retry journey. |
+| E09 | Count each portal's build and promotion, including missing stages. | Implemented | P2 | P2-00 | [#267](https://github.com/GeekEast/nestjs-101/pull/267) [Timing fixtures](../../scripts/platform/build-timings.test.mjs) cover matrix names, legacy Web and incomplete samples. Missing evidence cannot count as a zero-duration release. |
+
+## Design & UX
+
+Review each affected role on desktop and mobile. The [screen map](../design-handoff/screens.md#changes-since-the-baseline) distinguishes paired references from journeys awaiting review.
+
+| ID | Acceptance criterion | Status | Priority | Product | Evidence and remaining checks |
+|---|---|---|---|---|---|
+| D01 | Preserve a reply through conflicts and action changes. Never resend or carry drafts across identities. | Implemented | P1 | P2-00 | [#267](https://github.com/GeekEast/nestjs-101/pull/267) [Inbox tests](../../apps/web/test/continuity.spec.mjs) exercise stale writes, explicit review, uncertain replies and loss of access. |
+| D02 | Reach the reply in four Tab presses or fewer and return to the original row. | Implemented | P1 | P2-00 | [#267](https://github.com/GeekEast/nestjs-101/pull/267) [Keyboard flow](../../apps/web/test/continuity.spec.mjs) and the [repeat check](#browser-recheck) verified two presses for Patient and three for staff at both widths. |
+| D03 | Keep the clinic, inbox and account reachable at enlarged text sizes. | Implemented | P1 | P2-00 | [#267](https://github.com/GeekEast/nestjs-101/pull/267) [Navigation tests](../../apps/web/test/navigation.spec.mjs) check target bounds, overlap and overflow. The [repeat check](#browser-recheck) also covered 150% root text. |
+| D04 | Meet 4.5 to 1 search hint contrast and keep searchable fields clear after typing. | In progress | P1 | P2-00 | [#267](https://github.com/GeekEast/nestjs-101/pull/267) [Search styling](../../apps/web/src/portal-core/inbox.css) reached 6.38 to 1 in all six views. The [field hint](../../apps/web/src/portal-core/inbox.tsx) still disappears with input. Keep the search scope visible. |
+| D05 | Include the visible booking, draft and date labels in accessible names. | Implemented | P1 | P2-00 | [#267](https://github.com/GeekEast/nestjs-101/pull/267) Check [earliest selection](../../apps/web/src/patient/appointments.tsx), [draft heading](../../apps/web/src/room/visit-notes.tsx) and [day labels](../../apps/web/src/support/shared.tsx) together. |
+| D06 | Make renewal and unread work easy to find without scanning previous messages. | In progress | P2 | P2-01 | [#272](https://github.com/GeekEast/nestjs-101/pull/272) [Role actions](../../apps/web/test/continuity.spec.mjs) separate reminders from conversation reads. [Renewal](../../apps/web/src/portal-core/inbox.tsx) still sits below the list. Offer a direct route from medicines and explain ineligibility. |
+| D07 | Jump from a mobile consultation to notes and back to the same utterance. | Proposed | P2 | P0-21 | [Split view](../../apps/web/src/room/clinical-workspace.tsx) still puts the transcript before documents. Preserve edits, device access, patient and audience cues. Remove withdrawn evidence immediately. |
+| D08 | Put outstanding refund exceptions within two manager actions across report months. | Proposed | P2 | P2-10 | [Practice management](../../apps/web/src/support/practice.tsx) places exceptions below service editing. Show an all-month count and confirm amount, status and scope without granting reception refund rights. |
+| D09 | Give narrow inbox, visit and intake controls at least 44 by 44 CSS pixels. | Implemented | P2 | P2-00 | [#267](https://github.com/GeekEast/nestjs-101/pull/267) [Header checks](../../apps/web/test/navigation.spec.mjs), [Support targets](../../apps/web/src/support/support.css) and [clinical tabs](../../apps/web/src/room/clinical-workspace.css) cover the reported controls. Recheck adjacent targets on layout changes. |
+| D10 | Maintain a reviewed pair of desktop and mobile references for each changed journey. | Proposed | P3 | P2-00 | [Handoff inventory](../design-handoff/screens.md#changes-since-the-baseline) still lacks reviewed pairs for Support and notifications. Add inbox conflicts, handover, refund exceptions and consent withdrawal with role, state, revision and reviewer. |
+
+### Browser recheck
+
+On the reviewed revision, all 155 local Chromium tests passed with synthetic data. For the additional checks, open the [inbox fixture](../../apps/web/test/continuity.spec.mjs) for Patient, Clinician and reception.
+
+- At 390 and 1440 CSS pixels, try 12 and 500 total messages with up to 25 rendered per page. Open the first row with Enter, count Tab presses to the reply and return to Inbox. Focus returned to that row in all twelve cases. Compare the computed placeholder and input background colours before typing.
+- At 320, 360, 390, 768, 801, 1024, 1280 and 1440 pixels, set the root font to 100%, 150% and 200%. Header controls and search stayed within the viewport and passed centre hit tests without page overflow. Browser zoom, physical devices and screen readers still need separate checks.
 
 ## Maintenance
 
-Keep an item's ID when its priority changes. Update the scope and evidence in the PR that changes the outcome. Keep unapproved ideas marked Proposed. Follow [context maintenance](../engineering/context.md#product-roadmap-and-decisions) for checks and the [decision log](../decisions/README.md) for architecture.
+Keep a stable ID for each product milestone and each engineering or design finding. Retain closed and deferred findings. Link each finding to its primary product ID, evidence and remaining acceptance work. Update the scope and evidence in the PR that changes the outcome. For Engineering Foundation stages, retain each exit check and distinguish local drills, Dev observations and outstanding limits. Keep unapproved ideas marked Proposed. Follow [context maintenance](../engineering/context.md#product-roadmap-and-decisions) for checks and the [decision log](../decisions/README.md) for architecture.

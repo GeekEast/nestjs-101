@@ -98,9 +98,10 @@ test('Claude design hooks skip absent installs and pass each event to the shared
 });
 
 test('milestone and decision prompts point to both hand-maintained scope and decision history', () => {
-  for (const topic of ['roadmap', 'P0-23G', 'P1-01', 'review ADRs']) {
+  for (const topic of ['roadmap', 'P0-23G', 'P1-01', 'E06', 'D10', 'review ADRs']) {
     const hint = guidance(topic + ' SYNTHETIC_INPUT', registry);
     assert.match(hint, /docs\/product\/roadmap\.md/);
+    assert.match(hint, /Engineering and Design & UX/);
     assert.match(hint, /docs\/decisions\/README\.md/);
     assert.doesNotMatch(hint, /SYNTHETIC_INPUT/);
   }
