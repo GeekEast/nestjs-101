@@ -83,4 +83,5 @@ Keep accepted history. Record a replacement in a new [decision](template.md) and
 | 0075 | [Verify portal dependencies before promoting a release](0075-release-verification.md) | Accepted |
 | 0076 | [Gate Dev pins on wire compatibility and portal traffic on candidate health](0076-dev-blue-green.md) | Accepted |
 | 0077 | [Collect Dev portal release evidence outside admission](0077-release-history.md) | Superseded |
-| 0078 | [Persist Dev portal release history for private Grafana](0078-shared-release-history.md) | Accepted |
+| 0078 | [Persist Dev portal release history for private Grafana](0078-shared-release-history.md) | Superseded |
+| 0079 | [Verify component releases and bound Dev reporting](0079-component-release-evidence.md) | Accepted |

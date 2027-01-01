@@ -63,6 +63,7 @@ services:
     volumes:
       - ./source.yaml:/etc/grafana/provisioning/datasources/lake.yaml:ro
       - ../../observe/dashboards.yaml:/etc/grafana/provisioning/dashboards/lab.yaml:ro
+      - ../../observe/engineering.json:${LAB_METRICS_PATH:-/inactive/engineering.json}:ro
       - ./${LAB_DASHBOARD:-dashboard.json}:/lab/devlake.json:ro
     healthcheck:
       test: [CMD, wget, -qO-, http://127.0.0.1:3000/api/health]

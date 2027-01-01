@@ -13,8 +13,8 @@
     {
       "id": 1,
       "type": "table",
-      "title": "Dev portals   /   PR to observed healthy · seconds",
-      "description": "One row per portal promotion. PR is the exact source merge. Pin selects the image. Run starts at workflow creation. Durations end at the verified Healthy transition or historical active-selector sample. A dash means missing evidence.",
+      "title": "Dev releases   /   PR to observed healthy · seconds",
+      "description": "One row per component promotion. API health uses verified migration, sync and deployment clocks. PR is the exact source merge. Pin selects the image. Run starts at workflow creation. Durations end at the verified Healthy transition or historical active-selector sample. A dash means missing evidence.",
       "gridPos": {"x": 0, "y": 0, "w": 24, "h": 9},
       "datasource": {"uid": "lake", "type": "grafana-postgresql-datasource"},
       "fieldConfig": {
@@ -88,7 +88,7 @@
           "refId": "A",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "SELECT pin_pr AS \"Pin\", portal AS \"Portal\", source_pr AS \"PR\", trigger_kind AS \"Trigger\", run_id AS \"Run\", observation AS \"Rollout\", cycle AS \"Open → live\", lead AS \"Merge → live\", lead - dispatch AS \"Run → live\" FROM release_trace WHERE $__timeFilter(selected_at) ORDER BY selected_at DESC LIMIT 150"
+          "rawSql": "SELECT pin_pr AS \"Pin\", portal AS \"Component\", source_pr AS \"PR\", trigger_kind AS \"Trigger\", run_id AS \"Run\", observation AS \"Rollout\", cycle AS \"Open → live\", lead AS \"Merge → live\", lead - dispatch AS \"Run → live\" FROM release_trace WHERE $__timeFilter(selected_at) ORDER BY selected_at DESC LIMIT 150"
         }
       ]
     },
@@ -96,7 +96,7 @@
       "id": 2,
       "type": "barchart",
       "title": "Where the time went   /   Seconds after workflow start",
-      "description": "Only observed healthy releases. Queue sums job scheduling waits. Gate covers compatibility, candidate publication, Kargo readiness and polling across all attempts. Other includes setup, proposal, checks and merge. Continuous rows use analysis start and Healthy transition. Historic rows use polling bounds.",
+      "description": "Only verified healthy releases. API timings split at the migration completion. Queue sums job scheduling waits. Gate covers compatibility, candidate publication, Kargo readiness and polling across all attempts. Other includes setup, proposal, checks and merge. Continuous rows use analysis start and Healthy transition. Historic rows use polling bounds.",
       "gridPos": {"x": 0, "y": 9, "w": 24, "h": 9},
       "datasource": {"uid": "lake", "type": "grafana-postgresql-datasource"},
       "fieldConfig": {
@@ -114,7 +114,7 @@
           "refId": "A",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "SELECT portal || ' #' || pin_pr AS \"Portal\", queue AS \"Queue\", build AS \"Build\", push AS \"Push\", gate AS \"API + Kargo\", other AS \"Other\", progress AS \"To progress\", analysis AS \"To healthy\" FROM release_trace WHERE healthy_at IS NOT NULL AND $__timeFilter(selected_at) ORDER BY selected_at DESC LIMIT 30"
+          "rawSql": "SELECT portal || ' #' || pin_pr AS \"Component\", queue AS \"Queue\", build AS \"Build\", push AS \"Push\", gate AS \"API + Kargo\", other AS \"Other\", progress AS \"To checkpoint\", analysis AS \"To healthy\" FROM release_trace WHERE healthy_at IS NOT NULL AND $__timeFilter(selected_at) ORDER BY selected_at DESC LIMIT 30"
         }
       ],
       "options": {
@@ -137,7 +137,7 @@
     {
       "id": 3,
       "type": "table",
-      "title": "Stage timings   /   Seconds per portal",
+      "title": "Stage timings   /   Seconds per component",
       "description": "Start is merge to workflow creation, including any operator delay. Tries counts candidate attempts, including stale bases. Queue includes scheduling for publish, observation and proposal. Gate is the whole readiness step. Switch starts at the pin merge and includes reconciliation and polling.",
       "gridPos": {"x": 0, "y": 18, "w": 24, "h": 9},
       "datasource": {"uid": "lake", "type": "grafana-postgresql-datasource"},
@@ -155,7 +155,7 @@
           "refId": "A",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "SELECT pin_pr AS \"Pin\", portal AS \"Portal\", attempts AS \"Tries\", dispatch AS \"Start\", queue AS \"Queue\", build AS \"Build\", push AS \"Push\", gate AS \"Gate\", other AS \"Other\", to_pin AS \"To pin\", rollout AS \"Switch\" FROM release_trace WHERE $__timeFilter(selected_at) ORDER BY selected_at DESC LIMIT 150"
+          "rawSql": "SELECT pin_pr AS \"Pin\", portal AS \"Component\", attempts AS \"Tries\", dispatch AS \"Start\", queue AS \"Queue\", build AS \"Build\", push AS \"Push\", gate AS \"Gate\", other AS \"Other\", to_pin AS \"To pin\", rollout AS \"Switch\" FROM release_trace WHERE $__timeFilter(selected_at) ORDER BY selected_at DESC LIMIT 150"
         }
       ]
     },
@@ -163,7 +163,7 @@
       "id": 4,
       "type": "table",
       "title": "Evidence   /   Immutable revisions and observations · UTC",
-      "description": "The final candidate commit must refer to the selected image and parent. Active uses the Healthy transition for continuous collection. Argo CD confirms the selected version separately.",
+      "description": "API has no Kargo candidate. The final portal candidate commit must refer to the selected image and parent. Active uses the Healthy transition for continuous collection. Argo CD confirms the selected version separately.",
       "gridPos": {"x": 0, "y": 27, "w": 24, "h": 9},
       "datasource": {"uid": "lake", "type": "grafana-postgresql-datasource"},
       "fieldConfig": {

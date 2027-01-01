@@ -1,0 +1,263 @@
+{
+  "uid": "careflow-engineering",
+  "title": "CareFlow · Engineering metrics",
+  "schemaVersion": 39,
+  "time": {
+    "from": "now-30d",
+    "to": "now"
+  },
+  "refresh": "1m",
+  "timezone": "utc",
+  "editable": false,
+  "links": [
+    {
+      "title": "Inspect release trace",
+      "type": "link",
+      "url": "/d/careflow-trace/careflow-c2b7-release-trace",
+      "includeVars": false,
+      "keepTime": true
+    }
+  ],
+  "panels": [
+    {
+      "id": 1,
+      "type": "table",
+      "title": "Collection health   /   Live",
+      "description": "Independent of the time picker. No recent heartbeat means the reporter may be down. A stale source or a gap means the totals may be incomplete. Removed counts only expired releases.",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 4
+      },
+      "datasource": {
+        "uid": "lake",
+        "type": "grafana-postgresql-datasource"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "—",
+          "custom": {
+            "minWidth": 90
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT status AS \"Status\", round(extract(epoch FROM now()-reported)) AS \"Report age (s)\", round(extract(epoch FROM now()-checked)) AS \"Web age (s)\", round(extract(epoch FROM now()-api_checked)) AS \"API age (s)\", unavailable AS \"Unavailable\", missing AS \"Run gaps\", unobserved AS \"Pending\", failed AS \"Sync errors\", history_gap AS \"Window gap\", removed AS \"Expired\" FROM release_monitor"
+        }
+      ],
+      "options": {
+        "showHeader": true
+      }
+    },
+    {
+      "id": 2,
+      "type": "table",
+      "title": "Delivery by component   /   Selected releases",
+      "description": "One pin per component. Confirmed counts verified healthy pins. Lead time runs from source merge. Rejected portal analyses and API migration failures include recovered pins. The blocked rate excludes unknown outcomes and is not an incident rate. P95 requires 20 healthy samples.",
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 24,
+        "h": 7
+      },
+      "datasource": {
+        "uid": "lake",
+        "type": "grafana-postgresql-datasource"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "—",
+          "custom": {
+            "minWidth": 90
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT portal AS \"Component\", count(*) AS \"Pins\", count(healthy_at) AS \"Confirmed\", count(*) FILTER (WHERE observation='Unobserved') AS \"Unknown\", count(*) FILTER (WHERE failed_at IS NOT NULL OR observation='Rejected') AS \"Blocked\", round(100.0*count(*) FILTER (WHERE failed_at IS NOT NULL OR observation='Rejected')/nullif(count(*) FILTER (WHERE healthy_at IS NOT NULL OR observation='Rejected'),0),1) AS \"Blocked %\", percentile_disc(0.5) WITHIN GROUP (ORDER BY lead) AS \"P50 (s)\", CASE WHEN count(lead)>=20 THEN percentile_disc(0.95) WITHIN GROUP (ORDER BY lead) END AS \"P95 (s)\" FROM release_trace WHERE $__timeFilter(selected_at) GROUP BY portal ORDER BY portal"
+        }
+      ],
+      "options": {
+        "showHeader": true
+      }
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Deployment frequency   /   Weekly UTC",
+      "description": "Bucketed by healthy time. Only observed releases, with partial weeks at the edges. Missing observations are not zero.",
+      "gridPos": {
+        "x": 0,
+        "y": 11,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "uid": "lake",
+        "type": "grafana-postgresql-datasource"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "—",
+          "custom": {
+            "drawStyle": "bars",
+            "stacking": { "mode": "normal", "group": "A" },
+            "showPoints": "auto",
+            "fillOpacity": 70,
+            "lineWidth": 1
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT greatest(date_trunc('week',healthy_at AT TIME ZONE 'UTC') AT TIME ZONE 'UTC', $__timeFrom()::timestamptz) AS \"time\", count(*) AS value, portal AS metric FROM release_trace WHERE $__timeFilter(healthy_at) GROUP BY 1,3 ORDER BY 1,3"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Merge to healthy   /   Weekly median",
+      "description": "Bucketed by healthy time. Only observed releases, with partial weeks at the edges. Missing observations are not zero.",
+      "gridPos": {
+        "x": 12,
+        "y": 11,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "uid": "lake",
+        "type": "grafana-postgresql-datasource"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "—",
+          "custom": {
+            "drawStyle": "line",
+            "showPoints": "always",
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "spanNulls": false
+          },
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT greatest(date_trunc('week',healthy_at AT TIME ZONE 'UTC') AT TIME ZONE 'UTC', $__timeFrom()::timestamptz) AS \"time\", percentile_disc(0.5) WITHIN GROUP (ORDER BY lead) AS value, portal AS metric FROM release_trace WHERE $__timeFilter(healthy_at) GROUP BY 1,3 ORDER BY 1,3"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 5,
+      "type": "table",
+      "title": "Blocked releases   /   Time to next verified health",
+      "description": "A failed analysis or migration is followed to the first verified healthy selection of the same component, including a successful retry. This interval is not user downtime. A dash means recovery has not been observed.",
+      "gridPos": {
+        "x": 0,
+        "y": 19,
+        "w": 24,
+        "h": 7
+      },
+      "datasource": {
+        "uid": "lake",
+        "type": "grafana-postgresql-datasource"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "—",
+          "custom": {
+            "minWidth": 90
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT portal AS \"Component\",pin_pr AS \"Failed pin\", to_char(failed_at AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI:SS') AS \"Blocked UTC\",detect_seconds AS \"Detect (s)\",restored_by AS \"Healthy pin\",recovery_seconds AS \"Recover (s)\" FROM release_recovery WHERE $__timeFilter(failed_at) ORDER BY failed_at DESC LIMIT 100"
+        }
+      ],
+      "options": {
+        "showHeader": true
+      }
+    },
+    {
+      "id": 6,
+      "type": "table",
+      "title": "API   /   Migrations and workload readiness",
+      "description": "Migration measures the Job. Per-role clocks are seconds after it completed. The workload clocks overlap. Release health also requires the exact serving digest and successful Argo CD sync.",
+      "gridPos": {
+        "x": 0,
+        "y": 26,
+        "w": 24,
+        "h": 7
+      },
+      "datasource": {
+        "uid": "lake",
+        "type": "grafana-postgresql-datasource"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "—",
+          "custom": {
+            "minWidth": 90
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT pin_pr AS \"Pin\",observation AS \"State\",migration AS \"Migrate (s)\",api_ready AS \"API (s)\",worker_ready AS \"Worker (s)\",relay_ready AS \"Relay (s)\",projection_ready AS \"Projection (s)\",rollout AS \"Pin to ready (s)\" FROM release_trace WHERE portal='API' AND $__timeFilter(selected_at) ORDER BY selected_at DESC LIMIT 100"
+        }
+      ],
+      "options": {
+        "showHeader": true
+      }
+    }
+  ]
+}

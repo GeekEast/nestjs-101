@@ -82,7 +82,10 @@ export async function collectTraces(inputs) {
     const source = pull(pr);
     assert.ok(
       run.id === id &&
-        run.path === '.github/workflows/publish-web.yml' &&
+        run.path ===
+          (Object.hasOwn(pins, 'api')
+            ? '.github/workflows/publish-cloud.yml'
+            : '.github/workflows/publish-web.yml') &&
         Number.isSafeInteger(run.run_attempt) &&
         run.run_attempt > 0 &&
         run.head_branch === 'main' &&
@@ -95,7 +98,7 @@ export async function collectTraces(inputs) {
     if (!attempts.has(path)) attempts.set(path, api(path, '.jobs'));
     const jobs = attempts.get(path);
     for (const [portal, number] of Object.entries(pins)) {
-      assert.ok(portals.includes(portal));
+      assert.ok(portal === 'api' || portals.includes(portal));
       const selection = pull(number);
       const pin = selection.mergeCommitSha;
       assert.ok(!seen.has(pin), 'Duplicate promotion');
@@ -111,7 +114,8 @@ export async function collectTraces(inputs) {
       assert.match(image.digest, /^sha256:[a-f0-9]{64}$/);
       validateBase(portal, run.head_sha, parent);
       const timing = stages(run, jobs, portal, selection.mergedDate);
-      const candidate = candidates(portal, image, parent, timing.windows);
+      const candidate =
+        portal === 'api' ? null : candidates(portal, image, parent, timing.windows);
       traces.push(
         traceRow(
           run,

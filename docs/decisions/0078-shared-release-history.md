@@ -1,6 +1,6 @@
 # Persist Dev portal release history for private Grafana
 
-Status · Accepted
+Status · Superseded
 
 ## Context
 
@@ -23,3 +23,5 @@ The ConfigMap survives collector replacement. Removing its namespace removes uns
 ## Revisit
 
 Review database growth and set retention before expanding beyond Dev. Revisit the source before making the repository private. API migrations, Preview workloads and production incidents have different evidence and stay outside these portal metrics.
+
+See [ADR 0079](0079-component-release-evidence.md) for API verification, component metrics and bounded retention.

@@ -10,6 +10,44 @@ function seconds(a, b) {
 export function rollout(pin, revision, digest, when, observation) {
   if (!observation) return { state: 'Unobserved' };
   const o = observation;
+  if (o.portal === 'api') {
+    if (
+      o.pin !== pin ||
+      o.revision !== revision ||
+      o.digest !== digest ||
+      !(ms(o.progressingAt) >= ms(when))
+    )
+      return { state: 'Unverified' };
+    if (o.analysis === 'Failed' && ms(o.failedAt) >= ms(o.progressingAt) && !o.healthyAt)
+      return { state: 'Rejected' };
+    if (
+      o.analysis !== 'Successful' ||
+      o.ok !== true ||
+      o.parity !== true ||
+      o.sync !== 'Synced' ||
+      o.health !== 'Healthy' ||
+      o.phase !== 'Succeeded' ||
+      !['api', 'worker', 'relay'].every((k) => o.ready?.[k]) ||
+      !(ms(o.migrationEnd) >= ms(o.progressingAt))
+    )
+      return { state: 'Unverified' };
+    const clocks = [o.syncedAt, ...Object.values(o.ready)].map(ms);
+    if (
+      !clocks.every((t) => t >= ms(o.migrationEnd)) ||
+      Math.max(...clocks) !== ms(o.healthyAt)
+    )
+      return { state: 'Unverified' };
+    return {
+      state: 'Healthy',
+      progress: seconds(when, o.migrationEnd),
+      analysis: seconds(o.migrationEnd, o.healthyAt),
+      migration: seconds(o.progressingAt, o.migrationEnd),
+      ready: Object.fromEntries(
+        Object.entries(o.ready).map(([name, at]) => [name, seconds(o.migrationEnd, at)]),
+      ),
+      healthyAt: o.healthyAt,
+    };
+  }
   if (
     o.pin === pin &&
     o.revision === revision &&
@@ -48,7 +86,8 @@ export function rollout(pin, revision, digest, when, observation) {
 
 // Only selected portal jobs count. Multiple peer merges can invalidate the first two proposals.
 export function stages(run, jobs, portal, mergedDate) {
-  const prefix = 'portals (' + portal + ') / ';
+  const api = portal === 'api';
+  const prefix = api ? '' : 'portals (' + portal + ') / ';
   const own = jobs.filter((j) => j.name.startsWith(prefix) && j.conclusion === 'success');
   const job = (name) => {
     const matches = own.filter((j) => j.name === prefix + name);
@@ -91,14 +130,22 @@ export function stages(run, jobs, portal, mergedDate) {
   }
   const windows = [];
   for (const attempt of ['admit', 'retry', 'last']) {
-    const observe = job(attempt + ' / observe');
-    const propose = job(attempt + ' / propose');
-    add('queue', observe, true);
-    add('gate', step(observe, 'Wait outside the shared promotion queue'));
-    windows.push(spans.at(-1));
+    if (!api) {
+      const observe = job(attempt + ' / observe');
+      add('queue', observe, true);
+      add('gate', step(observe, 'Wait outside the shared promotion queue'));
+      windows.push(spans.at(-1));
+    }
+    const propose = job(
+      api && attempt === 'admit' && own.some((j) => j.name === 'propose')
+        ? 'propose'
+        : attempt + ' / propose',
+    );
     add('queue', propose, true);
     const merge = step(propose, 'Validate and merge the exact promotion');
+    if (api) windows.push({ from: propose.started_at, to: propose.completed_at });
     if (!merge) continue;
+
     seconds(propose.started_at, merge.started_at);
     seconds(merge.started_at, mergedDate);
     seconds(mergedDate, merge.completed_at);
@@ -130,6 +177,8 @@ export function traceRow(
   const { pullRequestKey: number, mergeCommitSha: pin } = selection;
   const { id } = run;
   const pr = source.pullRequestKey;
+  if (observation?.portal || (portal === 'api' && observation))
+    assert.equal(observation.portal, portal);
   const health = rollout(pin, image.revision, image.digest, selection.mergedDate, observation);
   return {
     pr,

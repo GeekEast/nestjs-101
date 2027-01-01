@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Client } from 'pg';
-import { sync } from './devlake-sync.mjs';
+import { sync, report } from './devlake-sync.mjs';
 
 const input = JSON.parse(readFileSync(0, 'utf8'));
 const read = {
@@ -26,6 +26,17 @@ await client.connect();
 try {
   const state = { version: 1, rows: input.rows };
   if (input.initial) {
+    // Check the real idle heartbeat before importing historical pins that can predate retention.
+    const now = new Date().toISOString();
+    assert.deepEqual(
+      await report(
+        client,
+        { ...state, rows: [], checkedAt: now, backend: { checkedAt: now }, runs: [] },
+        read,
+      ),
+      { stored: 0, failed: 0 },
+    );
+
     const pending = state.rows.map((t) => ({
       ...t,
       state: 'Unobserved',
@@ -43,6 +54,7 @@ try {
     });
   }
   assert.deepEqual(await sync(client, state, read), { stored: 0, failed: 0 });
+  await assert.rejects(client.query('DELETE FROM lab.phases'), { code: '42501' });
   await assert.rejects(client.query('SELECT * FROM public.pull_requests'), { code: '42501' });
 } finally {
   await client.end();
