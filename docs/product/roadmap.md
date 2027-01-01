@@ -116,33 +116,40 @@ Each stage below is a planning decision to revisit with the team. Its product ro
 
 ### Engineering Foundation
 
-Start with release dependencies and deployment orchestration. All eight stages are **Proposed**. Each describes a capability shared across teams and a way to demonstrate it. The [audit findings](#engineering-audit-findings) track individual problems separately. Context counts the findings once and leaves stage decisions to reviewers.
+EF-01 through EF-04 are **Implemented** for the scopes below. Next is [EF-05](#ef-05--engineering-observability). Keep the [audit findings](#engineering-audit-findings) separate. Context counts those findings once. Reviewers maintain the stage status, delivery links and evidence against each exit check.
 
 #### EF-01 · Release Dependency Management
 
-Today each portal declares [required API operations](../../infra/web/required-api.json) by hand. The [promotion guard](../../scripts/platform/dev-compatibility.mjs) checks declared routes against the pinned API in both release directions (E02). Make missing declarations visible before merge.
+**Implemented · Source CI and promotion checks.** [#286](https://github.com/GeekEast/nestjs-101/pull/286) introduced [TypeScript dependency discovery](../../scripts/platform/portal-requirements.mjs) and a checked [operation inventory](../../infra/web/required-api.json). The first inventory covered 58 Patient, 52 Clinician and 38 Support operations. Shared code can overestimate usage. The [dependency tests](../../scripts/platform/portal-requirements.test.mjs) cover discovery and fallbacks. The [promotion guard](../../scripts/platform/dev-compatibility.mjs) checks both release directions (E02).
 
 **Exit check.** Compare each portal's reachable API calls with its previous release and the target API. Report new requirements, tested fallbacks and unresolved calls. A new Patient-only dependency holds Patient while Clinician and Support remain eligible. Reject a rollback that removes an operation required by a promoted portal.
 
 #### EF-02 · Deployment Orchestration
 
-Replace the routine [manual readiness handoff](../runbooks/dev-delivery.md#release-a-portal-that-needs-a-new-api) with a trusted observation of the private deployment. Preserve independent builds, protected promotion PRs and a manual recovery path.
+**Implemented · All three Dev portals.** [#286](https://github.com/GeekEast/nestjs-101/pull/286) rehearsed failed migrations, controller restarts and duplicate completion in kind. [#288](https://github.com/GeekEast/nestjs-101/pull/288) connected Kargo and the private observer to protected promotion PRs. [#293](https://github.com/GeekEast/nestjs-101/pull/293) aligned polling intervals. The [Dev procedure](../runbooks/release-rehearsal.md#e3--operate-hosted-feedback) retains manual recovery and keeps GitHub writes outside the cluster.
+
+[Patient pilot](https://github.com/GeekEast/nestjs-101/pull/289) and concurrent [Patient](https://github.com/GeekEast/nestjs-101/pull/290), [Clinician](https://github.com/GeekEast/nestjs-101/pull/291) and [Support](https://github.com/GeekEast/nestjs-101/pull/292) promotions verified independent pins. In the [later Dev run](https://github.com/GeekEast/nestjs-101/actions/runs/53093445311), Patient needed three observations as peers advanced main. Only [one Patient change](https://github.com/GeekEast/nestjs-101/pull/300) merged.
 
 **Exit check.** Let a portal finish first. Keep its current version serving during migration. Once the pinned API passes [runtime checks](../../scripts/platform/dev-state.mjs), resume the waiting image by digest exactly once. Recheck compatibility before promotion. A failed migration, stale signal or superseded candidate must leave the current portal untouched. Other releases can proceed while it waits.
 
 #### EF-03 · Contract Compatibility
 
-Extend the [Cloud contract workflow](../engineering/api-design.md#cloud-contract-workflow) beyond route existence to payloads, behaviour and database migrations.
+**Implemented · Source and selected releases.** [#294](https://github.com/GeekEast/nestjs-101/pull/294) extended the [Cloud contract workflow](../engineering/api-design.md#cloud-contract-workflow) to the actual reader and provider pins. The [rehearsal](../runbooks/release-rehearsal.md#ef-03--check-old-and-new-consumers) accepted an optional booking input and rejected a new required input and a removed response field. Nine database tests and seven browser cases passed locally. The conservative rollback check blocks changed migration sources. Review external SQL, client retirement and data safety separately.
 
 **Exit check.** Exercise an old reader against the expanded API and a new reader during a rolling upgrade. Demonstrate safe fallback or an explicit hold. Remove an old field or column only after supported readers and rollback targets have moved on.
 
 #### EF-04 · Progressive Delivery
 
-Limit exposure during a risky release. Define the health signal, observation window and safe recovery action before shifting traffic.
+**Implemented · Dev portals.** [#294](https://github.com/GeekEast/nestjs-101/pull/294) introduced [blue-green routing](../decisions/0076-dev-blue-green.md). [#301](https://github.com/GeekEast/nestjs-101/pull/301) aligned diagnostics with the active Service. The API keeps its migration-aware Deployment. Preview keeps disposable Deployments.
+
+- **Local kind.** A broken JavaScript bundle failed analysis while the previous replica served. Restoring its Git pin reconciled the Rollout.
+- **Dev.** After [bootstrap](https://github.com/GeekEast/nestjs-101/actions/runs/53092463009), [Clinician](https://github.com/GeekEast/nestjs-101/pull/298), [Support](https://github.com/GeekEast/nestjs-101/pull/299) and [Patient](https://github.com/GeekEast/nestjs-101/pull/300) each passed automatic analysis before traffic moved. Each analysis took 18 seconds in that run. The active endpoints and image digests matched Git. Five synthetic identities passed the [portal checks](../runbooks/dev-portals.md).
 
 **Exit check.** Rehearse a failing rollout with synthetic traffic. Stop expansion, restore a compatible version when safe and require a forward repair for an irreversible migration. Preserve the [Git release history](../runbooks/dev-delivery.md#promote-and-recover).
 
 #### EF-05 · Engineering Observability
+
+**In progress · Architecture review only.** Evaluate Apache DevLake against the existing release evidence. Tool selection and implementation remain open.
 
 Extend [per-portal build timings](../engineering/testing.md#build-timings) (E09) through promotion, runtime readiness and recovery. Track deployment frequency, lead time, change failures and recovery time per component.
 
@@ -150,19 +157,19 @@ Extend [per-portal build timings](../engineering/testing.md#build-timings) (E09)
 
 #### EF-06 · Build Engineering
 
-Improve reproducibility and feedback time using the [existing Bazel targets](../engineering/bazel.md) and declared inputs.
+**Proposed.** Improve reproducibility and feedback time using the [existing Bazel targets](../engineering/bazel.md) and declared inputs.
 
 **Exit check.** Compare clean, warm and single-portal builds on the same revision. Verify equivalent outputs, report cache reuse and prove that a shared dependency invalidates every affected target while unrelated targets remain reusable.
 
 #### EF-07 · Performance Engineering
 
-Establish repeatable baselines for database, API and browser work. Start with the paginated inbox in E06.
+**Proposed.** Establish repeatable baselines for database, API and browser work. Start with the paginated inbox in E06.
 
 **Exit check.** At 1,000 and 10,000 synthetic items, compare query plans, p95 latency, response bytes and rendered rows under the same workload. Demonstrate a regression and its recovery before adopting a CI threshold.
 
 #### EF-08 · Developer Experience
 
-Connect [local discovery](../runbooks/developer.md), [private Preview](../runbooks/private-previews.md), release diagnostics and context checks into a repeatable contributor journey.
+**Proposed.** Connect [local discovery](../runbooks/developer.md), [private Preview](../runbooks/private-previews.md), release diagnostics and context checks into a repeatable contributor journey.
 
 **Exit check.** From a clean checkout, run a focused change, verify the Preview revision, diagnose a held promotion and find the recovery procedure without private chat history. Keep credentials and private endpoints out of shared reports.
 
@@ -173,7 +180,7 @@ The [original audit baseline](https://github.com/GeekEast/nestjs-101/tree/15baa7
 | ID | Acceptance criterion | Status | Priority | Product | Evidence and remaining checks |
 |---|---|---|---|---|---|
 | E01 | Keep responsibility visible after suspension without granting chart access. | Implemented | P1 | P2-08 | [#272](https://github.com/GeekEast/nestjs-101/pull/272) [Cover tests](../../test/continuity.test.ts) exercise a single winner, revocation, expiry and a late reply. [Dev verification](#p21-delivery) uses two clinicians. |
-| E02 | Hold only portals that require an unavailable API operation. Reject an incompatible API rollback. | Implemented | P1 | P2-00 | [#267](https://github.com/GeekEast/nestjs-101/pull/267) [Promotion tests](../../scripts/platform/dev-promotion.test.mjs) cover both directions. [Readiness](../runbooks/dev-delivery.md) still requires an operator check against the private deployment. |
+| E02 | Hold only portals that require an unavailable API operation. Reject an incompatible API rollback. | Implemented | P1 | P2-00 | [#267](https://github.com/GeekEast/nestjs-101/pull/267) [Promotion tests](../../scripts/platform/dev-promotion.test.mjs) cover both directions. [#288](https://github.com/GeekEast/nestjs-101/pull/288) automated [private readiness](../runbooks/dev-delivery.md#release-a-portal-that-needs-a-new-api). Manual confirmation remains available for recovery. |
 | E03 | Finish slow refund work independently of payment checks and recover a failed attempt. | Implemented | P1 | P2-00 | [#267](https://github.com/GeekEast/nestjs-101/pull/267) [Concurrent claims](../../apps/api/test/sandbox-refund.test.ts) and [workflow recovery](../../apps/api/test/notifications.integration.ts) cover blocked work, failed writes and a continuing checkout clock. |
 | E04 | Expose refund backlog and alert recovery. Include a test payment and refund in credential rotation. | Implemented | P1 | P2-00 | [#267](https://github.com/GeekEast/nestjs-101/pull/267) [Alert cases](../../infra/observe/tests/refunds.yaml) and [rotation procedure](../runbooks/operations.md#sandbox-refund-recovery) cover missing samples, exceptions and role checks. No credentials rotated for this review. |
 | E05 | Reject unsupported note claims even when the cited turn exists. | Proposed | P1 | P2-05 | [Draft validation](../../apps/api/src/care/note-templates.ts) accepted an allergy claim citing only a microphone check. It rejected missing and out-of-range citations. [Evaluation cases](../engineering/clinical-note-evals.md) are offline. Before P2.4, challenge unrelated turns, negation, corrected doses and speakers. Record input and model revision, require clinician confirmation and clear withdrawn evidence. |
@@ -208,4 +215,4 @@ On the reviewed revision, all 155 local Chromium tests passed with synthetic dat
 
 ## Maintenance
 
-Keep a stable ID for each product milestone and each engineering or design finding. Retain closed and deferred findings. Link each finding to its primary product ID, evidence and remaining acceptance work. Update the scope and evidence in the PR that changes the outcome. Keep unapproved ideas marked Proposed. Follow [context maintenance](../engineering/context.md#product-roadmap-and-decisions) for checks and the [decision log](../decisions/README.md) for architecture.
+Keep a stable ID for each product milestone and each engineering or design finding. Retain closed and deferred findings. Link each finding to its primary product ID, evidence and remaining acceptance work. Update the scope and evidence in the PR that changes the outcome. For Engineering Foundation stages, retain each exit check and distinguish local drills, Dev observations and outstanding limits. Keep unapproved ideas marked Proposed. Follow [context maintenance](../engineering/context.md#product-roadmap-and-decisions) for checks and the [decision log](../decisions/README.md) for architecture.
