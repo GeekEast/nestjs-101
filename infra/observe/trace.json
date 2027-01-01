@@ -6,9 +6,7 @@
     "from": "now-30d",
     "to": "now"
   },
-  "timepicker": {
-    "hidden": true
-  },
+  "refresh": "1m",
   "timezone": "utc",
   "editable": false,
   "panels": [
@@ -16,7 +14,7 @@
       "id": 1,
       "type": "table",
       "title": "Dev portals   /   PR to observed healthy · seconds",
-      "description": "Local snapshot. PR is the exact source merge, including a pin PR on a manual rerun. Pin selects the image. Open, merge and run clocks end at the verified Healthy transition or historical active-selector sample with successful analysis and separate Argo CD confirmation. A dash means missing evidence.",
+      "description": "One row per portal promotion. PR is the exact source merge. Pin selects the image. Run starts at workflow creation. Durations end at the verified Healthy transition or historical active-selector sample. A dash means missing evidence.",
       "gridPos": {"x": 0, "y": 0, "w": 24, "h": 9},
       "datasource": {"uid": "lake", "type": "grafana-postgresql-datasource"},
       "fieldConfig": {
@@ -90,7 +88,7 @@
           "refId": "A",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "SELECT pin_pr AS \"Pin\", portal AS \"Portal\", source_pr AS \"PR\", trigger_kind AS \"Trigger\", run_id AS \"Run\", observation AS \"Rollout\", cycle AS \"Open → live\", lead AS \"Merge → live\", lead - dispatch AS \"Run → live\" FROM release_trace ORDER BY selected_at DESC"
+          "rawSql": "SELECT pin_pr AS \"Pin\", portal AS \"Portal\", source_pr AS \"PR\", trigger_kind AS \"Trigger\", run_id AS \"Run\", observation AS \"Rollout\", cycle AS \"Open → live\", lead AS \"Merge → live\", lead - dispatch AS \"Run → live\" FROM release_trace WHERE $__timeFilter(selected_at) ORDER BY selected_at DESC LIMIT 150"
         }
       ]
     },
@@ -116,7 +114,7 @@
           "refId": "A",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "SELECT portal || ' #' || pin_pr AS \"Portal\", queue AS \"Queue\", build AS \"Build\", push AS \"Push\", gate AS \"API + Kargo\", other AS \"Other\", progress AS \"To progress\", analysis AS \"To healthy\" FROM release_trace WHERE healthy_at IS NOT NULL ORDER BY lead - dispatch DESC"
+          "rawSql": "SELECT portal || ' #' || pin_pr AS \"Portal\", queue AS \"Queue\", build AS \"Build\", push AS \"Push\", gate AS \"API + Kargo\", other AS \"Other\", progress AS \"To progress\", analysis AS \"To healthy\" FROM release_trace WHERE healthy_at IS NOT NULL AND $__timeFilter(selected_at) ORDER BY selected_at DESC LIMIT 30"
         }
       ],
       "options": {
@@ -157,7 +155,7 @@
           "refId": "A",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "SELECT pin_pr AS \"Pin\", portal AS \"Portal\", attempts AS \"Tries\", dispatch AS \"Start\", queue AS \"Queue\", build AS \"Build\", push AS \"Push\", gate AS \"Gate\", other AS \"Other\", to_pin AS \"To pin\", rollout AS \"Switch\" FROM release_trace ORDER BY selected_at DESC"
+          "rawSql": "SELECT pin_pr AS \"Pin\", portal AS \"Portal\", attempts AS \"Tries\", dispatch AS \"Start\", queue AS \"Queue\", build AS \"Build\", push AS \"Push\", gate AS \"Gate\", other AS \"Other\", to_pin AS \"To pin\", rollout AS \"Switch\" FROM release_trace WHERE $__timeFilter(selected_at) ORDER BY selected_at DESC LIMIT 150"
         }
       ]
     },
@@ -165,7 +163,7 @@
       "id": 4,
       "type": "table",
       "title": "Evidence   /   Immutable revisions and observations · UTC",
-      "description": "The final candidate commit must refer to the selected image and parent. Times show first observations, not exact controller transition times. The Argo CD column reports corroboration, not a sync timestamp.",
+      "description": "The final candidate commit must refer to the selected image and parent. Active uses the Healthy transition for continuous collection. Argo CD confirms the selected version separately.",
       "gridPos": {"x": 0, "y": 27, "w": 24, "h": 9},
       "datasource": {"uid": "lake", "type": "grafana-postgresql-datasource"},
       "fieldConfig": {
@@ -190,7 +188,7 @@
           "refId": "A",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "SELECT pin_pr AS \"Pin\", left(source,8) AS \"Source\", left(candidate,8) AS \"Candidate\", left(pin,8) AS \"Pin SHA\", substr(digest,8,12) AS \"Image\", to_char(selected_at AT TIME ZONE 'UTC','DD Mon HH24:MI:SS') AS \"Merged UTC\", to_char(healthy_at AT TIME ZONE 'UTC','HH24:MI:SS') AS \"Active UTC\", CASE WHEN healthy_at IS NOT NULL THEN 'Synced' END AS \"Argo CD\" FROM release_trace ORDER BY selected_at DESC"
+          "rawSql": "SELECT pin_pr AS \"Pin\", left(source,8) AS \"Source\", left(candidate,8) AS \"Candidate\", left(pin,8) AS \"Pin SHA\", substr(digest,8,12) AS \"Image\", to_char(selected_at AT TIME ZONE 'UTC','DD Mon HH24:MI:SS') AS \"Merged UTC\", to_char(healthy_at AT TIME ZONE 'UTC','HH24:MI:SS') AS \"Active UTC\", CASE WHEN healthy_at IS NOT NULL THEN 'Synced' END AS \"Argo CD\" FROM release_trace WHERE $__timeFilter(selected_at) ORDER BY selected_at DESC LIMIT 150"
         }
       ]
     }

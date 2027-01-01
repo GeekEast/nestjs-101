@@ -1,0 +1,113 @@
+{{- if or .Values.traceSyncImage .Values.traceDashboard }}
+{{- if or (ne .Release.Namespace "careflow") (not (regexMatch "^[0-9]{12}[.]dkr[.]ecr[.]ap-southeast-2[.]amazonaws[.]com/careflow-sandbox@sha256:[a-f0-9]{64}$" .Values.traceSyncImage)) }}
+{{- fail "Release history needs a pinned Dev reporter in careflow" }}
+{{- end }}
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: careflow-devlake
+  annotations: {argocd.argoproj.io/sync-wave: "-1"}
+spec:
+  refreshInterval: 15m
+  secretStoreRef: {name: careflow, kind: SecretStore}
+  target: {name: careflow-devlake-synced, creationPolicy: Owner, deletionPolicy: Retain}
+  dataFrom:
+    - extract: {key: /careflow/dev/devlake}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: careflow-devlake}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: careflow-devlake}
+  template:
+    metadata:
+      labels: {app: careflow-devlake}
+    spec:
+      nodeSelector: {karpenter.sh/nodepool: careflow-workloads}
+      serviceAccountName: careflow-trace
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        fsGroup: 1010
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: devlake
+          image: apache/devlake:v1.0.3@sha256:2b0ed91dd227df1a2dbffd0ecc757dc0fac98469e261a6d2a6ee177922c54f01
+          securityContext: &restricted
+            runAsUser: 1010
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          resources:
+            requests: {cpu: 50m, memory: 160Mi}
+            limits: {memory: 512Mi}
+          readinessProbe:
+            exec:
+              command: [curl, -fsS, --max-time, "3", -o, /dev/null, "http://127.0.0.1:8080/plugins/webhook/connections"]
+            timeoutSeconds: 5
+            periodSeconds: 15
+          env:
+            - {name: REMOTE_PLUGIN_DIR, value: ""}
+            - {name: LOGGING_LEVEL, value: Error}
+            - {name: DB_LOGGING_LEVEL, value: Error}
+            - {name: DB_MAX_CONNS, value: "4"}
+            - {name: DB_IDLE_CONNS, value: "1"}
+            - {name: MODE, value: release}
+            - {name: GIN_MODE, value: release}
+            - {name: TZ, value: UTC}
+            - {name: GOMEMLIMIT, value: 350MiB}
+            - {name: GOMAXPROCS, value: "2"}
+            {{- range $key := list "DB_URL" "ENCRYPTION_SECRET" }}
+            - name: {{ $key }}
+              valueFrom:
+                secretKeyRef: {name: careflow-devlake-synced, key: {{ $key }}}
+            {{- end }}
+          volumeMounts:
+            - {name: trust, mountPath: /trust, readOnly: true}
+            - {name: cache, mountPath: /app/.cache}
+            - {name: logs, mountPath: /app/logs}
+            - {name: temp, mountPath: /tmp}
+        - name: reporter
+          image: {{ .Values.traceSyncImage | quote }}
+          command: [node, scripts/platform/devlake-sync.mjs]
+          securityContext: *restricted
+          resources:
+            requests: {cpu: 15m, memory: 64Mi}
+            limits: {memory: 192Mi}
+          env:
+            {{- range $key := list "LAKE_HOST" "TRACE_PASSWORD" }}
+            - name: {{ $key }}
+              valueFrom:
+                secretKeyRef: {name: careflow-devlake-synced, key: {{ $key }}}
+            {{- end }}
+          volumeMounts:
+            - {name: trust, mountPath: /trust, readOnly: true}
+            - {name: identity, mountPath: /var/run/secrets/kubernetes.io/serviceaccount, readOnly: true}
+      volumes:
+        - {name: trust, configMap: {name: careflow-rds-ca}}
+        - {name: temp, emptyDir: {sizeLimit: 128Mi}}
+        - {name: logs, emptyDir: {sizeLimit: 64Mi}}
+        - {name: cache, emptyDir: {sizeLimit: 128Mi}}
+        - name: identity
+          projected:
+            sources:
+              - serviceAccountToken: {path: token, expirationSeconds: 3600}
+              - configMap:
+                  name: kube-root-ca.crt
+                  items: [{key: ca.crt, path: ca.crt}]
+{{- if .Values.traceDashboard }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: careflow-release-report}
+data:
+  trace.json: |
+{{ .Files.Get "trace.json" | indent 4 }}
+  source.yaml: |
+{{ .Files.Get "trace-source.yaml" | indent 4 }}
+{{- end }}
+{{- end }}

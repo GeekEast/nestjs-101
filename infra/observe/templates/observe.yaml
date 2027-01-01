@@ -34,6 +34,9 @@ spec:
     metadata:
       labels: {app: careflow-{{ $name }}}
       annotations:
+        {{- if and (eq $name "grafana") $.Values.traceDashboard }}
+        history-hash: {{ printf "%s%s" ($.Files.Get "trace.json") ($.Files.Get "trace-source.yaml") | sha256sum }}
+        {{- end }}
         config-hash: {{ printf "%s%s%s%s%s%s" ($.Files.Get "prometheus.yaml") ($.Files.Get "refunds.yaml") ($.Files.Get "tempo.yaml") ($.Files.Get "delivery.json") ($.Files.Get "sources.yaml") ($.Files.Get "dashboards.yaml") | sha256sum }}
     spec:
       automountServiceAccountToken: false
@@ -67,6 +70,13 @@ spec:
             - name: GF_SECURITY_ADMIN_PASSWORD
               valueFrom:
                 secretKeyRef: {name: careflow-grafana-synced, key: password}
+            {{- if $.Values.traceDashboard }}
+            {{- range $key := list "LAKE_HOST" "REPORT_PASSWORD" }}
+            - name: {{ $key }}
+              valueFrom:
+                secretKeyRef: {name: careflow-devlake-synced, key: {{ $key }}}
+            {{- end }}
+            {{- end }}
           {{- else }}
           args: {{ $service.command | toJson }}
           {{- end }}
@@ -77,6 +87,11 @@ spec:
             - {name: config, mountPath: /etc/grafana/provisioning/datasources/lab.yaml, subPath: sources.yaml, readOnly: true}
             - {name: config, mountPath: /etc/grafana/provisioning/dashboards/lab.yaml, subPath: dashboards.yaml, readOnly: true}
             - {name: config, mountPath: /lab/delivery.json, subPath: delivery.json, readOnly: true}
+            {{- if $.Values.traceDashboard }}
+            - {name: report, mountPath: /lab/trace.json, subPath: trace.json, readOnly: true}
+            - {name: report, mountPath: /etc/grafana/provisioning/datasources/trace.yaml, subPath: source.yaml, readOnly: true}
+            - {name: trust, mountPath: /trust, readOnly: true}
+            {{- end }}
             {{- else if eq $name "prometheus" }}
             - {name: data, mountPath: /prometheus}
             - {name: config, mountPath: /etc/prometheus/prometheus.yml, subPath: prometheus.yaml, readOnly: true}
@@ -85,6 +100,10 @@ spec:
             - {name: config, mountPath: /etc/tempo.yaml, subPath: tempo.yaml, readOnly: true}
             {{- end }}
       volumes:
+        {{- if and (eq $name "grafana") $.Values.traceDashboard }}
+        - {name: report, configMap: {name: careflow-release-report}}
+        - {name: trust, configMap: {name: careflow-rds-ca}}
+        {{- end }}
         - {name: temp, emptyDir: {sizeLimit: 512Mi}}
         {{- if ne $name "tempo" }}
         - {name: data, emptyDir: {sizeLimit: 512Mi}}

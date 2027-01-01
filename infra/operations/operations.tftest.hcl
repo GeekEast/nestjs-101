@@ -8,7 +8,7 @@ variables { account_id = "123456789012" }
 run "scoped_reader" {
   command = apply
   assert {
-    condition     = toset(keys(aws_secretsmanager_secret.runtime)) == toset(["api", "relay", "worker", "migrate", "grafana", "temporal", "authorization"]) && alltrue([for k, s in aws_secretsmanager_secret.runtime : s.name == "/careflow/dev/${k}" && s.recovery_window_in_days >= 7])
+    condition     = toset(keys(aws_secretsmanager_secret.runtime)) == toset(["api", "relay", "worker", "migrate", "grafana", "temporal", "authorization", "devlake"]) && alltrue([for k, s in aws_secretsmanager_secret.runtime : s.name == "/careflow/dev/${k}" && s.recovery_window_in_days >= 7])
     error_message = "Separate role credentials and keep a recovery window."
   }
   assert {

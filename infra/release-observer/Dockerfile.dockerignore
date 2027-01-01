@@ -12,3 +12,4 @@
 !scripts/platform/release-trace.mjs
 !scripts/platform/release-history.mjs
 !scripts/platform/release-collector.mjs
+!scripts/platform/devlake-sync.mjs
