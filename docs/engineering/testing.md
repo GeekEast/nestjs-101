@@ -57,6 +57,21 @@ Start with the latest 60 runs of each workflow. Inspect up to 30 matching groups
 
 Use nearest-rank P50. Withhold P95 until the group has 20 samples. Small samples and shared runners can obscure regressions. Compare the restore, dependency, test and assembly steps before attributing a change to a cache.
 
+### Bazel performance history
+
+Open a [Bazel builds run](https://github.com/GeekEast/nestjs-101/actions/workflows/bazel.yml) and read the **performance** summary. Expand either platform to inspect earlier jobs by revision. Download `build-performance` for the JSON snapshot, retained for 30 days. This advisory runs after a successful selected matrix and gate on first attempts for same-repository PRs and main pushes. The existing daily report still measures the full PR and release clocks. Neither report needs cluster access.
+
+To replay a successful build locally, run `node scripts/ci/build-performance.mjs <run-id>` with read-only GitHub CLI access. An optional second argument saves the JSON to a local file. The [collector](../../scripts/ci/build-performance.mjs) reads the current run and at most 30 earlier distinct heads from the latest 60 runs for that event. It excludes later completions, forks, failed workflows and retries. A replay uses the window available today. Use the saved snapshot for the original window. Only IDs, revisions, timestamps, known labels, durations and derived measures enter the snapshot. Do not attach raw profiles or job logs.
+
+Compare job time and phase time separately. Job time excludes queueing and includes setup. Linux measures both archive restores, build and test, image checks and offline execution. Windows measures download restore, fetch and build and test. The Node setup step records archive outcomes. A restored Linux action archive can match an exact key or a fallback prefix. Windows intentionally has no action archive. Archive matches cannot tell us how many compiler actions ran. Use the [local lab](../labs/bazel.md#compare-disk-cache-restores) to investigate that question.
+
+**How to read a signal**
+
+- Match platform, event, output policy and both archive outcomes. Unlabelled builds remain visible outside the reference group. Missing, skipped or inconsistent measurements leave a gap.
+- Reserve the current and two preceding comparable builds. Use the next 8 to 20 as the reference. Until there are 11 comparable builds the signal is `learning`. The table shows nearest-rank P50 and, at 20 reference samples, P95.
+- The advisory line is P50 plus the largest of 10 seconds, 25% of P50 and three median absolute deviations. One slow build shows `watch`. A current build at or above the line plus either of its two predecessors at or above the same line produces a `regression` annotation. The next build below the line clears it. These are starting thresholds for investigation.
+- Follow the linked jobs to compare the affected phase and runner changes. Check dependency and toolchain diffs before changing cache keys. If a stage changes meaning, update its label and [fixtures](../../scripts/platform/build-performance.test.mjs) together and start a fresh comparison group. Missing evidence warrants fixing the collector. A timing warning never blocks a release.
+
 ### Checks selected in CI
 
 Require `verify`, `offline` and `bazel-gate`. The `offline` gate requires both parallel jobs, `terraform` and `cluster`, and checks the selected rehearsal result. The cluster job scans the same local images it loaded into kind. The `bazel-gate` check aggregates planning, the PR graph audit and selected Linux and Windows jobs. Single-record promotions have their own validated checks. Four expensive checks run only when the changed files can affect them: the browser tests, the kind rehearsal with its image checks, the Terraform mock plans and the Bazel jobs. Everything else runs on every PR. [ADR 0026](../decisions/0026-selective-checks.md) records why.

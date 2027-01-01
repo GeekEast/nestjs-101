@@ -116,7 +116,7 @@ Each stage below is a planning decision to revisit with the team. Its product ro
 
 ### Engineering Foundation
 
-EF-01 through EF-05 are **Implemented** for the scopes below. [EF-06](#ef-06--build-engineering) is **In progress**. Keep the [audit findings](#engineering-audit-findings) separate. Context counts those findings once. Reviewers maintain the stage status, delivery links and evidence against each exit check.
+EF-01 through EF-06 are **Implemented** for the scopes below. Next is [EF-07](#ef-07--performance-engineering). Keep the [audit findings](#engineering-audit-findings) separate. Context counts those findings once. Reviewers maintain the stage status, delivery links and evidence against each exit check.
 
 #### EF-01 · Release Dependency Management
 
@@ -157,7 +157,9 @@ EF-05F–H extend [build timings](../engineering/testing.md#build-timings) (E09)
 
 #### EF-06 · Build Engineering
 
-**In progress · EF-06A–C.** Compare [Bazel builds on Windows and Linux](../labs/bazel.md#compare-disk-cache-restores). Restore requested outputs and workspace declarations while deferring intermediate npm trees until needed. Check [the output policy](../../scripts/platform/bazel.test.mjs) and measure the first edit as well as a complete cache hit. CI timing history and regression detection remain proposed.
+**Implemented · EF-06A–C.** [Compare Bazel builds on Windows and Linux](../labs/bazel.md#compare-disk-cache-restores). [#312](https://github.com/GeekEast/nestjs-101/pull/312) restores requested outputs and workspace declarations while deferring intermediate npm files until needed. Check [the output policy](../../scripts/platform/bazel.test.mjs) and measure the first edit as well as a complete cache hit.
+
+**EF-06D–E.** Inspect [CI build history and regression signals](../engineering/testing.md#bazel-performance-history) after selected [Bazel checks](../../.github/workflows/bazel.yml). Keep PR and main baselines separate. Use [replay tests](../../scripts/platform/build-performance.test.mjs) to verify noise suppression, repeated slowdowns, missing data and recovery. Performance warnings remain advisory while the reference groups fill.
 
 **Exit check.** Compare clean, warm and single-portal builds on the same revision. Verify equivalent outputs, report cache reuse and prove that a shared dependency invalidates every affected target while unrelated targets remain reusable.
 
