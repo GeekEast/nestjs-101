@@ -7,6 +7,7 @@ import { verifyKargoAccess } from './release-controllers.mjs';
 
 test('the release lab binds Kargo to a single project and read-only Argo applications', () => {
   const config = parse(readFileSync('infra/local/kargo-values.yaml', 'utf8'));
+  assert.equal(config.controller.reconcilers.warehouses.minReconciliationInterval, '30s');
   assert.equal(config.rbac.installClusterRoleBindings, false);
   assert.equal(config.argocd.dataPlane.kargoController.install, false);
   assert.equal(config.controller.serviceAccount.clusterWideSecretReadingEnabled, false);
