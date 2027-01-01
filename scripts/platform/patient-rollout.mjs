@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { parseAllDocuments } from 'yaml';
 import { until } from './drills.mjs';
 import { inspectPortal } from './release-runtime.mjs';
+import { sample } from './release-collector.mjs';
 
 const active = 'careflow-patient';
 
@@ -203,6 +204,17 @@ export async function patientRelease({ get, kube }, git, stable, api) {
     ]);
   }
   const record = () => JSON.parse(git.git('show', 'main:' + pin));
+  function observation(selection) {
+    return sample(
+      'patient',
+      list('rollouts')[0],
+      list('services').find((s) => s.metadata.name === active),
+      list('pods'),
+      JSON.parse(get('-n', 'argocd', 'get', 'application', 'patient', '-o', 'json')).status,
+      list('analysisruns'),
+      selection.revision,
+    );
+  }
   // The lab's GitOps revision selects a manifest. The Pod annotation names the source.
   async function healthy(selection, target, stage) {
     await until('Argo CD and active Patient Rollout agree on ' + stage, () => {
@@ -248,6 +260,10 @@ export async function patientRelease({ get, kube }, git, stable, api) {
         ),
       );
       await healthy(selection, candidate, 'promotion');
+      const observed = observation(selection);
+      assert.equal(observed?.analysis, 'Successful');
+      assert.equal(observed.digest, candidate.digest);
+      assert.equal(observed.revision, candidate.revision);
     },
     async reject(image) {
       const previous = record(),
@@ -261,6 +277,7 @@ export async function patientRelease({ get, kube }, git, stable, api) {
         );
       });
       const detected = Date.now();
+      assert.equal(observation(rejected)?.analysis, 'Failed');
       // A transient connection failure must not count as a successful fault drill.
       const probes = list('pods').filter(
         (p) => p.spec.containers[0].name === 'probe' && p.status.phase === 'Failed',

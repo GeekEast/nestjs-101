@@ -27,6 +27,15 @@ export function checkReleasePlatform() {
     '123456789012.dkr.ecr.ap-southeast-2.amazonaws.com/careflow-sandbox@sha256:' +
     'a'.repeat(64);
   const yaml = template('--set', 'enabled=true', '--set-string', 'observerImage=' + image);
+  const [collector] = objects(template('--set-string', 'collectorImage=' + image));
+  const history = collector.spec.template.spec;
+  assert.equal(history.serviceAccountName, 'release-collector');
+  assert.equal(history.containers[0].image, image);
+  assert.deepEqual(history.containers[0].command, [
+    'node',
+    'scripts/platform/release-collector.mjs',
+  ]);
+  assert.equal(history.containers[0].securityContext.readOnlyRootFilesystem, true);
   const docs = objects(yaml);
   assert.equal(docs.length, 4);
   assert.ok(docs.every((resource) => resource.metadata.namespace === project));

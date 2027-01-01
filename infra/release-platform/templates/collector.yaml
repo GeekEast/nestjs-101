@@ -1,0 +1,36 @@
+{{- if .Values.collectorImage }}
+{{- if or (ne .Release.Namespace "careflow-dev-release") (not (regexMatch "^[0-9]{12}[.]dkr[.]ecr[.]ap-southeast-2[.]amazonaws[.]com/careflow-sandbox@sha256:[0-9a-f]{64}$" .Values.collectorImage)) }}
+{{- fail "Pin the reviewed Dev collector image by digest" }}
+{{- end }}
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: release-collector, namespace: careflow-dev-release }
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: { app: release-collector }
+  template:
+    metadata:
+      labels: { app: release-collector }
+    spec:
+      serviceAccountName: release-collector
+      nodeSelector: { karpenter.sh/nodepool: careflow-workloads }
+      automountServiceAccountToken: true
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: collector
+          image: {{ .Values.collectorImage | quote }}
+          command: [node, scripts/platform/release-collector.mjs]
+          resources:
+            requests: { cpu: 25m, memory: 64Mi }
+            limits: { memory: 192Mi }
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
+{{- end }}

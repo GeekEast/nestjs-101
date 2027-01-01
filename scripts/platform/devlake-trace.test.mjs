@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { candidates, rollout, stages } from './devlake-trace.mjs';
+import { discover, reconcileTraces } from './release-history.mjs';
 
 const time = (s) => new Date(1700000000000 + s * 1000).toISOString();
 const run = { id: 17, head_sha: 'a'.repeat(40), created_at: time(0) };
@@ -139,4 +140,80 @@ test('match each gate to exactly one immutable candidate and the selected parent
   assert.throws(() => select(read(undefined, { digest: 'wrong' })));
   assert.throws(() => select(read(undefined, { api: image })));
   assert.throws(() => select(read(), run.head_sha));
+});
+
+test('new pin, delayed analysis and duplicate discovery produce one fully timed release', async () => {
+  const repo = { full_name: 'GeekEast/nestjs-101' };
+  const base = { repo, ref: 'main' };
+  const candidate = '9'.repeat(40);
+  const api = { revision: pin, digest };
+  const workflow = {
+    ...run,
+    run_attempt: 1,
+    head_branch: 'main',
+    path: '.github/workflows/publish-web.yml',
+    status: 'completed',
+    event: 'push',
+    conclusion: 'success',
+  };
+  const state = { rows: [], runs: [], samples: [] };
+  const read = {
+    async api(path) {
+      if (path.startsWith('actions/workflows/')) return { workflow_runs: [workflow] };
+      if (path.endsWith('jobs?per_page=100')) return { jobs, total_count: jobs.length };
+      if (path.startsWith('pulls?'))
+        return [
+          {
+            number: 1,
+            base,
+            head: { sha: pin },
+            merge_commit_sha: run.head_sha,
+            created_at: time(-100),
+            merged_at: time(-1),
+          },
+          {
+            number: 2,
+            base,
+            head: { sha: run.head_sha, ref: 'automation/promote-patient', repo },
+            merge_commit_sha: pin,
+            created_at: time(73),
+            merged_at: time(90),
+          },
+        ];
+      if (path === 'commits/' + pin)
+        return {
+          sha: pin,
+          parents: [{ sha: run.head_sha }, { sha: run.head_sha }],
+          files: [
+            { filename: 'infra/environments/dev/patient-release.json', status: 'modified' },
+          ],
+        };
+      if (path.startsWith('commits?'))
+        return [
+          [30, '8'.repeat(40)],
+          [54, candidate],
+        ].map(([s, sha]) => ({ sha, commit: { committer: { date: time(s) } } }));
+      throw Error('Unexpected request');
+    },
+    async raw(id, path) {
+      if (path === 'candidate.json')
+        return { portal: 'patient', base: run.head_sha, candidate: { ...image, api } };
+      return id === pin ? image : api;
+    },
+  };
+  await discover(state, read);
+  assert.equal(state.rows.length, 1);
+  assert.equal(state.rows[0].state, 'Unobserved');
+  state.samples.push({ ...healthy, portal: 'patient' });
+  reconcileTraces(state);
+  await discover(state, read);
+  assert.equal(state.rows.length, 1);
+  assert.equal(state.rows[0].lead, 134);
+  assert.equal(state.rows[0].candidate, candidate);
+  assert.equal(state.rows[0].attempts, 2);
+  assert.equal(state.rows[0].state, 'Healthy');
+  const bad = { rows: [], samples: [], runs: [] };
+  await discover(bad, { ...read, raw: async () => ({ ...image, digest: 'malformed' }) });
+  assert.deepEqual(bad.runs[0].gaps, ['patient']);
+  assert.equal(bad.rows.length, 0);
 });

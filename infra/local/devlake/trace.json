@@ -16,7 +16,7 @@
       "id": 1,
       "type": "table",
       "title": "Dev portals   /   PR to observed healthy · seconds",
-      "description": "Local snapshot. PR is the exact source merge, including a pin PR on a manual rerun. Pin selects the image. Open, merge and run clocks end at the first captured healthy active selector with successful analysis and separate Argo CD confirmation. A dash means missing evidence.",
+      "description": "Local snapshot. PR is the exact source merge, including a pin PR on a manual rerun. Pin selects the image. Open, merge and run clocks end at the verified Healthy transition or historical active-selector sample with successful analysis and separate Argo CD confirmation. A dash means missing evidence.",
       "gridPos": {"x": 0, "y": 0, "w": 24, "h": 9},
       "datasource": {"uid": "lake", "type": "grafana-postgresql-datasource"},
       "fieldConfig": {
@@ -98,7 +98,7 @@
       "id": 2,
       "type": "barchart",
       "title": "Where the time went   /   Seconds after workflow start",
-      "description": "Only observed healthy releases. Queue sums job scheduling waits. Gate covers compatibility, candidate publication, Kargo readiness and polling across all attempts. Other includes setup, proposal, checks and merge. The last two intervals are polling bounds.",
+      "description": "Only observed healthy releases. Queue sums job scheduling waits. Gate covers compatibility, candidate publication, Kargo readiness and polling across all attempts. Other includes setup, proposal, checks and merge. Continuous rows use analysis start and Healthy transition. Historic rows use polling bounds.",
       "gridPos": {"x": 0, "y": 9, "w": 24, "h": 9},
       "datasource": {"uid": "lake", "type": "grafana-postgresql-datasource"},
       "fieldConfig": {

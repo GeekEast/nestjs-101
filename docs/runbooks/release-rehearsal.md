@@ -178,3 +178,32 @@ Open the printed loopback URL. Follow the source PR, run or pin links in Grafana
 Only attach a sanitized observation from the same rollout. Capture the first progressing target and healthy active selector in UTC, successful candidate analysis and the [release check](dev-delivery.md) for the same revision and running digest. The included snapshot combines active Service and Rollout samples with a subsequent matching release check. Never import raw cluster objects or credentials. This manual input is evidence for local analysis only.
 
 **Exercise recovery.** Run `pnpm release:rehearse` separately. The disposable kind cluster measures Kargo discovery and approval during an intentional migration failure, checks the promoted Patient hash and running image, rejects a broken bundle and times Git reconciliation back to the previous healthy release. Detection starts at the bad pin. Recovery starts when the rejection is observed. Traffic stays on the previous version, so these times do not measure patient downtime. Keep the fault drill separate from Dev data.
+
+## EF-05D · Continuous Dev portal history
+
+Follow [ADR 0077](../decisions/0077-release-history.md). A standalone process runs even when the operator laptop is offline. It reads public GitHub data every three minutes and checks the three Dev portals roughly every 20 seconds. The two inputs can arrive in either order. They share no credentials. These records cannot approve a release.
+
+### Install or upgrade
+
+Use the verified Sydney Dev context. Build the [observer image](../../.github/workflows/release-observer.yml) from the reviewed main SHA and inspect the resulting ECR digest. Select that immutable image as `$IMAGE` in the private operator environment. The collector uses a separate command and identity. Leave the running admission observer and Kargo project alone.
+
+```sh
+kubectl apply -f infra/release-platform/collector-access.yaml
+helm template release infra/release-platform -n careflow-dev-release --set-string collectorImage="$IMAGE" | kubectl apply -f -
+kubectl -n careflow-dev-release rollout status deployment/release-collector
+kubectl -n careflow-dev-release logs deployment/release-collector --tail=5
+kubectl -n careflow-dev-release get configmap release-history -o jsonpath='{.data.history\.json}'
+```
+
+Inspect the rendered change before applying. Reapplying the access file leaves the collector-owned data field untouched. To pause collection scale only `release-collector` to zero. To roll back, render its last working digest. Do not delete the ConfigMap during rollback.
+
+### Read and verify
+
+Use a trusted full checkout with the existing private operator context and GitHub CLI. Fetch the same branches as EF-05C. Run `pnpm lab:devlake trace dev` for a new loopback snapshot or `pnpm lab:devlake trace-test dev` for an isolated test with automatic disposal. The lab independently replays the newest 15 pins from Git and Actions, checks each row and reads every panel back from Grafana. Refresh by importing a new snapshot. No cluster credentials enter Compose.
+
+- **Runs.** Start with the latest completed main Web run and subsequent publications. Track up to 100 attempts including failures and cancellations. Inspect the latest 50 runs per poll, up to three pending attempts per pass, the latest 100 updated closed PRs and at most 100 jobs per attempt. A skipped build or failed run with no pin creates no deployment. A successful sibling in a failed matrix can still produce its own row.
+- **Rows.** Keep 150 selected merges and 150 independent controller receipts. Check the exact merge step, branch, parent chain, candidate windows, API pin, source revision and image digest. Count retries once per pin. Only a successful owned pre-promotion analysis, matching Argo CD operation, current generation, stable traffic selector and ready pods on the expected digest can establish Healthy. A rejected analysis cannot count as Healthy.
+- **Clocks.** Continuous traces split the final interval at AnalysisRun start and end at the Rollout Healthy transition. Argo CD and serving pods confirm that result separately. The historical EF-05C samples used polling bounds. Do not attribute the difference to a faster build.
+- **Gaps.** Inspect `checkedAt`, `githubUnavailable`, `windowGap`, `unavailable` and each attempt's `gaps`. Missing metadata is retried with bounded backoff. Investigate persistent gaps against the workflow steps and candidate history. Restore access and repeat the read. The current version can recover on restart from retained controller conditions. A superseded version without evidence stays unobserved. Never substitute a job finish timestamp for a switch.
+
+Run `pnpm release:rehearse` for the local success, rejection and recovery drill. Never inject a fault into Dev to test the collector.

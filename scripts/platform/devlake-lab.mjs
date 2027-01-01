@@ -5,6 +5,7 @@ import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { collectHistory } from './devlake-github.mjs';
 import { collectTraces } from './devlake-trace.mjs';
+import { run, sandboxContext, selectedContext } from './developer.mjs';
 import { percentiles } from '../ci/timings.mjs';
 
 const [mode = 'up', target, ...extra] = process.argv.slice(2);
@@ -366,10 +367,51 @@ async function releaseSnapshot({ pulls, traces }) {
 }
 
 const down = () => compose(['down', '--volumes']);
+async function devHistory() {
+  const context = await sandboxContext(run, selectedContext());
+  const cm = JSON.parse(
+    await run('kubectl', [
+      '--context',
+      context,
+      '-n',
+      'careflow-dev-release',
+      'get',
+      'configmap',
+      'release-history',
+      '-o',
+      'json',
+    ]),
+  );
+  const state = JSON.parse(cm.data['history.json']);
+  assert.equal(state.version, 1);
+  const rows = state.rows.slice(0, 15);
+  const inputs = rows.map((t) => ({
+    pr: t.pr,
+    run: t.id,
+    attempt: t.attempt,
+    pins: { [t.portal]: t.number },
+    observations: { [t.portal]: t.evidence },
+  }));
+  console.log(
+    'Dev snapshot at',
+    state.checkedAt,
+    '· Pending metadata:',
+    state.runs.filter((r) => r.gaps.length).length,
+  );
+  const result = await collectTraces(inputs);
+  for (const [i, t] of result.traces.entries()) {
+    const record = { ...rows[i] };
+    delete record.evidence;
+    assert.deepEqual(t, record, 'Dev record differs from independent Git replay');
+  }
+  return result;
+}
 async function verify() {
   if (github || trace) console.log('Reading GitHub PRs and Actions metadata on the host.');
   const data = trace
-    ? await collectTraces(JSON.parse(readFileSync(target ?? root + 'releases.json', 'utf8')))
+    ? target === 'dev'
+      ? await devHistory()
+      : await collectTraces(JSON.parse(readFileSync(target ?? root + 'releases.json', 'utf8')))
     : github
       ? await collectHistory()
       : null;
