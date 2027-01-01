@@ -280,7 +280,15 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     checkCompatibility({ target, revision, base, targets, git });
     appendFileSync(
       GITHUB_OUTPUT,
-      'target=' + target + '\nchart=' + chart + '\ndigest=' + digest + '\n',
+      'target=' +
+        target +
+        '\nrevision=' +
+        revision +
+        '\nchart=' +
+        chart +
+        '\ndigest=' +
+        digest +
+        '\n',
     );
   } else await promote();
 }

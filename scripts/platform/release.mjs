@@ -52,7 +52,7 @@ const spec = {
     helm: {
       valuesObject: {
         image: repository + '@' + (gitops ? '{{ .digest }}' : digest),
-        ...(portal && { portal }),
+        ...(portal && { portal, progressive: true, revision: '{{ .revision }}' }),
         ...(web ? {} : { region, queueURL: queue }),
         local: false,
         ...(workflows ? { devWorkflows: true } : {}),
@@ -62,7 +62,19 @@ const spec = {
     },
   },
   destination,
-  syncPolicy: { automated: { prune: false, selfHeal: true } },
+  ...(web && {
+    ignoreDifferences: [
+      {
+        group: '',
+        kind: 'Service',
+        jsonPointers: ['/spec/selector/rollouts-pod-template-hash'],
+      },
+    ],
+  }),
+  syncPolicy: {
+    automated: { prune: false, selfHeal: true },
+    ...(web && { syncOptions: ['RespectIgnoreDifferences=true'] }),
+  },
 };
 const apiVersion = 'argoproj.io/v1alpha1';
 if (!gitops) {
@@ -86,7 +98,7 @@ if (!gitops) {
       namespaceResourceWhitelist: web
         ? [
             { group: '', kind: 'Service' },
-            { group: 'apps', kind: 'Deployment' },
+            { group: 'argoproj.io', kind: 'Rollout' },
           ]
         : [
             { group: '', kind: 'Service' },
