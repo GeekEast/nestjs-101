@@ -2,6 +2,17 @@ const hash = /^[a-f0-9]{40}$/;
 const digest = /sha256:[a-f0-9]{64}$/;
 const sha = (value) => (typeof value === 'string' ? (value.match(digest)?.[0] ?? null) : null);
 
+// Doctor uses the workload revision. Release verification also requires the Argo revision.
+export function inspectPortal(role, objects, revision) {
+  const controller = objects.find(
+    (o) => o.kind === 'Rollout' && o.metadata.name === 'careflow-' + role,
+  );
+  const source =
+    revision ?? controller?.spec.template.metadata?.annotations?.['careflow.io/revision'];
+  const workload = inspect(role, objects, false, source);
+  return { ...workload, ok: Boolean(controller && hash.test(source) && workload.ok) };
+}
+
 function inspect(role, objects, migration, revision) {
   const name = 'careflow-' + role;
   const find = (kind) => objects.find((o) => o.kind === kind && o.metadata.name === name);
@@ -71,7 +82,9 @@ export function summarize(releases, objects, applications, expected) {
     const { application, deployments, migration } = definition;
     const s = applications.find((a) => a.metadata.name === application)?.status;
     const revision = hash.test(s?.sync?.revision) ? s.sync.revision : null;
-    const workloads = deployments.map((role) => inspect(role, objects, false, revision));
+    const workloads = deployments.map((role) =>
+      key === 'api' ? inspect(role, objects, false) : inspectPortal(role, objects, revision),
+    );
     if (
       migration &&
       objects.some((o) => o.kind === 'Deployment' && o.metadata.name === 'careflow-projection')

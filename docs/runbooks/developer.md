@@ -15,7 +15,7 @@ Start at the [environment directory](../generated/environments.md). It works wit
 | Find local ports | `pnpm dev:links --env local` | Web and API configuration plus running observation labs |
 | Get machine-readable Dev links | `pnpm --silent dev:links --env dev --json` | A JSON object with links, warnings and unresolved host labels |
 | Check a PR | `pnpm dev:links --env preview` | Patient, Clinician, Support, Web and Swagger for active, published preview heads |
-| Diagnose Dev | `pnpm dev:doctor` | Tailscale, Kubernetes, desired and ready replicas, HTTP status and response time |
+| Diagnose Dev | `pnpm dev:doctor` | Tailscale, Kubernetes, active portal selectors and running images, desired and ready replicas, HTTP status and response time |
 | Diagnose the local lab | `pnpm dev:doctor --env local` | Probe the configured Web and API and any discovered observation services |
 
 ## Reusable test accounts
@@ -55,7 +55,7 @@ Use a trusted sandbox kubeconfig. For non-default host settings keep only `KUBEC
 
 ## Updating the directory
 
-For the shared Web workspace, list the independently deployed portal names in `careflow.dev/portals` in the order defined by the [image components](../../scripts/ci/components.mjs). Each has a `careflow-` Application and one matching Deployment. For other apps, set `careflow.dev/deployments` to comma-separated role suffixes and `careflow.dev/argocd` to its Application name. Declare a migration role only on its owning release. Inspect `pnpm dev:catalog --json` before running `pnpm context:sync`. Duplicate providers, repeated roles and cycles in imports or declared dependencies fail validation.
+For the shared Web workspace, list the independently deployed portal names in `careflow.dev/portals` in the order defined by the [image components](../../scripts/ci/components.mjs). Each has a `careflow-` Application and one matching [Dev Rollout](release-rehearsal.md#operate-dev-portals). The active Service must select the stable Pod hash. A ready candidate does not establish that the requested version serves traffic. For other apps, set `careflow.dev/deployments` to comma-separated role suffixes and `careflow.dev/argocd` to its Application name. Declare a migration role only on its owning release. Inspect `pnpm dev:catalog --json` before running `pnpm context:sync`. Duplicate providers, repeated roles and cycles in imports or declared dependencies fail validation.
 
 The [link definitions](../../scripts/platform/directory.mjs) join checked-in Ingress labels, API defaults and Compose mappings with stable service paths. Update the source when a service moves. Use [context maintenance](../engineering/context.md) to regenerate and review the result.
 

@@ -4,6 +4,7 @@ import { parseEnv, promisify, parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
 import { portals } from '../ci/components.mjs';
 import { directory } from './directory.mjs';
+import { inspectPortal } from './release-runtime.mjs';
 
 export function kubectlEnvironment() {
   const file = '.local/discovery.env';
@@ -266,11 +267,24 @@ export async function diagnose(report, env, call = run, fetch = globalThis.fetch
     for (const name of report.missing) checks.push({ name, ok: false, status: 'unresolved' });
     try {
       if (!report.context) throw Error();
-      const { items } = await kube(call, report.context, 'deployments');
+      const { items } = await kube(
+        call,
+        report.context,
+        'deployments,rollouts.argoproj.io,services,pods',
+      );
       checks.push({ name: 'Kubernetes', ok: true, status: 'reachable' });
       for (const role of ['api', ...portals, 'relay', 'worker', 'grafana']) {
         const name = 'careflow-' + role;
-        const item = items.find((d) => d.metadata.name === name);
+        if (portals.includes(role)) {
+          const { ok, ready, desired } = inspectPortal(role, items);
+          checks.push({
+            name,
+            ok,
+            status: ok ? ready + '/' + desired : desired ? 'check active rollout' : 'missing',
+          });
+          continue;
+        }
+        const item = items.find((d) => d.kind === 'Deployment' && d.metadata.name === name);
         const desired = item?.spec.replicas ?? 0;
         const ready = item?.status?.readyReplicas ?? 0;
         checks.push({
