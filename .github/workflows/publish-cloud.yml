@@ -41,6 +41,7 @@ on:
 
 concurrency:
   group: careflow-dev-publish-${{ inputs.portal || 'api' }}
+  queue: max
   cancel-in-progress: false
 
 permissions:
@@ -54,6 +55,7 @@ jobs:
     timeout-minutes: 15
     outputs:
       digest: ${{ steps.lookup.outputs.digest || steps.pushed.outputs.digest }}
+      eligible: ${{ steps.candidate.outputs.eligible }}
     permissions:
       contents: read
       id-token: write
@@ -65,6 +67,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
       - uses: aws-actions/configure-aws-credentials@61815dcd50bd041e203e49132bacad1fd04d2708 # v5
         with:
@@ -104,14 +107,22 @@ jobs:
           aws ecr get-login-password | docker login --username AWS --password-stdin "$registry"
           docker push "$REPOSITORY:$IMAGE_PREFIX$GITHUB_SHA"
           node scripts/platform/publish.mjs require
+      - name: Check new dependencies outside the promotion lock
+        id: candidate
+        env:
+          TARGET: ${{ inputs.portal || 'api' }}
+          API_READY: ${{ inputs.api_ready }}
+        run: node scripts/platform/dev-promotion.mjs candidate
 
   propose:
     needs: publish
+    if: needs.publish.outputs.eligible == 'true'
     outputs:
       merged: ${{ steps.promote.outputs.merged }}
     environment: dev-promotion
     concurrency:
       group: careflow-dev-promotion
+      queue: max
       cancel-in-progress: false
     timeout-minutes: 10
     env:
@@ -160,6 +171,7 @@ jobs:
         if: steps.proposal.outputs.pull-request-number != ''
         env:
           GH_TOKEN: ${{ github.token }}
+          API_READY: ${{ inputs.api_ready }}
           PROMOTION_BOT: ${{ steps.app.outputs.app-slug }}[bot]
           PR: ${{ steps.proposal.outputs.pull-request-number }}
           HEAD_SHA: ${{ steps.proposal.outputs.pull-request-head-sha }}

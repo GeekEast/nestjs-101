@@ -228,5 +228,5 @@ test('Dev keeps exact independent pins and a dedicated private host per portal',
     read('.github/workflows/publish-cloud.yml'),
     /inputs\.web|web-release|promote-web|:web_image/,
   );
-  assert.equal(workflow.jobs.portals.strategy['max-parallel'], 1);
+  assert.equal(workflow.jobs.portals.strategy['max-parallel'], 3);
 });

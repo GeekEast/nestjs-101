@@ -64,7 +64,7 @@ jobs:
     if: needs.select.outputs.targets != '[]'
     strategy:
       fail-fast: false
-      max-parallel: 1
+      max-parallel: 3
       matrix:
         portal: ${{ fromJSON(needs.select.outputs.targets) }}
     permissions:

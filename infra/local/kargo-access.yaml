@@ -1,0 +1,94 @@
+# The harness owns project provisioning. Neither service may create namespaces.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: release-lab
+  labels:
+    kargo.akuity.io/project: "true"
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: release-lab-observer
+rules:
+  - apiGroups: [kargo.akuity.io]
+    resources: [clusterconfigs, projects, projectconfigs, targets, promotions, promotionrequests, freights, stages, clusterpromotiontasks, promotiontasks, warehouses]
+    verbs: [get, list, watch]
+  - apiGroups: [flowcontrol.apiserver.k8s.io]
+    resources: [prioritylevelconfigurations]
+    resourceNames: [exempt]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: release-lab-observer
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: release-lab-observer
+subjects:
+  - {kind: ServiceAccount, name: kargo-controller, namespace: kargo}
+  - {kind: ServiceAccount, name: kargo-webhooks-server, namespace: kargo}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: release-lab-admission
+rules:
+  - apiGroups: [""]
+    resources: [namespaces]
+    verbs: [get, list, watch]
+  - apiGroups: [authorization.k8s.io]
+    resources: [subjectaccessreviews]
+    verbs: [create]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: release-lab-admission
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: release-lab-admission
+subjects:
+  - {kind: ServiceAccount, name: kargo-webhooks-server, namespace: kargo}
+---
+# Bind the chart's controller roles only within the disposable project.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: release-lab-controller, namespace: release-lab}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: kargo-controller
+subjects:
+  - {kind: ServiceAccount, name: kargo-controller, namespace: kargo}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: release-lab-credentials, namespace: release-lab}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: kargo-controller-read-secrets
+subjects:
+  - {kind: ServiceAccount, name: kargo-controller, namespace: kargo}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: release-lab-reader, namespace: argocd}
+rules:
+  - apiGroups: [argoproj.io]
+    resources: [applications]
+    verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: release-lab-reader, namespace: argocd}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: release-lab-reader
+subjects:
+  - {kind: ServiceAccount, name: kargo-controller, namespace: kargo}

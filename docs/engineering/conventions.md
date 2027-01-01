@@ -63,6 +63,14 @@ Start with [architecture principles](architecture-principles.md), [API design](a
 
 ## Build and release boundaries
 
+Prefer maintained, self-hostable tools that fit the existing release and trust boundaries. Identify the remaining project-specific rule before adding custom machinery. Test the integration and its recovery cost before adding a standing service.
+
+Run `pnpm release:dependencies` for portal changes. Regenerate with `--write` after reviewing the operations. Keep the generated manifest in Git. Classify optional readers at their call sites and test the previous API and permission failures. See the [release rehearsal](../runbooks/release-rehearsal.md).
+
+Build independently and serialize only eligible promotion proposals. Keep readiness waits outside the shared queue. After a restart or retry, re-read the pending candidate, protected base, API evidence and selected pin before writing. Keep the promotion App key in the main-only GitHub environment. Controllers must have no GitHub write credentials. Rehearse permission denials, restart and duplicate completion before changing the control path. See [ADR 0075](../decisions/0075-release-verification.md).
+
+Bind private deployment feedback to the portal, attempt, source, base and both exact image pins. Count freshness from inspection. Read the latest result before queueing and before every write. Fail closed on missing, replaced or expired evidence and transport failures. Derive release inputs from trusted Git every time. Keep the [SSM exercise](../runbooks/release-rehearsal.md#d--verify-private-feedback) local until a separate Dev rollout decision. Preserve the original timestamp and version on duplicate observations. Reacquire evidence outside the lock only for verified peer portal releases. Bound retries and inspect intervening history even when a rollback restores the same bytes. Keep the [pilot](../runbooks/release-rehearsal.md#e2--review-the-inactive-dev-pilot) disabled by default and separate its operator permissions from the publisher.
+
 - Give Patient, Clinician and Support their own composition roots. Share typed REST transport, session controls and design tokens. Extract genuinely shared features instead of importing a sibling workspace. Match Bazel inputs, Preview fingerprints, Dev selection and gateway asset prefixes. Run the [standalone checks](../runbooks/portal-apps.md) and retain the aggregate Web fallback until its retirement is approved. See [ADR 0060](../decisions/0060-portal-applications.md).
 
 - Keep the [Dev Argo CD dashboard](../decisions/0046-private-argocd-dashboard.md) read-only. Bootstrap its identity and ingress separately under operator control. Keep release changes in Git and never grant a workload project deployment rights in the controller namespace.

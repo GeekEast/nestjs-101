@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
-import { checkCompatibility } from './dev-compatibility.mjs';
+import { addedRequirements, checkCompatibility } from './dev-compatibility.mjs';
 
 const git = (...args) => {
   const output = execFileSync('git', args, { encoding: 'utf8' });
@@ -36,13 +36,26 @@ export function validateBase(target, revision, base, read = git) {
     .filter(([k]) => k !== target)
     .map(([, v]) => v.file);
   const changes = read('diff', '--no-renames', '--name-only', '-z', revision, base);
+  // A rollback can restore the original bytes. A pre-rollback build must
+  // still yield, even if the endpoint diff is empty.
+  const intervening = read(
+    'log',
+    '--first-parent',
+    '-1',
+    '--format=%H',
+    revision + '..' + base,
+    '--',
+    '.',
+    ...peers.map((path) => ':(exclude)' + path),
+  );
   assert.ok(
-    !changes ||
-      (changes.endsWith('\0') &&
-        changes
-          .slice(0, -1)
-          .split('\0')
-          .every((path) => peers.includes(path))),
+    !intervening &&
+      (!changes ||
+        (changes.endsWith('\0') &&
+          changes
+            .slice(0, -1)
+            .split('\0')
+            .every((path) => peers.includes(path)))),
     'Stale build. Publish the latest main.',
   );
 }
@@ -159,6 +172,8 @@ export async function mergePromotion(expected, api = github, read = git, wait = 
           assert.ok(jobs.some((j) => j.name === name && j.conclusion === 'success'));
         const concurrent = await inspect();
         if (concurrent) return concurrent;
+        // Check expiry again after CI, including every retry after a lost response.
+        expected.beforeMerge?.();
         writing = true;
         const merged = await api(path + '/merge', { sha: head, merge_method: 'merge' });
         writing = false;
@@ -198,6 +213,16 @@ async function promote() {
   const base = git('rev-parse', 'HEAD');
   git('fetch', '--no-tags', 'origin', head);
   const sha = await mergePromotion({
+    beforeMerge: () =>
+      checkCompatibility({
+        target,
+        revision,
+        base,
+        targets,
+        git,
+        publishing: true,
+        confirmation: process.env.API_READY,
+      }),
     target,
     revision,
     digest,
@@ -212,7 +237,31 @@ async function promote() {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  if (process.argv[2] === 'base') {
+  if (process.argv[2] === 'candidate') {
+    const {
+      TARGET: target,
+      GITHUB_SHA: revision,
+      API_READY,
+      GITHUB_OUTPUT,
+      GITHUB_STEP_SUMMARY,
+    } = process.env;
+    const added =
+      target === 'api'
+        ? []
+        : addedRequirements({ target, revision, base: revision, targets, git });
+    const held = added.length > 0 && !API_READY;
+    if (held) {
+      const note =
+        target +
+        ' image published but held for ' +
+        added.length +
+        ' new API requirements. After private verification run pnpm dev:release --api-ready and dispatch this portal on current main.';
+      appendFileSync(GITHUB_STEP_SUMMARY, note + '\n');
+      console.warn('::warning::' + note);
+    }
+    // Eligibility only admits the proposal to the queue. The locked job reads fresh main.
+    appendFileSync(GITHUB_OUTPUT, 'eligible=' + !held + '\n');
+  } else if (process.argv[2] === 'base') {
     const { TARGET: target, GITHUB_SHA: revision, API_READY: confirmation } = process.env;
     const base = git('rev-parse', 'HEAD');
     validateBase(target, revision, base);

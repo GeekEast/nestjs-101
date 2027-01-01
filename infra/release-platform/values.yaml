@@ -1,0 +1,5 @@
+# The operator provisions the namespace and the controller separately.
+enabled: false
+labRepository: ""
+# Reserved for a separately approved operator render. No observer image ships yet.
+observerImage: ""

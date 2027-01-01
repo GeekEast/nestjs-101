@@ -1,0 +1,34 @@
+# Operator bootstrap only. No cluster-scoped resources or automatic sync.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: careflow-dev-release
+  namespace: argocd
+spec:
+  sourceRepos: [https://github.com/GeekEast/nestjs-101.git]
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: careflow-dev-release
+  clusterResourceWhitelist: []
+  namespaceResourceWhitelist:
+    - { group: kargo.akuity.io, kind: ProjectConfig }
+    - { group: kargo.akuity.io, kind: Warehouse }
+    - { group: kargo.akuity.io, kind: Stage }
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: careflow-dev-release
+  namespace: argocd
+spec:
+  project: careflow-dev-release
+  source:
+    repoURL: https://github.com/GeekEast/nestjs-101.git
+    targetRevision: main
+    path: infra/release-platform
+    helm:
+      parameters:
+        - { name: enabled, value: "false" }
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: careflow-dev-release

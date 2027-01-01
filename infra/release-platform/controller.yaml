@@ -1,0 +1,15 @@
+# Layer over the restricted chart settings used by the local exercise.
+image:
+  tag: v1.12.10@sha256:7a6105a207a1efb19a78622b2570fc9ce0c239dd0901425aa9681ba466994053
+global:
+  nodeSelector:
+    karpenter.sh/nodepool: careflow-workloads
+controller:
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits: { memory: 512Mi }
+webhooksServer:
+  replicas: 1
+  resources:
+    requests: { cpu: 50m, memory: 128Mi }
+    limits: { memory: 256Mi }

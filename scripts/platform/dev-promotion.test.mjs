@@ -3,7 +3,13 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { parse } from 'yaml';
 import { validatePR, targets, matchingRun, mergePromotion } from './dev-promotion.mjs';
-import { checkCompatibility, checkOperations, requirementsFile } from './dev-compatibility.mjs';
+import { preparePromotion } from './release-feedback.mjs';
+import {
+  addedRequirements,
+  checkCompatibility,
+  checkOperations,
+  requirementsFile,
+} from './dev-compatibility.mjs';
 
 function sample(target) {
   const repo = 'owner/project';
@@ -38,6 +44,8 @@ function sample(target) {
         return '';
       case 'show':
         return state.parent;
+      case 'log':
+        return '';
       case 'diff':
         return args.at(-1) === head ? state.changes : state.since;
       case 'ls-tree':
@@ -113,6 +121,7 @@ function releases() {
   }
   return {
     files,
+    added: (target) => addedRequirements({ target, revision, base, targets, git }),
     api,
     revision,
     portal,
@@ -124,7 +133,10 @@ function releases() {
 }
 
 test('hold the dependent reader only, even if Git has already promoted the new API', () => {
-  const { check, api, revision, files, schema } = releases();
+  const { check, api, revision, files, schema, added } = releases();
+  assert.deepEqual(added('patient'), ['POST /new']);
+  assert.deepEqual(added('support'), []);
+  assert.deepEqual(added('clinician'), []);
   check('support');
   check('clinician');
   const ready = [revision, api.revision, api.digest, Date.now()];
@@ -220,6 +232,7 @@ function publisher(target = 'support') {
   const writes = [],
     waits = [];
   const fixture = {
+    expected,
     pr,
     state,
     commit,
@@ -236,8 +249,10 @@ function publisher(target = 'support') {
       mergePromotion({ ...expected, number: pr.number }, undefined, read, (ms) =>
         waits.push(ms),
       ),
-    run: (api = request) =>
-      mergePromotion({ ...expected, number: pr.number }, api, read, (ms) => waits.push(ms)),
+    run: (api = request, beforeMerge) =>
+      mergePromotion({ ...expected, number: pr.number, beforeMerge }, api, read, (ms) =>
+        waits.push(ms),
+      ),
   };
   function request(path, body) {
     if (path === 'pulls/227') return pr;
@@ -271,6 +286,62 @@ function publisher(target = 'support') {
 function fail(status) {
   throw Object.assign(Error('GitHub HTTP ' + status), { status });
 }
+
+test('a changed SSM observation stops a second merge request after an ambiguous gateway reply', async () => {
+  const f = publisher('patient');
+  const { revision, digest, base, target: portal } = f.expected;
+  const api = { revision: 'e'.repeat(40), digest: 'sha256:' + '8'.repeat(64) };
+  const attempt = '00000000-0000-4000-8000-000000000001';
+  const source = 'f'.repeat(40);
+  const observedAt = Date.now();
+  const Value = JSON.stringify({
+    schema: 1,
+    portal,
+    source,
+    base,
+    attempt,
+    image: { revision, digest },
+    api,
+    observedAt,
+    ready: true,
+  });
+  let version = 1;
+  const before = preparePromotion(
+    ({ Name }) => ({
+      Parameter: {
+        Name,
+        Version: version,
+        Type: 'String',
+        Value,
+        LastModifiedDate: observedAt / 1000,
+      },
+    }),
+    () => ({ portal, source, base, candidate: { revision, digest, api, attempt } }),
+  );
+  assert.equal(typeof before, 'function');
+  f.put = () => {
+    version++;
+    fail(502);
+  };
+  await assert.rejects(f.run(undefined, before), /evidence changed/);
+  assert.equal(f.writes.length, 1);
+});
+
+test('a retry refreshes the private readiness check before another merge attempt', async () => {
+  const f = publisher('patient');
+  f.put = () => fail(502);
+  const { check, api, revision } = releases();
+  let attempts = 0;
+  await assert.rejects(
+    f.run(undefined, () => {
+      const time = ++attempts === 1 ? Date.now() : Date.now() - 31 * 60000;
+      check('patient', [revision, api.revision, api.digest, time].join('/'));
+    }),
+    /healthy API/,
+  );
+  assert.equal(attempts, 2);
+  assert.equal(f.writes.length, 1);
+});
 
 test('a non-JSON gateway reply after a successful PUT still confirms the original merge', async (t) => {
   const f = publisher();
@@ -438,6 +509,17 @@ test('only single-record PRs use the focused pull request checks. Infrastructure
   assert.equal(publish.permissions.actions, undefined);
   assert.equal(propose.permissions['id-token'], undefined);
   assert.equal(propose.concurrency.group, 'careflow-dev-promotion');
+  assert.deepEqual(propose.concurrency, {
+    group: 'careflow-dev-promotion',
+    queue: 'max',
+    'cancel-in-progress': false,
+  });
+  assert.equal(workflow('publish-cloud').concurrency.queue, 'max');
+  assert.equal(propose.if, "needs.publish.outputs.eligible == 'true'");
+  assert.equal(publish.outputs.eligible, '${{ steps.candidate.outputs.eligible }}');
+  assert.match(publish.steps.at(-1).run, /dev-promotion\.mjs candidate/);
+  assert.equal(publish.steps[0].with['fetch-depth'], 0);
+  assert.equal(propose.steps.at(-1).env.API_READY, '${{ inputs.api_ready }}');
   assert.equal(
     propose.steps.at(-1).env.HEAD_SHA,
     '${{ steps.proposal.outputs.pull-request-head-sha }}',

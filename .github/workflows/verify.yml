@@ -95,6 +95,8 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: pnpm context:policy "$BASE"
+      - name: Compare portal calls with the last releases and pinned API
+        run: pnpm release:dependencies
       - run: pnpm check
         env:
           CAREFLOW_PR_BASE: ${{ github.event.pull_request.base.sha }}

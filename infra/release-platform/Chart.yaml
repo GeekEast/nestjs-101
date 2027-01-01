@@ -1,0 +1,4 @@
+apiVersion: v2
+name: careflow-release-platform
+version: 0.1.0
+description: Read-only API dependency rehearsal for one portal
