@@ -145,8 +145,10 @@ export async function rehearseRelease(lab, { git, a, b, promote, sync, tags, pub
   git.git('commit', '-qm', 'Stage Patient while API migration is pending');
   const source = git.git('rev-parse', 'HEAD');
   git.git('branch', 'candidate', source);
+  const staged = Date.now();
   await sync(git.broken, b, true);
   const kargo = await startKargo(lab, git.url, source);
+  const discovered = Date.now();
   const gitRead = (ref, file) => JSON.parse(git.git('show', ref + ':' + file));
   const definition = {
     application: 'careflow',
@@ -216,6 +218,11 @@ export async function rehearseRelease(lab, { git, a, b, promote, sync, tags, pub
     },
     240,
   );
+  const admitted = Date.now();
+  console.log('Patient Kargo observations including fault drill (ms)', {
+    toDiscovery: discovered - staged,
+    toApproval: admitted - discovered,
+  });
   lab.probe();
   assert.equal(prepare(), undefined);
   report();

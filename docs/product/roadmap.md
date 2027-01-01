@@ -149,7 +149,7 @@ EF-01 through EF-04 are **Implemented** for the scopes below. Next is [EF-05](#e
 
 #### EF-05 · Engineering Observability
 
-**In progress · EF-05A and EF-05B local labs.** [Replay one Dev release](../runbooks/release-rehearsal.md#ef-05a--replay-a-release-locally) through Apache DevLake, PostgreSQL and Grafana. Verify independent portal observations, duplicate delivery and container replacement. [Inspect real GitHub history](../runbooks/release-rehearsal.md#ef-05b--inspect-github-history-locally) for PR cycle time, image inputs, Dev pins, workflow and build job outcomes. Continuous ingestion, durable hosting and incident attribution remain open.
+**In progress · EF-05A–C local labs.** [Replay one Dev release](../runbooks/release-rehearsal.md#ef-05a--replay-a-release-locally) through Apache DevLake, PostgreSQL and Grafana. [Inspect real GitHub history](../runbooks/release-rehearsal.md#ef-05b--inspect-github-history-locally) for PR cycle time, image inputs, Dev pins and CI outcomes. [Trace portal releases](../runbooks/release-rehearsal.md#ef-05c--trace-a-portal-release) across builds, Kargo admission, pin merges and observed Rollout health. Measure rejection and recovery separately in kind. Continuous ingestion, durable hosting and incident attribution remain open.
 
 Extend [per-portal build timings](../engineering/testing.md#build-timings) (E09) through promotion, runtime readiness and recovery. Track deployment frequency, lead time, change failures and recovery time per component.
 

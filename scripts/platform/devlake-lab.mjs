@@ -4,30 +4,30 @@ import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { collectHistory } from './devlake-github.mjs';
+import { collectTraces } from './devlake-trace.mjs';
 import { percentiles } from '../ci/timings.mjs';
 
 const [mode = 'up', target, ...extra] = process.argv.slice(2);
 const secret = () => randomBytes(32).toString('hex');
 const root = 'infra/local/devlake/';
 const github = mode === 'github' || mode === 'github-test';
-const project =
-  mode === 'down'
-    ? target
-    : (github ? 'careflow-ef05b-' : 'careflow-ef05a-') + secret().slice(0, 12);
+const trace = mode === 'trace' || mode === 'trace-test';
+const lab = trace ? 'c' : github ? 'b' : 'a';
+const project = mode === 'down' ? target : 'careflow-ef05' + lab + '-' + secret().slice(0, 12);
 if (
-  !['up', 'test', 'github', 'github-test', 'down'].includes(mode) ||
-  !/^careflow-ef05[ab]-[a-f0-9]{12}$/.test(project) ||
-  (target && mode !== 'down') ||
+  !['up', 'test', 'github', 'github-test', 'trace', 'trace-test', 'down'].includes(mode) ||
+  !/^careflow-ef05[abc]-[a-f0-9]{12}$/.test(project) ||
+  (target && mode !== 'down' && !trace) ||
   extra.length
 ) {
   throw Error(
-    'Usage: pnpm lab:devlake [up | test | github | github-test | down <lab-project>]',
+    'Usage: pnpm lab:devlake [up | test | github | github-test | trace [file] | trace-test [file] | down <lab-project>]',
   );
 }
 
 const env = {
   ...process.env,
-  LAB_DASHBOARD: github ? 'github.json' : 'dashboard.json',
+  LAB_DASHBOARD: trace ? 'trace.json' : github ? 'github.json' : 'dashboard.json',
   LAB_ADMIN: secret(),
   LAKE_PASSWORD: secret(),
   LAKE_SECRET: secret(),
@@ -112,6 +112,10 @@ const samples = [
 function deliver(connection, [name, pin, start, finish], result = 'SUCCESS') {
   const startedDate = '2027-01-01T' + start + 'Z';
   const finishedDate = '2027-01-01T' + finish + 'Z';
+  deployment(connection, name, pin, source, startedDate, finishedDate, result);
+}
+
+function deployment(connection, name, pin, commitSha, startedDate, finishedDate, result) {
   const repoUrl = 'https://github.com/GeekEast/nestjs-101';
   post('/' + connection + '/deployments', {
     id: ['dev', name, pin].join(':'),
@@ -120,7 +124,7 @@ function deliver(connection, [name, pin, start, finish], result = 'SUCCESS') {
     startedDate,
     finishedDate,
     environment: 'DEVELOPMENT',
-    deploymentCommits: [{ repoUrl, commitSha: source, result, startedDate, finishedDate }],
+    deploymentCommits: [{ repoUrl, commitSha, result, startedDate, finishedDate }],
   });
 }
 
@@ -176,7 +180,7 @@ async function checkDashboard(expected = samples) {
   return url;
 }
 
-async function githubSnapshot({ pulls, runs }) {
+function importPulls(pulls) {
   const { id } = post('', { name: 'github-history' });
   assert.ok(Number.isSafeInteger(id) && id > 0);
   // Redeliver a PR to exercise the connection-scoped webhook identity.
@@ -184,6 +188,10 @@ async function githubSnapshot({ pulls, runs }) {
     post('/' + id + '/pull_requests', { ...pull, baseRepoId: 'webhook:' + id });
   }
   assert.equal(sql('SELECT count(*) FROM pull_requests;'), String(pulls.length));
+}
+
+async function githubSnapshot({ pulls, runs }) {
+  importPulls(pulls);
   const rows = runs.map(({ series, id, head, pr, created, outcome, seconds }) => {
     const row = [series, id, head, pr, created, outcome, seconds].join(',');
     assert.match(row, /^[a-zA-Z0-9,.]+$/);
@@ -277,14 +285,99 @@ async function githubSnapshot({ pulls, runs }) {
   return url;
 }
 
+async function releaseSnapshot({ pulls, traces }) {
+  importPulls(pulls);
+  const connections = new Map();
+  const rows = traces.map((t) => {
+    if (t.healthyAt) {
+      if (!connections.has(t.portal))
+        connections.set(t.portal, post('', { name: t.portal }).id);
+      const connection = connections.get(t.portal);
+      assert.ok(Number.isSafeInteger(connection) && connection > 0);
+      deployment(connection, t.portal, t.pin, t.source, t.selected, t.healthyAt, 'SUCCESS');
+    }
+    const row = [
+      t.pin,
+      t.portal,
+      t.id,
+      t.trigger,
+      t.candidate,
+      t.digest,
+      t.attempts,
+      t.dispatch,
+      t.queue,
+      t.build,
+      t.push,
+      t.gate,
+      t.other,
+      t.state,
+      t.progress,
+      t.analysis,
+      t.source,
+    ].join(',');
+    assert.match(row, /^[a-zA-Z0-9,:.]+$/);
+    return row;
+  });
+  sql(
+    [
+      readFileSync(root + 'trace.sql', 'utf8'),
+      'COPY lab.phases FROM STDIN CSV;',
+      ...rows,
+      '\\.',
+      '',
+    ].join('\n'),
+  );
+  const observed = traces.filter((t) => t.healthyAt);
+  assert.equal(sql('SELECT count(*) FROM cicd_deployment_commits;'), String(observed.length));
+  const {
+    url,
+    tables: [summary, bars, stages, evidence],
+  } = await dashboardTables('careflow-trace');
+  assert.deepEqual(
+    [summary.length, bars.length, stages.length, evidence.length],
+    [traces.length, observed.length, traces.length, traces.length],
+  );
+  for (const t of traces) {
+    const row = summary.find((r) => r[0] === t.number);
+    assert.deepEqual(row.slice(2, 6), [t.pr, t.trigger, t.id, t.state]);
+    assert.equal(row[7], t.lead);
+    const totals = stages.find((r) => r[0] === t.number);
+    assert.equal(totals[9], t.dispatch + t.queue + t.build + t.push + t.gate + t.other);
+    assert.equal(totals[10], t.healthyAt ? t.progress + t.analysis : null);
+    assert.equal(evidence.find((r) => r[0] === t.number)[7], t.healthyAt ? 'Synced' : null);
+    if (t.healthyAt) {
+      const parts = bars.find((r) => r[0] === row[1] + ' #' + t.number);
+      assert.equal(
+        parts.slice(1).reduce((a, b) => a + b, 0),
+        t.lead - t.dispatch,
+      );
+    }
+    console.log(
+      [
+        t.portal,
+        'PR #' + t.pr,
+        'pin #' + t.number,
+        t.state,
+        t.lead === null ? 'unknown' : t.lead + 's from merge',
+      ].join(' · '),
+    );
+  }
+  return url;
+}
+
 const down = () => compose(['down', '--volumes']);
 async function verify() {
-  if (github) console.log('Reading recent GitHub PRs and Actions metadata on the host.');
-  const data = github ? await collectHistory() : null;
+  if (github || trace) console.log('Reading GitHub PRs and Actions metadata on the host.');
+  const data = trace
+    ? await collectTraces(JSON.parse(readFileSync(target ?? root + 'releases.json', 'utf8')))
+    : github
+      ? await collectHistory()
+      : null;
   console.log('Starting ' + project + ' and waiting for DevLake migrations.');
   const up = ['up', '-d', '--wait', '--wait-timeout', '390'];
   compose(up);
-  if (data) return githubSnapshot(data);
+  if (trace) return releaseSnapshot(data);
+  if (github) return githubSnapshot(data);
   sql(readFileSync(root + 'report.sql', 'utf8'));
   const connections = samples.map(([name]) => {
     const { id } = post('', { name });
@@ -333,7 +426,7 @@ if (mode === 'down') {
   let keep = false;
   try {
     const url = await verify();
-    if (mode === 'up' || mode === 'github') {
+    if (mode === 'up' || mode === 'github' || mode === 'trace') {
       keep = true;
       console.log(url);
       console.log('Remove this lab with pnpm lab:devlake down ' + project);

@@ -1,0 +1,198 @@
+{
+  "uid": "careflow-trace",
+  "title": "CareFlow · Release trace",
+  "schemaVersion": 39,
+  "time": {
+    "from": "now-30d",
+    "to": "now"
+  },
+  "timepicker": {
+    "hidden": true
+  },
+  "timezone": "utc",
+  "editable": false,
+  "panels": [
+    {
+      "id": 1,
+      "type": "table",
+      "title": "Dev portals   /   PR to observed healthy · seconds",
+      "description": "Local snapshot. PR is the exact source merge, including a pin PR on a manual rerun. Pin selects the image. Open, merge and run clocks end at the first captured healthy active selector with successful analysis and separate Argo CD confirmation. A dash means missing evidence.",
+      "gridPos": {"x": 0, "y": 0, "w": 24, "h": 9},
+      "datasource": {"uid": "lake", "type": "grafana-postgresql-datasource"},
+      "fieldConfig": {
+        "defaults": {"noValue": "—", "custom": {"minWidth": 62}},
+        "overrides": [
+          {
+            "matcher": {"id": "byName", "options": "Pin"},
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 62
+              },
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Open in GitHub",
+                    "url": "https://github.com/GeekEast/nestjs-101/pull/${__value.raw}",
+                    "targetBlank": true
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {"id": "byName", "options": "PR"},
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 58
+              },
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Open in GitHub",
+                    "url": "https://github.com/GeekEast/nestjs-101/pull/${__value.raw}",
+                    "targetBlank": true
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {"id": "byName", "options": "Run"},
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 132
+              },
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Open in GitHub",
+                    "url": "https://github.com/GeekEast/nestjs-101/actions/runs/${__value.raw}",
+                    "targetBlank": true
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {"id": "byName", "options": "Rollout"},
+            "properties": [{"id": "custom.width", "value": 120}]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT pin_pr AS \"Pin\", portal AS \"Portal\", source_pr AS \"PR\", trigger_kind AS \"Trigger\", run_id AS \"Run\", observation AS \"Rollout\", cycle AS \"Open → live\", lead AS \"Merge → live\", lead - dispatch AS \"Run → live\" FROM release_trace ORDER BY selected_at DESC"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "barchart",
+      "title": "Where the time went   /   Seconds after workflow start",
+      "description": "Only observed healthy releases. Queue sums job scheduling waits. Gate covers compatibility, candidate publication, Kargo readiness and polling across all attempts. Other includes setup, proposal, checks and merge. The last two intervals are polling bounds.",
+      "gridPos": {"x": 0, "y": 9, "w": 24, "h": 9},
+      "datasource": {"uid": "lake", "type": "grafana-postgresql-datasource"},
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "—",
+          "unit": "s",
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT portal || ' #' || pin_pr AS \"Portal\", queue AS \"Queue\", build AS \"Build\", push AS \"Push\", gate AS \"API + Kargo\", other AS \"Other\", progress AS \"To progress\", analysis AS \"To healthy\" FROM release_trace WHERE healthy_at IS NOT NULL ORDER BY lead - dispatch DESC"
+        }
+      ],
+      "options": {
+        "orientation": "horizontal",
+        "stacking": "normal",
+        "showValue": "never",
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        },
+        "groupWidth": 0.68,
+        "barWidth": 0.97,
+        "barRadius": 0.1
+      }
+    },
+    {
+      "id": 3,
+      "type": "table",
+      "title": "Stage timings   /   Seconds per portal",
+      "description": "Start is merge to workflow creation, including any operator delay. Tries counts candidate attempts, including stale bases. Queue includes scheduling for publish, observation and proposal. Gate is the whole readiness step. Switch starts at the pin merge and includes reconciliation and polling.",
+      "gridPos": {"x": 0, "y": 18, "w": 24, "h": 9},
+      "datasource": {"uid": "lake", "type": "grafana-postgresql-datasource"},
+      "fieldConfig": {
+        "defaults": {"noValue": "—", "custom": {"minWidth": 62}},
+        "overrides": [
+          {
+            "matcher": {"id": "byName", "options": "Portal"},
+            "properties": [{"id": "custom.width", "value": 105}]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT pin_pr AS \"Pin\", portal AS \"Portal\", attempts AS \"Tries\", dispatch AS \"Start\", queue AS \"Queue\", build AS \"Build\", push AS \"Push\", gate AS \"Gate\", other AS \"Other\", to_pin AS \"To pin\", rollout AS \"Switch\" FROM release_trace ORDER BY selected_at DESC"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "table",
+      "title": "Evidence   /   Immutable revisions and observations · UTC",
+      "description": "The final candidate commit must refer to the selected image and parent. Times show first observations, not exact controller transition times. The Argo CD column reports corroboration, not a sync timestamp.",
+      "gridPos": {"x": 0, "y": 27, "w": 24, "h": 9},
+      "datasource": {"uid": "lake", "type": "grafana-postgresql-datasource"},
+      "fieldConfig": {
+        "defaults": {"noValue": "—", "custom": {"minWidth": 62}},
+        "overrides": [
+          {
+            "matcher": {"id": "byName", "options": "Pin"},
+            "properties": [{"id": "custom.width", "value": 62}]
+          },
+          {
+            "matcher": {"id": "byName", "options": "Merged UTC"},
+            "properties": [{"id": "custom.width", "value": 169}]
+          },
+          {
+            "matcher": {"id": "byName", "options": "Image"},
+            "properties": [{"id": "custom.width", "value": 130}]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT pin_pr AS \"Pin\", left(source,8) AS \"Source\", left(candidate,8) AS \"Candidate\", left(pin,8) AS \"Pin SHA\", substr(digest,8,12) AS \"Image\", to_char(selected_at AT TIME ZONE 'UTC','DD Mon HH24:MI:SS') AS \"Merged UTC\", to_char(healthy_at AT TIME ZONE 'UTC','HH24:MI:SS') AS \"Active UTC\", CASE WHEN healthy_at IS NOT NULL THEN 'Synced' END AS \"Argo CD\" FROM release_trace ORDER BY selected_at DESC"
+        }
+      ]
+    }
+  ]
+}

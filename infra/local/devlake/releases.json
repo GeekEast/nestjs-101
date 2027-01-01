@@ -1,0 +1,67 @@
+[
+  {
+    "run": 53092463009,
+    "pr": 294,
+    "pins": {
+      "clinician": 295,
+      "patient": 296,
+      "support": 297
+    }
+  },
+  {
+    "run": 53093445311,
+    "pr": 297,
+    "pins": {
+      "clinician": 298,
+      "support": 299,
+      "patient": 300
+    },
+    "observations": {
+      "clinician": {
+        "pin": "e34f0511bb2b4664427f8b4b888121c0315920fb",
+        "ok": true,
+        "sync": "Synced",
+        "health": "Healthy",
+        "phase": "Succeeded",
+        "revision": "9aa46201a149df7fafdeae799a7c62dad695db07",
+        "parity": true,
+        "digest": "sha256:b2a34db2ef69a9a4b91f9601b16bd99bde1a3ab170c0ccd33d70b965c937ed61",
+        "progressingAt": "2027-01-01T05:20:32.000Z",
+        "target": "84f7d685d",
+        "healthyAt": "2027-01-01T05:20:56.000Z",
+        "active": "84f7d685d",
+        "analysis": "Successful"
+      },
+      "support": {
+        "pin": "1ad651438d3158b9b0f5670d416bf1b48194a864",
+        "ok": true,
+        "sync": "Synced",
+        "health": "Healthy",
+        "phase": "Succeeded",
+        "revision": "9aa46201a149df7fafdeae799a7c62dad695db07",
+        "parity": true,
+        "digest": "sha256:f4d87ead24eb7c5e58d9c4ed1e39452c1cda645e6b43c344bed6118e54ee0583",
+        "progressingAt": "2027-01-01T05:22:55.000Z",
+        "target": "5889dc",
+        "healthyAt": "2027-01-01T05:23:18.000Z",
+        "active": "5889dc",
+        "analysis": "Successful"
+      },
+      "patient": {
+        "pin": "5479db65a29ce6001c177138a18afc18415aa77f",
+        "ok": true,
+        "sync": "Synced",
+        "health": "Healthy",
+        "phase": "Succeeded",
+        "revision": "9aa46201a149df7fafdeae799a7c62dad695db07",
+        "parity": true,
+        "digest": "sha256:fbf3ce5a9b866e99f143edaa1440e27a6e5fb74dbb9a085e365ebe1d81f373e9",
+        "progressingAt": "2027-01-01T05:24:51.000Z",
+        "target": "bcfbdb6dd",
+        "healthyAt": "2027-01-01T05:25:03.000Z",
+        "active": "bcfbdb6dd",
+        "analysis": "Successful"
+      }
+    }
+  }
+]

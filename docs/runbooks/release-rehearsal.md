@@ -156,3 +156,25 @@ The [collector](../../scripts/platform/devlake-github.mjs) reads public metadata
 - **Final head.** A run must start within the PR lifetime, match its full head SHA and agree with any supplied PR references. Leave ambiguous matches unlinked. Show the latest run per workflow. A dash means missing evidence. Different sample windows can leave gaps. Use [build timings](../engineering/testing.md#build-timings) for the combined required-check clock.
 
 The runner redelivers a PR, checks row counts, then queries every panel through Grafana and compares it with the input. Follow a failed run link to investigate. A failed CI run alone does not establish a deployment failure.
+
+## EF-05C · Trace a portal release
+
+Use a full checkout, GitHub CLI read access and Docker Compose. No AWS session or cluster connection is needed for the replay.
+
+```sh
+git fetch origin main dev-candidates/patient dev-candidates/clinician dev-candidates/support
+pnpm lab:devlake trace
+```
+
+Open the printed loopback URL. Follow the source PR, run or pin links in Grafana. Use the printed cleanup command or run `pnpm lab:devlake trace-test` for a self-cleaning check. The [collector](../../scripts/platform/devlake-trace.mjs) reads job and PR metadata on the host. The [view](../../infra/local/devlake/trace.sql) joins the two PRs with DevLake deployment evidence by portal, source and selected pin. Each selected pin gets one row even if its proposal had to retry.
+
+- [Push from #294](https://github.com/GeekEast/nestjs-101/actions/runs/53092463009) selected pins #295–297. No matching active-selector timeline was saved. Expect three unobserved rows and no deployment durations.
+- [Manual publication at #297](https://github.com/GeekEast/nestjs-101/actions/runs/53093445311) built the exact merge of a Support pin. It selected #298–300. The merge-to-healthy clock includes 169 seconds before the manual dispatch. From run creation, expect Clinician at 210 seconds, Support at 352 and Patient at 457. Each has its own digest and one, two or three admission attempts respectively.
+
+**Read the clocks.** Queue sums job creation to start for publish, observe and propose. Gate sums compatibility, candidate publication and Kargo readiness polling across attempts. It cannot isolate controller execution. Other includes selection, setup, proposal checks and merge. Switch runs from pin merge to the first observed healthy active selector, including reconciliation and polling delay. Argo CD confirmation is a separate check with no exact sync timestamp. The chart groups elapsed seconds by category. Use it to compare totals, not event order.
+
+**Trace another run.** Pass a local file to `pnpm lab:devlake trace <file>` following the [snapshot format](../../infra/local/devlake/releases.json). Supply the source PR, first-attempt Web run and corresponding merged pin PRs. The collector requires one Git candidate in each wait window, the selected parent and matching image and API pins. Missing Git history, ambiguous attempts and inconsistent clocks stop the import. An absent observation remains unobserved. A mismatch remains unverified. Neither creates a successful deployment.
+
+Only attach a sanitized observation from the same rollout. Capture the first progressing target and healthy active selector in UTC, successful candidate analysis and the [release check](dev-delivery.md) for the same revision and running digest. The included snapshot combines active Service and Rollout samples with a subsequent matching release check. Never import raw cluster objects or credentials. This manual input is evidence for local analysis only.
+
+**Exercise recovery.** Run `pnpm release:rehearse` separately. The disposable kind cluster measures Kargo discovery and approval during an intentional migration failure, checks the promoted Patient hash and running image, rejects a broken bundle and times Git reconciliation back to the previous healthy release. Detection starts at the bad pin. Recovery starts when the rejection is observed. Traffic stays on the previous version, so these times do not measure patient downtime. Keep the fault drill separate from Dev data.
