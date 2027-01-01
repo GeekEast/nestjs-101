@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { latest, observe } from './release-observer.mjs';
+import { latest, observe, reconcile, live } from './release-observer.mjs';
 import { usesObserver } from './dev-promotion.mjs';
 import { peerOnly } from './release-hosted.mjs';
 import { resume } from './release-gate.mjs';
@@ -477,4 +477,45 @@ test('an ambiguous Put can be retried after replacement without refreshing the s
   reportReadiness(outage, f.request, () => f.snapshot, clock);
   assert.equal(f.ssm.Parameter.Version, 2);
   assert.throws(accepted, /evidence changed/);
+});
+
+test('only a missing disabled projection can be omitted from the live checks', async () => {
+  const read = (mode, status) => async (path) => {
+    if (path.endsWith('/applications/careflow'))
+      return { spec: { source: { helm: { valuesObject: { devAuthorization: mode } } } } };
+    if (path.endsWith('careflow-projection')) throw Object.assign(Error('denied'), { status });
+    return { items: [] };
+  };
+  assert.equal((await live('patient', 'one', read('disabled', 404))).objects.length, 4);
+  for (const [mode, status] of [
+    ['project', 404],
+    ['enforce', 404],
+    ['disabled', 403],
+    ['disabled', 500],
+  ]) {
+    await assert.rejects(live('patient', 'one', read(mode, status)), /denied/);
+  }
+});
+
+test('losing discovery withdraws a cached decision even when the runtime cannot be read', async () => {
+  const { request, snapshot } = exercise();
+  request.dev = true;
+  let slot;
+  const ports = {
+    getSlot: async () => slot,
+    putSlot: async (input) => {
+      slot = { Parameter: input };
+    },
+    inspect: async () => snapshot,
+  };
+  const data = { request };
+  await observe(ports, data);
+  assert.equal(JSON.parse(slot.Parameter.Value).ready, true);
+  const cache = new Map([['patient', data]]);
+  await assert.rejects(
+    reconcile('patient', Promise.reject(Error('unavailable')), cache, ports),
+    /unavailable/,
+  );
+  assert.equal(JSON.parse(slot.Parameter.Value).ready, false);
+  assert.equal(cache.size, 0);
 });

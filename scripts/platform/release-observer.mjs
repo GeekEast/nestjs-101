@@ -32,7 +32,8 @@ function cluster(path) {
       });
       response.on('end', () => {
         try {
-          assert.equal(response.statusCode, 200);
+          if (response.statusCode !== 200)
+            throw Object.assign(Error('Cluster read failed'), { status: response.statusCode });
           resolve(JSON.parse(body));
         } catch (error) {
           reject(error);
@@ -91,16 +92,23 @@ async function pinned(portal, source) {
   };
 }
 
-async function live(portal, freight) {
-  const [promotions, application, pods, ...objects] = await Promise.all([
-    cluster(project + 'promotions'),
-    cluster('/apis/argoproj.io/v1alpha1/namespaces/argocd/applications/careflow'),
-    cluster('/api/v1/namespaces/careflow/pods'),
-    cluster('/apis/batch/v1/namespaces/careflow/jobs/careflow-migrate'),
-    ...[...definition.deployments, 'projection'].map((role) =>
-      cluster('/apis/apps/v1/namespaces/careflow/deployments/careflow-' + role),
+export async function live(portal, freight, read = cluster) {
+  const application = await read(
+    '/apis/argoproj.io/v1alpha1/namespaces/argocd/applications/careflow',
+  );
+  const mode = application.spec.source.helm.valuesObject.devAuthorization ?? 'disabled';
+  const [promotions, pods, projection, ...objects] = await Promise.all([
+    read(project + 'promotions'),
+    read('/api/v1/namespaces/careflow/pods'),
+    read('/apis/apps/v1/namespaces/careflow/deployments/careflow-projection').catch((error) => {
+      if (error.status !== 404 || mode !== 'disabled') throw error;
+    }),
+    read('/apis/batch/v1/namespaces/careflow/jobs/careflow-migrate'),
+    ...definition.deployments.map((role) =>
+      read('/apis/apps/v1/namespaces/careflow/deployments/careflow-' + role),
     ),
   ]);
+  if (projection) objects.push(projection);
   const promotion = promotions.items.find(
     (p) =>
       p.spec.freight === freight && p.spec.stage === portal && p.status?.phase === 'Succeeded',
@@ -133,6 +141,7 @@ export async function observe({ getSlot, putSlot, inspect }, data, clock = Date.
       request,
       () => {
         if (failure) throw failure;
+        if (!snapshot) return {};
         return { ...data, ...snapshot, pending: request.candidate };
       },
       () => started,
@@ -143,6 +152,27 @@ export async function observe({ getSlot, putSlot, inspect }, data, clock = Date.
   if (write) console.log(request.portal, JSON.parse(write.Value).ready ? 'ready' : 'waiting');
 }
 
+// Discovery errors also revoke cached requests. No pod data is needed for a denial.
+export async function reconcile(portal, discovery, cache, ports) {
+  let head;
+  try {
+    const { items } = await discovery;
+    head = latest(items, portal, Date.now());
+    if (head && cache.get(portal)?.request.source !== head.source)
+      cache.set(portal, await pinned(portal, head.source));
+  } finally {
+    const data = cache.get(portal);
+    if (data) {
+      const matched = head && head.source === data.request.source;
+      await observe(
+        { ...ports, inspect: () => (matched ? live(portal, head.freight) : null) },
+        data,
+      );
+      if (!matched) cache.delete(portal);
+    }
+  }
+}
+
 async function run() {
   const { GetParameterCommand, PutParameterCommand, SSMClient } =
     await import('@aws-sdk/client-ssm');
@@ -150,44 +180,32 @@ async function run() {
   const selected = process.env.RELEASE_PORTALS.split(',');
   selected.forEach((portal) => slot(portal, true));
   const cache = new Map();
+  const ports = {
+    getSlot: (input) =>
+      client.send(new GetParameterCommand(input), {
+        abortSignal: globalThis.AbortSignal.timeout(8000),
+      }),
+    putSlot: (input) =>
+      client.send(new PutParameterCommand(input), {
+        abortSignal: globalThis.AbortSignal.timeout(8000),
+      }),
+  };
   while (true) {
-    try {
-      const { items } = await cluster(project + 'freights');
-      await Promise.all(
-        selected.map(async (portal) => {
-          let phase = 'freight';
-          try {
-            const head = latest(items, portal, Date.now());
-            if (!head) {
-              cache.delete(portal);
-              return;
-            }
-            phase = 'immutable release data';
-            if (cache.get(portal)?.request.source !== head.source)
-              cache.set(portal, await pinned(portal, head.source));
-            phase = 'runtime or evidence';
-            await observe(
-              {
-                getSlot: (input) =>
-                  client.send(new GetParameterCommand(input), {
-                    abortSignal: globalThis.AbortSignal.timeout(8000),
-                  }),
-                putSlot: (input) =>
-                  client.send(new PutParameterCommand(input), {
-                    abortSignal: globalThis.AbortSignal.timeout(8000),
-                  }),
-                inspect: () => live(portal, head.freight),
-              },
-              cache.get(portal),
-            );
-          } catch (error) {
-            console.error(portal, phase, error.name, error.code ?? '');
-          }
-        }),
-      );
-    } catch (error) {
-      console.error('Freight read failed', error.name);
-    }
+    const discovery = cluster(project + 'freights');
+    await Promise.all(
+      selected.map(async (portal) => {
+        try {
+          await reconcile(portal, discovery, cache, ports);
+        } catch (error) {
+          console.error(
+            portal,
+            'inspection failed',
+            error.name,
+            error.code ?? error.status ?? '',
+          );
+        }
+      }),
+    );
     await delay(15000);
   }
 }
