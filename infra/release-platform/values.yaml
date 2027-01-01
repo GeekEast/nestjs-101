@@ -1,0 +1,6 @@
+# The operator provisions the namespace and the controller separately.
+enabled: false
+labRepository: ""
+allPortals: false
+# Operator only, outside the Kargo AppProject.
+observerImage: ""

@@ -41,6 +41,7 @@ on:
 
 concurrency:
   group: careflow-dev-publish-${{ inputs.portal || 'api' }}
+  queue: max
   cancel-in-progress: false
 
 permissions:
@@ -54,6 +55,8 @@ jobs:
     timeout-minutes: 15
     outputs:
       digest: ${{ steps.lookup.outputs.digest || steps.pushed.outputs.digest }}
+      gated: ${{ steps.candidate.outputs.gated }}
+      eligible: ${{ steps.candidate.outputs.eligible }}
     permissions:
       contents: read
       id-token: write
@@ -65,6 +68,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
       - uses: aws-actions/configure-aws-credentials@61815dcd50bd041e203e49132bacad1fd04d2708 # v5
         with:
@@ -104,86 +108,70 @@ jobs:
           aws ecr get-login-password | docker login --username AWS --password-stdin "$registry"
           docker push "$REPOSITORY:$IMAGE_PREFIX$GITHUB_SHA"
           node scripts/platform/publish.mjs require
+      - name: Check new dependencies outside the promotion lock
+        id: candidate
+        env:
+          TARGET: ${{ inputs.portal || 'api' }}
+          RELEASE_GATE: ${{ vars.DEV_RELEASE_GATE || 'all' }}
+          API_READY: ${{ inputs.api_ready }}
+        run: node scripts/platform/dev-promotion.mjs candidate
 
-  propose:
+  admit:
     needs: publish
-    outputs:
-      merged: ${{ steps.promote.outputs.merged }}
-    environment: dev-promotion
-    concurrency:
-      group: careflow-dev-promotion
-      cancel-in-progress: false
-    timeout-minutes: 10
-    env:
-      TARGET: ${{ inputs.portal || 'api' }}
-      DIGEST: ${{ needs.publish.outputs.digest }}
-    runs-on: ubuntu-latest
+    if: needs.publish.outputs.eligible == 'true'
     permissions:
       contents: write
       actions: read
       pull-requests: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: main
-          fetch-depth: 0
-          persist-credentials: false
-      - name: Pin the published release
-        env:
-          API_READY: ${{ inputs.api_ready }}
-          RELEASE: ${{ inputs.portal && format('infra/environments/dev/{0}-release.json', inputs.portal) || 'infra/environments/dev/release.json' }}
-        run: |
-          node scripts/platform/dev-promotion.mjs base
-          [[ "$DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]
-          jq -n --arg revision "$GITHUB_SHA" --arg digest "$DIGEST" '{revision: $revision, digest: $digest}' > "$RELEASE"
-      - id: app
-        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
-        with:
-          client-id: ${{ secrets.PROMOTION_CLIENT_ID }}
-          private-key: ${{ secrets.PROMOTION_PRIVATE_KEY }}
-          permission-contents: write
-          permission-pull-requests: write
-      - id: proposal
-        uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8.1.4
-        with:
-          token: ${{ steps.app.outputs.token }}
-          base: main
-          branch: ${{ inputs.portal && format('automation/promote-{0}', inputs.portal) || 'automation/promote-dev' }}
-          add-paths: ${{ inputs.portal && format('infra/environments/dev/{0}-release.json', inputs.portal) || 'infra/environments/dev/release.json' }}
-          commit-message: "chore(dev): promote ${{ inputs.portal || 'api' }} ${{ github.sha }}"
-          title: "chore(dev): promote ${{ inputs.portal || 'api' }} ${{ github.sha }}"
-          body: |
-            Compare the revision and digest with [the build](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}).
-            Dev auto-promotion requires the published digest, a single release file and all three required checks.
-      - name: Validate and merge the exact promotion
-        id: promote
-        if: steps.proposal.outputs.pull-request-number != ''
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PROMOTION_BOT: ${{ steps.app.outputs.app-slug }}[bot]
-          PR: ${{ steps.proposal.outputs.pull-request-number }}
-          HEAD_SHA: ${{ steps.proposal.outputs.pull-request-head-sha }}
-        run: node scripts/platform/dev-promotion.mjs
-
-  # A signal is only a prompt to reread Git. A failed send cannot undo a merged release.
-  refresh:
-    needs: propose
-    if: github.ref == 'refs/heads/main' && needs.propose.outputs.merged == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 2
-    permissions:
       id-token: write
-    steps:
-      - uses: aws-actions/configure-aws-credentials@61815dcd50bd041e203e49132bacad1fd04d2708 # v5
-        with:
-          role-to-assume: arn:aws:iam::${{ secrets.CAREFLOW_ACCOUNT_ID }}:role/careflow-dev-refresh-sender
-          aws-region: ap-southeast-2
-          allowed-account-ids: ${{ secrets.CAREFLOW_ACCOUNT_ID }}
-          mask-aws-account-id: true
-          retry-max-attempts: 3
-      - name: Request an ApplicationSet refresh
-        env:
-          QUEUE: https://sqs.ap-southeast-2.amazonaws.com/${{ secrets.CAREFLOW_ACCOUNT_ID }}/careflow-dev-refresh
-        run: aws sqs send-message --queue-url "$QUEUE" --message-body refresh-main-v1 --no-cli-pager >/dev/null
-      - if: failure()
-        run: echo "::warning::Promotion merged. Check notification delivery. Git polling remains active."
+    uses: ./.github/workflows/release-attempt.yml
+    with:
+      portal: ${{ inputs.portal || '' }}
+      api_ready: ${{ inputs.api_ready || '' }}
+      digest: ${{ needs.publish.outputs.digest }}
+      gated: ${{ needs.publish.outputs.gated == 'true' }}
+    secrets:
+      CAREFLOW_ACCOUNT_ID: ${{ secrets.CAREFLOW_ACCOUNT_ID }}
+      PROMOTION_CLIENT_ID: ${{ secrets.PROMOTION_CLIENT_ID }}
+      PROMOTION_PRIVATE_KEY: ${{ secrets.PROMOTION_PRIVATE_KEY }}
+
+  retry:
+    needs: [publish, admit]
+    if: needs.admit.outputs.retry == 'true'
+    permissions:
+      contents: write
+      actions: read
+      pull-requests: write
+      id-token: write
+    uses: ./.github/workflows/release-attempt.yml
+    with:
+      portal: ${{ inputs.portal || '' }}
+      api_ready: ${{ inputs.api_ready || '' }}
+      digest: ${{ needs.publish.outputs.digest }}
+      gated: ${{ needs.publish.outputs.gated == 'true' }}
+      previous_base: ${{ needs.admit.outputs.base }}
+    secrets:
+      CAREFLOW_ACCOUNT_ID: ${{ secrets.CAREFLOW_ACCOUNT_ID }}
+      PROMOTION_CLIENT_ID: ${{ secrets.PROMOTION_CLIENT_ID }}
+      PROMOTION_PRIVATE_KEY: ${{ secrets.PROMOTION_PRIVATE_KEY }}
+
+  last:
+    needs: [publish, retry]
+    if: needs.retry.outputs.retry == 'true'
+    permissions:
+      contents: write
+      actions: read
+      pull-requests: write
+      id-token: write
+    uses: ./.github/workflows/release-attempt.yml
+    with:
+      portal: ${{ inputs.portal || '' }}
+      api_ready: ${{ inputs.api_ready || '' }}
+      digest: ${{ needs.publish.outputs.digest }}
+      gated: ${{ needs.publish.outputs.gated == 'true' }}
+      previous_base: ${{ needs.retry.outputs.base }}
+      final_attempt: true
+    secrets:
+      CAREFLOW_ACCOUNT_ID: ${{ secrets.CAREFLOW_ACCOUNT_ID }}
+      PROMOTION_CLIENT_ID: ${{ secrets.PROMOTION_CLIENT_ID }}
+      PROMOTION_PRIVATE_KEY: ${{ secrets.PROMOTION_PRIVATE_KEY }}

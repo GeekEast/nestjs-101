@@ -134,7 +134,7 @@ export async function rehearse(lab, sandbox) {
   const { name, work } = lab;
   const server = name + '-git',
     tags = [];
-  install(lab);
+  await install(lab);
   try {
     const digests = images(lab, sandbox.repository, tags);
     assert.equal(new Set(digests).size, 4);

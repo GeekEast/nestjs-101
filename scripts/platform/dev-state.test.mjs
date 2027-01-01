@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { Buffer } from 'node:buffer';
 import { architecture, pins, report, safeLogs, summarize } from './dev-state.mjs';
 import { apiConfirmation } from './dev-compatibility.mjs';
+import { diagnose } from './developer.mjs';
 
 const { releases } = architecture();
 const expected = {
@@ -56,6 +57,23 @@ function fixture() {
           ],
         },
       });
+      if (key !== 'api') {
+        const rollout = objects.at(-2),
+          pod = objects.at(-1);
+        rollout.kind = 'Rollout';
+        Object.assign(rollout.status, {
+          phase: 'Healthy',
+          stableRS: 'aaa',
+          currentPodHash: 'aaa',
+          observedGeneration: '2',
+        });
+        rollout.spec.strategy = { blueGreen: { activeService: name } };
+        pod.metadata.annotations = { 'careflow.io/revision': revision };
+        rollout.spec.template.metadata = { annotations: { ...pod.metadata.annotations } };
+        const selector = { app: name + '-bg', 'rollouts-pod-template-hash': 'aaa' };
+        pod.metadata.labels = { ...selector };
+        objects.push({ kind: 'Service', metadata: { name }, spec: { selector } });
+      }
     }
   }
   return { objects, applications };
@@ -180,4 +198,60 @@ test('Logs retain only approved structured operations and never echo raw paths o
   assert.equal(data[1].operation, '/appointments/:id');
   assert.doesNotMatch(JSON.stringify(data), /secret/);
   assert.deepEqual(safeLogs(rows, 'worker', []), []);
+});
+
+test('a portal must be healthy and its stable revision must actually serve the active Service', () => {
+  const { objects, applications } = fixture();
+  const name = 'careflow-patient';
+  const rollout = objects.find((o) => o.metadata.name === name);
+  const pod = objects.find((o) => o.metadata.name === name + '-test');
+  const key = 'rollouts-pod-template-hash';
+  const selector = objects.find((o) => o.kind === 'Service' && o.metadata.name === name).spec
+    .selector;
+  const result = () => summarize(releases, objects, applications, expected).ok;
+  objects.push({
+    kind: 'Pod',
+    metadata: { name: name + '-draining', labels: { ...selector, [key]: 'bbb' } },
+  });
+  assert.ok(result());
+  for (const [obj, prop, value] of [
+    [rollout.status, 'phase', 'Degraded'],
+    [rollout.status, 'currentPodHash', 'bbb'],
+    [selector, key, 'bbb'],
+    [selector, key, undefined],
+    [pod.metadata.annotations, 'careflow.io/revision', expected.main],
+    [pod.metadata.labels, key, 'bbb'],
+  ]) {
+    const before = obj[prop];
+    obj[prop] = value;
+    assert.equal(result(), false);
+    obj[prop] = before;
+  }
+  objects.push({ ...rollout, kind: 'Deployment' });
+  assert.equal(result(), false);
+  objects.splice(objects.indexOf(rollout), 1);
+  assert.equal(result(), false);
+});
+
+test('Dev doctor distinguishes the active Rollout from a ready candidate or unrelated Service', async () => {
+  const { objects } = fixture();
+  const report = { tailscale: true, missing: [], context: 'dev', links: [] };
+  const call = async (tool, args) => {
+    assert.equal(tool, 'kubectl');
+    assert.ok(args.includes('deployments,rollouts.argoproj.io,services,pods'));
+    return JSON.stringify({
+      items: [{ kind: 'Service', metadata: { name: 'careflow-api' }, spec: {} }, ...objects],
+    });
+  };
+  const check = async () =>
+    Object.fromEntries((await diagnose(report, 'dev', call)).map((c) => [c.name, c.ok]));
+  const healthy = await check();
+  for (const role of ['api', 'patient', 'clinician', 'support'])
+    assert.ok(healthy['careflow-' + role]);
+  objects.find(
+    (o) => o.kind === 'Service' && o.metadata.name === 'careflow-support',
+  ).spec.selector['rollouts-pod-template-hash'] = 'bad';
+  const result = await check();
+  assert.equal(result['careflow-support'], false);
+  assert.ok(result['careflow-patient']);
 });

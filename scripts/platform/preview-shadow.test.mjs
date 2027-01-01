@@ -889,7 +889,7 @@ test('only trusted code writes the record, away from the head, its images and AW
   // The job that may write loads no image, downloads no artifact and has no AWS identity.
   const writer = {
     id: 'writer',
-    uses: workflow('publish-cloud.yml').jobs.propose.steps.find((step) => step.id === 'app')
+    uses: workflow('release-attempt.yml').jobs.propose.steps.find((step) => step.id === 'app')
       .uses,
     with: {
       'client-id': '${{ secrets.PROMOTION_CLIENT_ID }}',

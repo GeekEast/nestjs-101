@@ -7,6 +7,9 @@ import { pathToFileURL } from 'node:url';
 import SwaggerParser from '@apidevtools/swagger-parser';
 import openapiTS, { astToString } from 'openapi-typescript';
 import { format, resolveConfig } from 'prettier';
+import { portals } from './ci/components.mjs';
+import { targets, git as gitObject } from './platform/dev-pins.mjs';
+import { checkOperations, pinnedRequirements } from './platform/dev-compatibility.mjs';
 
 const schema = 'apps/api/openapi.json';
 const client = 'packages/api-client/src/schema.ts';
@@ -39,7 +42,7 @@ export async function validate(document) {
   return ids.size;
 }
 
-export function compare(before, after) {
+export function compare(before, after, stdio = 'inherit') {
   const work = mkdtempSync(join(tmpdir(), 'careflow-contract-'));
   try {
     writeFileSync(join(work, 'base.json'), before);
@@ -60,12 +63,88 @@ export function compare(before, after) {
         '/spec/base.json',
         '/spec/current.json',
       ],
-      { stdio: 'inherit' },
+      { stdio },
     );
   } finally {
     rmSync(work, { recursive: true, force: true });
   }
 }
+// Keep local component references and security definitions intact. Check the
+// methods used by this deployed reader, even when main has already moved on.
+export function readerContract(portal, operations, document) {
+  checkOperations(portal, operations, document);
+  const paths = {};
+  for (const operation of operations) {
+    const [method, path] = operation.split(' ');
+    const verb = method.toLowerCase();
+    const source = document.paths[path];
+    paths[path] ??= {};
+    paths[path][verb] = source[verb];
+    if (source.parameters) paths[path].parameters = source.parameters;
+  }
+  return { ...document, paths };
+}
+
+// Pin PRs contain no source diff. Check the actual consumer -> provider pair,
+// including historical rollbacks. Only read Git data from the selected revisions.
+export async function releaseContracts(target, base, head, git = gitObject, check = compare) {
+  assert.ok(Object.hasOwn(targets, target));
+  const readAt = (sha, file) => {
+    assert.match(sha, /^[0-9a-f]{40}$/);
+    return JSON.parse(git('cat-file', 'blob', sha + ':' + file));
+  };
+  const revision = (key) => readAt(key === target ? head : base, targets[key].file).revision;
+  const provider = revision('api');
+  const document = readAt(provider, schema);
+  await validate(document);
+  if (target === 'api') {
+    const current = readAt(base, targets.api.file).revision;
+    assert.match(current, /^[0-9a-f]{40}$/);
+    // A historical pin can only go back within the same migration boundary.
+    if (current !== provider && git('merge-base', current, provider) !== current) {
+      const migrations = git('grep', '-l', 'MigrationInterface', current, '--', 'apps/api/src')
+        .split('\n')
+        .map((path) => path.slice(current.length + 1));
+      assert.ok(migrations.includes('apps/api/src/db/schema.ts'));
+      assert.equal(
+        git(
+          'diff',
+          '--name-only',
+          current,
+          provider,
+          '--',
+          'apps/api/src/db/migrate.ts',
+          ...migrations,
+        ),
+        '',
+        'Migration boundary changed. Repair forward.',
+      );
+    }
+  }
+  for (const portal of target === 'api' ? portals : [target]) {
+    const reader = revision(portal);
+    const required = pinnedRequirements(git, reader, portal);
+    const previous = readerContract(portal, required, readAt(reader, schema));
+    const next = readerContract(portal, required, document);
+    const before = JSON.stringify(previous);
+    const after = JSON.stringify(next);
+    if (before !== after) {
+      await validate(previous);
+      await validate(next);
+      check(before, after);
+    }
+    console.log(
+      portal,
+      reader,
+      '-> API',
+      provider,
+      required.length,
+      'operations',
+      before === after ? 'identical' : 'compatible',
+    );
+  }
+}
+
 function diff(ref) {
   const git = (...args) =>
     execFileSync('git', args, { encoding: 'utf8' }).replaceAll('\r\n', '\n');
@@ -81,11 +160,21 @@ function diff(ref) {
   }
   const before = git('show', base + ':' + schema);
   const after = read(schema);
-  if (before === after) {
-    console.log('Cloud API is unchanged.');
-    return;
+  if (before === after) console.log('Cloud API is unchanged.');
+  else compare(before, after);
+  // Read only Git data from the base. Do not let a PR redefine the supported readers.
+  const candidate = JSON.parse(after);
+  for (const portal of portals) {
+    const { revision } = JSON.parse(git('show', base + ':' + targets[portal].file));
+    assert.match(revision, /^[a-f0-9]{40}$/);
+    const expected = git('show', revision + ':' + schema);
+    const required = pinnedRequirements(git, revision, portal);
+    const previous = readerContract(portal, required, JSON.parse(expected));
+    const next = readerContract(portal, required, candidate);
+    console.log(portal, revision, required.length, 'pinned requirements');
+    if (expected !== after && expected !== before)
+      compare(JSON.stringify(previous), JSON.stringify(next));
   }
-  compare(before, after);
 }
 async function build(write) {
   const document = JSON.parse(
@@ -119,6 +208,12 @@ async function build(write) {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const [command, ref = 'origin/main'] = process.argv.slice(2);
   if (command === 'diff') diff(ref);
+  else if (command === 'release')
+    await releaseContracts(
+      ref,
+      gitObject('rev-parse', 'origin/main'),
+      gitObject('rev-parse', 'HEAD'),
+    );
   else if (['check', 'generate'].includes(command)) await build(command === 'generate');
-  else throw Error('Expected generate, check or diff');
+  else throw Error('Expected generate, check, diff or release');
 }

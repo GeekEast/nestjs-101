@@ -141,10 +141,21 @@
 .week-legend .empty-switch {
   display: none;
 }
-.clinician-schedule .week-empty {
-  padding: 44px 12px;
-  text-align: center;
-  border-block: 1px solid var(--color-border);
+.week-summary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+}
+.schedule-pending {
+  animation: reveal-schedule-status 150ms step-end;
+}
+@keyframes reveal-schedule-status {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
 .week-days {
   display: grid;
@@ -286,10 +297,11 @@
   .schedule-rail:empty {
     display: none;
   }
-  .schedule-heading {
+  .schedule-heading,
+  .week-controls {
     order: 0;
   }
-  .clinician-schedule > :not(.schedule-heading, .schedule-rail) {
+  .clinician-schedule > :not(.schedule-heading, .week-controls, .schedule-rail) {
     order: 2;
   }
   .today-count {

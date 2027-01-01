@@ -20,28 +20,57 @@
 {{- end }}
 {{- if .Values.local }}{{ $image = printf "careflow-%s:preflight" $portal }}{{ end }}
 {{- if and .Values.cdnHost (not (regexMatch "^d[a-z0-9]+[.]cloudfront[.]net$" .Values.cdnHost)) }}{{ fail "Expected a CloudFront hostname" }}{{ end }}
+{{- if and .Values.progressive (or .Values.preview (eq $portal "web") .Values.cdnHost (not (regexMatch "^[a-f0-9]{40}$" .Values.revision))) }}{{ fail "Progressive delivery requires a standalone portal revision" }}{{ end }}
+{{- $app := ternary (printf "%s-bg" $name) $name .Values.progressive }}
+{{- $services := list $name }}
+{{- if .Values.progressive }}{{ $services = append $services (printf "%s-candidate" $portal) }}{{ end }}
+{{- range $services }}
 apiVersion: v1
 kind: Service
-metadata: {name: {{ $name }}}
+metadata: {name: {{ . }}}
 spec:
   type: ClusterIP
-  selector: {app: {{ $name }}}
+  selector: {app: {{ $app }}}
   ports: [{name: http, port: 8080, targetPort: 8080}]
 ---
+{{- end }}
+{{- if .Values.progressive }}
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+{{- else }}
 apiVersion: apps/v1
 kind: Deployment
+{{- end }}
 metadata: {name: {{ $name }}}
 spec:
   replicas: {{ .Values.replicas }}
   revisionHistoryLimit: 2
-  {{- if .Values.preview }}
+  {{- if .Values.progressive }}
+  progressDeadlineSeconds: 180
+  progressDeadlineAbort: true
+  analysis:
+    successfulRunHistoryLimit: 2
+    unsuccessfulRunHistoryLimit: 2
+  strategy:
+    blueGreen:
+      activeService: {{ $name }}
+      previewService: {{ $portal }}-candidate
+      autoPromotionEnabled: true
+      scaleDownDelaySeconds: 30
+      prePromotionAnalysis:
+        templates: [{templateName: {{ $portal }}-smoke}]
+        args: [{name: candidate-hash, valueFrom: {podTemplateHashValue: Latest}}]
+  {{- else if .Values.preview }}
   strategy: {type: Recreate}
   {{- end }}
   selector:
-    matchLabels: {app: {{ $name }}}
+    matchLabels: {app: {{ $app }}}
   template:
     metadata:
-      labels: {app: {{ $name }}}
+      labels: {app: {{ $app }}}
+      {{- if .Values.progressive }}
+      annotations: {careflow.io/revision: {{ .Values.revision | quote }}}
+      {{- end }}
     spec:
       automountServiceAccountToken: false
       enableServiceLinks: false
@@ -74,8 +103,19 @@ spec:
             httpGet: {path: /healthz, port: http}
           volumeMounts:
             - {name: scratch, mountPath: /tmp}
+            {{- if .Values.progressive }}
+            - {name: identity, mountPath: /site/assets/probe, readOnly: true}
+            {{- end }}
       volumes:
         - {name: scratch, emptyDir: {sizeLimit: 32Mi}}
+        {{- if .Values.progressive }}
+        - name: identity
+          downwardAPI:
+            items:
+              - path: hash
+                fieldRef:
+                  fieldPath: "metadata.labels['rollouts-pod-template-hash']"
+        {{- end }}
 {{- if .Values.preview }}
 ---
 apiVersion: networking.k8s.io/v1
@@ -85,7 +125,7 @@ metadata:
   annotations: {argocd.argoproj.io/sync-wave: "-1"}
 spec:
   podSelector:
-    matchLabels: {app: {{ $name }}}
+    matchLabels: {app: {{ $app }}}
   policyTypes: [Ingress, Egress]
   egress: []
   ingress:

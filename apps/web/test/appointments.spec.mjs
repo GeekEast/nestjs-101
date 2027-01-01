@@ -183,6 +183,32 @@ async function reviewChange(page) {
   await expect(dialog.locator('time').last()).toHaveAttribute('datetime', later.startsAt);
 }
 
+test('refresh keeps openings in place but rechecks the selection before booking', async ({
+  page,
+}) => {
+  const writes = await mock(page);
+  await page.goto(booking);
+  await first(page).click();
+  const gate = Promise.withResolvers();
+  await page.route('**/api/slots?*', async (route) => {
+    await gate.promise;
+    return route.fulfill({ json: [] });
+  });
+  try {
+    await button(page, 'Refresh').click();
+    await expect(first(page)).toBeVisible();
+    await expect(first(page)).toBeDisabled();
+    await expect(button(page, 'Review booking')).toBeDisabled();
+    gate.resolve();
+    await expect(page.getByText('No available times', { exact: true })).toBeVisible();
+    await expect(first(page)).toHaveCount(0);
+    await expect(button(page, 'Review booking')).toBeDisabled();
+    expect(writes).toEqual([]);
+  } finally {
+    gate.resolve();
+  }
+});
+
 test('mobile patient reviews both times, keeps the original or moves it once', async ({
   page,
 }, info) => {
@@ -904,6 +930,37 @@ test('booking stays readable across the sign-in and workspace breakpoints', asyn
   }
 });
 
+for (const status of [404, 403, 500]) {
+  test('notification feed compatibility on HTTP ' + status, async ({ page }) => {
+    await mock(page);
+    await page.route('**/api/auth/session', (route) =>
+      route.fulfill({
+        json: {
+          ...patient,
+          notifications: true,
+          expiresAt: new Date(Date.now() + 900000).toISOString(),
+        },
+      }),
+    );
+    let reads = 0;
+    await page.route('**/api/notifications/inbox?*', (route) => route.fulfill({ status }));
+    await page.route('**/api/notifications?*', (route) => {
+      reads++;
+      return route.fulfill({
+        json: {
+          preferences: { revision: 1, email: false, reminders: false },
+          unread: 0,
+          total: 0,
+          items: [],
+        },
+      });
+    });
+    await page.goto(portal + '&view=notifications');
+    if (status === 404) await expect(page.getByText('No notifications yet')).toBeVisible();
+    else await expect(page.getByText(/Could not refresh notifications/)).toBeVisible();
+    expect(reads > 0).toBe(status === 404);
+  });
+}
 test('the booking review follows the inbox setting across phone and desktop', async ({
   page,
 }, info) => {

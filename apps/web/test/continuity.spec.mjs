@@ -331,6 +331,45 @@ test('a missing response needs review, and only a still-authorized actor can rec
   expect(writes).toBe(1);
 });
 
+for (const status of [404, 403, 500]) {
+  test('Patient inbox compatibility on HTTP ' + status, async ({ page }) => {
+    let reads = 0,
+      revoked = false;
+    await page.route('**/api/**', (route) => {
+      const path = new URL(route.request().url()).pathname;
+      if (path === '/api/auth/session')
+        return route.fulfill(
+          revoked
+            ? { status: 401 }
+            : {
+                json: {
+                  role: 'patient',
+                  clinic: 'north',
+                  id: 'self',
+                  name: 'Example',
+                  handle: 'p_demo',
+                  expiresAt: new Date(Date.now() + 900000).toISOString(),
+                },
+              },
+        );
+      if (path === '/api/continuity/board/search') {
+        revoked = status === 403;
+        return route.fulfill({ status });
+      }
+      if (path === '/api/continuity') {
+        reads++;
+        return route.fulfill({ json: { items: [], staff: [], visits: [], medicines: [] } });
+      }
+      return route.fulfill({ json: [] });
+    });
+    await page.goto('/patient?clinic=north&view=inbox');
+    if (status === 404) await expect(page.getByLabel('Search inbox')).toBeVisible();
+    else if (status === 403)
+      await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
+    else await expect(page.getByText(/Inbox unavailable/)).toBeVisible();
+    expect(reads).toBe(status === 404 ? 1 : 0);
+  });
+}
 test('previous API keeps role-scoped filters and inbox counts during rollout', async ({
   page,
 }) => {

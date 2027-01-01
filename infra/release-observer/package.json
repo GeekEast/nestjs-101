@@ -1,0 +1,8 @@
+{
+  "name": "@careflow/release-observer",
+  "private": true,
+  "packageManager": "pnpm@12.31.0",
+  "dependencies": {
+    "@aws-sdk/client-ssm": "3.1194.0"
+  }
+}

@@ -631,6 +631,14 @@ export const PortalSectionLoading: Story = {
   ),
 };
 
+export const InboxLoading: Story = {
+  render: () => (
+    <Page title="My inbox">
+      <Skeleton variant="rows" label="Loading inbox" />
+    </Page>
+  ),
+};
+
 export const Feedback: Story = {
   render: () => (
     <Page title="Feedback">
@@ -819,10 +827,31 @@ export const ScheduleOverview: Story = {
           </tbody>
         </table>
       </Card>
-      <Card className="grid gap-4 p-5">
-        <h2 className="cf-heading">Next week</h2>
-        <p>No times published this week.</p>
-      </Card>
+      {['Loading schedule', 'No times published this week.'].map((status) => (
+        <Card key={status} className="grid gap-4 p-5">
+          <h2 className="cf-heading">Next week</h2>
+          <p role="status">{status}</p>
+          <table className="schedule-example">
+            <caption>28 Dec – 3 Jan · Sydney time</caption>
+            <thead>
+              <tr>
+                <th scope="col">Time</th>
+                <th scope="col">Thu 31</th>
+                <th scope="col">Fri 1</th>
+              </tr>
+            </thead>
+            <tbody>
+              {['11:00 am', '11:30 am'].map((time) => (
+                <tr key={time}>
+                  <th scope="row">{time}</th>
+                  <td />
+                  <td />
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </Card>
+      ))}
     </Page>
   ),
 };

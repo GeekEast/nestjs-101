@@ -1,0 +1,27 @@
+name: Build Dev release observer
+on: workflow_dispatch
+permissions: {}
+jobs:
+  image:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      REPOSITORY: ${{ secrets.CAREFLOW_ACCOUNT_ID }}.dkr.ecr.ap-southeast-2.amazonaws.com/careflow-sandbox
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: docker build -f infra/release-observer/Dockerfile -t "$REPOSITORY:observer-$GITHUB_SHA" .
+      - uses: aws-actions/configure-aws-credentials@61815dcd50bd041e203e49132bacad1fd04d2708 # v5
+        with:
+          role-to-assume: arn:aws:iam::${{ secrets.CAREFLOW_ACCOUNT_ID }}:role/careflow-sandbox-publisher
+          aws-region: ap-southeast-2
+          allowed-account-ids: ${{ secrets.CAREFLOW_ACCOUNT_ID }}
+          mask-aws-account-id: true
+      - run: |
+          aws ecr get-login-password | docker login --username AWS --password-stdin "${REPOSITORY%%/*}"
+          docker push "$REPOSITORY:observer-$GITHUB_SHA"

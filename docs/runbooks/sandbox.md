@@ -35,7 +35,7 @@ For an existing cluster, perform this migration in a maintenance window. Pause r
 ```sh
 kubectl --context "$CTX" apply -f infra/eks/workloads.yaml
 kubectl --context "$CTX" wait --for=condition=Ready nodepool/careflow-workloads --timeout=3m
-IMAGE=$(kubectl --context "$CTX" -n careflow get deployment careflow-patient -o jsonpath='{.spec.template.spec.containers[0].image}')
+IMAGE=$(kubectl --context "$CTX" -n careflow get rollouts.argoproj.io careflow-patient -o jsonpath='{.spec.template.spec.containers[0].image}')
 kubectl --context "$CTX" -n careflow run pool-check --restart=Never --image="$IMAGE" \
   --overrides='{"spec":{"automountServiceAccountToken":false,"nodeSelector":{"karpenter.sh/nodepool":"careflow-workloads"}}}' \
   --command -- sleep 1800

@@ -1,0 +1,27 @@
+# Single fixed project. No Kargo API, external hooks, project provisioning or Git writer.
+api:
+  enabled: false
+externalWebhooksServer:
+  enabled: false
+managementController:
+  enabled: false
+garbageCollector:
+  enabled: false
+rbac:
+  installClusterRoleBindings: false
+argocd:
+  dataPlane:
+    install: false
+    kargoController:
+      install: false
+controller:
+  # Match the Warehouse interval in both kind and Dev. The upstream floor is five minutes.
+  reconcilers:
+    warehouses:
+      minReconciliationInterval: 30s
+  argocd:
+    watchArgocdNamespaceOnly: true
+  rollouts:
+    integrationEnabled: false
+  serviceAccount:
+    clusterWideSecretReadingEnabled: false
