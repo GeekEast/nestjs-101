@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import {
   copyFileSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -41,28 +42,7 @@ test('Codex keeps context checks separate from the optional Impeccable detector'
   }
 });
 
-const claudeSettings = JSON.parse(readFileSync('.claude/settings.json', 'utf8'));
-
-test('Claude Code registers only project hooks and shares the context runner', () => {
-  assert.deepEqual(Object.keys(claudeSettings), ['hooks']);
-  const { hooks } = claudeSettings;
-  assert.deepEqual(Object.keys(hooks).sort(), [
-    'PostToolUse',
-    'SessionStart',
-    'Stop',
-    'UserPromptSubmit',
-  ]);
-  assert.equal(hooks.PostToolUse[0].matcher, 'Edit|Write');
-  for (const event of ['UserPromptSubmit', 'Stop']) {
-    const [handler] = hooks[event][0].hooks;
-    assert.equal(handler.type, 'command');
-    assert.equal(handler.command, 'node');
-    assert.deepEqual(handler.args, ['${CLAUDE_PROJECT_DIR}/' + runner]);
-    assert.ok(handler.timeout > 0 && handler.timeout <= 15);
-  }
-});
-
-test('Claude design hooks skip absent installs and pass each event to the shared launcher once', (t) => {
+test('Codex design hooks skip absent installs and pass each event to the launcher once', (t) => {
   mkdirSync('coverage', { recursive: true });
   const root = mkdtempSync(resolve('coverage', 'design fixture '));
   t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -70,24 +50,22 @@ test('Claude design hooks skip absent installs and pass each event to the shared
   mkdirSync(dirname(launcher), { recursive: true });
   const bash =
     process.platform === 'win32'
-      ? (process.env.CLAUDE_CODE_GIT_BASH_PATH ??
-        resolve(
+      ? resolve(
           execFileSync('git', ['--exec-path'], { encoding: 'utf8' }).trim(),
           '../../../bin/bash.exe',
-        ))
+        )
       : 'bash';
-  const { hooks } = claudeSettings;
+  const { hooks } = JSON.parse(readFileSync('.codex/hooks.json', 'utf8'));
   for (const installed of [false, true]) {
     if (installed)
       writeFileSync(launcher, '#!/bin/sh\n[ "$1" = hook ] && cat\n', { mode: 0o755 });
-    for (const event of ['SessionStart', 'PostToolUse', 'Stop']) {
+    for (const event of ['PostToolUse', 'Stop']) {
       const groups = hooks[event].slice(event === 'Stop' ? 1 : 0);
       const handlers = groups.flatMap((group) => group.hooks);
       assert.equal(handlers.length, 1);
       const input = JSON.stringify({ hook_event_name: event, session_id: 'synthetic' });
       const actual = execFileSync(bash, ['-c', handlers[0].command], {
-        cwd: dirname(launcher),
-        env: { ...process.env, CLAUDE_PROJECT_DIR: root },
+        cwd: root,
         // An absent launcher exits without reading, so writing to it can fail with EPIPE.
         input: installed ? input : undefined,
         encoding: 'utf8',
@@ -126,8 +104,8 @@ test('design checks share settings while local consent and binaries stay out of 
   assert.equal(settings.hook.consent, undefined);
   const privatePaths = [
     '.agents/skills/impeccable/scripts/impeccable',
-    '.claude/settings.local.json',
-    'CLAUDE.local.md',
+    '.claude/settings.json',
+    '.claude/skills/local/SKILL.md',
     '.impeccable/config.local.json',
     '.impeccable/hook.cache.json',
   ];
@@ -165,6 +143,8 @@ function checkout(t) {
   const tracked = execFileSync('git', ['ls-files', '-z'], { encoding: 'utf8' }).split('\0');
   for (const name of tracked.filter(Boolean)) {
     if (name.startsWith('.codex/') || name === '.env') continue;
+    // A tracked file can already be deleted in the working tree.
+    if (!lstatSync(name, { throwIfNoEntry: false })?.isFile()) continue;
     const file = join(root, name);
     mkdirSync(dirname(file), { recursive: true });
     copyFileSync(name, file);
@@ -207,18 +187,18 @@ function checkout(t) {
   return { root, git, node, prompt, stop, event };
 }
 
-test('Claude sessions and Codex turns keep independent checkpoints in paths with spaces', (t) => {
+test('sessions and turns keep independent checkpoints in paths with spaces', (t) => {
   const { root, event } = checkout(t);
-  const claude = { session_id: 'claude', cwd: join(root, 'apps'), permission_mode: 'default' };
-  const codex = { session_id: 'codex', turn_id: 'synthetic-turn' };
+  const session = { session_id: 'synthetic', cwd: join(root, 'apps') };
+  const turn = { ...session, turn_id: 'synthetic-turn' };
   const prompt = 'Migrate CI to Bazel';
   const submit = (agent) => event('UserPromptSubmit', { ...agent, prompt }).hookSpecificOutput;
-  const response = submit(claude);
+  const response = submit(session);
   assert.match(response.additionalContext, /0015-web-delivery/);
-  assert.deepEqual(submit(codex), response);
+  assert.deepEqual(submit(turn), response);
   writeFileSync(join(root, 'invalid.md'), '[invalid](missing.md)');
-  assert.deepEqual(event('Stop', { ...codex, turn_id: 'other' }), {});
-  for (const agent of [claude, codex]) {
+  assert.deepEqual(event('Stop', { ...turn, turn_id: 'other' }), {});
+  for (const agent of [session, turn]) {
     assert.equal(event('Stop', { ...agent, stop_hook_active: false }).decision, 'block');
     assert.deepEqual(event('Stop', agent), {});
   }

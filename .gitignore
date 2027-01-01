@@ -16,8 +16,8 @@ backend.local.tf
 # Local Agent Screenplay authentication, takes and settings
 .screenplay/
 
-# Private Claude Code overrides and memory
-/.claude/settings.local.json
+# Keep local agent settings, worktrees and memory private
+/.claude/
 /CLAUDE.local.md
 
 # Impeccable installs, per-developer consent and detector state

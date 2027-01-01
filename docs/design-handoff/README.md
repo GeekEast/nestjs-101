@@ -1,15 +1,15 @@
 # CareFlow Design Handoff Kit
 
-Open **CareFlow Studio**, a single private Claude Design artifact. Choose a journey in Pages. Each section pairs Desktop on the left with Mobile on the right. Both boards carry the same ID. Use one conversation to change both widths of the React application. The attached native **CareFlow Design System** supplies components and tokens.
+Open **CareFlow Studio**, a single private design workspace. Choose a journey in Pages. Each section pairs Desktop on the left with Mobile on the right. Both boards carry the same ID. Use one conversation to change both widths of the React application. The attached native **CareFlow Design System** supplies components and tokens.
 
-For example, find P04 on Patient · Booking. Ask Claude to duplicate the pair, make the selected time easier to see at both widths and keep the fee and clinician visible. Review both copies before approving them. Pairing is a working convention. Dragging a layer or changing text on one board only edits that board.
+For example, find P04 on Patient · Booking. Ask the designer to duplicate the pair, make the selected time easier to see at both widths and keep the fee and clinician visible. Review both copies before approving them. Pairing is a working convention. Dragging a layer or changing text on one board only edits that board.
 
 | Part | Use it for |
 | --- | --- |
 | [Design system](../engineering/design-system.md) | Match the shared controls, visual hierarchy and accessibility rules. |
 | [Paired references](#prepare-a-baseline) | Compare a proposed layout with the same state at both sizes. |
 | [Screen map](screens.md) | Compare the original pairs with [new and changed journeys](screens.md#changes-since-the-baseline) before editing. |
-| [Claude Design prompts](prompts.md) | Initialize a baseline, then iterate on named copies. |
+| [Design prompts](prompts.md) | Initialize a baseline, then iterate on named copies. |
 | [Implementation handoff](handoff.md) | Return a small, versioned design decision to Codex. |
 | [Working across agents](../engineering/conventions.md#working-across-agents) | Separate design approval, engineering checks and product acceptance. |
 
@@ -23,11 +23,11 @@ For example, find P04 on Patient · Booking. Ask Claude to duplicate the pair, m
 
 ## Use the native design system
 
-Use [Claude Code design sync](https://code.claude.com/docs/en/artifacts#sync-a-design-system-from-your-repository) to publish the reviewed UI package to one private Design System artifact. Keep the sync target in the private handoff workspace so future syncs update the same library without committing its link to the public repository. Attach that library to Studio. Keep the component catalogue in the native system and product journeys in Studio.
+Publish the reviewed UI package to one private design system library. Keep the sync target in the private handoff workspace so future syncs update the same library without committing its link to the public repository. Attach that library to Studio. Keep the component catalogue in the native system and product journeys in Studio.
 
-In Studio, name the component, state and screen pair in the request. For example, try a new `ChoiceGroup` arrangement on copies of both P04 boards. Start with layout, then review keyboard interaction and unavailable choices. See [Claude Design guidance](https://support.claude.com/en/articles/14604416-get-started-with-claude-design).
+In Studio, name the component, state and screen pair in the request. For example, try a new `ChoiceGroup` arrangement on copies of both P04 boards. Start with layout, then review keyboard interaction and unavailable choices.
 
-The synced library is read-only. For an approved shared change, update the component and stories in `packages/ui`, verify the change and run `/design-sync` against the same target. Refresh the installed version in Studio and compare affected pairs against the new Web revision. Captured layers do not automatically inherit library updates. Check the source version and board hashes before importing. Preserve any designer edits and reconcile differences on a new copy.
+The synced library is read-only. For an approved shared change, update the component and stories in `packages/ui`, verify the change and sync the same private library. Refresh the installed version in Studio and compare affected pairs against the new Web revision. Captured layers do not automatically inherit library updates. Check the source version and board hashes before importing. Preserve any designer edits and reconcile differences on a new copy.
 
 ## Iterate safely
 
