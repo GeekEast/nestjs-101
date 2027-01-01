@@ -1,24 +1,33 @@
-// Offline release replay. Only the loopback Grafana viewer has a published port.
+// Offline release replay or a read-only GitHub snapshot. Only the loopback Grafana viewer has a published port.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { collectHistory } from './devlake-github.mjs';
+import { percentiles } from '../ci/timings.mjs';
 
 const [mode = 'up', target, ...extra] = process.argv.slice(2);
 const secret = () => randomBytes(32).toString('hex');
 const root = 'infra/local/devlake/';
-const project = mode === 'down' ? target : 'careflow-ef05a-' + secret().slice(0, 12);
+const github = mode === 'github' || mode === 'github-test';
+const project =
+  mode === 'down'
+    ? target
+    : (github ? 'careflow-ef05b-' : 'careflow-ef05a-') + secret().slice(0, 12);
 if (
-  !['up', 'test', 'down'].includes(mode) ||
-  !/^careflow-ef05a-[a-f0-9]{12}$/.test(project) ||
+  !['up', 'test', 'github', 'github-test', 'down'].includes(mode) ||
+  !/^careflow-ef05[ab]-[a-f0-9]{12}$/.test(project) ||
   (target && mode !== 'down') ||
   extra.length
 ) {
-  throw Error('Usage: pnpm lab:devlake [up | test | down <lab-project>]');
+  throw Error(
+    'Usage: pnpm lab:devlake [up | test | github | github-test | down <lab-project>]',
+  );
 }
 
 const env = {
   ...process.env,
+  LAB_DASHBOARD: github ? 'github.json' : 'dashboard.json',
   LAB_ADMIN: secret(),
   LAKE_PASSWORD: secret(),
   LAKE_SECRET: secret(),
@@ -115,7 +124,7 @@ function deliver(connection, [name, pin, start, finish], result = 'SUCCESS') {
   });
 }
 
-async function checkDashboard(expected = samples) {
+async function dashboardTables(uid) {
   const address = compose(['port', 'grafana', '3000']);
   assert.match(address, /^127\.0\.0\.1:\d+$/);
   const url = 'http://' + address;
@@ -132,15 +141,27 @@ async function checkDashboard(expected = samples) {
     assert.equal(response.status, 200, path + ' returned ' + response.status);
     return response.json();
   }
-  const { dashboard, meta } = await get('/api/dashboards/uid/careflow-devlake');
-  const [panel] = dashboard.panels;
-  const results = await get('/api/ds/query', {
-    queries: [{ ...panel.targets[0], datasource: panel.datasource }],
-    from: String(Date.parse(dashboard.time.from)),
-    to: String(Date.parse(dashboard.time.to)),
-  });
-  const values = results.results.A.frames[0].data.values;
-  const rows = values[0].map((_, i) => values.map((column) => column[i]));
+  const { dashboard, meta } = await get('/api/dashboards/uid/' + uid);
+  const tables = [];
+  for (const panel of dashboard.panels) {
+    const results = await get('/api/ds/query', {
+      queries: [{ ...panel.targets[0], datasource: panel.datasource }],
+      from: String(Date.parse(dashboard.time.from) || Date.now() - 30 * 86400000),
+      to: String(Date.parse(dashboard.time.to) || Date.now()),
+    });
+    const result = results.results.A;
+    assert.ok(!result.error, panel.title + ' query failed');
+    const values = result.frames[0]?.data.values ?? [];
+    tables.push((values[0] ?? []).map((_, i) => values.map((column) => column[i])));
+  }
+  return { url: url + meta.url, tables };
+}
+
+async function checkDashboard(expected = samples) {
+  const {
+    url,
+    tables: [rows],
+  } = await dashboardTables('careflow-devlake');
   assert.deepEqual(
     rows,
     expected.map(([name, pin, start, finish, seconds]) => [
@@ -152,14 +173,118 @@ async function checkDashboard(expected = samples) {
       seconds,
     ]),
   );
-  return url + meta.url;
+  return url;
+}
+
+async function githubSnapshot({ pulls, runs }) {
+  const { id } = post('', { name: 'github-history' });
+  assert.ok(Number.isSafeInteger(id) && id > 0);
+  // Redeliver a PR to exercise the connection-scoped webhook identity.
+  for (const pull of [...pulls, pulls[0]]) {
+    post('/' + id + '/pull_requests', { ...pull, baseRepoId: 'webhook:' + id });
+  }
+  assert.equal(sql('SELECT count(*) FROM pull_requests;'), String(pulls.length));
+  const rows = runs.map(({ series, id, head, pr, created, outcome, seconds }) => {
+    const row = [series, id, head, pr, created, outcome, seconds].join(',');
+    assert.match(row, /^[a-zA-Z0-9,.]+$/);
+    return row;
+  });
+  sql(
+    [
+      readFileSync(root + 'github.sql', 'utf8'),
+      'COPY lab.observations FROM STDIN CSV;',
+      ...rows,
+      '\\.',
+      '',
+    ].join('\n'),
+  );
+  assert.equal(
+    sql(
+      "SELECT table_name FROM information_schema.role_table_grants WHERE grantee='report' AND privilege_type='SELECT' ORDER BY table_name;",
+    ),
+    'github_failures\ngithub_metrics\ngithub_pulls',
+  );
+  const {
+    url,
+    tables: [metrics, components, failures, merged],
+  } = await dashboardTables('careflow-github');
+  assert.equal(merged.length, pulls.length);
+  for (const p of pulls) {
+    const row = merged.find((r) => r[0] === p.pullRequestKey);
+    assert.equal(row[2], p.headCommitSha.slice(0, 8));
+    assert.equal(row[4], p.component);
+    const results = ['Verify', 'Bazel', 'Preflight'].map((series) => {
+      const latest = runs
+        .filter((r) => r.series === series && r.pr === p.pullRequestKey)
+        .sort((a, b) => b.created - a.created || b.id - a.id)[0];
+      if (!latest) return null;
+      return latest.outcome === 'success' && latest.seconds !== null
+        ? latest.seconds + 's'
+        : latest.outcome;
+    });
+    assert.deepEqual(row.slice(5), results);
+  }
+  assert.equal(failures.length, runs.filter((r) => r.outcome === 'failure').length);
+  assert.equal(metrics.length, new Set(runs.map((r) => r.series)).size);
+  for (const [
+    series,
+    total,
+    passed,
+    failed,
+    rate,
+    cancelled,
+    skipped,
+    retries,
+    other,
+    timed,
+    p50,
+    p95,
+  ] of metrics) {
+    const sample = runs.filter((r) => r.series === series);
+    const counts = ['success', 'failure', 'cancelled', 'skipped', 'retry', 'other'].map(
+      (label) => sample.filter((r) => r.outcome === label).length,
+    );
+    assert.deepEqual(
+      [total, passed, failed, cancelled, skipped, retries, other],
+      [sample.length, ...counts],
+    );
+    assert.equal(
+      rate,
+      passed + failed ? Math.round((10000 * failed) / (passed + failed)) / 100 : null,
+    );
+    assert.deepEqual(
+      { n: timed, p50, p95 },
+      percentiles(sample.filter((r) => r.outcome === 'success').map((r) => r.seconds)),
+    );
+  }
+  assert.equal(components.length, 4);
+  for (const [name, inputs, pins] of components) {
+    assert.equal(inputs, pulls.filter((p) => p.component.split(', ').includes(name)).length);
+    assert.equal(pins, pulls.filter((p) => p.component === 'Dev pin · ' + name).length);
+  }
+  console.log(
+    'GitHub readback passed. Merged PRs: ' +
+      merged.length +
+      '. All three workflows matched: ' +
+      merged.filter((r) => r.slice(5).every((v) => v !== null)).length,
+  );
+  console.log(
+    'Series, total, pass, fail, fail %, cancelled, skipped, retry, other, timed, p50 s, p95 s',
+  );
+  metrics.forEach((row) => console.log(row.join(', ')));
+  console.log('Component, image changes, Dev pins');
+  components.forEach((row) => console.log(row.join(', ')));
+  return url;
 }
 
 const down = () => compose(['down', '--volumes']);
 async function verify() {
+  if (github) console.log('Reading recent GitHub PRs and Actions metadata on the host.');
+  const data = github ? await collectHistory() : null;
   console.log('Starting ' + project + ' and waiting for DevLake migrations.');
   const up = ['up', '-d', '--wait', '--wait-timeout', '390'];
   compose(up);
+  if (data) return githubSnapshot(data);
   sql(readFileSync(root + 'report.sql', 'utf8'));
   const connections = samples.map(([name]) => {
     const { id } = post('', { name });
@@ -208,7 +333,7 @@ if (mode === 'down') {
   let keep = false;
   try {
     const url = await verify();
-    if (mode === 'up') {
+    if (mode === 'up' || mode === 'github') {
       keep = true;
       console.log(url);
       console.log('Remove this lab with pnpm lab:devlake down ' + project);

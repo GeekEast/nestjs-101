@@ -155,14 +155,14 @@ export async function releaseReport(runs, web, load = jobsOf) {
   return lines.join('\n');
 }
 
-async function history(workflow, pr = false) {
+export async function history(workflow, pr = false) {
   const query = pr ? 'event=pull_request' : 'event=push&branch=main';
   const { workflow_runs: runs } = await github(
     'workflows/' + workflow + '.yml/runs?per_page=60&' + query,
   );
   return runs;
 }
-async function jobsOf({ id }) {
+export async function jobsOf({ id }) {
   if (!Number.isSafeInteger(id)) throw Error('Invalid run');
   return (await github('runs/' + id + '/jobs?per_page=100')).jobs;
 }
