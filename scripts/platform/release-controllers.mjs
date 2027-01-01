@@ -104,6 +104,7 @@ export async function installControllers({ work, kube, run, get }) {
   const controller = Object.keys(images)[0];
   assert.equal(dev.split(controller + '@sha256:' + images[controller]).length, 3);
   assert.equal(dev.split('karpenter.sh/nodepool: careflow-workloads').length, 3);
+  assert.match(dev, /MIN_WAREHOUSE_RECONCILIATION_INTERVAL: "30s"/);
   await ready('cert-manager');
   kube(['apply', '--server-side', '-f', 'infra/local/kargo-access.yaml']);
   apply(

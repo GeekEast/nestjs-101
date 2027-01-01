@@ -15,6 +15,10 @@ argocd:
     kargoController:
       install: false
 controller:
+  # Match the Warehouse interval in both kind and Dev. The upstream floor is five minutes.
+  reconcilers:
+    warehouses:
+      minReconciliationInterval: 30s
   argocd:
     watchArgocdNamespaceOnly: true
   rollouts:
