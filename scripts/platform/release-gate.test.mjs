@@ -1,5 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { latest, observe } from './release-observer.mjs';
+import { usesObserver } from './dev-promotion.mjs';
+import { peerOnly } from './release-hosted.mjs';
 import { resume } from './release-gate.mjs';
 import { preparePromotion, reportReadiness, publishWhenReady } from './release-feedback.mjs';
 
@@ -93,6 +96,90 @@ test('a retry cannot replace a newer pending digest or reapply the active image'
   ]) {
     assert.equal(resume({ ...example(), pending }), 'superseded');
   }
+});
+
+test('the hosted observer rejects a wrong branch and stale Freight before reading Git', () => {
+  const now = 1800000000000;
+  const origin = { kind: 'Warehouse', name: 'patient' };
+  const id = 'a'.repeat(40);
+  const commit = {
+    repoURL: 'https://github.com/GeekEast/nestjs-101.git',
+    branch: 'dev-candidates/patient',
+    id,
+  };
+  const metadata = { name: 'new', creationTimestamp: new Date(now).toISOString() };
+  const freight = { origin, metadata, commits: [commit] };
+  assert.deepEqual(latest([freight], 'patient', now), { source: id, freight: 'new' });
+  assert.equal(latest([freight], 'support', now), undefined);
+  assert.equal(latest([freight], 'patient', now + 900000), undefined);
+  for (const change of [
+    { branch: 'main' },
+    { id: 'HEAD' },
+    { repoURL: 'https://example.invalid' },
+  ])
+    assert.throws(() =>
+      latest([{ ...freight, commits: [{ ...commit, ...change }] }], 'patient', now),
+    );
+});
+
+test('only explicit pilot and manual modes opt portals out of automatic readiness', () => {
+  for (const portal of ['patient', 'clinician', 'support']) {
+    assert.equal(usesObserver(portal, 'patient'), portal === 'patient');
+    assert.equal(usesObserver(portal, 'manual'), false);
+    assert.equal(usesObserver(portal, 'all'), true);
+    assert.throws(() => usesObserver(portal, 'unexpected'));
+  }
+  assert.equal(usesObserver('api', 'all'), false);
+  const read = (...args) =>
+    args.at(-1) === 'infra/environments/dev/release.json' ? 'changed' : '';
+  assert.throws(
+    () => peerOnly('patient', pin.revision, candidate.revision, read),
+    /API changed/,
+  );
+});
+
+test('hosted evidence survives restarts, then a failed read withdraws it', async () => {
+  const { request, snapshot } = exercise('clinician');
+  request.dev = true;
+  let Parameter;
+  const clock = () => 1800000000000;
+  const ports = {
+    getSlot: async () => ({ Parameter }),
+    putSlot: async (input) => {
+      assert.equal(input.Name, '/careflow/dev/release/readiness/clinician');
+      Parameter = {
+        ...input,
+        Version: (Parameter?.Version ?? 0) + 1,
+        LastModifiedDate: clock() / 1000,
+      };
+    },
+    inspect: async () => snapshot,
+  };
+  await observe(ports, { request }, clock);
+  const check = preparePromotion(
+    () => ({ Parameter }),
+    () => request,
+    clock,
+  );
+  assert.ok(check);
+  await observe(ports, { request }, () => clock() + 1000);
+  check();
+  assert.equal(Parameter.Version, 1);
+  await assert.rejects(
+    observe(
+      {
+        ...ports,
+        inspect: async () => {
+          throw Error('unavailable');
+        },
+      },
+      { request },
+      clock,
+    ),
+  );
+  assert.equal(Parameter.Version, 2);
+  assert.equal(JSON.parse(Parameter.Value).ready, false);
+  assert.throws(check);
 });
 
 function exercise(portal = 'patient') {

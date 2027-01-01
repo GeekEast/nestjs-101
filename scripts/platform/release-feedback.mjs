@@ -4,13 +4,12 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { targets, validateBase } from './dev-promotion.mjs';
 import { resume } from './release-gate.mjs';
 
-// Only the disposable lab implements these GetParameter and PutParameter ports.
 // A fixed slot per portal bounds storage. SSM never owns the release decision.
 const lifetime = 5 * 60 * 1000;
 const sha = /^[0-9a-f]{40}$/;
-function slot(portal) {
+export function slot(portal, dev) {
   assert.ok(portals.includes(portal), 'Unknown release target');
-  return '/careflow/release-lab/readiness/' + portal;
+  return '/careflow/' + (dev ? 'dev/release' : 'release-lab') + '/readiness/' + portal;
 }
 
 function pin({ revision, digest }) {
@@ -40,7 +39,7 @@ function record({ portal, source, base, candidate }, observedAt, ready) {
 // Timestamp the beginning of inspection so a slow write cannot renew old evidence.
 export function reportReadiness({ get, put }, request, inspect, clock = Date.now) {
   const { portal, candidate } = request;
-  const Name = slot(portal);
+  const Name = slot(portal, request.dev);
   const observedAt = clock();
   let ready = false;
   try {
@@ -81,7 +80,7 @@ export function preparePromotion(get, current, clock = Date.now) {
   function read() {
     const request = current();
     if (!request) return;
-    const Name = slot(request.portal);
+    const Name = slot(request.portal, request.dev);
     const p = get({ Name })?.Parameter;
     if (
       p?.Name !== Name ||

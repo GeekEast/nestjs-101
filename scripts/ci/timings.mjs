@@ -80,7 +80,9 @@ export function measurePR(runs, jobs) {
 function releaseSample(workflow, jobs, prefix) {
   const group = jobs.filter((j) => j.name.startsWith(prefix));
   const publish = job(group, prefix + 'publish');
-  const propose = job(group, prefix + 'propose');
+  const propose = ['last / ', 'retry / ', 'admit / ', '']
+    .map((attempt) => job(group, prefix + attempt + 'propose'))
+    .find((j) => step(j, 'Validate and merge the exact promotion'));
   const build = step(publish, 'Build once from the reviewed commit');
   const merge = step(propose, 'Validate and merge the exact promotion');
   if (!build) return { missing: 'No successful image build' };

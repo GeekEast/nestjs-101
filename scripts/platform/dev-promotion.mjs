@@ -198,6 +198,13 @@ export async function mergePromotion(expected, api = github, read = git, wait = 
   }
 }
 
+export function usesObserver(target, mode) {
+  if (target === 'api') return false;
+  assert.ok(portals.includes(target));
+  assert.ok(['all', 'patient', 'manual'].includes(mode), 'Unknown Dev release gate');
+  return mode === 'all' || mode === target;
+}
+
 async function promote() {
   const {
     TARGET: target,
@@ -212,17 +219,23 @@ async function promote() {
   assert.match(head, /^[0-9a-f]{40}$/);
   const base = git('rev-parse', 'HEAD');
   git('fetch', '--no-tags', 'origin', head);
+  const guard =
+    process.env.GATED === 'true'
+      ? (await import('./release-hosted.mjs')).guard(base)
+      : undefined;
   const sha = await mergePromotion({
-    beforeMerge: () =>
-      checkCompatibility({
-        target,
-        revision,
-        base,
-        targets,
-        git,
-        publishing: true,
-        confirmation: process.env.API_READY,
-      }),
+    beforeMerge:
+      guard ??
+      (() =>
+        checkCompatibility({
+          target,
+          revision,
+          base,
+          targets,
+          git,
+          publishing: true,
+          confirmation: process.env.API_READY,
+        })),
     target,
     revision,
     digest,
@@ -249,7 +262,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       target === 'api'
         ? []
         : addedRequirements({ target, revision, base: revision, targets, git });
-    const held = added.length > 0 && !API_READY;
+    const gated = usesObserver(target, process.env.RELEASE_GATE ?? 'manual');
+    appendFileSync(GITHUB_OUTPUT, 'gated=' + gated + '\n');
+    const held = !gated && added.length > 0 && !API_READY;
     if (held) {
       const note =
         target +
@@ -265,15 +280,23 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     const { TARGET: target, GITHUB_SHA: revision, API_READY: confirmation } = process.env;
     const base = git('rev-parse', 'HEAD');
     validateBase(target, revision, base);
-    checkCompatibility({
-      target,
-      revision,
-      base,
-      targets,
-      git,
-      publishing: true,
-      confirmation,
-    });
+    if (process.env.GATED === 'true') {
+      const { peerOnly, guard } = await import('./release-hosted.mjs');
+      if (process.env.ADMITTED_BASE !== base) {
+        peerOnly(target, process.env.ADMITTED_BASE, base);
+        assert.notEqual(process.env.FINAL_ATTEMPT, 'true', 'Peer admission budget exhausted');
+        appendFileSync(process.env.GITHUB_OUTPUT, 'retry=true\n');
+      } else guard(base);
+    } else
+      checkCompatibility({
+        target,
+        revision,
+        base,
+        targets,
+        git,
+        publishing: true,
+        confirmation,
+      });
   } else if (process.argv[2] === 'check') {
     const {
       GITHUB_REPOSITORY: repo,

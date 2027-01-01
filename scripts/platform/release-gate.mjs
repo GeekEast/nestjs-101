@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { portals } from '../ci/components.mjs';
 import { checkOperations } from './dev-compatibility.mjs';
-import { summarize } from './dev-state.mjs';
+import { summarize } from './release-runtime.mjs';
 
 // A Kargo success is a wake-up, never evidence of a particular running image.
 // The caller must compare-and-swap the same Git base when accepting the result.

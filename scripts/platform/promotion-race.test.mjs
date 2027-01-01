@@ -56,9 +56,9 @@ test('only the dependent portal waits outside the shared promotion queue', (t) =
     ...Object.fromEntries(pins),
     [requirementsFile]: { ...previous, patient: ['GET /old', 'GET /new'] },
   });
-  const candidate = (target) => {
-    const output = join(cwd, target + '.out');
-    const summary = join(cwd, target + '.summary');
+  const candidate = (target, gate) => {
+    const output = join(cwd, target + gate + '.out');
+    const summary = join(cwd, target + gate + '.summary');
     execFileSync(
       process.execPath,
       [resolve('scripts/platform/dev-promotion.mjs'), 'candidate'],
@@ -67,6 +67,7 @@ test('only the dependent portal waits outside the shared promotion queue', (t) =
         env: {
           ...process.env,
           TARGET: target,
+          RELEASE_GATE: gate,
           GITHUB_SHA: head,
           API_READY: '',
           GITHUB_OUTPUT: output,
@@ -75,11 +76,16 @@ test('only the dependent portal waits outside the shared promotion queue', (t) =
         stdio: 'pipe',
       },
     );
-    if (target === 'patient') assert.match(readFileSync(summary, 'utf8'), /held for 1 new API/);
+    if (target === 'patient' && gate === 'manual')
+      assert.match(readFileSync(summary, 'utf8'), /held for 1 new API/);
     return readFileSync(output, 'utf8').trim();
   };
   for (const target of Object.keys(targets)) {
-    assert.equal(candidate(target), 'eligible=' + (target !== 'patient'));
+    assert.equal(
+      candidate(target, 'manual'),
+      'gated=false\neligible=' + (target !== 'patient'),
+    );
+    assert.equal(candidate(target, 'all'), 'gated=' + (target !== 'api') + '\neligible=true');
   }
 });
 

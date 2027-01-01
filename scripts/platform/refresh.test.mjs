@@ -49,7 +49,7 @@ test('a failed or redirected webhook leaves the message for retry', async () => 
 });
 test('only a successful promotion can assume the isolated main sender role', () => {
   const { propose, refresh } = parse(
-    readFileSync('.github/workflows/publish-cloud.yml', 'utf8'),
+    readFileSync('.github/workflows/release-attempt.yml', 'utf8'),
   ).jobs;
   assert.equal(refresh.needs, 'propose');
   assert.equal(
