@@ -5,13 +5,12 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { access, checkReleasePlatform } from './release-platform.mjs';
+import { installation } from './rollout-controller.mjs';
 import { until } from './drills.mjs';
 
 const images = {
   'ghcr.io/akuity/kargo:v1.12.10':
     '7a6105a207a1efb19a78622b2570fc9ce0c239dd0901425aa9681ba466994053',
-  'quay.io/argoproj/argo-rollouts:v1.11.0':
-    '33929dffd2f74bb328e16b0575c821a5afcee0c032465145b6ffd2ba491212fb',
   'quay.io/jetstack/cert-manager-controller:v1.22.0':
     'cf1702d844d598bb53e8a4dd4effe4f841b3794859283f82fb8f450dd0e46802',
   'quay.io/jetstack/cert-manager-webhook:v1.22.0':
@@ -36,16 +35,7 @@ export async function installControllers({ work, kube, run, get }) {
     for (const [name, digest] of Object.entries(images))
       yaml = yaml.replaceAll(name, name + '@sha256:' + digest);
     if (namespace !== 'cert-manager') kube(['create', 'namespace', namespace]);
-    kube(
-      [
-        'apply',
-        '--server-side',
-        ...(namespace === 'argo-rollouts' ? ['-n', namespace] : []),
-        '-f',
-        '-',
-      ],
-      yaml,
-    );
+    kube(['apply', '--server-side', '-f', '-'], yaml);
   }
   const ready = (ns) =>
     until(
@@ -66,13 +56,7 @@ export async function installControllers({ work, kube, run, get }) {
       '31988d40b809e2a07393c3fbcb954601bc262fb50e2c6bfb394f8acf57a348fd',
     ),
   );
-  apply(
-    'argo-rollouts',
-    download(
-      'argoproj/argo-rollouts/releases/download/v1.11.0/install.yaml',
-      '8ba1b15e22b4d1a38b12893af295fa803a925ac456aac8dda97f7149fdddcffc',
-    ),
-  );
+  kube(['apply', '--server-side', '-f', '-'], installation('default'));
   const chart = join(work, 'kargo-1.12.10.tgz');
   run('helm', [
     'pull',
@@ -115,7 +99,13 @@ export async function installControllers({ work, kube, run, get }) {
       { encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 },
     ),
   );
-  await ready('argo-rollouts');
+  kube(['rollout', 'status', 'deployment/argo-rollouts', '--timeout=150s']);
+  const check = authorizer(get, 'default');
+  check('argo-rollouts', 'default', 'list', 'secrets');
+  check('argo-rollouts', 'default', 'get', 'secrets/careflow-api');
+  check('argo-rollouts', 'default', 'patch', 'services/careflow-api');
+  check('argo-rollouts', 'default', 'patch', 'services/careflow-patient', 'yes');
+  check('argo-rollouts', 'argocd', 'create', 'jobs.batch');
   await ready('kargo');
 }
 

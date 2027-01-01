@@ -1,7 +1,8 @@
 import { execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { compare, readerContract } from '../contracts.mjs';
 import { join } from 'node:path';
 import { until } from './drills.mjs';
 import { installControllers, verifyKargoAccess, verifyPilot } from './release-controllers.mjs';
@@ -82,8 +83,36 @@ async function startKargo({ kube, get }, url, revision) {
   };
 }
 
+// Require the actual oasdiff diagnostic. A registry error cannot pass a negative test.
+export function rehearsePayloads() {
+  const schema = JSON.parse(readFileSync('apps/api/openapi.json', 'utf8'));
+  const before = JSON.stringify(readerContract('patient', ['POST /appointments'], schema));
+  function change(mutator, code) {
+    const after = JSON.parse(before);
+    mutator(after.components.schemas);
+    const run = () => compare(before, JSON.stringify(after), 'pipe');
+    if (code)
+      assert.throws(
+        run,
+        (e) => e.status === 1 && (String(e.stdout) + String(e.stderr)).includes(code),
+      );
+    else run();
+  }
+  change((s) => (s.BookInput.properties.example = { type: 'string' }));
+  change((s) => {
+    s.BookInput.properties.example = { type: 'string' };
+    s.BookInput.required.push('example');
+  }, 'new-required-request-property');
+  change((s) => {
+    delete s.AppointmentView.properties.id;
+    s.AppointmentView.required = s.AppointmentView.required.filter((k) => k !== 'id');
+  }, 'response-required-property-removed');
+  console.log('Additive input accepted, stricter input and missing response field rejected');
+}
+
 export async function rehearseRelease(lab, { git, a, b, promote, sync, tags, publish }) {
   const { get, run } = lab;
+  rehearsePayloads();
   await installControllers(lab);
   verifyKargoAccess(lab);
   const images = ['careflow-patient:preflight'];

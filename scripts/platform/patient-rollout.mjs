@@ -6,11 +6,11 @@ import { parseAllDocuments } from 'yaml';
 import { until } from './drills.mjs';
 
 const active = 'careflow-patient';
-const preview = 'patient-candidate';
+
 const apiVersion = 'argoproj.io/v1alpha1';
 
 // Run the same check against the candidate and the active Service, without an ingress.
-export async function probePatient(host, request = globalThis.fetch) {
+export async function probePortal(host, request = globalThis.fetch, portal = 'patient', hash) {
   const { setTimeout: delay } = await import('node:timers/promises');
   const url = 'http://' + host + ':8080';
   // Pod readiness can precede kube-proxy routing the first connection.
@@ -19,7 +19,7 @@ export async function probePatient(host, request = globalThis.fetch) {
     const signal = globalThis.AbortSignal.timeout(5000);
     for (;;) {
       try {
-        const response = await request(url + path, { signal });
+        const response = await request(url + path, { signal, redirect: 'error' });
         if (!response.ok) throw Error('Unexpected status ' + response.status + ' at ' + path);
         return response;
       } catch (error) {
@@ -28,51 +28,64 @@ export async function probePatient(host, request = globalThis.fetch) {
       }
     }
   }
-  const html = await (await read('/patient')).text();
+  if (hash && (await (await read('/assets/probe/hash')).text()).trim() !== hash)
+    throw Error('Wrong candidate');
+  const html = await (await read('/' + portal)).text();
   const asset = html.match(/src="(\/assets\/[^"]+\.js)"/)?.[1];
-  if (!asset) throw Error('Patient bundle missing');
+  if (!asset) throw Error('Portal bundle missing');
   const bundle = await read(asset);
   if (!/javascript/i.test(bundle.headers.get('content-type') ?? ''))
     throw Error('Expected a script');
+  if (!(await bundle.arrayBuffer()).byteLength) throw Error('Empty script');
   await read('/api/health/ready');
 }
 
 // Keep the probe self-contained so the stock API image can run it unchanged.
-const smoke = 'await (' + probePatient.toString() + ')(process.argv[1]);';
+const smoke =
+  'const [,host,portal,hash]=process.argv;const probe=(' +
+  probePortal.toString() +
+  ');for(let i=0;i<(hash?3:1);i++){if(i)await new Promise(r=>setTimeout(r,5000));await probe(host,fetch,portal,hash)}';
 
-function manifest(web, api) {
-  const yaml = execFileSync(
-    'helm',
-    ['template', 'patient', 'infra/web', '--set', 'portal=patient,local=true'],
-    { encoding: 'utf8' },
-  );
-  const [service, deployment] = parseAllDocuments(yaml).map((doc) => doc.toJS());
-  const template = deployment.spec.template;
-  template.spec.containers[0].image = web;
+export function analysisTemplate(portal, api) {
   const analysis = {
     apiVersion,
     kind: 'AnalysisTemplate',
-    metadata: { name: 'patient-smoke' },
+    metadata: { name: portal + '-smoke' },
     spec: {
+      args: [{ name: 'candidate-hash' }],
       metrics: [
         {
-          name: 'patient-assets-and-api',
+          name: portal + '-assets-and-api',
           count: 1,
           failureLimit: 0,
           provider: {
             job: {
               spec: {
-                activeDeadlineSeconds: 60,
+                activeDeadlineSeconds: 100,
                 backoffLimit: 0,
                 template: {
                   spec: {
                     restartPolicy: 'Never',
+                    securityContext: { seccompProfile: { type: 'RuntimeDefault' } },
+                    nodeSelector: { 'kubernetes.io/arch': 'amd64' },
                     automountServiceAccountToken: false,
                     containers: [
                       {
                         name: 'probe',
+                        resources: {
+                          requests: { cpu: '10m', memory: '48Mi' },
+                          limits: { cpu: '250m', memory: '128Mi' },
+                        },
                         image: api,
-                        command: ['node', '--input-type=module', '-e', smoke, preview],
+                        command: [
+                          'node',
+                          '--input-type=module',
+                          '-e',
+                          smoke,
+                          portal + '-candidate',
+                          portal,
+                          '{{args.candidate-hash}}',
+                        ],
                         securityContext: {
                           allowPrivilegeEscalation: false,
                           runAsNonRoot: true,
@@ -91,25 +104,28 @@ function manifest(web, api) {
       ],
     },
   };
-  const rollout = {
-    apiVersion,
-    kind: 'Rollout',
-    metadata: { name: active },
-    spec: {
-      ...deployment.spec,
-      replicas: 1,
-      strategy: {
-        blueGreen: {
-          activeService: active,
-          previewService: preview,
-          scaleDownDelaySeconds: 10,
-          autoPromotionEnabled: true,
-          prePromotionAnalysis: { templates: [{ templateName: 'patient-smoke' }] },
-        },
-      },
-    },
-  };
-  return [service, { ...service, metadata: { name: preview } }, analysis, rollout];
+
+  return analysis;
+}
+
+function manifest(web, api, revision) {
+  const yaml = execFileSync(
+    'helm',
+    [
+      'template',
+      'patient',
+      'infra/web',
+      '--set',
+      'portal=patient,local=true,progressive=true',
+      '--set-string',
+      'revision=' + revision,
+    ],
+    { encoding: 'utf8' },
+  );
+  const resources = parseAllDocuments(yaml).map((doc) => doc.toJS());
+  const rollout = resources.find((r) => r.kind === 'Rollout');
+  rollout.spec.template.spec.containers[0].image = web;
+  return [analysisTemplate('patient', api), ...resources];
 }
 
 export async function patientRelease({ get, kube }, git, stable, api) {
@@ -122,7 +138,7 @@ export async function patientRelease({ get, kube }, git, stable, api) {
     writeFileSync(join(git.repo, pin), JSON.stringify(record));
     writeFileSync(
       join(git.repo, path, 'release.yaml'),
-      manifest(image, api)
+      manifest(image, api, record.revision)
         .map((doc) => JSON.stringify(doc))
         .join('\n---\n'),
     );
@@ -146,7 +162,10 @@ export async function patientRelease({ get, kube }, git, stable, api) {
               jsonPointers: ['/spec/selector/rollouts-pod-template-hash'],
             },
           ],
-          syncPolicy: { automated: { prune: false, selfHeal: false } },
+          syncPolicy: {
+            automated: { prune: false, selfHeal: true },
+            syncOptions: ['RespectIgnoreDifferences=true'],
+          },
         },
       }),
     );

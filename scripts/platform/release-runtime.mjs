@@ -2,11 +2,13 @@ const hash = /^[a-f0-9]{40}$/;
 const digest = /sha256:[a-f0-9]{64}$/;
 const sha = (value) => (typeof value === 'string' ? (value.match(digest)?.[0] ?? null) : null);
 
-function inspect(role, objects, migration) {
+function inspect(role, objects, migration, revision) {
   const name = 'careflow-' + role;
-  const controller = objects.find(
-    (o) => o.kind === (migration ? 'Job' : 'Deployment') && o.metadata.name === name,
-  );
+  const find = (kind) => objects.find((o) => o.kind === kind && o.metadata.name === name);
+  const progressive = !migration && find('Rollout');
+  const selector = find('Service')?.spec?.selector;
+  const key = 'rollouts-pod-template-hash';
+  const controller = progressive || find(migration ? 'Job' : 'Deployment');
   const status = controller?.status ?? {};
   const desired = migration ? 1 : (controller?.spec.replicas ?? 0);
   const ready = (migration ? status.succeeded : status.readyReplicas) ?? 0;
@@ -15,13 +17,28 @@ function inspect(role, objects, migration) {
     (o) =>
       o.kind === 'Pod' &&
       o.metadata.name.startsWith(name + '-') &&
-      !o.metadata.deletionTimestamp,
+      !o.metadata.deletionTimestamp &&
+      (!progressive ||
+        (selector?.[key] &&
+          Object.entries(selector).every(([k, v]) => o.metadata.labels?.[k] === v))),
   );
   const containers = pods.map((p) => p.status?.containerStatuses?.[0]);
   const running = containers.map((c) => sha(c?.imageID));
+  const active =
+    !progressive ||
+    (!find('Deployment') &&
+      status.phase === 'Healthy' &&
+      status.stableRS &&
+      status.stableRS === status.currentPodHash &&
+      status.stableRS === selector?.[key] &&
+      selector.app === name + '-bg' &&
+      controller.spec.strategy?.blueGreen?.activeService === name &&
+      controller.spec.template.metadata?.annotations?.['careflow.io/revision'] === revision &&
+      pods.every((p) => p.metadata.annotations?.['careflow.io/revision'] === revision));
   const rollout = migration
     ? status.conditions?.some((c) => c.type === 'Complete' && c.status === 'True')
-    : status.observedGeneration === controller?.metadata.generation &&
+    : active &&
+      Number(status.observedGeneration) === controller?.metadata.generation &&
       status.availableReplicas === desired &&
       status.updatedReplicas === desired;
   const ok = Boolean(
@@ -54,7 +71,7 @@ export function summarize(releases, objects, applications, expected) {
     const { application, deployments, migration } = definition;
     const s = applications.find((a) => a.metadata.name === application)?.status;
     const revision = hash.test(s?.sync?.revision) ? s.sync.revision : null;
-    const workloads = deployments.map((role) => inspect(role, objects, false));
+    const workloads = deployments.map((role) => inspect(role, objects, false, revision));
     if (
       migration &&
       objects.some((o) => o.kind === 'Deployment' && o.metadata.name === 'careflow-projection')

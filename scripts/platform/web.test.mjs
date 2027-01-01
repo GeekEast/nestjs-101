@@ -94,17 +94,23 @@ test('the Web generator pins only its own chart, image and promotion path', () =
   ).map((d) => d.toJS().spec);
   assert.deepEqual(
     project.namespaceResourceWhitelist.map((k) => k.kind),
-    ['Service', 'Deployment'],
+    ['Service', 'Rollout'],
   );
   assert.deepEqual(set.generators[0].git.files, [
     { path: 'infra/environments/dev/patient-release.json' },
   ]);
+  assert.deepEqual(set.template.spec.ignoreDifferences, [
+    { group: '', kind: 'Service', jsonPointers: ['/spec/selector/rollouts-pod-template-hash'] },
+  ]);
+  assert.deepEqual(set.template.spec.syncPolicy.syncOptions, ['RespectIgnoreDifferences=true']);
   const { source } = set.template.spec;
   assert.equal(source.path, 'infra/web');
   assert.equal(set.template.metadata.name, 'careflow-patient');
   assert.deepEqual(source.helm.valuesObject, {
     image: repository + '@{{ .digest }}',
     portal: 'patient',
+    progressive: true,
+    revision: '{{ .revision }}',
     local: false,
   });
   const revision = 'a'.repeat(40);

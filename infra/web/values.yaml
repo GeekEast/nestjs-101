@@ -7,3 +7,4 @@ preview: false
 number: ""
 repository: ""
 revision: ""
+progressive: false

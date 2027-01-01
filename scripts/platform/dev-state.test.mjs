@@ -181,3 +181,45 @@ test('Logs retain only approved structured operations and never echo raw paths o
   assert.doesNotMatch(JSON.stringify(data), /secret/);
   assert.deepEqual(safeLogs(rows, 'worker', []), []);
 });
+
+test('a portal must be healthy and its stable revision must actually serve the active Service', () => {
+  const { objects, applications } = fixture();
+  const name = 'careflow-patient';
+  const rollout = objects.find((o) => o.metadata.name === name);
+  const pod = objects.find((o) => o.metadata.name === name + '-test');
+  rollout.kind = 'Rollout';
+  Object.assign(rollout.status, {
+    phase: 'Healthy',
+    stableRS: 'aaa',
+    currentPodHash: 'aaa',
+    observedGeneration: '2',
+  });
+  rollout.spec.strategy = { blueGreen: { activeService: name } };
+  pod.metadata.annotations = { 'careflow.io/revision': expected.release.patient.revision };
+  rollout.spec.template.metadata = { annotations: { ...pod.metadata.annotations } };
+  const key = 'rollouts-pod-template-hash';
+  const selector = { app: name + '-bg', [key]: 'aaa' };
+  pod.metadata.labels = { ...selector };
+  objects.push({ kind: 'Service', metadata: { name }, spec: { selector } });
+  const result = () => summarize(releases, objects, applications, expected).ok;
+  objects.push({
+    kind: 'Pod',
+    metadata: { name: name + '-draining', labels: { ...selector, [key]: 'bbb' } },
+  });
+  assert.ok(result());
+  for (const [obj, prop, value] of [
+    [rollout.status, 'phase', 'Degraded'],
+    [rollout.status, 'currentPodHash', 'bbb'],
+    [selector, key, 'bbb'],
+    [selector, key, undefined],
+    [pod.metadata.annotations, 'careflow.io/revision', expected.main],
+    [pod.metadata.labels, key, 'bbb'],
+  ]) {
+    const before = obj[prop];
+    obj[prop] = value;
+    assert.equal(result(), false);
+    obj[prop] = before;
+  }
+  objects.push({ ...rollout, kind: 'Deployment' });
+  assert.equal(result(), false);
+});

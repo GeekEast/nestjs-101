@@ -48,11 +48,17 @@ jobs:
           pnpm --filter . install --frozen-lockfile --ignore-scripts
           pnpm context:policy origin/main
           CAREFLOW_PR_BASE=$(git rev-parse origin/main) node --test scripts/platform/delivery-ci.test.mjs scripts/platform/dev-promotion.test.mjs
+      - name: Check selected readers against the selected API and migration boundary
+        if: matrix.check == 'verify'
+        env:
+          TARGET: ${{ steps.pin.outputs.target }}
+        run: node scripts/contracts.mjs release "$TARGET"
       - name: Render the pinned Dev chart with synthetic inputs
         if: matrix.check == 'offline'
         env:
           TARGET: ${{ steps.pin.outputs.target }}
           CHART: ${{ steps.pin.outputs.chart }}
+          REVISION: ${{ steps.pin.outputs.revision }}
           DIGEST: ${{ steps.pin.outputs.digest }}
         run: |
           cd "$RUNNER_TEMP"
@@ -61,12 +67,18 @@ jobs:
           tar xzf helm.tar.gz linux-amd64/helm
           cd "$GITHUB_WORKSPACE"
           image="123456789012.dkr.ecr.ap-southeast-2.amazonaws.com/careflow-sandbox@$DIGEST"
+          git archive "$REVISION" "$CHART" | tar -x -C "$RUNNER_TEMP"
+          CHART="$RUNNER_TEMP/$CHART"
           values=(--set-string "image=$image")
-          if [[ "$TARGET" =~ ^(patient|clinician|support)$ ]]; then values+=(--set-string "portal=$TARGET"); fi
-          if [[ "$CHART" == infra/chart ]]; then
+          if [[ "$TARGET" =~ ^(patient|clinician|support)$ ]]; then values+=(--set progressive=true --set-string "portal=$TARGET,revision=$REVISION"); fi
+          if [[ "$TARGET" == api ]]; then
             values+=(--set devTelemetry=true,syncedSecrets=true --set-string queueURL=https://sqs.ap-southeast-2.amazonaws.com/123456789012/careflow-sandbox-activity)
           fi
           helm="$RUNNER_TEMP/linux-amd64/helm"
           "$helm" lint "$CHART" "${values[@]}"
           "$helm" template careflow "$CHART" "${values[@]}" > "$RUNNER_TEMP/render.yaml"
           grep -F "image: \"$image\"" "$RUNNER_TEMP/render.yaml"
+          if [[ "$TARGET" != api ]]; then
+            grep -Fx 'kind: Rollout' "$RUNNER_TEMP/render.yaml"
+            grep -Fx "      previewService: $TARGET-candidate" "$RUNNER_TEMP/render.yaml"
+          fi

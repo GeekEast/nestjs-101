@@ -125,7 +125,7 @@ export async function report(command, role, call = run, context) {
   }
   const list = async (ns, kind) => JSON.parse(await kube(ns, 'get', kind, '-o', 'json')).items;
   const [objects, apps, expected] = await Promise.all([
-    list('careflow', 'deployments,jobs,pods'),
+    list('careflow', 'deployments,jobs,pods,services,rollouts.argoproj.io'),
     list('argocd', 'applications.argoproj.io'),
     command === 'release' ? pins(call, Object.keys(releases)) : undefined,
   ]);
