@@ -22,6 +22,7 @@
     "dev:status": "node scripts/platform/dev-state.mjs status",
     "dev:catalog": "node scripts/platform/dev-state.mjs catalog",
     "dev:release": "node scripts/platform/dev-state.mjs release",
+    "lab:devlake": "node scripts/platform/devlake-lab.mjs",
     "dev:logs": "node scripts/platform/dev-state.mjs logs",
     "lab:video": "pnpm run setup && docker compose up -d --wait postgres && pnpm migrate && node --env-file=.env scripts/video-lab.mjs",
     "test:video": "docker compose up -d --wait postgres && pnpm build:web && tsc -b test && node scripts/video-lab.mjs test",

@@ -1,0 +1,25 @@
+{
+  "uid": "careflow-devlake",
+  "title": "CareFlow delivery · Local replay",
+  "schemaVersion": 39,
+  "time": {"from": "2027-01-01T05:17:26Z", "to": "2027-01-01T05:25:03Z"},
+  "timezone": "utc",
+  "panels": [
+    {
+      "id": 1,
+      "type": "table",
+      "title": "Dev portals · Run 53093445311 · 1 Jan 2027 (UTC)",
+      "description": "Fixed replay. Each row is a distinct Git promotion. Observed is the first health sample with the new version serving, not the exact switch time. The time picker does not change this fixture.",
+      "gridPos": {"x": 0, "y": 0, "w": 24, "h": 7},
+      "datasource": {"uid": "lake", "type": "grafana-postgresql-datasource"},
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT initcap(portal) AS \"Portal\", left(source, 8) AS \"Shared source\", left(pin, 8) AS \"Git promotion\", merged AS \"Merged UTC\", observed AS \"Observed UTC\", elapsed AS \"Elapsed (s)\" FROM portal_releases ORDER BY observed"
+        }
+      ]
+    }
+  ]
+}

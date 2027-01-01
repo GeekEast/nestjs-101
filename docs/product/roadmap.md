@@ -149,7 +149,7 @@ EF-01 through EF-04 are **Implemented** for the scopes below. Next is [EF-05](#e
 
 #### EF-05 · Engineering Observability
 
-**In progress · Architecture review only.** Evaluate Apache DevLake against the existing release evidence. Tool selection and implementation remain open.
+**In progress · EF-05A local rehearsal.** [Replay one Dev release](../runbooks/release-rehearsal.md#ef-05a--replay-a-release-locally) through Apache DevLake, PostgreSQL and Grafana. Verify independent portal observations, duplicate delivery and container replacement. Live ingestion, durable hosting and incident attribution remain open.
 
 Extend [per-portal build timings](../engineering/testing.md#build-timings) (E09) through promotion, runtime readiness and recovery. Track deployment frequency, lead time, change failures and recovery time per component.
 
