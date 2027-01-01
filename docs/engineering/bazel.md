@@ -63,7 +63,7 @@ The [workspace settings](../../.bazelrc) request top-level outputs and let Bazel
 
 On a fresh hosted Windows runner, fetch the suite's target dependencies and then run all tests once with `--nofetch --disk_cache=`. A stale workspace can hide missing dependencies. Keep the isolated Linux rerun as the authoritative offline check. A manual run of [Bazel builds](../../.github/workflows/bazel.yml) also compares two clean API builds on Linux. It copies only the downloaded archives into the second trial, with no action cache in either trial. The second run may benefit from host file caching.
 
-Run [the disk cache comparison](../labs/bazel.md#compare-disk-cache-restores) on a quiet host before changing output policy. Check both restored file contents and work avoided. This experiment covers local Bazel actions. Measure CI archive transfer and image assembly separately.
+Run [the disk cache comparison](../labs/bazel.md#compare-disk-cache-restores) on a quiet host before changing output policy. Check both restored file contents and work avoided. This experiment covers local Bazel actions. Inspect [CI performance history](testing.md#bazel-performance-history) for archive transfer, test and image check durations.
 
 The [release script](../../scripts/bazel/release.sh) starts the API dependency stage while Bazel analyzes the build. Both use the same local Docker builder. The final image target resolves dependencies even if warmup fails. Look for `Bazel timings` in Linux image jobs. Repository time combines overlapping fetch intervals and includes repository setup. It overlaps Bazel analysis and does not measure pure network time. Never publish raw traces.
 

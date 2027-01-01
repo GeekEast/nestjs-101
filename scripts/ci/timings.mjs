@@ -167,6 +167,11 @@ export async function jobsOf({ id }) {
   return (await github('runs/' + id + '/jobs?per_page=100')).jobs;
 }
 
+export async function runOf(id) {
+  if (!Number.isSafeInteger(id) || id <= 0) throw Error('Invalid run');
+  return github('runs/' + id);
+}
+
 export function policy(jobs) {
   if (jobs.some((j) => step(j, 'Restore pinned Bazel downloads')))
     return 'Bazel with download cache';

@@ -153,7 +153,11 @@ jobs:
           docker run --rm careflow-bazel:api -e "require('@careflow/contracts');require.resolve('./dist/src/main.js')"
           docker run --rm --entrypoint sh careflow-bazel:web -c 'test -s /site/index.html'
       # Bazel keeps using its own Node.js. This one runs the repository scripts.
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      # Keep the archive outcomes in job metadata. Never read logs or expose cache keys.
+      - name: >-
+          Set up Node · on demand · downloads ${{ steps.downloads.outputs.cache-hit == 'true' && 'hit' || 'miss' }} · actions
+          ${{ runner.os == 'Windows' && 'off' || steps.actions-cache.outputs.cache-hit == 'true' && 'exact' || steps.actions-cache.outputs.cache-matched-key && 'fallback' || 'miss' }}
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: package.json
       # The new network namespace has only loopback, so the compiler cannot reach out either.
@@ -208,3 +212,35 @@ jobs:
             true:success|false:skipped) exit 0 ;;
             *) exit 1 ;;
           esac
+
+  # Never delay bazel-gate or change build selection. Only inspect GitHub metadata.
+  performance:
+    needs: [bazel, gate]
+    if: >-
+      github.run_attempt == 1 && github.repository == 'GeekEast/nestjs-101' &&
+      (github.event_name == 'push' ||
+       (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository))
+    permissions:
+      actions: read
+      contents: read
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: package.json
+          package-manager-cache: false
+      - name: Compare like-for-like builds
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci/build-performance.mjs "$GITHUB_RUN_ID" "$RUNNER_TEMP/build-performance.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: build-performance
+          path: ${{ runner.temp }}/build-performance.json
+          if-no-files-found: error
+          retention-days: 30
