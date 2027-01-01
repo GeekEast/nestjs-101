@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { appendFileSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
-import { targets, validateBase } from './dev-promotion.mjs';
+import { targets, validateBase } from './dev-pins.mjs';
 import { checkCompatibility } from './dev-compatibility.mjs';
 import { preparePromotion, slot } from './release-feedback.mjs';
 

@@ -3,7 +3,7 @@
 !infra/release-observer/pnpm-lock.yaml
 !scripts/ci/components.mjs
 !scripts/platform/dev-compatibility.mjs
-!scripts/platform/dev-promotion.mjs
+!scripts/platform/dev-pins.mjs
 !scripts/platform/release-gate.mjs
 !scripts/platform/release-feedback.mjs
 !scripts/platform/release-runtime.mjs

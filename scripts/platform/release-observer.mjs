@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { get } from 'node:https';
 import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
-import { targets } from './dev-promotion.mjs';
+import { targets } from './dev-pins.mjs';
 import { requirementsFile } from './dev-compatibility.mjs';
 import { reportReadiness, slot } from './release-feedback.mjs';
 

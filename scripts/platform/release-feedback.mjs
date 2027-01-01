@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { portals } from '../ci/components.mjs';
 import { setTimeout as delay } from 'node:timers/promises';
-import { targets, validateBase } from './dev-promotion.mjs';
+import { targets, validateBase } from './dev-pins.mjs';
 import { resume } from './release-gate.mjs';
 
 // A fixed slot per portal bounds storage. SSM never owns the release decision.

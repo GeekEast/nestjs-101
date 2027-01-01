@@ -89,6 +89,31 @@ test('only the dependent portal waits outside the shared promotion queue', (t) =
   }
 });
 
+test('the real admission command releases the lock on a peer-only change', (t) => {
+  const { cwd, commit } = history(t);
+  const base = commit({ source: 1 });
+  commit({ [targets.clinician.file]: { revision: base } });
+  const output = join(cwd, 'admitted.out');
+  const run = (final) =>
+    execFileSync(process.execPath, [resolve('scripts/platform/dev-promotion.mjs'), 'base'], {
+      cwd,
+      timeout: 15000,
+      stdio: 'pipe',
+      env: {
+        ...process.env,
+        TARGET: 'patient',
+        GITHUB_SHA: base,
+        ADMITTED_BASE: base,
+        GATED: 'true',
+        FINAL_ATTEMPT: String(final),
+        GITHUB_OUTPUT: output,
+      },
+    });
+  run(false);
+  assert.equal(readFileSync(output, 'utf8').trim(), 'retry=true');
+  assert.throws(() => run(true), /budget exhausted/);
+});
+
 test('an API pin change followed by rollback disqualifies a waiting reader', async (t) => {
   const { git, commit } = history(t);
   const api = { revision: 'a'.repeat(40), digest: 'sha256:' + 'a'.repeat(64) };
