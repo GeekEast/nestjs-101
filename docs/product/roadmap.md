@@ -116,7 +116,7 @@ Each stage below is a planning decision to revisit with the team. Its product ro
 
 ### Engineering Foundation
 
-EF-01 through EF-04 are **Implemented** for the scopes below. Next is [EF-05](#ef-05--engineering-observability). Keep the [audit findings](#engineering-audit-findings) separate. Context counts those findings once. Reviewers maintain the stage status, delivery links and evidence against each exit check.
+EF-01 through EF-05 are **Implemented** for the scopes below. Next is [EF-06](#ef-06--build-engineering). Keep the [audit findings](#engineering-audit-findings) separate. Context counts those findings once. Reviewers maintain the stage status, delivery links and evidence against each exit check.
 
 #### EF-01 · Release Dependency Management
 
@@ -149,11 +149,11 @@ EF-01 through EF-04 are **Implemented** for the scopes below. Next is [EF-05](#e
 
 #### EF-05 · Engineering Observability
 
-**In progress · EF-05A–E.** [Replay one Dev release](../runbooks/release-rehearsal.md#ef-05a--replay-a-release-locally) through Apache DevLake, PostgreSQL and Grafana. [Inspect real GitHub history](../runbooks/release-rehearsal.md#ef-05b--inspect-github-history-locally) for PR cycle time, image inputs, Dev pins and CI outcomes. [Trace portal releases](../runbooks/release-rehearsal.md#ef-05c--trace-a-portal-release) across builds, Kargo admission, pin merges and observed Rollout health. [Collect Dev portal history continuously](../runbooks/release-rehearsal.md#ef-05d--continuous-dev-portal-history) and replay it independently. [Persist verified releases](../runbooks/release-rehearsal.md#ef-05e--shared-release-trace) in a dedicated DevLake database and read them in private Dev Grafana. Measure rejection and recovery separately in kind. API deployment evidence and incident attribution remain open.
+**Implemented · Dev.** [Replay one Dev release](../runbooks/release-rehearsal.md#ef-05a--replay-a-release-locally) through Apache DevLake, PostgreSQL and Grafana. [Inspect real GitHub history](../runbooks/release-rehearsal.md#ef-05b--inspect-github-history-locally) for PR cycle time, image inputs, Dev pins and CI outcomes. [Trace portal releases](../runbooks/release-rehearsal.md#ef-05c--trace-a-portal-release) across builds, Kargo admission, pin merges and observed Rollout health. [Collect Dev portal history continuously](../runbooks/release-rehearsal.md#ef-05d--continuous-dev-portal-history) and replay it independently. [Persist verified releases](../runbooks/release-rehearsal.md#ef-05e--shared-release-trace) in a dedicated DevLake database and read them in private Dev Grafana. See [continuous collection](https://github.com/GeekEast/nestjs-101/pull/302) and [shared reporting](https://github.com/GeekEast/nestjs-101/pull/306).
 
-Extend [per-portal build timings](../engineering/testing.md#build-timings) (E09) through promotion, runtime readiness and recovery. Track deployment frequency, lead time, change failures and recovery time per component.
+EF-05F–H extend [build timings](../engineering/testing.md#build-timings) (E09) with [API migration and availability](../runbooks/release-rehearsal.md#ef-05f--api-release-evidence), [component metrics](../runbooks/release-rehearsal.md#ef-05g--engineering-metrics) and [retention and recovery](../runbooks/release-rehearsal.md#ef-05h--retention-and-recovery). Measure deployment frequency, lead time, blocked releases and time to the next verified healthy version. Production incident attribution requires an independent incident source.
 
-**Exit check.** Trace a successful release and a failed release through recovery. Separate queue, build, dependency wait and rollout durations. Missing observations remain visible and never count as zero.
+**Exit check.** Trace [verified releases](../../scripts/platform/release-api.test.mjs) and [a blocked release through recovery](../../scripts/platform/devlake-lab.mjs) in isolation. Separate queue, build, dependency wait and rollout durations. Missing observations remain visible and never count as zero.
 
 #### EF-06 · Build Engineering
 

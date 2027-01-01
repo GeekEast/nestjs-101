@@ -80,6 +80,11 @@ export function facts(t, source, pin) {
   if (t.evidence) {
     assert.equal(portal, t.portal);
     assert.equal(revision, t.source);
+    if (t.failedAt) {
+      assert.ok(Date.parse(t.failedAt) >= Date.parse(t.selected));
+      if (t.state === 'Healthy') assert.ok(Date.parse(t.failedAt) <= Date.parse(t.healthyAt));
+      else assert.equal(t.failedAt, t.evidence.failedAt);
+    }
   }
   if (t.state === 'Healthy') {
     assert.equal(health.healthyAt, t.healthyAt);
@@ -107,15 +112,20 @@ export function facts(t, source, pin) {
     health.progress,
     health.analysis,
     t.source,
+    health.migration,
+    t.failedAt,
+    ...['api', 'worker', 'relay', 'projection'].map((k) => health.ready?.[k]),
   ];
 }
 
 const insert = `INSERT INTO lab.phases
-(pin,portal,run_id,trigger_kind,candidate,digest,attempts,dispatch,queue,build,push,gate,other,observation,progress,analysis,source)
-VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
-ON CONFLICT(pin) DO UPDATE SET observation=excluded.observation, progress=excluded.progress, analysis=excluded.analysis
+(pin,portal,run_id,trigger_kind,candidate,digest,attempts,dispatch,queue,build,push,gate,other,observation,progress,analysis,source,migration,failed_at,api_ready,worker_ready,relay_ready,projection_ready)
+VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23)
+ON CONFLICT(pin) DO UPDATE SET observation=excluded.observation, progress=excluded.progress, analysis=excluded.analysis,
+migration=excluded.migration,failed_at=COALESCE(phases.failed_at,excluded.failed_at),
+api_ready=excluded.api_ready,worker_ready=excluded.worker_ready,relay_ready=excluded.relay_ready,projection_ready=excluded.projection_ready
 WHERE phases.observation<>'Healthy' AND phases.portal=excluded.portal AND phases.source=excluded.source
-AND phases.run_id=excluded.run_id AND phases.digest=excluded.digest AND phases.candidate=excluded.candidate`;
+AND phases.run_id=excluded.run_id AND phases.digest=excluded.digest AND phases.candidate IS NOT DISTINCT FROM excluded.candidate`;
 
 export async function sync(db, state, read = publicReader(), post = webhook) {
   const saved = await db.query(
@@ -150,9 +160,14 @@ export async function sync(db, state, read = publicReader(), post = webhook) {
     let step = 'validation';
     try {
       [t.pr, t.number, t.id, t.attempts].forEach(positive);
-      for (const ref of [t.source, t.pin, t.candidate]) assert.match(ref, sha);
+      if (t.portal === 'api') assert.equal(t.candidate, null);
+      else assert.match(t.candidate, sha);
+      for (const ref of [t.source, t.pin]) assert.match(ref, sha);
       assert.match(t.digest, /^sha256:[a-f0-9]{64}$/);
-      assert.ok(portals.includes(t.portal) && ['Manual', 'Push'].includes(t.trigger));
+      assert.ok(
+        (t.portal === 'api' || portals.includes(t.portal)) &&
+          ['Manual', 'Push'].includes(t.trigger),
+      );
       const source = await lookup(t.pr, t.source);
       const pin = await lookup(t.number, t.pin);
       const values = facts(t, source, pin);
@@ -190,6 +205,38 @@ export async function sync(db, state, read = publicReader(), post = webhook) {
   return { stored, failed };
 }
 
+// Publish one health record even during idle periods. A disconnected reporter ages out in Grafana.
+export async function report(db, state, read, post) {
+  const {
+    rows: [{ cutoff }],
+  } = await db.query("SELECT now()-interval '90 days' AS cutoff");
+  const retained = state.rows.filter((t) => !(Date.parse(t.selected) < cutoff.getTime()));
+  const result = await sync(db, { ...state, rows: retained }, read, post);
+  const {
+    rows: [{ count }],
+  } = await db.query('SELECT lab.prune_history() AS count');
+  const missing = state.runs.filter((r) => r.gaps?.length).length;
+  const incomplete = retained.filter((r) => r.state === 'Unobserved').length;
+  await db.query(
+    `INSERT INTO lab.observer (singleton,reported,checked,api_checked,unavailable,missing,unobserved,github_error,history_gap,failed,removed)
+    VALUES (true,now(),$1,$2,$3,$4,$5,$6,$7,$8,$9)
+    ON CONFLICT(singleton) DO UPDATE SET reported=now(),checked=$1,api_checked=$2,unavailable=$3,
+    missing=$4,unobserved=$5,github_error=$6,history_gap=$7,failed=$8,removed=observer.removed+$9`,
+    [
+      state.checkedAt,
+      state.backend?.checkedAt,
+      state.unavailable?.length ?? 0,
+      missing,
+      incomplete,
+      !!state.githubUnavailable,
+      !!(state.windowGap || state.backend?.windowGap),
+      result.failed,
+      count,
+    ],
+  );
+  return result;
+}
+
 async function run() {
   const { Client } = await import('pg');
   const host = process.env.LAKE_HOST;
@@ -217,7 +264,7 @@ async function run() {
       );
       const state = JSON.parse(cm.data['history.json']);
       await client.connect();
-      const result = await sync(client, state);
+      const result = await report(client, state);
       console.log('Release history', JSON.stringify({ ...result, checkedAt: state.checkedAt }));
       wait = result.failed ? Math.min(900000, wait * 2) : 60000;
     } catch (error) {

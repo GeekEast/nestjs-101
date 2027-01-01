@@ -35,6 +35,9 @@ spec:
       labels: {app: careflow-{{ $name }}}
       annotations:
         {{- if and (eq $name "grafana") $.Values.traceDashboard }}
+        {{- if $.Values.engineeringMetrics }}
+        metrics-hash: {{ $.Files.Get "engineering.json" | sha256sum }}
+        {{- end }}
         history-hash: {{ printf "%s%s" ($.Files.Get "trace.json") ($.Files.Get "trace-source.yaml") | sha256sum }}
         {{- end }}
         config-hash: {{ printf "%s%s%s%s%s%s" ($.Files.Get "prometheus.yaml") ($.Files.Get "refunds.yaml") ($.Files.Get "tempo.yaml") ($.Files.Get "delivery.json") ($.Files.Get "sources.yaml") ($.Files.Get "dashboards.yaml") | sha256sum }}
@@ -88,6 +91,9 @@ spec:
             - {name: config, mountPath: /etc/grafana/provisioning/dashboards/lab.yaml, subPath: dashboards.yaml, readOnly: true}
             - {name: config, mountPath: /lab/delivery.json, subPath: delivery.json, readOnly: true}
             {{- if $.Values.traceDashboard }}
+            {{- if $.Values.engineeringMetrics }}
+            - {name: report, mountPath: /lab/engineering.json, subPath: engineering.json, readOnly: true}
+            {{- end }}
             - {name: report, mountPath: /lab/trace.json, subPath: trace.json, readOnly: true}
             - {name: report, mountPath: /etc/grafana/provisioning/datasources/trace.yaml, subPath: source.yaml, readOnly: true}
             - {name: trust, mountPath: /trust, readOnly: true}

@@ -1,3 +1,4 @@
 # A reviewed operator supplies the private registry digest after database bootstrap.
 traceSyncImage: ""
 traceDashboard: false
+engineeringMetrics: false

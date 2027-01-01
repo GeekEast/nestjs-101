@@ -1,3 +1,6 @@
+{{- if and .Values.engineeringMetrics (not .Values.traceDashboard) }}
+{{- fail "Install the history schema and trace dashboard before enabling engineering metrics" }}
+{{- end }}
 {{- if or .Values.traceSyncImage .Values.traceDashboard }}
 {{- if or (ne .Release.Namespace "careflow") (not (regexMatch "^[0-9]{12}[.]dkr[.]ecr[.]ap-southeast-2[.]amazonaws[.]com/careflow-sandbox@sha256:[a-f0-9]{64}$" .Values.traceSyncImage)) }}
 {{- fail "Release history needs a pinned Dev reporter in careflow" }}
@@ -107,6 +110,10 @@ metadata: {name: careflow-release-report}
 data:
   trace.json: |
 {{ .Files.Get "trace.json" | indent 4 }}
+{{- if .Values.engineeringMetrics }}
+  engineering.json: |
+{{ .Files.Get "engineering.json" | indent 4 }}
+{{- end }}
   source.yaml: |
 {{ .Files.Get "trace-source.yaml" | indent 4 }}
 {{- end }}

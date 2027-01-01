@@ -71,7 +71,7 @@ test('retries can improve an unknown result but cannot erase a confirmed release
     [],
   );
   const check = (t) => facts(t, { mergedDate: now(0) }, { mergedDate: now(30) });
-  assert.equal(check(row).length, 17);
+  assert.equal(check(row).length, 23);
   for (const change of [
     { lead: 53 },
     { analysis: 21 },

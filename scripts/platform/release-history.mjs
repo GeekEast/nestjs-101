@@ -75,7 +75,7 @@ async function selection(read, portal, p, source) {
     const change = one(peer.files);
     assert.ok(
       change.status === 'modified' &&
-        portals.some((k) => k !== portal && targets[k].file === change.filename),
+        Object.keys(targets).some((k) => k !== portal && targets[k].file === change.filename),
     );
     base = peer.parents[0].sha;
   }
@@ -120,7 +120,9 @@ export async function publication(read, run) {
   assert.match(run.head_sha, sha);
   assert.ok(
     run.head_branch === 'main' &&
-      run.path === '.github/workflows/publish-web.yml' &&
+      ['.github/workflows/publish-web.yml', '.github/workflows/publish-cloud.yml'].includes(
+        run.path,
+      ) &&
       ['push', 'workflow_dispatch'].includes(run.event),
   );
   const { jobs, total_count: count } = await read.api(
@@ -141,7 +143,9 @@ export async function publication(read, run) {
     const pulls = closed.filter((p) => p.merged_at);
     const source = pull(one(pulls.filter((p) => p.merge_commit_sha === run.head_sha)));
     for (const job of merged) {
-      const portal = one(portals.filter((k) => job.name.startsWith('portals (' + k + ') / ')));
+      const portal = run.path.endsWith('/publish-cloud.yml')
+        ? 'api'
+        : one(portals.filter((k) => job.name.startsWith('portals (' + k + ') / ')));
       try {
         const merge = one(
           job.steps.filter(
@@ -161,7 +165,10 @@ export async function publication(read, run) {
         const pin = pull(p);
         const timing = stages(run, jobs, portal, pin.mergedDate);
         const { image, parent } = await selection(read, portal, p, run.head_sha);
-        const hash = await candidate(read, portal, image, parent, timing.windows);
+        const hash =
+          portal === 'api'
+            ? null
+            : await candidate(read, portal, image, parent, timing.windows);
         rows.push(traceRow(run, source, portal, pin, image, hash, timing));
       } catch {
         gaps.push(portal);
@@ -170,7 +177,10 @@ export async function publication(read, run) {
   }
   if (
     !merged.length &&
-    jobs.some((j) => j.name.endsWith(' / propose') && j.conclusion === 'success')
+    jobs.some(
+      (j) =>
+        (j.name === 'propose' || j.name.endsWith(' / propose')) && j.conclusion === 'success',
+    )
   ) {
     assert.ok(
       jobs.some((j) =>
@@ -189,7 +199,7 @@ export function reconcileTraces(state) {
     const next = state.rows
       .filter((t) => t.portal === row.portal && ms(t.selected) > ms(row.selected))
       .at(-1);
-    const o = state.samples.find(
+    const matches = state.samples.filter(
       (s) =>
         s.portal === row.portal &&
         s.revision === row.source &&
@@ -197,6 +207,14 @@ export function reconcileTraces(state) {
         ms(s.progressingAt) >= ms(row.selected) &&
         (!next || ms(s.progressingAt) < ms(next.selected)),
     );
+    // A retry on the same pin can recover. Preserve the original rejection.
+    const rejected = matches.findLast((s) => s.analysis !== 'Successful');
+    if (rejected?.failedAt) row.failedAt ??= rejected.failedAt;
+    const o =
+      matches.find(
+        (s) =>
+          s.analysis === 'Successful' && (!row.failedAt || ms(s.healthyAt) >= ms(row.failedAt)),
+      ) ?? rejected;
     if (!o) continue;
     if (o.analysis !== 'Successful') {
       row.state = 'Rejected';
@@ -229,8 +247,31 @@ export function recordSample(state, sample) {
 }
 
 export async function discover(state, read = publicReader(), now = Date.now()) {
+  // Independent cursors. The last API release may predate the first portal observation.
+  state.backend ??= {};
+  const feeds = [['publish-web', state]];
+  // Reserve public API quota for job and commit evidence. Speed up when a new image appears.
+  const latest = state.samples?.find((s) => s.portal === 'api');
+  const known =
+    !latest ||
+    state.rows.some(
+      (r) => r.portal === 'api' && r.source === latest.revision && r.digest === latest.digest,
+    );
+  if (!known || !state.backend.checkedAt || now - ms(state.backend.checkedAt) >= 360000)
+    feeds.push(['publish-cloud', state.backend]);
+  const failures = [];
+  for (const [workflow, cursor] of feeds) {
+    try {
+      await feed(state, read, now, workflow, cursor);
+    } catch {
+      failures.push(workflow);
+    }
+  }
+  if (failures.length) throw Error('Incomplete discovery: ' + failures.join(', '));
+}
+async function feed(state, read, now, workflow, cursor) {
   const { workflow_runs: runs } = await read.api(
-    'actions/workflows/publish-web.yml/runs?branch=main&per_page=50',
+    'actions/workflows/' + workflow + '.yml/runs?branch=main&per_page=50',
   );
   const valid = runs.filter(
     (r) =>
@@ -238,21 +279,21 @@ export async function discover(state, read = publicReader(), now = Date.now()) {
       positive(r.run_attempt) &&
       ['push', 'workflow_dispatch'].includes(r.event) &&
       r.head_branch === 'main' &&
-      r.path === '.github/workflows/publish-web.yml',
+      r.path === '.github/workflows/' + workflow + '.yml',
   );
   if (!valid.length) {
-    state.checkedAt = new Date(now).toISOString();
+    cursor.checkedAt = new Date(now).toISOString();
     return;
   }
   // Bootstrap the latest completed release and any concurrent in-flight ones.
-  state.since ??=
+  cursor.since ??=
     valid.find((r) => r.status === 'completed' && r.conclusion === 'success')?.created_at ??
     valid[0].created_at;
-  if (valid.length === 50 && ms(valid.at(-1).created_at) > ms(state.checkedAt ?? state.since))
-    state.windowGap = true;
+  if (valid.length === 50 && ms(valid.at(-1).created_at) > ms(cursor.checkedAt ?? cursor.since))
+    cursor.windowGap = true;
   let budget = 3;
   for (const r of valid) {
-    if (r.status !== 'completed' || ms(r.created_at) < ms(state.since)) continue;
+    if (r.status !== 'completed' || ms(r.created_at) < ms(cursor.since)) continue;
     const prior = state.runs.find((x) => x.id === r.id && x.attempt === r.run_attempt);
     if (prior && (!prior.retryAt || ms(prior.retryAt) > now)) continue;
     if (budget === 0) break;
@@ -285,5 +326,5 @@ export async function discover(state, read = publicReader(), now = Date.now()) {
     .sort((a, b) => ms(b.created) - ms(a.created) || b.attempt - a.attempt)
     .slice(0, 100);
   state.rows = state.rows.sort((a, b) => ms(b.selected) - ms(a.selected)).slice(0, 150);
-  state.checkedAt = new Date(now).toISOString();
+  cursor.checkedAt = new Date(now).toISOString();
 }

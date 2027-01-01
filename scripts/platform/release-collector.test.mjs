@@ -121,7 +121,7 @@ test('sampling survives typed PodList items, restart, a stale write and one unav
   conflict = false;
   const first = await cycle(io, noGit, 0);
   assert.equal(first.githubUnavailable, true);
-  assert.deepEqual(first.unavailable, ['clinician']);
+  assert.deepEqual(first.unavailable, ['clinician', 'api']);
   assert.equal(first.samples.length, 1);
   assert.deepEqual(await cycle(io, noGit, 10), first);
   assert.equal(writes, 1);
@@ -228,7 +228,15 @@ test('history identity can only update its one ConfigMap, outside the admission 
         assert.ok(rule.verbs.every((v) => ['get', 'list'].includes(v)));
         assert.ok(
           rule.resources.every((r) =>
-            ['pods', 'analysisruns', 'services', 'rollouts', 'applications'].includes(r),
+            [
+              'deployments',
+              'jobs',
+              'pods',
+              'analysisruns',
+              'services',
+              'rollouts',
+              'applications',
+            ].includes(r),
           ),
         );
       }

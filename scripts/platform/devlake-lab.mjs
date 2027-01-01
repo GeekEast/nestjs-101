@@ -32,6 +32,7 @@ if (
 const env = {
   ...process.env,
   LAB_DASHBOARD: trace ? '../../observe/trace.json' : github ? 'github.json' : 'dashboard.json',
+  LAB_METRICS_PATH: persistent ? '/lab/engineering.json' : '/inactive/engineering.json',
   LAB_ADMIN: secret(),
   LAKE_PASSWORD: secret(),
   LAKE_SECRET: secret(),
@@ -159,6 +160,17 @@ async function dashboardTables(uid, start) {
     });
     const result = results.results.A;
     assert.ok(!result.error, panel.title + ' query failed');
+    if (panel.targets[0].format === 'time_series') {
+      tables.push(
+        result.frames.flatMap((f) =>
+          f.data.values
+            .slice(1)
+            .flat()
+            .filter((x) => x !== null),
+        ),
+      );
+      continue;
+    }
     const values = result.frames[0]?.data.values ?? [];
     tables.push((values[0] ?? []).map((_, i) => values.map((column) => column[i])));
   }
@@ -318,15 +330,18 @@ async function releaseSnapshot({ pulls, traces }) {
       t.progress,
       t.analysis,
       t.source,
+      t.migration,
+      t.failedAt,
+      ...['api', 'worker', 'relay', 'projection'].map((k) => t.ready?.[k]),
     ].join(',');
-    assert.match(row, /^[a-zA-Z0-9,:.]+$/);
+    assert.match(row, /^[a-zA-Z0-9,:.-]+$/);
     return row;
   });
   sql(
     [
       readFileSync(root + 'trace.sql', 'utf8'),
-      'GRANT SELECT ON release_trace TO report;',
-      'COPY lab.phases FROM STDIN CSV;',
+      'GRANT SELECT ON release_trace,release_monitor,release_recovery TO report;',
+      'COPY lab.phases(pin,portal,run_id,trigger_kind,candidate,digest,attempts,dispatch,queue,build,push,gate,other,observation,progress,analysis,source,migration,failed_at,api_ready,worker_ready,relay_ready,projection_ready) FROM STDIN CSV;',
       ...rows,
       '\\.',
       '',
@@ -412,6 +427,9 @@ async function devHistory() {
   for (const [i, t] of result.traces.entries()) {
     const record = { ...rows[i] };
     delete record.evidence;
+    if (record.failedAt && result.traces[i].state === 'Rejected')
+      assert.equal(record.failedAt, rows[i].evidence.failedAt);
+    if (record.failedAt) t.failedAt = record.failedAt;
     assert.deepEqual(t, record, 'Dev record differs from independent Git replay');
   }
   return result;
@@ -430,7 +448,7 @@ async function persistentTest({ pulls, traces }, up) {
       'CREATE ROLE careflow_report;',
       readFileSync(root + 'trace.sql', 'utf8'),
       readFileSync('infra/operations/devlake-grants.sql', 'utf8'),
-      'GRANT SELECT ON release_trace TO report;',
+      'GRANT SELECT ON release_trace,release_monitor,release_recovery TO report;',
     ].join('\n'),
   );
   function exercise(initial) {
@@ -469,6 +487,59 @@ async function persistentTest({ pulls, traces }, up) {
   }
   exercise(true);
   await verifyReport(traces);
+  // Change only disposable fixtures. Keep real failures out of the shared dashboard.
+  const [failed, restored] = traces
+    .filter((t) => t.portal === 'patient')
+    .sort((a, b) => Date.parse(a.selected) - Date.parse(b.selected));
+  assert.equal(failed.state, 'Unobserved');
+  assert.equal(restored.state, 'Healthy');
+  assert.equal(
+    sql(`UPDATE lab.phases f SET observation='Rejected',failed_at=t.selected_at+interval '1 second'
+   FROM release_trace t WHERE f.pin=t.pin AND t.pin_pr=${failed.number};
+   SELECT restored_by,detect_seconds FROM release_recovery;`),
+    restored.number + '|1',
+  );
+  const {
+    tables: [heartbeat, counts, weekly, medians, recovery, backend],
+  } = await dashboardTables('careflow-engineering', Date.parse(failed.selected) - 86400000);
+  assert.equal(heartbeat[0][0], 'Current');
+  assert.equal(counts.length, 3);
+  assert.ok(counts.every((r) => r[2] === 1 && r[7] === null));
+  assert.equal(
+    weekly.reduce((a, b) => a + b, 0),
+    3,
+  );
+  assert.equal(medians.length, 3);
+  assert.equal(recovery[0][4], restored.number);
+  assert.equal(
+    recovery[0][5],
+    (Date.parse(restored.healthyAt) - Date.parse(failed.selected)) / 1000 - 1,
+  );
+  assert.equal(backend.length, 0);
+  assert.equal(
+    sql(`BEGIN;
+    UPDATE lab.observer SET api_checked=now()-interval '15 minutes';
+    SELECT status FROM release_monitor;
+    UPDATE lab.observer SET reported=now()-interval '10 minutes';
+    SELECT status FROM release_monitor;
+    UPDATE pull_requests SET merged_date=now()-interval '100 days' WHERE pull_request_key=${restored.number};
+    UPDATE cicd_deployments SET started_date=now()-interval '100 days' WHERE name='patient';
+    SET LOCAL ROLE careflow_trace;
+    SELECT lab.prune_history(),lab.prune_history();
+    RESET ROLE;
+    SELECT count(*) FROM lab.phases;
+    SELECT count(*) FROM cicd_deployment_commits;
+    SELECT count(*) FROM cicd_deployments;
+    SELECT count(*) FROM pull_requests WHERE pull_request_key=${restored.pr};
+    ROLLBACK;`),
+    'Collector stale\nReporter stale\n1|0\n5\n2\n2\n1',
+  );
+  sql(
+    "UPDATE lab.phases SET observation='Unobserved', failed_at=NULL WHERE observation='Rejected'",
+  );
+  console.log(
+    'Engineering metrics, recovery attribution, stale heartbeat and scoped retention passed.',
+  );
   compose([...up, '--force-recreate']);
   exercise(false);
   const url = await verifyReport(traces);

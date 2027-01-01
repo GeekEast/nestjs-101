@@ -181,7 +181,7 @@ Only attach a sanitized observation from the same rollout. Capture the first pro
 
 ## EF-05D · Continuous Dev portal history
 
-Follow [ADR 0077](../decisions/0077-release-history.md). A standalone process runs even when the operator laptop is offline. It reads public GitHub data every three minutes and checks the three Dev portals roughly every 20 seconds. The two inputs can arrive in either order. They share no credentials. These records cannot approve a release.
+Follow [ADR 0079](../decisions/0079-component-release-evidence.md). A standalone process runs even when the operator laptop is offline. It reads public Web workflow data every three minutes and checks the three Dev portals and API roughly every 20 seconds. The two inputs can arrive in either order. They share no credentials. These records cannot approve a release.
 
 ### Install or upgrade
 
@@ -225,3 +225,28 @@ On the tailnet open Dev Grafana and search for **CareFlow · Release trace** (UI
 Read `kubectl -n careflow logs deployment/careflow-devlake -c reporter --tail=5` alongside the collector timestamp. Every minute the reporter compares up to 150 buffered pins with SQL, tries up to 20 changed records and backs off to 15 minutes on failures. Missing evidence can improve. A confirmed deployment cannot regress. GitHub and webhook failures leave work pending. Investigate persistent deferrals before the buffer rolls over. No laptop or incoming network request runs this loop.
 
 Check one authorized publication against the exact source SHA, three distinct pins, analysis outcome, live pods and one healthy row per portal. Inspect database growth and load after activation. To recover from pressure, disable the dashboard first, then clear the image override. With pruning off, explicitly scale the remaining DevLake deployment to zero once Argo stops managing it. Retain the secret, database, collector and ingress denial. To restore, reapply the working digest and verify catch-up before enabling the dashboard.
+
+## EF-05F · API release evidence
+
+The [collector](../../scripts/platform/release-history.mjs) checks the API workflow independently every six minutes when idle and at the next Web poll for an unmatched API image. Both feeds share the buffer and public GitHub quota. Inspect both cursors and the attempt gaps before treating totals as complete.
+
+Follow the source PR to the main API workflow and the exact merged Dev pin. There is no Kargo candidate for API. Check the matching migration Job and pod, then the current generations, ready pods and digests for API, Worker, Relay and projection when enabled. In the trace the first interval ends at migration completion. The second ends at the later of Argo operation completion and the final Deployment availability timestamp. Concurrent workload times must never be added. A failed migration with matching operation evidence is blocked. Missing evidence stays unknown.
+
+For an independent check run `pnpm lab:devlake trace-test dev` as above. Compare the controller evidence with [API pin #287](https://github.com/GeekEast/nestjs-101/pull/287) when retained. Do not substitute a new API release to fill historical gaps.
+
+## EF-05G · Engineering metrics
+
+Open **CareFlow · Engineering metrics** (UID `careflow-engineering`) on the private Grafana instance. Review collection health before reading the [six panels](../../infra/observe/engineering.json).
+
+- Selection counts use pin merge time. Blocked percentage counts pins with a known rejection among known outcomes, including a successful retry of the same pin. Unknown pins stay visible. Lead time runs from the source merge to verified health, including manual delays. P95 needs 20 verified samples per component.
+- Weekly UTC series use healthy time. The first and last buckets can be partial. Missing observations stay blank. A multi-portal publication contributes once per selected component.
+- Blocked releases use failure time. Recovery ends at the first verified healthy retry or later selection of the same component. An open interval has no recovery time. A failed pre-traffic check cannot establish user impact. API readiness shows seconds after migration for each role.
+
+## EF-05H · Retention and recovery
+
+Upgrade the EF-05E database first. In one transaction as the lake owner reapply `trace.sql` and `devlake-grants.sql` from step 5. Do not repeat bootstrap. Preserve the collector buffer while updating its named read access and main image digest as above. Use the same digest for `traceSyncImage`, preserve `traceDashboard` and enable `engineeringMetrics`. Verify existing dashboards, the new panels, counts and the heartbeat after Grafana restarts.
+
+- **Reporter stale** means no heartbeat in five minutes. Inspect reporter deferrals, database capacity and loopback DevLake availability. Restore the connection and check replay. **Collector stale** indicates a GitHub error or missing or old Web/API cursors (eight and twelve minutes respectively). Check cluster reads and public request limits. **Evidence gap** flags failed imports, unavailable resources, missing metadata or a missed window. **Pending** means a pin still lacks runtime evidence.
+- Each reporting pass expires at most 100 selections older than 90 days. The [fixed operation](../../infra/operations/devlake-grants.sql) removes corresponding Dev webhook deployments and unreferenced PRs only. Older buffered pins cannot re-enter. Inspect the cumulative expired count and database load. The reporter has no direct delete grant.
+- Run `pnpm release:rehearse` for actual local controller rejection and recovery. Rebuild the observer image and run `pnpm lab:devlake sync-test` for a disposable blocked pin, recovery attribution, stale status, retention, repeated delivery and restart. Never seed failures in Dev.
+- For rollback disable `engineeringMetrics` and restore the previous reporter and collector digests. Keep the additive database changes. Recheck counts and use the operational release check while evidence is incomplete.
