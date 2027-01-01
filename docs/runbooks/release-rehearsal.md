@@ -207,3 +207,21 @@ Use a trusted full checkout with the existing private operator context and GitHu
 - **Gaps.** Inspect `checkedAt`, `githubUnavailable`, `windowGap`, `unavailable` and each attempt's `gaps`. Missing metadata is retried with bounded backoff. Investigate persistent gaps against the workflow steps and candidate history. Restore access and repeat the read. The current version can recover on restart from retained controller conditions. A superseded version without evidence stays unobserved. Never substitute a job finish timestamp for a switch.
 
 Run `pnpm release:rehearse` for the local success, rejection and recovery drill. Never inject a fault into Dev to test the collector.
+
+## EF-05E · Shared release trace
+
+On the tailnet open Dev Grafana and search for **CareFlow · Release trace** (UID `careflow-trace`). Filter by pin merge time in UTC. Each table covers the latest 150 matches. The chart compares the latest 30 confirmed releases. Click the PR, run and pin numbers to inspect source evidence. The one-minute refresh does not force a new collection.
+
+### Enable after review
+
+1. Test the reporter against disposable services. Build `docker build -f infra/release-observer/Dockerfile -t careflow-history:local .` then run `pnpm lab:devlake sync-test`. Check unknown to healthy transitions, repeated delivery, denied raw reads and recovery after restart.
+2. Check RDS memory, CPU, free storage and connections. Apply only the reviewed operations plan. Generate separate random URL-safe passwords and an encryption secret in a trusted private session. Store `LAKE_HOST`, `DB_URL`, `ENCRYPTION_SECRET`, `TRACE_PASSWORD` and `REPORT_PASSWORD` in the empty DevLake secret. Use the dedicated owner in a PostgreSQL URL with `sslmode=verify-full` and `sslrootcert=/trust/global-bundle.pem`. Preserve the encryption secret across restarts. Never log connection strings.
+3. Verify the database and roles are absent. Use a private psql session as database administrator with the three passwords supplied through the environment named in [bootstrap](../../infra/operations/devlake-bootstrap.sql). Run that script once. Verify the database, role limits and that the creator can neither inherit nor switch to the lake owner after revocation before continuing. Stop and inspect partial setup on failure.
+4. Apply [reader access and ingress denial](../../infra/operations/devlake-access.yaml) first. Set the operator-managed `careflow-operations` Application's Helm `valuesObject.traceSyncImage` to the main observer image by ECR digest. Preserve operator values when reinstalling the root Application. Keep `traceDashboard` false. Wait for the ExternalSecret and both containers. The reporter retries while the schema is missing. Check that other pods cannot connect to port 8080.
+5. As the lake owner in `careflow_lake` run [trace.sql](../../infra/local/devlake/trace.sql) then [grants](../../infra/operations/devlake-grants.sql) in one transaction. Check reporter counts against the collector. Enable `traceDashboard` with the same digest. Wait for Grafana to restart and verify both the existing delivery dashboard and all four trace queries.
+
+### Operate and recover
+
+Read `kubectl -n careflow logs deployment/careflow-devlake -c reporter --tail=5` alongside the collector timestamp. Every minute the reporter compares up to 150 buffered pins with SQL, tries up to 20 changed records and backs off to 15 minutes on failures. Missing evidence can improve. A confirmed deployment cannot regress. GitHub and webhook failures leave work pending. Investigate persistent deferrals before the buffer rolls over. No laptop or incoming network request runs this loop.
+
+Check one authorized publication against the exact source SHA, three distinct pins, analysis outcome, live pods and one healthy row per portal. Inspect database growth and load after activation. To recover from pressure, disable the dashboard first, then clear the image override. With pruning off, explicitly scale the remaining DevLake deployment to zero once Argo stops managing it. Retain the secret, database, collector and ingress denial. To restore, reapply the working digest and verify catch-up before enabling the dashboard.

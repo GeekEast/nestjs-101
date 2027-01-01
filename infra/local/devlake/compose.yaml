@@ -22,10 +22,17 @@ services:
     depends_on:
       postgres: {condition: service_healthy}
     networks: [data]
+    read_only: true
+    tmpfs:
+      - /app/logs:uid=1010,gid=1010
+      - /app/.cache:uid=1010,gid=1010
+      - /tmp
     environment:
       DB_URL: postgres://lake:${LAKE_PASSWORD:?Use the DevLake lab runner}@postgres:5432/lake?sslmode=disable
       ENCRYPTION_SECRET: ${LAKE_SECRET:?Use the DevLake lab runner}
       REMOTE_PLUGIN_DIR: ""
+      DB_MAX_CONNS: "4"
+      DB_IDLE_CONNS: "1"
       LOGGING_LEVEL: Error
       MODE: release
       GIN_MODE: release

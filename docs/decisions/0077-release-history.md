@@ -1,6 +1,6 @@
 # Collect Dev portal release evidence outside admission
 
-Status · Accepted
+Status · Superseded
 
 ## Context
 
@@ -21,3 +21,5 @@ History survives collector replacements. Removing the namespace removes history.
 ## Revisit
 
 Move to a durable analytics store if retention, public API quotas or the need for live shared dashboards exceed this Dev trial. Revisit the source before making the repository private. API migrations, Preview workloads and production incidents have different evidence and stay outside these portal metrics.
+
+See [ADR 0078](0078-shared-release-history.md) for persistent Dev reporting.

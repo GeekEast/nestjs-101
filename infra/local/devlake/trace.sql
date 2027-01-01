@@ -1,6 +1,6 @@
 -- One selected pin per portal. A PR can trigger a release and select an earlier one.
-CREATE SCHEMA lab;
-CREATE TABLE lab.phases (
+CREATE SCHEMA IF NOT EXISTS lab;
+CREATE TABLE IF NOT EXISTS lab.phases (
   pin text PRIMARY KEY,
   portal text NOT NULL,
   run_id bigint NOT NULL,
@@ -20,7 +20,7 @@ CREATE TABLE lab.phases (
   source text NOT NULL
 );
 
-CREATE VIEW release_trace AS
+CREATE OR REPLACE VIEW release_trace AS
 SELECT initcap(f.portal) AS portal, f.run_id, f.trigger_kind, f.pin, f.candidate, f.digest,
        f.source, f.attempts, f.dispatch, f.queue, f.build, f.push, f.gate, f.other,
        f.progress, f.analysis, f.observation,
@@ -43,4 +43,4 @@ LEFT JOIN (
 ) active ON active.name = f.portal AND active.pin = f.pin AND active.commit_sha = f.source
   AND active.started_date = selected.merged_date AND f.observation = 'Healthy';
 
-GRANT SELECT ON release_trace TO report;
+REVOKE ALL ON release_trace FROM PUBLIC;

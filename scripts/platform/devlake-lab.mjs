@@ -12,23 +12,26 @@ const [mode = 'up', target, ...extra] = process.argv.slice(2);
 const secret = () => randomBytes(32).toString('hex');
 const root = 'infra/local/devlake/';
 const github = mode === 'github' || mode === 'github-test';
-const trace = mode === 'trace' || mode === 'trace-test';
+const persistent = mode === 'sync-test';
+const trace = persistent || mode === 'trace' || mode === 'trace-test';
 const lab = trace ? 'c' : github ? 'b' : 'a';
 const project = mode === 'down' ? target : 'careflow-ef05' + lab + '-' + secret().slice(0, 12);
 if (
-  !['up', 'test', 'github', 'github-test', 'trace', 'trace-test', 'down'].includes(mode) ||
+  !['up', 'test', 'github', 'github-test', 'trace', 'trace-test', 'sync-test', 'down'].includes(
+    mode,
+  ) ||
   !/^careflow-ef05[abc]-[a-f0-9]{12}$/.test(project) ||
-  (target && mode !== 'down' && !trace) ||
+  (target && mode !== 'down' && (!trace || persistent)) ||
   extra.length
 ) {
   throw Error(
-    'Usage: pnpm lab:devlake [up | test | github | github-test | trace [file] | trace-test [file] | down <lab-project>]',
+    'Usage: pnpm lab:devlake [up | test | github | github-test | trace [file] | trace-test [file] | sync-test | down <lab-project>]',
   );
 }
 
 const env = {
   ...process.env,
-  LAB_DASHBOARD: trace ? 'trace.json' : github ? 'github.json' : 'dashboard.json',
+  LAB_DASHBOARD: trace ? '../../observe/trace.json' : github ? 'github.json' : 'dashboard.json',
   LAB_ADMIN: secret(),
   LAKE_PASSWORD: secret(),
   LAKE_SECRET: secret(),
@@ -129,7 +132,7 @@ function deployment(connection, name, pin, commitSha, startedDate, finishedDate,
   });
 }
 
-async function dashboardTables(uid) {
+async function dashboardTables(uid, start) {
   const address = compose(['port', 'grafana', '3000']);
   assert.match(address, /^127\.0\.0\.1:\d+$/);
   const url = 'http://' + address;
@@ -151,7 +154,7 @@ async function dashboardTables(uid) {
   for (const panel of dashboard.panels) {
     const results = await get('/api/ds/query', {
       queries: [{ ...panel.targets[0], datasource: panel.datasource }],
-      from: String(Date.parse(dashboard.time.from) || Date.now() - 30 * 86400000),
+      from: String(start ?? (Date.parse(dashboard.time.from) || Date.now() - 30 * 86400000)),
       to: String(Date.parse(dashboard.time.to) || Date.now()),
     });
     const result = results.results.A;
@@ -159,7 +162,7 @@ async function dashboardTables(uid) {
     const values = result.frames[0]?.data.values ?? [];
     tables.push((values[0] ?? []).map((_, i) => values.map((column) => column[i])));
   }
-  return { url: url + meta.url, tables };
+  return { url: url + meta.url + (start ? '?from=' + start + '&to=now' : ''), tables };
 }
 
 async function checkDashboard(expected = samples) {
@@ -322,18 +325,25 @@ async function releaseSnapshot({ pulls, traces }) {
   sql(
     [
       readFileSync(root + 'trace.sql', 'utf8'),
+      'GRANT SELECT ON release_trace TO report;',
       'COPY lab.phases FROM STDIN CSV;',
       ...rows,
       '\\.',
       '',
     ].join('\n'),
   );
+  return verifyReport(traces);
+}
+async function verifyReport(traces) {
   const observed = traces.filter((t) => t.healthyAt);
   assert.equal(sql('SELECT count(*) FROM cicd_deployment_commits;'), String(observed.length));
   const {
     url,
     tables: [summary, bars, stages, evidence],
-  } = await dashboardTables('careflow-trace');
+  } = await dashboardTables(
+    'careflow-trace',
+    Math.min(...traces.map((t) => Date.parse(t.selected))) - 1000,
+  );
   assert.deepEqual(
     [summary.length, bars.length, stages.length, evidence.length],
     [traces.length, observed.length, traces.length, traces.length],
@@ -406,6 +416,65 @@ async function devHistory() {
   }
   return result;
 }
+async function persistentTest({ pulls, traces }, up) {
+  const input = JSON.parse(readFileSync(root + 'releases.json', 'utf8'));
+  const rows = traces.map((t) => {
+    const sample = input.find((i) => i.run === t.id).observations?.[t.portal];
+    return sample ? { ...t, evidence: { ...sample, portal: t.portal } } : t;
+  });
+  const password = secret();
+  sql(
+    [
+      "CREATE ROLE careflow_trace LOGIN PASSWORD '" + password + "';",
+      'GRANT CONNECT ON DATABASE lake TO careflow_trace;',
+      'CREATE ROLE careflow_report;',
+      readFileSync(root + 'trace.sql', 'utf8'),
+      readFileSync('infra/operations/devlake-grants.sql', 'utf8'),
+      'GRANT SELECT ON release_trace TO report;',
+    ].join('\n'),
+  );
+  function exercise(initial) {
+    const id = compose(['ps', '-q', 'devlake']);
+    assert.match(id, /^[a-f0-9]{64}$/);
+    const result = spawnSync(
+      'docker',
+      [
+        'run',
+        '--rm',
+        '-i',
+        '--network',
+        'container:' + id,
+        '--read-only',
+        '-e',
+        'TRACE_PASSWORD',
+        '-v',
+        process.cwd() +
+          '/scripts/platform/devlake-sync-lab.mjs:/app/scripts/platform/devlake-sync-lab.mjs:ro',
+        'careflow-history:local',
+        'node',
+        'scripts/platform/devlake-sync-lab.mjs',
+      ],
+      {
+        env: { ...process.env, TRACE_PASSWORD: password },
+        input: JSON.stringify({ rows, pulls, initial }),
+        encoding: 'utf8',
+        timeout: 90000,
+      },
+    );
+    if (result.status !== 0)
+      throw Error(
+        'Sync exercise failed: ' +
+          result.stderr.replaceAll(password, '[redacted]').slice(0, 900),
+      );
+  }
+  exercise(true);
+  await verifyReport(traces);
+  compose([...up, '--force-recreate']);
+  exercise(false);
+  const url = await verifyReport(traces);
+  console.log('Reporter replay and restart passed without duplicate deployments.');
+  return url;
+}
 async function verify() {
   if (github || trace) console.log('Reading GitHub PRs and Actions metadata on the host.');
   const data = trace
@@ -418,6 +487,7 @@ async function verify() {
   console.log('Starting ' + project + ' and waiting for DevLake migrations.');
   const up = ['up', '-d', '--wait', '--wait-timeout', '390'];
   compose(up);
+  if (persistent) return persistentTest(data, up);
   if (trace) return releaseSnapshot(data);
   if (github) return githubSnapshot(data);
   sql(readFileSync(root + 'report.sql', 'utf8'));
