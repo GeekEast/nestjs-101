@@ -109,6 +109,24 @@ export async function clinicalSafetyNet(): Promise<void> {
   await continueAsNew<typeof clinicalSafetyNet>();
 }
 
+// Only the local files lab starts this sweep. No bytes, names or IDs in Temporal.
+export async function clinicalFileChecks(): Promise<void> {
+  const { checkFile } = proxyActivities<{ checkFile(): Promise<boolean> }>({
+    startToCloseTimeout: '16s',
+    scheduleToCloseTimeout: '35s',
+    retry: { maximumAttempts: 2 },
+  });
+  for (let tick = 0; tick < 360; tick++) {
+    try {
+      if (!(await checkFile())) return;
+    } catch (error) {
+      if (isCancellation(error) || !(error instanceof ActivityFailure)) throw error;
+    }
+    await sleep('5s');
+  }
+  await continueAsNew<typeof clinicalFileChecks>();
+}
+
 // Preserve the original workflow, activity name and timer sequence for running histories.
 // The activity implementation now claims only checkout sessions.
 export async function sandboxReconciliation(): Promise<void> {

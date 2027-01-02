@@ -150,6 +150,10 @@ export function settings(
     port,
     secure,
     care,
+    clinicalFiles:
+      lab === 'care' &&
+      env.CAREFLOW_FILES === 'local' &&
+      ['127.0.0.1', 'localhost'].includes(new URL(database).hostname),
     timeline,
     database,
     durable,

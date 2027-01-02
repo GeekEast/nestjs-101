@@ -13,7 +13,7 @@ async function run() {
   process.once('SIGINT', () => stop.abort());
   const db = await new DataSource(databaseOptions(url)).initialize();
   try {
-    await serve(db, stop.signal);
+    await serve(db, stop.signal, undefined, undefined, process.env.CAREFLOW_FILES === 'local');
   } finally {
     await db.destroy();
   }

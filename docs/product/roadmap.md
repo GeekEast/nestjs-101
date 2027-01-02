@@ -68,7 +68,7 @@ P2.0 delivered the foundations. [P2.1](#p21-delivery) added item ownership and c
 | P2-01 | Unified action centre | Implemented | [#272](https://github.com/GeekEast/nestjs-101/pull/272) Show each role its next action in Inbox. Track conversation reads, notifications and reminders separately. |
 | P2-02 | Clinical safety net | Implemented | [#272](https://github.com/GeekEast/nestjs-101/pull/272) Track owners, deadlines, investigation results and referrals through review, patient response and clinician closure. |
 | P2-03 | Smart scheduling and waitlist | Implemented | [#325](https://github.com/GeekEast/nestjs-101/pull/325) [Cancellation offers](../decisions/0080-cancellation-offers.md) give one eligible patient a time-limited choice. A confirmed visit keeps existing bookings intact. |
-| P2-04 | PDF and image documents | Proposed | Quarantine, scan and control access before releasing additional document formats. |
+| P2-04 | PDF and image documents | In progress | [Local visit files](../runbooks/clinical-files.md) allow the original visit pair to exchange synthetic PDFs, PNGs and JPEGs after checks and clinician review. Shared deployment remains pending. |
 | P2-05 | Pre-consultation brief | Proposed | Present sourced drafts alongside confirmed facts and require clinician review. |
 | P2-06 | Document intelligence | Proposed | Link extracted claims to the reviewed version of each document. |
 | P2-07 | Care plans | Proposed | Carry goals, accountable owners and follow-up dates across visits. |
@@ -76,7 +76,7 @@ P2.0 delivered the foundations. [P2.1](#p21-delivery) added item ownership and c
 | P2-09 | Patient engagement | Proposed | Coordinate reminders and patient actions with preferences and consent. |
 | P2-10 | Practice operations | Implemented | [#325](https://github.com/GeekEast/nestjs-101/pull/325) [Practice journey](../runbooks/product-acceptance.md#released-appointments) separates held and open capacity, clinic waitlist outcomes and all-month manager reviews. |
 | P2-11 | Clinical assistant | Proposed | Help prepare drafts without autonomous clinical decisions or publication. |
-| P2-12 | Audit and governance | In progress | [#272](https://github.com/GeekEast/nestjs-101/pull/272) records handovers, clinician access and decisions. Retention, access reviews and document governance remain open. |
+| P2-12 | Audit and governance | In progress | [#272](https://github.com/GeekEast/nestjs-101/pull/272) records handovers, clinician access and decisions. [DOC-001](../../test/clinical-files.test.ts) covers local file decisions, expiry, withdrawal and isolation. Clinical retention and access reviews remain open. |
 
 #### P2.0 acceptance
 
@@ -114,11 +114,17 @@ See [ADR 0080](../decisions/0080-cancellation-offers.md) and the [acceptance jou
 - **E · Practice** The [desk](../../apps/web/src/support/waitlist.tsx) can release a request and review seven-day outcomes. [Managers](../../apps/web/src/support/practice.tsx) reach payment exceptions from Today.
 - **F · Recovery** Exercise expired and competing claims in the [model](../../formal/scheduling/Waitlist.tla) and [database](../../test/waitlist.test.ts), revoked grants in the refund journey and exact receipt counts on the [large inbox](../labs/inbox-performance.md).
 
+#### P2.3 scope
+
+- **Product** [Visit files](../decisions/0081-clinical-files.md) live in the completed visit Inbox. Patient and treating clinician can submit. The clinician reviews and releases. Reception, managers and covering clinicians have no file access.
+- **Engineering** [Exercise the worker](../../test/clinical-files.e2e.ts) with real local scanning and restart. Recheck permissions, deadlines and competing decisions in PostgreSQL. Keep document drafting and shared infrastructure out of this stage.
+- **Design & UX** [Check both widths](../../apps/web/test/visit-files.spec.mjs) for upload, pending checks, review, sharing, rejection, withdrawal and the absence of staff controls. Private Preview and user acceptance remain pending.
+
 ### Proposed sequence
 
 Each stage below is a planning decision to revisit with the team. Its product rows above own delivery status. The engineering and design checks below describe what would make the outcome usable.
 
-- **P2.3 · P2-12 and P2-04.** Agree on access, retention and audit before accepting PDF or image uploads. Exercise quarantine and revocation. Make pending, rejected and released files distinguishable for each authorized role.
+- **P2.3 · P2-12 and P2-04.** Review the [local exercise](#p23-scope) before enabling a shared scanner. Decide storage, resource limits and deployment separately.
 - **P2.4 · P2-05 and P2-06.** Require E05 counterexamples, document versions and consent withdrawal tests before drafting from documents. Let clinicians return to the exact source, edit or reject each claim and distinguish drafts from confirmed facts.
 - **P2.5 · P2-07, P2-09 and P2-11.** Validate care plans, engagement and assistance with patients and clinicians. Check ownership and reminder preferences. Show the next action, who can see it and who must confirm it. No autonomous clinical publication.
 
@@ -216,7 +222,7 @@ Review each affected role on desktop and mobile. The [screen map](../design-hand
 | D07 | Jump from a mobile consultation to notes and back to the same utterance. | Proposed | P2 | P0-21 | [Split view](../../apps/web/src/room/clinical-workspace.tsx) still puts the transcript before documents. Preserve edits, device access, patient and audience cues. Remove withdrawn evidence immediately. |
 | D08 | Put outstanding refund exceptions within two manager actions across report months. | Implemented | P2 | P2-10 | [#325](https://github.com/GeekEast/nestjs-101/pull/325) [Paired checks](../../apps/web/test/support.spec.mjs) open all months from Today. Verify the count, amount and status above performance and fee editing and exclude reception. |
 | D09 | Give narrow inbox, visit and intake controls at least 44 by 44 CSS pixels. | Implemented | P2 | P2-00 | [#267](https://github.com/GeekEast/nestjs-101/pull/267) [Header checks](../../apps/web/test/navigation.spec.mjs), [Support targets](../../apps/web/src/support/support.css) and [clinical tabs](../../apps/web/src/room/clinical-workspace.css) cover the reported controls. Recheck adjacent targets on layout changes. |
-| D10 | Maintain a reviewed pair of desktop and mobile references for each changed journey. | In progress | P3 | P2-00 | [Paired browser captures](../../apps/web/test/support.spec.mjs) now cover P2.2 at 390 and 1440 px. [Handoff inventory](../design-handoff/screens.md#changes-since-the-baseline) still lacks reviewed pairs for Support and notifications. Add inbox conflicts, handover, refund exceptions and consent withdrawal with role, state, revision and reviewer. |
+| D10 | Maintain a reviewed pair of desktop and mobile references for each changed journey. | In progress | P3 | P2-00 | [Paired browser captures](../../apps/web/test/support.spec.mjs) cover P2.2 at 390 and 1440 px. [Local file checks](../../apps/web/test/visit-files.spec.mjs) add P2.3 at the same widths. [Handoff inventory](../design-handoff/screens.md#changes-since-the-baseline) still lacks reviewed pairs for Support and notifications. Add inbox conflicts, handover, refund exceptions and consent withdrawal with role, state, revision and reviewer. |
 
 ### Browser recheck
 

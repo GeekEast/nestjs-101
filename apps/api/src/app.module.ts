@@ -1,3 +1,5 @@
+import { ClinicalFilesController } from './clinical-files/controller';
+import { fileHandlers } from './clinical-files/application';
 import {
   WaitlistController,
   DeskWaitlistController,
@@ -100,6 +102,7 @@ class SchedulingModule {}
     NotificationController,
     SupportController,
     PracticeController,
+    ClinicalFilesController,
     ContinuityController,
     ReceptionController,
     FollowUpController,
@@ -115,6 +118,7 @@ class SchedulingModule {}
     StaffAccess,
     ...supportHandlers,
     ...practiceHandlers,
+    ...fileHandlers,
     ...careHandlers,
     ...followUpHandlers,
     ...waitlistHandlers,

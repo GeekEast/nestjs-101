@@ -28,4 +28,4 @@ Use migration 30 and the updated application grants before writers. The new tabl
 
 ## Revisit
 
-Revisit binary scanning and storage before accepting other document formats. Require a separate decision for outbound delivery, new provider permissions, a clinic-wide clinical inbox or live transactions.
+[ADR 0081](0081-clinical-files.md) adds a separate local path for scanned visit files. Existing text reports retain these rules. Require a separate decision for outbound delivery, new provider permissions, a clinic-wide clinical inbox or live transactions.

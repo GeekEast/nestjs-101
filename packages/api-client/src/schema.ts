@@ -512,6 +512,54 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/clinical-files': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['ClinicalFilesController_list'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/clinical-files/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['ClinicalFilesController_download'];
+    put?: never;
+    post: operations['ClinicalFilesController_decide'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/clinical-files/{visit}/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['ClinicalFilesController_upload'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/clinician/availability': {
     parameters: {
       query?: never;
@@ -2181,6 +2229,32 @@ export interface components {
       terms?: components['schemas']['TermsView'];
       version: number;
     };
+    FileDecisionInput: {
+      /** @enum {string} */
+      action: 'share' | 'reject' | 'withdraw';
+      revision: number;
+    };
+    FileView: {
+      bytes: number;
+      counterpart: string;
+      /** Format: date-time */
+      expires: string;
+      /** @enum {string} */
+      format: 'pdf' | 'png' | 'jpg';
+      /** Format: uuid */
+      id: string;
+      mine: boolean;
+      opened: boolean;
+      revision: number;
+      /** Format: date-time */
+      startsAt: string;
+      /** @enum {string} */
+      state: 'quarantined' | 'review' | 'shared' | 'rejected' | 'withdrawn' | 'expired';
+      /** Format: date-time */
+      submitted: string;
+      /** Format: uuid */
+      visit: string;
+    };
     FinancialReview: {
       cents: number;
       date: string;
@@ -2755,6 +2829,7 @@ export interface components {
     SessionView: {
       /** @enum {string} */
       clinic: 'north' | 'south';
+      clinicalFiles?: boolean;
       /** Format: date-time */
       expiresAt: string;
       handle: string;
@@ -4042,6 +4117,118 @@ export interface operations {
         content: {
           'application/json': components['schemas']['CareCatalogue'];
         };
+      };
+      default: components['responses']['Problem'];
+    };
+  };
+  ClinicalFilesController_list: {
+    parameters: {
+      query?: {
+        offset?: number;
+      };
+      header?: {
+        /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
+        'x-careflow-portal'?: 'patient' | 'clinician' | 'support';
+        'x-clinic'?: 'north' | 'south';
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['FileView'][];
+        };
+      };
+      default: components['responses']['Problem'];
+    };
+  };
+  ClinicalFilesController_download: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
+        'x-careflow-portal'?: 'patient' | 'clinician' | 'support';
+        'x-clinic'?: 'north' | 'south';
+      };
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/octet-stream': string;
+        };
+      };
+      default: components['responses']['Problem'];
+    };
+  };
+  ClinicalFilesController_decide: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
+        'x-careflow-portal'?: 'patient' | 'clinician' | 'support';
+        'x-clinic'?: 'north' | 'south';
+      };
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['FileDecisionInput'];
+      };
+    };
+    responses: {
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      default: components['responses']['Problem'];
+    };
+  };
+  ClinicalFilesController_upload: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
+        'x-careflow-portal'?: 'patient' | 'clinician' | 'support';
+        'x-clinic'?: 'north' | 'south';
+      };
+      path: {
+        id: string;
+        visit: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'multipart/form-data': {
+          /** Format: binary */
+          file: string;
+        };
+      };
+    };
+    responses: {
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
       default: components['responses']['Problem'];
     };

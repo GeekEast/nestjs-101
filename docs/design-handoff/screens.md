@@ -63,6 +63,8 @@ These states need a fresh Desktop and Mobile comparison. The map does not assign
 | Released time | P04, C01, changed | Patient review with fee and deadline, clinician week and desk waitlist | Keep the deadline above confirmation, separate held and open counts and place all-month exceptions first | [Paired journey](../runbooks/product-acceptance.md#released-appointments) |
 | Support | Unmapped | Day book, arrival and billing review | Check long rows, filters and action visibility at phone width | [Desk and manager scope](../runbooks/private-previews.md#support-acceptance) |
 
+For P2.3, compare **Inbox → Visit files** at 390 and 1440 px for the patient and treating clinician. Check the compact upload form, review before release, withdrawal confirmation and expired state. Verify that Support has no file entry. [Local exercise](../runbooks/clinical-files.md) · [Browser checks](../../apps/web/test/visit-files.spec.mjs). Shared review remains pending.
+
 ## Responsive review
 
 - Keep the same primary action and safety information across widths. Reflow scheduling choices without silently selecting another time.

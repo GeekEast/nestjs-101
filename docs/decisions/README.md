@@ -86,3 +86,4 @@ Keep accepted history. Record a replacement in a new [decision](template.md) and
 | 0078 | [Persist Dev portal release history for private Grafana](0078-shared-release-history.md) | Superseded |
 | 0079 | [Verify component releases and bound Dev reporting](0079-component-release-evidence.md) | Accepted |
 | 0080 | [Reserve a released appointment for one patient decision](0080-cancellation-offers.md) | Accepted |
+| 0081 | [Quarantine visit files until the treating clinician shares them](0081-clinical-files.md) | Accepted |
