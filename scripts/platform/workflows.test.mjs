@@ -330,6 +330,11 @@ test(
       ['disabled', true],
     ]) {
       const rendered = pods(mode, on);
+      const api = rendered.find((d) => d.metadata.name === 'careflow-api');
+      assert.equal(
+        api.metadata.annotations?.['careflow.io/file-worker'],
+        mode === 'enforce' && on ? 'required' : undefined,
+      );
       const workers = rendered.filter((d) => d.metadata.name === 'careflow-files');
       assert.equal(workers.length, Number(mode === 'enforce' && on));
       if (workers.length) {

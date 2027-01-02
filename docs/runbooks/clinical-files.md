@@ -61,6 +61,8 @@ Use only [dedicated synthetic identities](dev-portals.md). This release goes str
 2. Add only `FILES_DATABASE_URL` to the current JSON in `/careflow/dev/temporal`, preserving every other field. Use the careflow database on the private Sydney RDS endpoint, user `careflow_files`, port 5432, `sslmode=verify-full` and `sslrootcert=/trust/global-bundle.pem`. Check the current version before writing and compare the other fields in memory after writing. Do not include the connection string in Git, Helm or logs.
 3. The private workflow application reconciles the [single-property binding](../../infra/workflows/templates/identity.yaml) and permits only TCP 7443 to Temporal from the file pod. Confirm the new Secret is ready without printing its value. The pre-sync migration installs the two owner functions and grants execute to the login only for file-enabled Dev. The restricted role must have no direct application table privileges.
 
+4. Refresh the [release observer and collector](release-rehearsal.md) from the reviewed release image. Their existing namespace Roles need read access to the named file Deployment. Verify the rendered access diff and both rollouts. A required file worker must participate in admission and release history. Prior API pins without the deployment annotation remain compatible.
+
 ### Verify and recover
 
 1. Follow [API delivery](dev-delivery.md) through migration 35. Verify `pnpm dev:release` includes both API replicas and one `careflow-files` replica on the same image digest. Confirm the old notification-queue sweep ends and the new `careflow-files-v1-careflow-dev-files` workflow advances. No other process should poll `careflow-dev-files`.

@@ -19,6 +19,9 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: careflow-{{ $role }}
+  {{- if and (eq $role "api") $.Values.devVisitFiles $.Values.devWorkflows (eq $.Values.devAuthorization "enforce") }}
+  annotations: {careflow.io/file-worker: required}
+  {{- end }}
 spec:
   replicas: {{ index $.Values (printf "%sReplicas" $role) }}
   strategy:

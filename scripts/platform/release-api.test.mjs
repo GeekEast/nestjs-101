@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { apiSample } from './release-collector.mjs';
+import { live } from './release-observer.mjs';
+import { apiSample, capture } from './release-collector.mjs';
 import { discover, publication, reconcileTraces, recordSample } from './release-history.mjs';
 import { facts } from './devlake-sync.mjs';
 import { rollout, stages } from './release-trace.mjs';
@@ -118,6 +119,8 @@ test('file worker contributes to release parity and health when deployed', () =>
       copy.metadata.name = copy.metadata.name.replace('projection', 'files');
       return copy;
     });
+  os[0].metadata.annotations = { 'careflow.io/file-worker': 'required' };
+  assert.equal(apiSample(app, job, os), undefined);
   const sample = () => apiSample(app, job, [...os, ...files]);
   files[0].status.conditions[0].lastUpdateTime = time(34);
   assert.equal(sample().healthyAt, time(34));
@@ -128,6 +131,53 @@ test('file worker contributes to release parity and health when deployed', () =>
   assert.equal(sample(), undefined);
 });
 
+test('hosted admission and history both fetch the required worker and its running pod', async () => {
+  const [app, job, os] = objects();
+  os[0].metadata.annotations = { 'careflow.io/file-worker': 'required' };
+  const files = os
+    .filter((o) => o.metadata.name.startsWith('careflow-projection'))
+    .map((o) => {
+      const copy = globalThis.structuredClone(o);
+      copy.metadata.name = copy.metadata.name.replace('projection', 'files');
+      return copy;
+    });
+  const calls = [];
+  const read = async (path) => {
+    calls.push(path);
+    if (path.endsWith('/applications/careflow')) return app;
+    if (path.endsWith('/jobs/careflow-migrate')) return job;
+    if (path.endsWith('promotions')) return { items: [] };
+    if (path.includes('/pods?labelSelector=job-name'))
+      return {
+        items: [
+          {
+            ...os.at(-1),
+            metadata: {
+              name: 'careflow-migrate-pod',
+              ownerReferences: [{ controller: true, uid: job.metadata.uid }],
+            },
+          },
+        ],
+      };
+    if (path.includes('/pods'))
+      return {
+        items: [
+          ...os.filter(
+            (o) => o.kind === 'Pod' && !o.metadata.name.startsWith('careflow-migrate'),
+          ),
+          files[1],
+        ],
+      };
+    return [...os, ...files].find((o) => path.endsWith('/' + o.metadata.name));
+  };
+  assert.equal((await capture('api', read)).ready.files, time(32));
+  assert(calls.some((p) => p.includes('labelSelector=app') && p.includes('careflow-files')));
+  const snapshot = await live('patient', 'one', read);
+  assert(snapshot.objects.includes(files[0]));
+  assert.equal(calls.filter((p) => p.endsWith('/deployments/careflow-files')).length, 2);
+  files[1].status.containerStatuses[0].ready = false;
+  assert.equal(await capture('api', read), undefined);
+});
 const run = {
   id: 11,
   head_sha: revision,
