@@ -83,41 +83,54 @@ class BoardHandler implements IQueryHandler<ReadCare> {
     const params = [a.clinic, a.id];
     // GET remains available to older portals during independent rollout and rollback.
     const limit = query ? (query.limit ?? 25) : null;
+    // Cover changes can advance an item without a message. Only lagging receipts need
+    // the latest entry revision. Count and page narrow authorized rows in one snapshot.
+    // Join names for text search or for the final page and independently scoped focus.
     const [board] = await this.db.query<
       Pick<CareBoard, 'items' | 'total' | 'overdue' | 'unread' | 'focused'>[]
     >(
       `WITH allowed AS (
- SELECT i.id,i.title,i.state,i.visit,i.kind,i.revision,coalesce(i.next_check,i.due) AS due,i.assigned,i.updated_at,
- i.tracking,CASE WHEN w.route='covered' AND w.owner=$2 THEN true END AS covered,
- i.kind='task' AND i.state='assigned' AND a."doctorId"=$2 AS "canAssign",
- p.name AS patient,COALESCE($3::jsonb ->> d.handle,d.name) AS doctor,
- COALESCE(r.revision,0)<COALESCE((SELECT max(e.revision) FROM care_entries e WHERE e.item=i.id),i.revision) AS unread,
+ SELECT i.id,i.updated_at,i.kind,i.assigned,COALESCE(i.next_check,i.due) AS due,
+ CASE WHEN w.route='covered' AND w.owner=$2 THEN true END AS covered,
+ ($5::text='' OR strpos(lower(i.title || ' ' || p.name || ' ' || COALESCE($3::jsonb ->> d.handle,d.name)),lower($5))>0) AS searched,
+ CASE WHEN r.item IS NULL THEN true WHEN r.revision>=i.revision THEN false
+ ELSE r.revision<COALESCE((SELECT max(e.revision) FROM care_entries e WHERE e.item=i.id),i.revision) END AS unread,
  i.state NOT IN ('approved','declined','cancelled','resolved','completed','reviewed') OR COALESCE(i.tracking<>'closed',false) AS active
  ${fromItem}
- JOIN members p ON p.clinic=a.clinic AND p.id=a."patientId"
- JOIN members d ON d.clinic=a.clinic AND d.id=a."doctorId"
+ LEFT JOIN members p ON $5::text<>'' AND p.clinic=a.clinic AND p.id=a."patientId"
+ LEFT JOIN members d ON $5::text<>'' AND d.clinic=a.clinic AND d.id=a."doctorId"
  LEFT JOIN care_seen r ON r.item=i.id AND r.reader=$2
  WHERE ${scope(a)}
- ), scoped AS (
+ ), dated AS (
  SELECT *, active AND due < (now() AT TIME ZONE 'Australia/Sydney')::date AS late
  FROM allowed
- ), matching AS (
- SELECT * FROM scoped
- WHERE ($4::text IS NULL OR kind=$4)
- AND ($5::text='' OR strpos(lower(title || ' ' || patient || ' ' || doctor),lower($5))>0)
+ ), scoped AS MATERIALIZED (
+ SELECT id,updated_at,covered,late,unread, searched AND ($4::text IS NULL OR kind=$4)
  AND CASE $6::text WHEN 'active' THEN active WHEN 'unread' THEN unread
- WHEN 'mine' THEN active AND (assigned=$2 OR covered) WHEN 'overdue' THEN late ELSE TRUE END
+ WHEN 'mine' THEN active AND (assigned=$2 OR covered) WHEN 'overdue' THEN late ELSE TRUE END AS matches
+ FROM dated
+ ), counts AS (
+ SELECT count(*) FILTER (WHERE unread)::int AS unread,
+ count(*) FILTER (WHERE late)::int AS overdue, count(*) FILTER (WHERE matches)::int AS total
+ FROM scoped
  ), page AS (
- SELECT * FROM matching WHERE $7::timestamptz IS NULL OR updated_at < $7 OR (updated_at=$7 AND id>$8::uuid)
+ SELECT * FROM scoped WHERE matches AND ($7::timestamptz IS NULL OR updated_at < $7 OR (updated_at=$7 AND id>$8::uuid))
  ORDER BY updated_at DESC,id LIMIT $9
+ ), details AS (
+ SELECT i.id,i.title,i.state,i.visit,i.kind,i.revision,coalesce(i.next_check,i.due) AS due,i.assigned,
+ ${stampFor('i.updated_at')} AS updated,p.name AS patient,COALESCE($3::jsonb ->> d.handle,d.name) AS doctor,
+ s.unread,i.kind='task' AND i.state='assigned' AND a."doctorId"=$2 AS "canAssign",i.tracking,s.covered,s.focused
+ FROM (SELECT id,unread,covered,false AS focused FROM page
+ UNION ALL SELECT id,unread,covered,true FROM scoped WHERE id=$10::uuid) s
+ JOIN care_items i ON i.id=s.id AND i.clinic=$1
+ JOIN appointments a ON a.clinic=i.clinic AND a.id=i.visit
+ JOIN members p ON p.clinic=a.clinic AND p.id=a."patientId"
+ JOIN members d ON d.clinic=a.clinic AND d.id=a."doctorId"
  )
- SELECT (SELECT count(*)::int FROM scoped WHERE unread) AS unread,
- (SELECT count(*)::int FROM scoped WHERE late) AS overdue,
- (SELECT count(*)::int FROM matching) AS total,
- (SELECT row_to_json(f) FROM (SELECT id,title,state,visit,kind,revision,due,assigned,
- ${stampFor('updated_at')} AS updated,patient,doctor,unread,"canAssign",tracking,covered FROM scoped WHERE id=$10::uuid) f) AS focused,
- COALESCE((SELECT json_agg(p ORDER BY updated DESC,id) FROM (
- SELECT id,title,state,visit,kind,revision,due,assigned,${stampFor('updated_at')} AS updated,patient,doctor,unread,"canAssign",tracking,covered FROM page) p),'[]') AS items`,
+ SELECT counts.*,
+ (SELECT to_jsonb(f)-'focused' FROM details f WHERE focused) AS focused,
+ COALESCE((SELECT jsonb_agg(to_jsonb(p)-'focused' ORDER BY updated DESC,id) FROM details p WHERE NOT focused),'[]') AS items
+ FROM counts`,
       [
         ...params,
         clinicianNames,

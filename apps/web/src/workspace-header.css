@@ -234,7 +234,9 @@
 }
 .session-opening {
   width: min(92%, 28rem);
-  margin: 12vh auto;
+  /* Outer margins collapse through the root and move the whole document on sign-in. */
+  margin: 0 auto;
+  padding-block: 12vh;
   display: grid;
   gap: 24px;
 }

@@ -1,6 +1,28 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { chromium } from '@playwright/test';
 import { preview } from 'vite';
+
+// Install the official observers in this Playwright context only. No production bundle or beacon.
+const vitals = readFileSync(
+  new URL('web-vitals.iife.js', import.meta.resolve('web-vitals')),
+  'utf8',
+);
+
+function observe() {
+  window.inboxVitals = {};
+  const record = ({ name, value }) => (window.inboxVitals[name] = value);
+  webVitals.onLCP(record, { reportAllChanges: true });
+  webVitals.onCLS(record, { reportAllChanges: true });
+  webVitals.onINP(record, { reportAllChanges: true, durationThreshold: 16 });
+  const observer = new MutationObserver(() => {
+    if (document.querySelector('.care-list[aria-busy="false"] > button')) {
+      window.firstListMs = performance.now();
+      observer.disconnect();
+    }
+  });
+  observer.observe(document, { childList: true, subtree: true, attributes: true });
+}
 
 // Start at the actual click, excluding Playwright's scrolling and actionability waits.
 // The page number can advance while the previous rows are still visible.
@@ -96,10 +118,15 @@ export async function openPortal({ app, cleanups, config }) {
         });
         assert.equal(login.status(), 201);
         const page = await context.newPage();
+        await page.addInitScript({ content: vitals + '\n;(' + observe.toString() + ')();' });
         await page.goto('/clinician?clinic=north&view=inbox');
         await page.getByText('Page 1 · ' + total + ' items', { exact: true }).waitFor();
         const first = titles.slice(0, search.limit);
         const second = titles.slice(search.limit);
+        assert.deepEqual(
+          await page.locator('.care-list > button > strong').allTextContents(),
+          first,
+        );
         const times = await measure(async () => {
           const next = await turn(page, 'Next', second, { ...search, after });
           const previous = await turn(page, 'Previous', first, search);
@@ -110,7 +137,23 @@ export async function openPortal({ app, cleanups, config }) {
             previousAfterResponseMs: previous.afterResponse,
           };
         });
-        return { viewport, ...times, rows: await page.locator('.care-list > button').count() };
+        await page.waitForFunction(
+          () =>
+            ['LCP', 'CLS', 'INP'].every((name) => Number.isFinite(window.inboxVitals[name])),
+          null,
+          { timeout: 5000 },
+        );
+        const initial = await page.evaluate(() => ({
+          firstListMs: window.firstListMs,
+          vitals: window.inboxVitals,
+        }));
+        assert(Number.isFinite(initial.firstListMs));
+        return {
+          viewport,
+          ...initial,
+          ...times,
+          rows: await page.locator('.care-list > button').count(),
+        };
       } finally {
         await context.close();
       }

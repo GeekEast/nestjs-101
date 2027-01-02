@@ -36,6 +36,10 @@
   width: 100%;
   margin: 0;
 }
+/* Keep the footer in flow but avoid painting it where incoming rows will appear. */
+.workspace > .care-inbox[data-loading] ~ footer {
+  visibility: hidden;
+}
 .care-inbox p,
 .care-inbox .cf-title {
   padding: 0;

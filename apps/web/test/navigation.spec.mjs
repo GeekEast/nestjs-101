@@ -240,6 +240,7 @@ test('a slow inbox reserves space immediately but only paints bars after 150 ms'
     await page.goto('/clinician?clinic=north&view=inbox');
     const status = page.getByRole('status').filter({ hasText: 'Loading inbox' });
     await expect(status).toBeVisible();
+    await expect(page.locator('footer')).toHaveCSS('visibility', 'hidden');
     const bars = status.locator('[aria-hidden=true]').first();
     const before = await status.boundingBox();
     await page.clock.fastForward(149);
@@ -250,6 +251,9 @@ test('a slow inbox reserves space immediately but only paints bars after 150 ms'
   } finally {
     gate.resolve();
   }
+  await page.clock.resume();
+  await expect(page.getByText(/Inbox unavailable/)).toBeVisible();
+  await expect(page.locator('footer')).toBeVisible();
 });
 
 test('patient entry waits for the destination before showing a booking or visits title', async ({
