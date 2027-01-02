@@ -37,7 +37,7 @@ async function setup(t: TestContext) {
 }
 test('[OPS-001 BIL-006] clinic-scoped pricing and independent settlement recovery', async (t) => {
   const { app, http, db, owner, support, visit } = await setup(t);
-  const admin = await support('admin'),
+  let admin = await support('admin'),
     desk = await support('desk');
   const url = '/support/practice';
   const board = async () =>
@@ -155,6 +155,37 @@ test('[OPS-001 BIL-006] clinic-scoped pricing and independent settlement recover
     .send({ retry: true })
     .expect(403);
   assert.equal((await request(false)).status, 409);
+  const past = (
+    await http
+      .get(url + '?month=2098-06')
+      .set(admin)
+      .expect(200)
+  ).body;
+  assert.equal(past.report.collected, 0);
+  assert.equal(past.reviews.length, 1);
+  assert.equal(past.reviews[0].state, 'exception');
+  const access = async (state: string) =>
+    db.query(
+      "UPDATE members SET access_state=$1 WHERE clinic='north' AND handle IN ('admin','desk')",
+      [state],
+    );
+  await access('suspended');
+  assert.equal((await request(true)).status, 401);
+  await http
+    .post(supportInvoice + '/review')
+    .set(desk)
+    .send({ reason: 'Refund requested' })
+    .expect(401);
+  assert.equal((await db.query('SELECT state FROM refund_orders'))[0].state, 'exception');
+  await access('active');
+  assert.equal((await request(true)).status, 401);
+  desk = await support('desk');
+  admin = await support('admin');
+  await http
+    .post(url + '/refund/' + visit.id)
+    .set(desk)
+    .send({ retry: true })
+    .expect(403);
   await race(true);
   const recover = () =>
     reconcileRefunds(db, {
@@ -330,6 +361,8 @@ test('[CNT-001] clinical threads, text reports and reception have disjoint acces
     .set(doctor.headers)
     .send({ action: 'review', revision: 1, body: 'Reviewed' })
     .expect(204);
+  await db.undoLastMigration(); // No cancellation list history.
+  await db.undoLastMigration(); // Derived message revision.
   await db.undoLastMigration(); // No safety-net records yet.
   await assert.rejects(db.undoLastMigration(), /Cannot remove continuity history/);
 });
@@ -622,7 +655,16 @@ test('[CNT-003] accountable review, separate receipts and scoped cover through r
   ]);
   assert.equal(closed.tracking, 'closed');
   assert.equal(closed.cover_to, null);
+  await db.undoLastMigration(); // No cancellation list history.
+  await db.undoLastMigration(); // Derived message revision.
   await assert.rejects(db.undoLastMigration(), /Cannot remove safety history/);
+  await db.runMigrations();
+  const [rebuilt] = await db.query(
+    'SELECT last_entry,(SELECT max(revision) FROM care_entries WHERE item=$1) AS expected FROM care_items WHERE id=$1',
+    [item.id],
+  );
+  assert.ok(rebuilt.expected > 0);
+  assert.equal(rebuilt.last_entry, rebuilt.expected);
   const events = await db.query('SELECT action FROM audit WHERE target=$1', [item.id]);
   for (const action of [
     'cover.offer',

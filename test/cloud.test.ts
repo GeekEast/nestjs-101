@@ -218,7 +218,7 @@ test('[IAM-001] patients restore a minimal cookie session on a peer and lose it 
     .expect(200)
     .expect('Cache-Control', 'no-store');
   const { expiresAt, ...view } = session.body;
-  assert.deepEqual(view, member);
+  assert.deepEqual(view, { ...member, waitlist: true });
   assert.ok(Date.parse(expiresAt) > Date.now());
   const restored = await http.get('/auth/session').set(south).set('Cookie', cookie).expect(200);
   assert.equal(restored.body.expiresAt, expiresAt);

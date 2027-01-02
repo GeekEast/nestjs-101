@@ -42,3 +42,6 @@ The availability check represents an optional client read. `Commit` abstracts th
 ## Receipt recovery
 
 [Receipts](Receipts.tla) models two replicas for the same scoped command within the receipt lifetime. Either may commit before the caller receives a reply. Atomic mode must preserve one effect and consistent replies. The split variant permits a crash between effect and receipt and must violate OneEffect. This safety model excludes expiry, digest collisions and progress assumptions. Run the scheduling group with the existing TLC image. See the [HTTP and SQL checks](../../test/reliability.test.ts) for mismatched commands and expiration.
+## Waitlist
+
+[Waitlist](Waitlist.tla) explores a single released slot, two successive recipients and eventual public booking. Both old and current browsers can submit a decision. The guarded protocol requires a current recipient and an unbooked slot. The stale variant must violate OnlyCurrent and the race variant must violate OneWinner. Expire abstracts a handoff or release. The model checks safety. [Database tests](../../test/waitlist.test.ts) exercise actual deadlines, eligibility, receipts and crash recovery.

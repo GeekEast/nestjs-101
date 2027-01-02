@@ -4,6 +4,9 @@ The diagram describes current business relationships. Labels distinguish roles, 
 
 ```mermaid
 erDiagram
+  MEMBER ||--o{ WAITLIST_REQUEST : requests
+  SERVICE_OPTION ||--o{ WAITLIST_REQUEST : specifies
+  SLOT |o--o{ WAITLIST_REQUEST : offered
   APPOINTMENT ||--o{ CARE_ITEM : anchors
   CARE_ITEM ||--|{ CARE_ENTRY : retains
   MEMBER ||--o{ CARE_ENTRY : writes

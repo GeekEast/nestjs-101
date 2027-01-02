@@ -128,6 +128,7 @@ export class Directory {
         FROM slots s CROSS JOIN LATERAL unnest(s.option_ids) offered(id)
         WHERE s.clinic=$1 AND EXISTS (SELECT 1 FROM members d WHERE d.id=s."doctorId" AND d.clinic=s.clinic AND d.access_state='active') AND s.published AND s."startsAt">now()
           AND ($4::uuid IS NULL OR s."doctorId"=$4)
+          AND NOT cancellation_hold(s.id)
           AND NOT EXISTS (SELECT FROM appointments a WHERE a.clinic=$1
             AND a."slotId"=s.id AND a.status<>'cancelled')
           AND NOT EXISTS (SELECT FROM appointments a WHERE a.clinic=$1
@@ -157,6 +158,7 @@ export class Directory {
       .getRepository(Slot)
       .createQueryBuilder('s')
       .where('s.clinic=:clinic AND s.published AND s.startsAt > now()', { clinic })
+      .andWhere('NOT cancellation_hold(s.id)')
       .andWhere(
         `EXISTS (SELECT 1 FROM members d WHERE d.id=s."doctorId" AND d.clinic=s.clinic AND d.access_state='active')`,
       )

@@ -1016,3 +1016,84 @@ test('the booking review follows the inbox setting across phone and desktop', as
   await expect(first(page)).toHaveAttribute('aria-pressed', 'false');
   expect(writes).toEqual([]);
 });
+for (const width of [390, 1440]) {
+  test('Waitlist preferences and reviewed offer at ' + width, async ({ page }, info) => {
+    await page.setViewportSize({ width, height: 900 });
+    await mock(page, 'hybrid');
+    await page.route('**/api/auth/session', (r) =>
+      r.fulfill({
+        json: {
+          ...patient,
+          waitlist: true,
+          expiresAt: new Date(Date.now() + 900000).toISOString(),
+        },
+      }),
+    );
+    let entries = [];
+    const terms = {
+      mode: 'video',
+      serviceName: 'General consultation',
+      cents: 8000,
+      durationMinutes: 30,
+    };
+    let decisions = 0;
+    await page.route('**/api/waitlist**', async (r) => {
+      const request = r.request();
+      if (request.method() === 'GET') return r.fulfill({ json: { entries } });
+      if (request.url().endsWith('/accept')) {
+        expect(request.postDataJSON()).toEqual({
+          slotId: 'available',
+          optionId: 'video',
+          quote: 'updated',
+        });
+        decisions++;
+        entries = [];
+      } else {
+        expect(request.postDataJSON()).toEqual({
+          optionId: 'video',
+          days: 7,
+          period: 'morning',
+        });
+        entries = [
+          {
+            ...request.postDataJSON(),
+            id: 'w',
+            terms,
+            state: 'waiting',
+            through: '2099-01-07',
+          },
+        ];
+      }
+      return r.fulfill({ status: 204 });
+    });
+    await page.goto(booking);
+    await button(page, 'Join waitlist').click();
+    await page.getByLabel('Time of day (Sydney)').selectOption('morning');
+    await page.getByLabel('Look for openings').selectOption('7');
+    await button(page, 'Confirm preferences').click();
+    await expect(button(page, 'Manage waitlist')).toBeVisible();
+    entries[0] = {
+      ...entries[0],
+      state: 'offered',
+      startsAt: times[0].startsAt,
+      deadline: new Date(Date.now() + 600000).toISOString(),
+      slotId: 'available',
+      quote: 'updated',
+      doctor: 'Dr Lee',
+      terms: { ...terms, cents: 9100 },
+    };
+    await page.reload();
+    await button(page, 'Review offer').click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toContainText('Confirm by');
+    await expect(dialog).toContainText('Dr Lee');
+    await expect(dialog).toContainText('$91.00');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      width,
+    );
+    await page.screenshot({ path: info.outputPath('offer-' + width + '.png') });
+    await page.getByRole('button', { name: /Confirm visit/ }).click();
+    await expect(page).toHaveURL(/view=visits/);
+    expect(decisions).toBe(1);
+  });
+}

@@ -1,3 +1,8 @@
+import {
+  WaitlistController,
+  DeskWaitlistController,
+  waitlistHandlers,
+} from './waitlist/controller';
 import { PracticeController, practiceHandlers } from './continuity/operations';
 import { careHandlers } from './continuity/application';
 import { ContinuityController, ReceptionController } from './continuity/controller';
@@ -98,6 +103,8 @@ class SchedulingModule {}
     ContinuityController,
     ReceptionController,
     FollowUpController,
+    WaitlistController,
+    DeskWaitlistController,
     RecallController,
   ],
   providers: [
@@ -110,6 +117,7 @@ class SchedulingModule {}
     ...practiceHandlers,
     ...careHandlers,
     ...followUpHandlers,
+    ...waitlistHandlers,
     SimulatedPayment,
     SandboxGateway,
     IntakeService,

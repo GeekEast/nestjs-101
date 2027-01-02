@@ -1,3 +1,4 @@
+import { JoinList } from './waitlist';
 import { useFollowUps, outside, range } from '../portal-core/follow-ups';
 import { PatientPlans } from './follow-ups';
 import { ServiceChoices } from './service-choices';
@@ -898,6 +899,23 @@ export function Appointments({
                         </Button>
                       </div>
                     )}
+                    {!moving &&
+                      selected &&
+                      service &&
+                      patient.waitlist &&
+                      (!filter.doctorId || data.directory.has(filter.doctorId)) && (
+                        <JoinList
+                          key={selected.id + filter.doctorId}
+                          member={patient}
+                          checking={checking || loading || saving}
+                          recheck={recheck}
+                          service={service}
+                          option={selected}
+                          doctor={
+                            filter.doctorId ? data.directory.get(filter.doctorId) : undefined
+                          }
+                        />
+                      )}
                     {!showOpenings ? (
                       <Skeleton label="Loading appointments" />
                     ) : (

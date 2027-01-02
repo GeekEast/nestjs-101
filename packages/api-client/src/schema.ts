@@ -1616,6 +1616,38 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/support/waitlist': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['DeskWaitlistController_list'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/support/waitlist/{id}/remove': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['DeskWaitlistController_remove'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/visits': {
     parameters: {
       query?: never;
@@ -1664,6 +1696,54 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/waitlist': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['WaitlistController_current'];
+    put?: never;
+    post: operations['WaitlistController_join'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/waitlist/{id}/accept': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['WaitlistController_accept'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/waitlist/{id}/leave': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['WaitlistController_leave'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/webhooks/stripe': {
     parameters: {
       query?: never;
@@ -1684,6 +1764,13 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
   schemas: {
+    AcceptInput: {
+      /** Format: uuid */
+      optionId: string;
+      quote: string;
+      /** Format: uuid */
+      slotId: string;
+    };
     AccessEvent: {
       action: string;
       /** Format: date-time */
@@ -1920,6 +2007,10 @@ export interface components {
     Decision: {
       /** @enum {string} */
       decision: 'approved' | 'declined';
+    };
+    DecisionInput: {
+      /** @enum {string} */
+      state: 'waiting' | 'offered';
     };
     DeskAction: {
       action: string;
@@ -2435,6 +2526,16 @@ export interface components {
       role: 'practitioner';
       specialty: string;
     };
+    Preferences: {
+      /** @enum {integer} */
+      days: 7 | 14 | 28;
+      /** Format: uuid */
+      doctorId?: string;
+      /** Format: uuid */
+      optionId: string;
+      /** @enum {string} */
+      period: 'any' | 'morning' | 'afternoon';
+    };
     ProblemDetails: {
       code: string;
       detail: string;
@@ -2636,6 +2737,7 @@ export interface components {
       symptoms: string;
     };
     ScheduleEntry: {
+      held?: boolean;
       /** Format: uuid */
       id: string;
       optionIds?: string[];
@@ -2662,6 +2764,7 @@ export interface components {
       notifications?: boolean;
       /** @enum {string} */
       role: 'patient' | 'practitioner' | 'receptionist' | 'admin';
+      waitlist?: boolean;
       workplaces?: ('north' | 'south')[];
     };
     SharedRecordItem: {
@@ -2806,6 +2909,36 @@ export interface components {
       /** @enum {string} */
       status: 'completed';
       terms?: components['schemas']['TermsView'];
+    };
+    WaitlistBoard: {
+      accepted?: number;
+      entries: components['schemas']['WaitlistEntry'][];
+      expired?: number;
+      invited?: number;
+      offered: number;
+      waiting: number;
+    };
+    WaitlistEntry: {
+      /** Format: date-time */
+      deadline?: string;
+      doctor?: string;
+      /** Format: uuid */
+      id: string;
+      /** Format: uuid */
+      optionId: string;
+      patient?: string;
+      /** @enum {string} */
+      period: 'any' | 'morning' | 'afternoon';
+      quote?: string;
+      /** Format: uuid */
+      slotId?: string;
+      /** Format: date-time */
+      startsAt?: string;
+      /** @enum {string} */
+      state: 'waiting' | 'offered';
+      terms?: components['schemas']['TermsView'];
+      /** Format: date */
+      through: string;
     };
     WorkspaceChoice: {
       /** @enum {string} */
@@ -6007,6 +6140,61 @@ export interface operations {
       default: components['responses']['Problem'];
     };
   };
+  DeskWaitlistController_list: {
+    parameters: {
+      query?: {
+        limit?: number;
+        offset?: number;
+      };
+      header: {
+        /** @description Support session only. */
+        'x-careflow-portal': 'support';
+        'x-clinic'?: 'north' | 'south';
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['WaitlistBoard'];
+        };
+      };
+      default: components['responses']['Problem'];
+    };
+  };
+  DeskWaitlistController_remove: {
+    parameters: {
+      query?: never;
+      header: {
+        /** @description Support session only. */
+        'x-careflow-portal': 'support';
+        'x-clinic'?: 'north' | 'south';
+      };
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['DecisionInput'];
+      };
+    };
+    responses: {
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      default: components['responses']['Problem'];
+    };
+  };
   VisitHistoryController_list: {
     parameters: {
       query?: {
@@ -6074,6 +6262,113 @@ export interface operations {
     };
     responses: {
       201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      default: components['responses']['Problem'];
+    };
+  };
+  WaitlistController_current: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
+        'x-careflow-portal'?: 'patient' | 'clinician' | 'support';
+        'x-clinic'?: 'north' | 'south';
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['WaitlistBoard'];
+        };
+      };
+      default: components['responses']['Problem'];
+    };
+  };
+  WaitlistController_join: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
+        'x-careflow-portal'?: 'patient' | 'clinician' | 'support';
+        'x-clinic'?: 'north' | 'south';
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['Preferences'];
+      };
+    };
+    responses: {
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      default: components['responses']['Problem'];
+    };
+  };
+  WaitlistController_accept: {
+    parameters: {
+      query?: never;
+      header?: {
+        'idempotency-key'?: string;
+        /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
+        'x-careflow-portal'?: 'patient' | 'clinician' | 'support';
+        'x-clinic'?: 'north' | 'south';
+      };
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['AcceptInput'];
+      };
+    };
+    responses: {
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      default: components['responses']['Problem'];
+    };
+  };
+  WaitlistController_leave: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Browser session selector. Private Dev Web binds this to the host. Omit on direct API calls to use sid. */
+        'x-careflow-portal'?: 'patient' | 'clinician' | 'support';
+        'x-clinic'?: 'north' | 'south';
+      };
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['DecisionInput'];
+      };
+    };
+    responses: {
+      204: {
         headers: {
           [name: string]: unknown;
         };

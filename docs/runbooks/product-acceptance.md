@@ -175,3 +175,14 @@ Run `pnpm test:ui navigation.spec.mjs`. The browser checks Patient, Clinician an
 Add each new primary destination to the first-frame tests. They hold reads open and sample the active control and heading on the first three animation frames after a click or tap. An assertion that retries until the heading appears can miss a flash of the previous section. Check direct Patient entry with an upcoming appointment and retry a failed read with an empty schedule.
 
 Switch to a calendar tab during a booking review or while editing a range, then return. All three portals hide protected details while verifying the session. Drafts live in memory only. The same clinic, role and member must be verified before the schedule is reloaded. A stale move or unavailable slot requires a fresh selection. The range editor checks overlaps again on refresh. Switching weeks discards its draft. Sign-out, a failed session check or a changed actor clears the workspace. Reloading the page starts over.
+## Released appointments
+
+Use synthetic accounts at one clinic, two independent patient browser sessions, a clinician and Support. Test at 390 and 1440 px. Do not change the shared clock, suspend shared users or call a live payment provider.
+
+1. Publish a future Video and Phone opening within seven days, at least 15 minutes away. Patient A books Video. Patient B opens Book, selects Video, then **Join waitlist**. Choose matching preferences. Check that no new visit appears yet.
+2. Cancel A's visit or move it. Leave B's portal open for the next refresh. Confirm the offer shows a Sydney deadline. Refresh the clinician schedule and verify a hold without a name or withdrawal button. Both modes disappear from open slots. In Support open Today → Waitlist and verify the held time.
+3. As B review the fee, doctor and time and confirm once. Check My visits and refresh the other sessions. The clinician sees the new patient. The desk records one accepted offer. Reloading a stale review must never create another visit.
+4. Repeat with two waiting patients. Decline or wait until the deadline. The next eligible patient can receive an offer on the next sweep. An expired decision must fail. Confirm reception can remove a request after checking the patient and cannot authorize a refund.
+5. As manager open Today → Payment exceptions. A new Preview can have zero open provider cases. Switch report month and check that the exception scope stays global within the clinic. Run the [isolated recovery scenario](../../test/continuity.test.ts) for a missing provider response, revoked grants and one settlement. Preview uses simulated payments.
+
+The [scheduling tests](../../test/waitlist.test.ts) cover contention, stale timers and a worker outage without waiting on wall time. Check that normal booking returns after the deadline plus 90 seconds when the sweep misses its window.

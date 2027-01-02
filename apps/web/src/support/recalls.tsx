@@ -1,3 +1,5 @@
+import { DeskWaitlist } from './waitlist';
+import { Link } from 'react-router';
 import { useState, type ReactNode } from 'react';
 import { Button, Dialog } from '@careflow/ui';
 import { PhoneCall } from 'lucide-react';
@@ -86,21 +88,38 @@ function Contact({ plans, p }: { plans: Plans; p: Plan }) {
 export function Today({ children }: { children: ReactNode }) {
   const { member, checking, recheck, refresh } = useDesk();
   const plans = useFollowUps(member, checking, recheck);
-  const [queue, change] = useState(false);
+  const [queue, change] = useState<'visits' | 'recalls' | 'waitlist'>('visits');
   return (
     <>
       <Heading title="Today’s queue" sub={dateLabel(localDay()) + ' · Sydney time'}>
         <Book />
       </Heading>
       <div className="fu-tabs">
-        <button aria-pressed={!queue} onClick={() => change(false)}>
+        <button aria-pressed={queue === 'visits'} onClick={() => change('visits')}>
           Visits
         </button>
-        <button aria-pressed={queue} onClick={() => change(true)}>
+        <button aria-pressed={queue === 'recalls'} onClick={() => change('recalls')}>
           Follow-ups ({plans.rows.filter((p) => !p.callback || p.callback <= dayKey()).length})
         </button>
+        {member.waitlist && (
+          <button aria-pressed={queue === 'waitlist'} onClick={() => change('waitlist')}>
+            Waitlist
+          </button>
+        )}
       </div>
-      {queue ? (
+      {member.role === 'admin' && member.waitlist && (
+        <div className="exception-link">
+          <Link
+            className="practice-link"
+            to={'/support?clinic=' + member.clinic + '&view=practice'}
+          >
+            Payment exceptions · All months
+          </Link>
+        </div>
+      )}
+      {queue === 'waitlist' ? (
+        <DeskWaitlist />
+      ) : queue === 'recalls' ? (
         <FollowUpBoard
           plans={plans}
           actions={(p) => (

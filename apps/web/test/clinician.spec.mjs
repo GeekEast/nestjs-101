@@ -404,3 +404,18 @@ test('offers one practice alongside remote modes on a shared range', async ({ pa
   await expect(page.getByText('Availability published.')).toBeVisible();
   expect(writes[0][2].optionIds).toEqual(['v', 'Park']);
 });
+test('Waitlist holds never offer withdrawal or count as available', async ({ page }, info) => {
+  const rows = [{ id: 'a', startsAt: '2028-01-02T23:00:00Z', held: true, patientName: null }];
+  await mock(page, { rows });
+  for (const width of [390, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(page.getByText('Waitlist hold').first()).toBeVisible();
+    await expect(page.locator('.week-legend')).toContainText('0 available');
+    await expect(page.locator('.week-legend')).toContainText('1 on hold');
+    await expect(page.getByRole('button', { name: /Withdraw/ })).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      width,
+    );
+    await page.screenshot({ path: info.outputPath('held-' + width + '.png'), fullPage: true });
+  }
+});

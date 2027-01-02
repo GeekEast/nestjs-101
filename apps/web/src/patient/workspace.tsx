@@ -1,3 +1,4 @@
+import { WaitlistNotice } from './waitlist';
 import { useLocation } from 'react-router';
 import { useState, type ReactNode } from 'react';
 import { CalendarDays, CalendarPlus, CreditCard, HeartPulse } from 'lucide-react';
@@ -69,6 +70,15 @@ export function PatientWorkspace({
           />
         )}
       </WorkspaceHeader>
+      {member.waitlist && (
+        <WaitlistNotice
+          key={member.clinic + member.id}
+          member={member}
+          checking={checking}
+          recheck={recheck}
+          booking={!children}
+        />
+      )}
       {children ?? (
         <Appointments
           key={route.state?.bookingKey ?? route.key}

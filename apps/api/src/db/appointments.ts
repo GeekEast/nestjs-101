@@ -1,3 +1,4 @@
+import { acceptOffer, offerOpening } from '../waitlist/store';
 import { linkBooking, requestPlan, trackBooking } from '../follow-ups/store';
 import { reserve } from './receipts';
 import { tag } from '../appointments/conditions';
@@ -103,6 +104,12 @@ export class SqlAppointments implements Appointments {
           throw new RuleViolation('missing');
 
         const slotId = 'slotId' in change ? change.slotId : previous!.slotId;
+        // Lock both ends in a stable order before releasing capacity to a new patient.
+        if (previous && (change.kind === 'cancelled' || change.kind === 'rescheduled'))
+          await tx.query(
+            'SELECT id FROM slots WHERE clinic=$1 AND id=ANY($2::uuid[]) ORDER BY id FOR UPDATE',
+            [clinic, [previous.slotId, slotId]],
+          );
         const slot = await tx.findOne(Slot, {
           where: { clinic, id: slotId },
           select: { id: true, startsAt: true, doctorId: true, optionIds: true },
@@ -178,6 +185,8 @@ export class SqlAppointments implements Appointments {
           kind: change.kind,
         };
         const next = apply(previous, event);
+        if (change.kind === 'booked' && change.offerId)
+          await acceptOffer(tx, actor, change.offerId, slot.id, change.optionId);
         // Unique indexes arbitrate concurrent writers. A prior availability query is only a hint.
         if (!previous) {
           await tx.insert(Visit, next);
@@ -188,6 +197,8 @@ export class SqlAppointments implements Appointments {
           });
         } else {
           await tx.update(Visit, { clinic, id }, next);
+          if (previous?.terms && (change.kind === 'cancelled' || change.kind === 'rescheduled'))
+            await offerOpening(tx, clinic, previous.slotId, patientId);
         }
         if (change.kind === 'started' || change.kind === 'cancelled') {
           // A private draft is no longer editable or useful. Never promote it on start.

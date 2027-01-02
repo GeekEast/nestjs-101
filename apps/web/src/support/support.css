@@ -869,3 +869,34 @@
     }
   }
 }
+.desk-waitlist {
+  display: grid;
+  gap: 12px;
+  overflow-wrap: anywhere;
+  color: var(--color-ink);
+}
+.desk-waitlist article {
+  padding-block: 18px;
+  border-block-start: 1px solid var(--color-border);
+  flex-wrap: wrap;
+}
+.desk-waitlist p {
+  color: var(--color-muted);
+}
+.desk-waitlist .held-until {
+  color: var(--color-success);
+}
+.exception-link {
+  margin: 0 0 18px;
+}
+.exception-link a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.support-workspace .fu-tabs {
+  flex-wrap: wrap;
+  gap: 0 14px;
+}

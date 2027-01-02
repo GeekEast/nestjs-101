@@ -133,6 +133,7 @@ class FollowUpTimesHandler implements IQueryHandler<FollowUpTimes> {
       `SELECT s.id AS "slotId",s."doctorId",s."startsAt",s.option_ids AS ids,m.name,m.handle
  FROM slots s JOIN members m ON m.clinic=s.clinic AND m.id=s."doctorId" AND m.access_state='active' AND m.role='practitioner'
  WHERE s.clinic=$1 AND s.published AND s."startsAt">now() AND ($3::boolean OR s."doctorId"=$4)
+ AND NOT cancellation_hold(s.id)
  AND s."startsAt">=($2::date::timestamp AT TIME ZONE 'Australia/Sydney')
  AND s."startsAt"<(($2::date+7)::timestamp AT TIME ZONE 'Australia/Sydney')
  AND NOT EXISTS (SELECT 1 FROM appointments a WHERE a.clinic=s.clinic AND a.status<>'cancelled'

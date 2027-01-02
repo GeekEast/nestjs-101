@@ -47,7 +47,8 @@ function describe(error: unknown, australian: boolean): [number, string, string]
     };
     if (
       (code === '23514' && ['visit_option', 'invoice_fee'].includes(constraint)) ||
-      (code === '23505' && ['one_per_slot', 'one_per_patient'].includes(constraint)) ||
+      (code === '23505' &&
+        ['one_per_slot', 'one_per_patient', 'reserved_opening'].includes(constraint)) ||
       (code === '23503' && constraint === 'active_visit_requires_publication')
     )
       return describe(new RuleViolation('occupied'), australian);
