@@ -79,6 +79,66 @@ export function Practice({ member, checking, recheck }: Props) {
       {error && <Alert tone="danger">{error}</Alert>}
       {success && <Alert tone="success">{success}</Alert>}
       <section className="care-stack">
+        <h2>Payment exceptions ({reviews.length})</h2>
+        <p>Open Stripe Sandbox reviews from all months. Simulated payments stay in Billing.</p>
+        {!reviews.length && <p>No provider refunds to review.</p>}
+        {reviews.map((row) => (
+          <div className="care-entry" key={row.visit}>
+            <div className="care-line">
+              <strong>
+                {row.patient} · {dollars(row.cents)}
+              </strong>
+              <span>{row.state}</span>
+            </div>
+            <small>
+              {new Date(row.date).toLocaleDateString('en-AU', { timeZone: 'Australia/Sydney' })}{' '}
+              · {row.reason}
+            </small>
+            {row.state === 'exception' && (
+              <Alert tone="warning">
+                Provider confirmation missing. Check the test payment and permissions before
+                retrying.
+              </Alert>
+            )}
+            {['exception', 'review'].includes(row.state) &&
+              (confirm === row.visit ? (
+                <div className="care-stack">
+                  <p>
+                    Submit a full test refund of {dollars(row.cents)}? Reconciliation requires
+                    provider confirmation.
+                  </p>
+                  <div className="care-inline">
+                    <Button
+                      disabled={busy}
+                      variant="danger"
+                      onClick={() =>
+                        void change(
+                          () =>
+                            api.POST('/support/practice/refund/{id}', {
+                              params: { header, path: { id: row.visit } },
+                              body: { retry: row.state === 'exception' },
+                              signal: AbortSignal.timeout(12000),
+                            }),
+                          'Request queued. Check back for the provider result.',
+                        )
+                      }
+                    >
+                      Confirm refund
+                    </Button>
+                    <Button variant="ghost" disabled={busy} onClick={() => review('')}>
+                      Cancel
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <Button disabled={busy} variant="secondary" onClick={() => review(row.visit)}>
+                  {row.state === 'exception' ? 'Retry reconciliation' : 'Review refund'}
+                </Button>
+              ))}
+          </div>
+        ))}
+      </section>
+      <section className="care-stack">
         <div className="care-line">
           <h2>Clinic performance</h2>
           <div className="care-inline">
@@ -163,66 +223,6 @@ export function Practice({ member, checking, recheck }: Props) {
               Save service
             </Button>
           </form>
-        ))}
-      </section>
-      <section className="care-stack">
-        <h2>Payment exceptions</h2>
-        <p>Open Stripe Sandbox reviews from all months. Simulated payments stay in Billing.</p>
-        {!reviews.length && <p>No provider refunds to review.</p>}
-        {reviews.map((row) => (
-          <div className="care-entry" key={row.visit}>
-            <div className="care-line">
-              <strong>
-                {row.patient} · {dollars(row.cents)}
-              </strong>
-              <span>{row.state}</span>
-            </div>
-            <small>
-              {new Date(row.date).toLocaleDateString('en-AU', { timeZone: 'Australia/Sydney' })}{' '}
-              · {row.reason}
-            </small>
-            {row.state === 'exception' && (
-              <Alert tone="warning">
-                Provider confirmation missing. Check the test payment and permissions before
-                retrying.
-              </Alert>
-            )}
-            {['exception', 'review'].includes(row.state) &&
-              (confirm === row.visit ? (
-                <div className="care-stack">
-                  <p>
-                    Submit a full test refund of {dollars(row.cents)}? Reconciliation requires
-                    provider confirmation.
-                  </p>
-                  <div className="care-inline">
-                    <Button
-                      disabled={busy}
-                      variant="danger"
-                      onClick={() =>
-                        void change(
-                          () =>
-                            api.POST('/support/practice/refund/{id}', {
-                              params: { header, path: { id: row.visit } },
-                              body: { retry: row.state === 'exception' },
-                              signal: AbortSignal.timeout(12000),
-                            }),
-                          'Request queued. Check back for the provider result.',
-                        )
-                      }
-                    >
-                      Confirm refund
-                    </Button>
-                    <Button variant="ghost" disabled={busy} onClick={() => review('')}>
-                      Cancel
-                    </Button>
-                  </div>
-                </div>
-              ) : (
-                <Button disabled={busy} variant="secondary" onClick={() => review(row.visit)}>
-                  {row.state === 'exception' ? 'Retry reconciliation' : 'Review refund'}
-                </Button>
-              ))}
-          </div>
         ))}
       </section>
     </section>

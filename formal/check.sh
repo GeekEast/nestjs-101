@@ -84,6 +84,9 @@ if [ "$target" = all ] || [ "$target" = scheduling ]; then
   protocol Receipts split OneEffect OneEffect
   scheduling TRUE TRUE TRUE safe
   protocol Reschedule guarded OneMovePerReview safe
+  protocol Waitlist guarded 'OnlyCurrent OneWinner' safe
+  protocol Waitlist stale OnlyCurrent OnlyCurrent
+  protocol Waitlist race OneWinner OneWinner
   protocol Reschedule unchecked OneMovePerReview OneMovePerReview
   scheduling TRUE TRUE FALSE ActivePublished
   scheduling FALSE TRUE TRUE UniqueSlot

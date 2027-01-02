@@ -35,6 +35,12 @@ export const range = (p: Pick<WindowPlan, 'from' | 'to'>) =>
   p.from === p.to ? labelDay(p.from) : labelDay(p.from) + ' – ' + labelDay(p.to);
 export const outside = (p: Pick<WindowPlan, 'from' | 'to'>, iso: string) =>
   dayKey(iso) < p.from || dayKey(iso) > p.to;
+export const replyBy = (iso: string) =>
+  new Date(iso).toLocaleString('en-AU', {
+    dateStyle: 'medium',
+    timeStyle: 'medium',
+    timeZone: 'Australia/Sydney',
+  });
 export const stamp = (iso: string) =>
   new Date(iso).toLocaleString('en-AU', {
     dateStyle: 'medium',

@@ -4,6 +4,8 @@ Use these terms in discussions, DTOs and reviews. [The ontology](ontology.md) re
 
 | Term | Meaning in this lab | Code or storage |
 |---|---|---|
+| Waitlist request | A patient's clinic, service option, optional clinician and preferred Sydney dates and hours for one cancellation offer. Joining leaves existing visits untouched. | `cancellation_list` |
+| Waitlist hold | A released slot reserved across every mode for one patient's decision. The deadline ends the right to confirm. A short handoff window protects the next candidate while the worker runs. | `cancellation_hold`, [ADR 0080](../decisions/0080-cancellation-offers.md) |
 | Clinical cover | A temporary responsibility for one item accepted by another active clinician in its source clinic. | `care_responsibility` |
 | Action centre | The current role's open work. Reading a reminder leaves the conversation and patient receipt unchanged. | `care_signal`, `care_alerts`, `care_alert_seen` |
 | Care item | A clinic conversation, assigned task, text report, investigation, referral or medicine renewal linked to a completed visit. | `care_items`, `care_entries`, `care_seen` |

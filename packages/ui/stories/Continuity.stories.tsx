@@ -53,3 +53,23 @@ export const Unowned: StoryObj = {
     </section>
   ),
 };
+export const ReleasedTime: StoryObj = {
+  render: () => (
+    <section>
+      <Badge tone="warning">On hold</Badge>
+      <h2>A time has opened up</h2>
+      <p>General consultation · Video · Dr Lee</p>
+      <p>Tue 6 Feb, 10 am · $80.00 AUD</p>
+      <p>Reply by 9:35 am Sydney time. Existing visits will stay booked.</p>
+      <Button>Review offer</Button>
+    </section>
+  ),
+};
+export const ExpiredOffer: StoryObj = {
+  render: () => (
+    <section>
+      <Alert tone="warning">Offer expired. Your existing visits are unchanged.</Alert>
+      <Button variant="secondary">Join waitlist</Button>
+    </section>
+  ),
+};

@@ -1,3 +1,4 @@
+import { expireRequests } from '../waitlist/store';
 import { prepareRecalls, currentRecall } from './recall';
 import { randomUUID } from 'node:crypto';
 import type { DataSource, EntityManager } from 'typeorm';
@@ -31,6 +32,7 @@ export function activities(db: DataSource, sink = mailpit) {
       SELECT r.clinic,r.id,r.revision,r.signal FROM care_signal r WHERE r.signal IS NOT NULL
       AND NOT EXISTS(SELECT FROM care_alerts a WHERE a.item=r.id AND a.revision=r.revision AND a.kind=r.signal)
       ORDER BY r.deadline,r.id LIMIT 200 ON CONFLICT DO NOTHING`);
+      await expireRequests(db);
     },
     async recalls() {
       return prepareRecalls(db);

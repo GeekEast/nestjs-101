@@ -105,3 +105,8 @@ Compare the affected page, plan loops and same-platform runs before changing a l
 The original baseline uses one eligible visit and an empty reply table. All runs use warm reads, one identity, no competing writers and local network paths. The narrow viewport uses desktop Chromium. Device hardware, a busy multi-clinic workload, production network tails, cold caches and legacy clients remain unmeasured.
 
 Exact visibility and counts still scale with the eligible history. Vary clinic size, selectivity, receipt distribution and concurrent writes before considering a maintained read model. Preserve [visibility and exact counts](../decisions/0072-in-progress-work.md).
+## P2.2 message receipts
+
+The [latest entry projection](../../apps/api/src/continuity/last-entry-schema.ts) advances on message insertion and can be rebuilt from history. Cover changes can increase the item revision alone. Preserve the fallback for items with no entries and keep authorization ahead of all counts.
+
+A local Windows run of the P2.2 changes over `d30c641` repeated the drill without the portal regression suite running. The 10,000-item mixed case still returned 3,333 unread items, with zero entry loops, SQL p95 of 36.4 ms and HTTP p95 of 37.4 ms. The separate first-page SQL drill measured 28.3 ms, 180.7 ms with the delay and 25.3 ms after recovery. Compare plans before timing different runs. The write cost and full scan of visible items still matter. Keep E06 open.

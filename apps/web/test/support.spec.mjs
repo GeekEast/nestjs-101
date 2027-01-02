@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { checkAccount } from './account.mjs';
 
-async function open(page, role = 'receptionist') {
+async function open(page, role = 'receptionist', waitlist = false) {
   const visit = {
     id: 'a1',
     version: 2,
@@ -53,6 +53,7 @@ async function open(page, role = 'receptionist') {
         name: role === 'admin' ? 'admin (north)' : 'desk (north)',
         clinic: 'north',
         role,
+        waitlist,
         expiresAt: new Date(Date.now() + 900000).toISOString(),
       });
     if (path === '/api/support/follow-ups') return json([]);
@@ -245,3 +246,86 @@ test('Reception cannot open team access through the account menu or URL', async 
   await page.goto('/support?clinic=north&view=access');
   await expect(page.getByRole('heading', { name: 'Today’s queue' })).toBeVisible();
 });
+for (const width of [390, 1440]) {
+  test(
+    'Waitlist queue keeps manager exceptions separate at ' + width,
+    async ({ page }, info) => {
+      await page.setViewportSize({ width, height: 900 });
+      await open(page, 'receptionist', true);
+      const link = page.getByRole('link', { name: /Payment exceptions/ });
+      await expect(link).toHaveCount(0);
+      let entries = [
+        {
+          patient: 'River Demo',
+          state: 'waiting',
+          id: 'w',
+          terms: { serviceName: 'Consultation', mode: 'phone' },
+          period: 'any',
+          through: '2099-01-07',
+        },
+      ];
+      await page.route('**/api/support/waitlist**', (r) => {
+        if (r.request().method() === 'GET')
+          return r.fulfill({
+            json: {
+              waiting: entries.length,
+              offered: 0,
+              accepted: 1,
+              invited: 2,
+              expired: 1,
+              entries,
+            },
+          });
+        expect(r.request().postDataJSON()).toEqual({ state: 'waiting' });
+        entries = [];
+        return r.fulfill({ status: 204 });
+      });
+      await page.getByRole('button', { name: 'Waitlist', exact: true }).click();
+      await expect(page.getByText('1 waiting · 0 held')).toBeVisible();
+      await page.screenshot({ path: info.outputPath('support-' + width + '.png') });
+      await page.getByRole('button', { name: 'Remove', exact: true }).click();
+      await page.getByRole('button', { name: 'Remove request' }).click();
+      await expect(page.getByText('0 waiting · 0 held')).toBeVisible();
+      await open(page, 'admin', true);
+      await page.route('**/api/support/practice**', (r) =>
+        r.fulfill({
+          json: {
+            report: {
+              attended: 0,
+              booked: 0,
+              slots: 0,
+              cancelled: 0,
+              collected: 0,
+              refunded: 0,
+              outstanding: 0,
+              month: new URL(r.request().url()).searchParams.get('month') ?? '2028-01',
+            },
+            services: [],
+            reviews: [
+              {
+                visit: 'v',
+                date: '2027-11-01',
+                patient: 'River Demo',
+                reason: 'Refund requested',
+                state: 'exception',
+                cents: 6500,
+              },
+            ],
+          },
+        }),
+      );
+      await link.click();
+      await expect(page.getByRole('heading', { name: 'Payment exceptions (1)' })).toBeVisible();
+      await page.getByLabel('Reporting month').fill('2027-12');
+      await expect(page.getByText('River Demo · $65.00')).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Retry reconciliation' })).toBeVisible();
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+      ).toBeLessThanOrEqual(width);
+      await page.screenshot({
+        path: info.outputPath('practice-' + width + '.png'),
+        fullPage: true,
+      });
+    },
+  );
+}

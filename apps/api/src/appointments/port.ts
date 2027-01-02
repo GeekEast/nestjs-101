@@ -10,6 +10,7 @@ export type Change = Conditional &
         patientId: string;
         slotId: string;
         ticketId?: string;
+        offerId?: string;
         followUp?: LinkRequest;
         optionId?: string;
         quote?: string;

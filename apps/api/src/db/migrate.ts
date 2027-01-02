@@ -51,10 +51,12 @@ async function migrate() {
       GRANT SELECT,INSERT ON care_entries,service_edits,care_alerts,care_alert_seen TO careflow_api;
       GRANT SELECT ON care_signal,care_responsibility TO careflow_api;
       GRANT UPDATE(tracking,next_check,cover_to,cover_revision,respond_by,cover_until,accepted) ON care_items TO careflow_api;
-      GRANT SELECT,INSERT,UPDATE(state,revision,updated_at,assigned,due) ON care_items TO careflow_api;
+      GRANT SELECT,INSERT,UPDATE(state,revision,updated_at,assigned,due,last_entry) ON care_items TO careflow_api;
       GRANT SELECT,INSERT,UPDATE(revision) ON care_seen TO careflow_api;
       GRANT UPDATE(name,fee_cents) ON healthcare_services TO careflow_api;
       GRANT SELECT,INSERT,UPDATE(state,check_after,provider_id) ON refund_orders TO careflow_api;
+      GRANT EXECUTE ON FUNCTION cancellation_hold(uuid) TO careflow_api;
+      GRANT SELECT,INSERT,UPDATE(state,slot_id,offered_at,deadline,released_by,closed_at) ON cancellation_list TO careflow_api;
       GRANT SELECT,INSERT ON follow_up_events TO careflow_api;
       GRANT SELECT,INSERT,UPDATE ON notification_preferences TO careflow_api;
       GRANT SELECT,INSERT,UPDATE(read_at,email) ON notifications TO careflow_api;

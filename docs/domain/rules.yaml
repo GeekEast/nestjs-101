@@ -183,6 +183,10 @@ SCH-009:
   rule: A conditional cancellation or reschedule must match the locked appointment ID and version before any side effect, except for a replay of an already committed command.
   source: apps/api/src/db/appointments.ts
   anchor: tag(previous)
+SCH-010:
+  rule: A released appointment can have one outstanding offer. Only its patient in that clinic can confirm before the deadline at the current quoted terms. An expired invitation cannot reclaim a slot or confer rights on another patient.
+  source: apps/api/src/waitlist/store.ts
+  anchor: AND deadline>clock_timestamp()
 IAM-007:
   rule: Successful reauthentication replaces the presented session for the same portal role within one transaction. Another replica cannot restore the replaced session.
   source: apps/api/src/access/access.ts

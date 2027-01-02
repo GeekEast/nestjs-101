@@ -318,7 +318,9 @@ export function ClinicianSchedule({
   const days = Array.from({ length: 7 }, (_, i) => shift(from, i));
   const booked = entries?.filter((e) => e.patientName !== null).length ?? 0;
   const open =
-    entries?.filter((e) => e.patientName === null && Date.parse(e.startsAt) > now).length ?? 0;
+    entries?.filter((e) => e.patientName === null && !e.held && Date.parse(e.startsAt) > now)
+      .length ?? 0;
+  const held = entries?.filter((e) => e.held).length ?? 0;
   const clinic = practitioner.clinic;
 
   useEffect(() => {
@@ -420,8 +422,9 @@ export function ClinicianSchedule({
   const todayRows =
     entries?.filter((row) => localDate(Date.parse(row.startsAt)) === today) ?? [];
   const todayBooked = todayRows.filter((row) => row.patientName !== null).length;
+  const todayHeld = todayRows.filter((row) => row.held).length;
   const todayOpen = todayRows.filter(
-    (row) => row.patientName === null && Date.parse(row.startsAt) > now,
+    (row) => row.patientName === null && !row.held && Date.parse(row.startsAt) > now,
   ).length;
   return (
     <main className="clinician-schedule" aria-busy={refreshing || (!entries && !failed)}>
@@ -433,6 +436,7 @@ export function ClinicianSchedule({
             {entries && (
               <p>
                 {todayBooked} booked · {todayOpen} available
+                {todayHeld > 0 && ' · ' + todayHeld + ' on hold'}
               </p>
             )}
           </div>
@@ -583,6 +587,7 @@ export function ClinicianSchedule({
                 <>
                   <span>{open} available</span>
                   <span>{booked} booked</span>
+                  {held > 0 && <strong>{held} on hold</strong>}
                 </>
               )}
               {entries &&
@@ -656,6 +661,13 @@ export function ClinicianSchedule({
                                   : 'Booked'}
                             </span>
                             <b>{slot.patientName}</b>
+                          </div>
+                        );
+                      if (slot.held)
+                        return (
+                          <div className="time-tile on-hold" style={style} key={slot.id}>
+                            <strong className="tile-time">{time}</strong>
+                            <span>Waitlist hold</span>
                           </div>
                         );
                       if (Date.parse(slot.startsAt) <= now)

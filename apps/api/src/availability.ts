@@ -74,6 +74,7 @@ class Published {
   @ApiProperty() count!: number;
 }
 class ScheduleEntry {
+  @ApiPropertyOptional() held?: boolean;
   @ApiPropertyOptional({ type: [String] }) optionIds?: string[];
   @ApiPropertyOptional() terms?: TermsView;
   @ApiProperty({ format: 'uuid' }) id!: string;
@@ -101,7 +102,7 @@ export class Availability {
   week({ id, clinic }: Actor, from: string): Promise<ScheduleEntry[]> {
     return this.db
       .query<ScheduleEntry[]>(
-        `SELECT s.id,s."startsAt",s.option_ids AS "optionIds",a.terms,p.name AS "patientName"
+        `SELECT s.id,s."startsAt",s.option_ids AS "optionIds",a.terms,p.name AS "patientName",cancellation_hold(s.id) held
  FROM slots s
  LEFT JOIN appointments a ON a.clinic=s.clinic AND a."slotId"=s.id
    AND a."doctorId"=s."doctorId" AND a.status<>'cancelled'
@@ -113,8 +114,9 @@ export class Availability {
         [clinic, id, from],
       )
       .then((rows) =>
-        rows.map(({ optionIds, terms, ...row }) => ({
+        rows.map(({ optionIds, terms, held, ...row }) => ({
           ...row,
+          ...(held ? { held: true } : {}),
           ...(optionIds?.length ? { optionIds } : {}),
           ...(terms ? { terms } : {}),
         })),

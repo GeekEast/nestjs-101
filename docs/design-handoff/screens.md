@@ -60,6 +60,7 @@ These states need a fresh Desktop and Mobile comparison. The map does not assign
 | Sign-in and first clinic | P01–P04, changed | Sign in before selecting a service | Review provider and fee before choosing a slot | [First membership](../runbooks/product-acceptance.md#patient-identity) |
 | Navigation and account | P03, C01, changed | Avatar opens details, keep the new destination active during loading | Check bottom navigation, account sheet and return from another tab | [All portals](../runbooks/product-acceptance.md#returning-to-a-portal) |
 | Notifications | Unmapped | Bell, unread list, reminder settings | Open an update and return to the booking | [Notification journey](../runbooks/notifications.md) |
+| Released time | P04, C01, changed | Patient review with fee and deadline, clinician week and desk waitlist | Keep the deadline above confirmation, separate held and open counts and place all-month exceptions first | [Paired journey](../runbooks/product-acceptance.md#released-appointments) |
 | Support | Unmapped | Day book, arrival and billing review | Check long rows, filters and action visibility at phone width | [Desk and manager scope](../runbooks/private-previews.md#support-acceptance) |
 
 ## Responsive review

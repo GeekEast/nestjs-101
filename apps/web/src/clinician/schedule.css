@@ -429,3 +429,8 @@
     margin-bottom: 6px;
   }
 }
+.clinician-schedule .time-tile.on-hold {
+  background: var(--color-warning-soft);
+  color: var(--color-warning);
+  border: 1px dashed currentColor;
+}

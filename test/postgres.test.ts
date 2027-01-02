@@ -1651,6 +1651,11 @@ test('[EVT-001] catalogue migration preserves existing appointments without inve
       (m) => m.constructor.name === 'FollowUps1780000000029',
     );
     assert.ok(followUps);
+    const waitlist = db.migrations.find(
+      (m) => m.constructor.name === 'CancellationList1780000000033',
+    );
+    assert.ok(waitlist);
+    await waitlist.down(runner);
     await followUps.down(runner);
     await discovery.down(runner);
     await hybrid.down(runner);
@@ -1659,6 +1664,7 @@ test('[EVT-001] catalogue migration preserves existing appointments without inve
     await hybrid.up(runner);
     await discovery.up(runner);
     await followUps.up(runner);
+    await waitlist.up(runner);
     assert.deepEqual(await history(), before);
     assert.deepEqual(await reconcile(db), {
       appointments: 1,

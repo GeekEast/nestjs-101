@@ -1,3 +1,5 @@
+import { LastEntry1780000000032 } from '../continuity/last-entry-schema';
+import { CancellationList1780000000033 } from '../waitlist/schema';
 import { ClinicalSafety1780000000031 } from '../continuity/safety-schema';
 import { Continuity1780000000030 } from '../continuity/schema';
 import { FollowUps1780000000029 } from '../follow-ups/schema';
@@ -660,6 +662,8 @@ export function databaseOptions(
       FollowUps1780000000029,
       Continuity1780000000030,
       ClinicalSafety1780000000031,
+      LastEntry1780000000032,
+      CancellationList1780000000033,
     ],
     poolSize: 5,
     connectTimeoutMS: 3000,

@@ -198,3 +198,25 @@ The API runs the worker with its existing identity. Booking eligibility and sett
 ## Support workspace
 
 The [Support controller](../apps/api/src/support/controller.ts) requires a dedicated portal session. Its day book, queue and patient detail read the current clinic directly from PostgreSQL. [Delegated changes](decisions/0054-support-portal.md) run through the existing writers. A concurrent arrival can leave the appointment version unchanged, so a staff move or cancellation checks both version and arrival under the visit lock. A failed response requires a fresh read. A missing delivery receipt never proves an email was unsent.
+## Released appointments
+
+Scheduling owns [the cancellation list](decisions/0080-cancellation-offers.md). The slot lock orders release, handoff, confirmation and withdrawal. A partial unique index protects one current offer per slot and another protects one active request per patient and clinic. Confirm through the standard appointment transaction. No portal, reminder or staff action can convert a hold into a visit on the patient's behalf.
+
+```mermaid
+sequenceDiagram
+  participant A as Existing patient
+  participant DB as Scheduling transaction
+  participant B as Waiting patient
+  participant T as Temporal sweep
+  B->>DB: Join for one option and time range
+  A->>DB: Cancel or move
+  DB->>DB: Lock slot and offer to first eligible request
+  B->>DB: Read current offer
+  alt Confirm before deadline
+    B->>DB: Accept reviewed quote and offer ID
+    DB->>DB: Consume offer and commit visit with outbox
+  else Expiry
+    T->>DB: Recheck due rows after expiry
+    DB->>DB: Hand off within grace or release to public
+  end
+```

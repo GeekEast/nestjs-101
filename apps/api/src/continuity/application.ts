@@ -94,7 +94,7 @@ class BoardHandler implements IQueryHandler<ReadCare> {
  CASE WHEN w.route='covered' AND w.owner=$2 THEN true END AS covered,
  ($5::text='' OR strpos(lower(i.title || ' ' || p.name || ' ' || COALESCE($3::jsonb ->> d.handle,d.name)),lower($5))>0) AS searched,
  CASE WHEN r.item IS NULL THEN true WHEN r.revision>=i.revision THEN false
- ELSE r.revision<COALESCE((SELECT max(e.revision) FROM care_entries e WHERE e.item=i.id),i.revision) END AS unread,
+ ELSE r.revision<COALESCE(i.last_entry,i.revision) END AS unread,
  i.state NOT IN ('approved','declined','cancelled','resolved','completed','reviewed') OR COALESCE(i.tracking<>'closed',false) AS active
  ${fromItem}
  LEFT JOIN members p ON $5::text<>'' AND p.clinic=a.clinic AND p.id=a."patientId"

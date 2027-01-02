@@ -22,6 +22,7 @@
     "GET /practitioners",
     "GET /slots",
     "GET /visits",
+    "GET /waitlist",
     "POST /appointments",
     "POST /appointments/{id}/call",
     "POST /appointments/{id}/cancel",
@@ -57,6 +58,9 @@
     "POST /medical-record/sharing",
     "POST /notifications/read",
     "POST /notifications/{id}/read",
+    "POST /waitlist",
+    "POST /waitlist/{id}/accept",
+    "POST /waitlist/{id}/leave",
     "PUT /notifications/preferences"
   ],
   "clinician": [
@@ -128,6 +132,7 @@
     "GET /support/patients/{id}",
     "GET /support/practice",
     "GET /support/staff",
+    "GET /support/waitlist",
     "POST /auth/oidc/enroll",
     "POST /auth/oidc/start",
     "POST /auth/register",
@@ -151,6 +156,7 @@
     "POST /support/staff/{id}/access",
     "POST /support/visits/{id}/cancel",
     "POST /support/visits/{id}/check-in",
-    "POST /support/visits/{id}/move"
+    "POST /support/visits/{id}/move",
+    "POST /support/waitlist/{id}/remove"
   ]
 }
