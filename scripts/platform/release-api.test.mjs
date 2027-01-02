@@ -114,7 +114,7 @@ test('file worker contributes to release parity and health when deployed', () =>
   const files = os
     .filter((o) => o.metadata.name.startsWith('careflow-projection'))
     .map((o) => {
-      const copy = structuredClone(o);
+      const copy = globalThis.structuredClone(o);
       copy.metadata.name = copy.metadata.name.replace('projection', 'files');
       return copy;
     });
