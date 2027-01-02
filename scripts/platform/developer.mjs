@@ -308,6 +308,26 @@ async function main() {
     options: { env: { type: 'string' }, json: { type: 'boolean' } },
   });
   const doctor = positionals[0] === 'doctor';
+  if (doctor && positionals.length > 1 && values.env === undefined) {
+    const { contributor } = await import('./contributor.mjs');
+    const data = await contributor(
+      positionals.slice(1),
+      run,
+      positionals[1] === 'preview' ? selectedContext() : undefined,
+    );
+    if (values.json) console.log(JSON.stringify(data));
+    else {
+      const { code, state, next, runbook, ...facts } = data;
+      console.log(state + ' (exit ' + code + ')');
+      for (const [field, value] of Object.entries(facts)) {
+        console.log('  ' + field, Array.isArray(value) ? value.join(', ') || 'none' : value);
+      }
+      console.log(next);
+      console.log(runbook);
+    }
+    process.exitCode = data.code;
+    return;
+  }
   const env = values.env ?? (doctor ? 'dev' : 'all');
   if (
     positionals.length !== 1 ||
@@ -359,7 +379,7 @@ async function main() {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)
   main().catch(() => {
     console.error(
-      'Check the directory and ports. Usage: pnpm dev:links [--env local|dev|preview|all] [--json] or pnpm dev:doctor [--env dev|local] [--json]',
+      'Check the directory and ports. Usage: pnpm dev:links [--env local|dev|preview|all] [--json] or pnpm dev:doctor [--env dev|local | change | preview PR [SHA] | promotion COMPONENT RUN] [--json]',
     );
     process.exitCode = 2;
   });

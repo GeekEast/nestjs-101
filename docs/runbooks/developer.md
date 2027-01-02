@@ -18,6 +18,42 @@ Start at the [environment directory](../generated/environments.md). It works wit
 | Diagnose Dev | `pnpm dev:doctor` | Tailscale, Kubernetes, active portal selectors and running images, desired and ready replicas, HTTP status and response time |
 | Diagnose the local lab | `pnpm dev:doctor --env local` | Probe the configured Web and API and any discovered observation services |
 
+## Contributor journey
+
+Use a trusted checkout for every command that can reach GitHub or Kubernetes. The CLI never dispatches, approves, merges or rolls back a release.
+
+### Start offline
+
+Fetch the base once with `git fetch origin main` and install with `pnpm install --frozen-lockfile`. Run the following from the repository root. This exercise needs no cluster, local stack or credentials.
+
+```sh
+pnpm dev:doctor change
+pnpm exec node --test scripts/platform/contributor.test.mjs scripts/platform/pr-demo.test.mjs
+```
+
+Try a focused change. Add a case for a cancelled publication in the [diagnosis tests](../../scripts/platform/contributor.test.mjs), rerun both commands and inspect the reported check groups. A tooling change under `scripts/platform` selects cluster, Terraform and Bazel checks with no portal rebuild. Find local ports with `pnpm dev:links --env local` and use `pnpm dev:doctor --env local` once the services are running.
+
+The planner compares the working tree with the local `origin/main`, including untracked, non-ignored paths. Stage new files before relying on context checks. The [CI selector](../../scripts/ci/plan.mjs) estimates extra checks and the [portal selector](../../scripts/ci/dev-portals.mjs) identifies Web inputs. Required checks still run. A Preview label or full CI setting expands coverage. Review `pnpm context:review origin/main`, update affected guidance, run `pnpm context:sync` and inspect the diff. Finish with `pnpm context:policy origin/main`, `pnpm check` and `pnpm test` as in the [change workflow](../../CONTRIBUTING.md#change-workflow).
+
+### Verify the deployed change
+
+After [private publication](private-previews.md#review-a-change), run `pnpm dev:doctor preview PR_NUMBER FULL_HEAD_SHA` with GitHub and cluster read access. Pass the reviewed 40-character commit. Omitting it checks the current head. A moved head stops before cluster inspection. The [demo verifier](../../scripts/platform/pr-demo.mjs) checks the trusted publication, release record, Argo and running images, then rechecks for races. An unchanged component can reuse an older image. Proceed only on `verified`. Use `pnpm dev:links --env preview` privately for the browser journey.
+
+### Diagnose a promotion
+
+Use the numeric Actions run ID from the main publication URL, not a PR number or job ID. Run `pnpm dev:doctor promotion clinician RUN_ID` with GitHub read access. Choose `api`, `patient`, `clinician` or `support`. Each result describes one component and the latest attempt observed. Recheck after a rerun.
+
+| Result | Next action |
+|---|---|
+| `held` | Confirm a manual dependency hold in the job summary. Follow [API readiness](dev-delivery.md#release-a-portal-that-needs-a-new-api) before dispatching. |
+| `observation-failed` or `pin-failed` | Check [observer freshness](release-rehearsal.md#e3--operate-hosted-feedback), intervening commits and the API pin. A changed API invalidates earlier admission. Verify the new API and request fresh admission for affected portals only. |
+| `merged` or `refresh-failed` | Check `pnpm dev:release` privately against the reported source. Verify rollout and [refresh](dev-delivery.md#private-refresh) before smoke tests. A merged pin alone cannot establish what is serving. |
+| Pending, failed or incomplete evidence | Wait for running jobs or inspect the exact [promotion and recovery](dev-delivery.md#promote-and-recover) steps. Do not infer a hold from a missing job. |
+
+For an offline recovery exercise run `pnpm exec node --test --test-name-pattern=held scripts/platform/contributor.test.mjs`. The fixture distinguishes a published image waiting for approval from an observer failure and an invalidated pin.
+
+Only the three new subcommands return reduced summaries suitable for an engineering report. Use `pnpm --silent dev:doctor change --json` or append `--json` to the other two. Exit 0 means this stage passed, 1 means wait or act, and 2 means invalid arguments or insufficient evidence. Keep discovery output, provider logs, readiness confirmations, PR bodies and private endpoints out of shared reports.
+
 ## Reusable test accounts
 
 | Purpose | Where to start |

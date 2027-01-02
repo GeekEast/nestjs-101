@@ -34,6 +34,8 @@ For a read-only resource tree and sync history, enroll the [private Argo CD dash
 
 ## Promote and recover
 
+Start with [promotion diagnosis](developer.md#diagnose-a-promotion) for the affected component and main Actions run. Compare the result with live state before retrying.
+
 Web has a [separate promotion and rollback procedure](web-delivery.md). Preserve all three portal release records when promoting the backend.
 
 If private ingress is enrolled, [remove the Tailscale routes](tailscale.md#revoke-and-remove) while the controller and cluster are still available.

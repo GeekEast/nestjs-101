@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { diagnosePreview } from './contributor.mjs';
 import { checkPreview, demoBody } from './pr-demo.mjs';
 import { file, marker, serialize } from './preview-record.mjs';
 
@@ -185,6 +186,21 @@ function recordedPreview(split = false) {
   };
   return { ...f, files, release, call, check: () => checkPreview('42', sha, call, context) };
 }
+
+test('the contributor check shares the split Preview gate but never returns PR or cluster data', async () => {
+  const f = recordedPreview(true);
+  f.pr.body = 'private.example.invalid';
+  const call = (tool, args) => (args.includes('--jq') ? sha : f.call(tool, args));
+  const inspect = () => diagnosePreview('42', sha, call, context);
+  const verified = await inspect();
+  assert.equal(verified.state, 'verified');
+  assert.equal(verified.head, sha);
+  assert.doesNotMatch(JSON.stringify(verified), /example|arn:|amazonaws|https?:|123456789012/);
+  f.items[3].status.containerStatuses[0].imageID = f.release.patient.digest;
+  assert.equal((await inspect()).state, 'unverified');
+  f.pr.state = 'closed';
+  assert.equal((await inspect()).state, 'unpublished');
+});
 
 test('a split preview must match all three recorded UI digests before a demo', async () => {
   const f = recordedPreview(true);

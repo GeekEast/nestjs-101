@@ -116,7 +116,7 @@ Each stage below is a planning decision to revisit with the team. Its product ro
 
 ### Engineering Foundation
 
-EF-01 through EF-07 are **Implemented** for the scopes below. Next is [EF-08](#ef-08--developer-experience). Keep the [audit findings](#engineering-audit-findings) separate. Context counts those findings once. Reviewers maintain the stage status, delivery links and evidence against each exit check.
+EF-01 through EF-08 are **Implemented** for the scopes below. Keep the [audit findings](#engineering-audit-findings) separate. Context counts those findings once. Reviewers maintain the stage status, delivery links and evidence against each exit check.
 
 #### EF-01 · Release Dependency Management
 
@@ -165,13 +165,13 @@ EF-05F–H extend [build timings](../engineering/testing.md#build-timings) (E09)
 
 #### EF-07 · Performance Engineering
 
-**Implemented · EF-07A–E.** [#318](https://github.com/GeekEast/nestjs-101/pull/318) established the [inbox baseline](../labs/inbox-performance.md). The [follow-up measurements](../labs/inbox-performance.md#optimization-and-recovery) cover a narrower scoped read, 1/4/8 concurrent readers, two browser widths and a deliberate SQL regression with recovery. [Inbox performance](../../.github/workflows/inbox-performance.yml) publishes a reduced report and [advisory warnings](../../scripts/ci/inbox-report.mjs) on relevant PRs and main pushes. Keep E06 open for the cost of exact counts at larger scales.
+**Implemented · EF-07A–E.** [#318](https://github.com/GeekEast/nestjs-101/pull/318) established the [inbox baseline](../labs/inbox-performance.md). [#319](https://github.com/GeekEast/nestjs-101/pull/319) completed the optimization and regression checks. The [follow-up measurements](../labs/inbox-performance.md#optimization-and-recovery) cover a narrower scoped read, 1/4/8 concurrent readers, two browser widths and a deliberate SQL regression with recovery. [Inbox performance](../../.github/workflows/inbox-performance.yml) publishes a reduced report and [advisory warnings](../../scripts/ci/inbox-report.mjs) on relevant PRs and main pushes. Keep E06 open for the cost of exact counts at larger scales.
 
 **Exit check.** At 1,000 and 10,000 synthetic items, compare query plans, p95 latency, response bytes and rendered rows under the same workload. Demonstrate a regression and its recovery before adopting a CI threshold.
 
 #### EF-08 · Developer Experience
 
-**Proposed.** Connect [local discovery](../runbooks/developer.md), [private Preview](../runbooks/private-previews.md), release diagnostics and context checks into a repeatable contributor journey.
+**Implemented.** The [contributor journey](../runbooks/developer.md#contributor-journey) connects local discovery and context checks to [Preview verification](../../scripts/platform/pr-demo.test.mjs) and [promotion diagnosis](../../scripts/platform/contributor.test.mjs). The [read-only commands](../../scripts/platform/contributor.mjs) reuse the CI selectors and release evidence. Recovery remains an operator decision.
 
 **Exit check.** From a clean checkout, run a focused change, verify the Preview revision, diagnose a held promotion and find the recovery procedure without private chat history. Keep credentials and private endpoints out of shared reports.
 
