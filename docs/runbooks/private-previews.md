@@ -88,6 +88,8 @@ For an older installation that must also revert selective publishing, pause push
 
 ## Diagnose and retire
 
+Run the [revision check](developer.md#verify-the-deployed-change) before browser acceptance. The publication comment can arrive before the rollout is ready.
+
 Check the current PR head, both labels, release record, marker and ApplicationSet conditions. Compare the Application's `careflow.dev/release-head` annotation and running digests with the published head and record. Older component build SHAs are valid on reuse. Public GitHub polling can be rate limited. Inspect quota, image pulls and readiness in `careflow-previews`. Confirm DNS with a public resolver if local rebinding protection filters the private address. Never bypass certificate validation. Check Certificate, Order and Challenge status before retrying issuance. Preserve port forwarding for Dev.
 
 Unlabel previews first and verify cascading deletion. Immutable registry images persist after a PR closes. Review preview-only tags for manual removal while preserving release digests. Shared DNS, gateway, certificate controller and any extra nodes can incur costs. To retire the feature, remove the ApplicationSet and project, uninstall the gateway, remove child delegation at the parent and wait for caches to expire before seeking approval to destroy the DNS root. Remove the service and namespaces only after checking for other consumers. Do not disable cluster-wide network policy or remove shared CRDs as part of PR cleanup.
