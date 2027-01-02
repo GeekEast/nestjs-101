@@ -292,3 +292,62 @@ test(
     }
   },
 );
+
+test(
+  'only enforced private Dev API replicas get an isolated loopback scanner',
+  { skip: !hasHelm },
+  () => {
+    const pods = (mode, enabled) =>
+      render(
+        'chart',
+        '--set-string',
+        'image=example.invalid/api@sha256:' + 'a'.repeat(64),
+        '--set-string',
+        'queueURL=' + config.queue,
+        '--set',
+        'syncedSecrets=true,devTelemetry=true,devWorkflows=true,devAuthorization=' +
+          mode +
+          (enabled ? '' : ',devVisitFiles=false'),
+      )
+        .filter((d) => ['Deployment', 'Job'].includes(d.kind))
+        .map((d) => d.spec.template.spec);
+    for (const [mode, on] of [
+      ['enforce', true],
+      ['enforce', false],
+      ['project', true],
+      ['disabled', true],
+    ]) {
+      for (const pod of pods(mode, on)) {
+        const c = pod.containers[0];
+        const enabled = mode === 'enforce' && on && c.name === 'api';
+        assert.equal(
+          c.env?.find((e) => e.name === 'CAREFLOW_FILES')?.value,
+          enabled ? 'dev' : undefined,
+        );
+        const scanner = pod.initContainers?.find((i) => i.name === 'clamav');
+        assert.equal(!!scanner, enabled);
+        assert.equal(
+          pod.volumes.some((v) => v.name === 'clamav-work'),
+          enabled,
+        );
+        if (!enabled) continue;
+        assert.equal(pod.automountServiceAccountToken, false);
+        assert.equal(scanner.restartPolicy, 'Always');
+        assert.equal(scanner.image, parse(read('compose.yaml')).services.clamav.image);
+        assert.deepEqual(scanner.volumeMounts, [{ name: 'clamav-work', mountPath: '/tmp' }]);
+        assert(!scanner.env && !scanner.envFrom && !scanner.ports);
+        assert(!c.volumeMounts.some((v) => v.name === 'clamav-work'));
+        assert(
+          scanner.securityContext.runAsNonRoot &&
+            scanner.securityContext.readOnlyRootFilesystem,
+        );
+        assert.deepEqual(scanner.securityContext.capabilities.drop, ['ALL']);
+        assert.match(scanner.args[0], /^TCPAddr 127\.0\.0\.1$/m);
+        assert.match(scanner.args[0], /^FailIfCvdOlderThan 7$/m);
+        assert.match(scanner.args[0], /^freshclam --daemon/m);
+        assert.equal(scanner.resources.limits.memory, '2560Mi');
+        assert.deepEqual(scanner.livenessProbe.exec, scanner.startupProbe.exec);
+      }
+    }
+  },
+);

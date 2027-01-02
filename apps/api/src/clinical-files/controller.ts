@@ -41,7 +41,7 @@ import {
 import { FileView, FilePage, FileDecisionInput } from './views';
 
 @Injectable()
-class LocalFiles implements CanActivate {
+class VisitFilesEnabled implements CanActivate {
   constructor(@Inject(SETTINGS) private config: Settings) {}
   canActivate() {
     if (!this.config.clinicalFiles) throw new NotFoundException();
@@ -50,7 +50,7 @@ class LocalFiles implements CanActivate {
 }
 @ApiTags('Continuity')
 @Controller('clinical-files')
-@UseGuards(LocalFiles)
+@UseGuards(VisitFilesEnabled)
 export class ClinicalFilesController {
   constructor(
     private commands: CommandBus,

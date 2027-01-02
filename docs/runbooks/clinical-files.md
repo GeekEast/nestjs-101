@@ -1,4 +1,4 @@
-# Visit files in the local Inbox
+# Visit files in the Inbox
 
 Use fictional data only. [ADR 0081](../decisions/0081-clinical-files.md) defines the access and expiry rules. Keep the scanner on loopback. The optional container can use up to 4 GiB and needs network access for virus definition updates.
 
@@ -29,7 +29,7 @@ $env:CAREFLOW_FILES = 'local'
 pnpm notifications:worker
 ```
 
-Run `pnpm dev:web` in a third terminal. The capability requires the care lab, a loopback database and an explicit opt-in. Leave it off in shared environments.
+Run `pnpm dev:web` in a third terminal. The capability requires the care lab, a loopback database and an explicit opt-in. Leave the local flag off in shared environments.
 
 ## Exercise the decision
 
@@ -47,6 +47,16 @@ FROM clinical_files f JOIN audit a ON a.clinic = f.clinic AND a.target = f.id
 WHERE f.id = $1 ORDER BY a.seq;
 ```
 
-## Finish
+## Finish the local lab
 
 Withdraw remaining test files. Confirm the online bytes are gone, then stop the three processes. Clear the flag in both terminals with `Remove-Item Env:CAREFLOW_FILES`. Stop only the optional scanner with `docker compose --profile files stop clamav`. Keep the migration and history. If the worker was unavailable, restart it with the flag until cleanup completes.
+
+## Private Dev
+
+Use only [dedicated synthetic identities](dev-portals.md). This release goes straight from local verification to private Dev. Skip shared PR Preview. No change to its networking or scanner configuration is needed.
+
+1. Follow the [API release](dev-delivery.md) through migration 34 and the new API revision, then verify Patient and Clinician. Check `pnpm dev:release` and both API replicas. The chart enables files only with persistent workflows and enforced authorization. The API role receives bounded table grants. Relay, projection and SQS workers receive none.
+2. Check the `clamav` sidecar on each API pod. Use `kubectl -n careflow exec <pod> -c clamav -- sh -ec 'echo VERSION | nc -w 2 127.0.0.1 13310'` with a verified Dev context. Expect a signature date within seven days. Check updater and startup events after any restart. Each pod keeps its own temporary signature database. The updater fetches definitions at startup and checks six times daily. No patient content goes to the signature service.
+3. Repeat [both directions](#exercise-the-decision), rejection, withdrawal and access denial without stopping any shared process. Verify a malformed synthetic PDF never becomes downloadable. Confirm audit outcomes and removal using only identifiers created by this exercise. Keep all downloads private and remove local copies.
+4. If updates fail, inspect the scanner logs for mirror availability, signature age or memory pressure. An unavailable scanner leaves files quarantined until bounded rejection or expiry. Restore a healthy updater and submit a new sample. Never override a verdict. The file sweep runs independently of the billing and recall workflows.
+5. To retire the feature, withdraw samples and let expiry cleanup finish first. Disable `devVisitFiles` through the reviewed chart or restore the previous release pins, portals first. Retain the additive migration and audit rows. Monitor nodes as the rolling replicas drain.

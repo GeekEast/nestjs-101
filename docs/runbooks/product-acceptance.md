@@ -11,7 +11,7 @@ Use synthetic data and test both desktop and mobile. Start with the [local patie
 
 ## Visit files
 
-Use the [local Inbox exercise](clinical-files.md#exercise-the-decision) to verify both upload directions, approval, rejection, withdrawal and denial for other members. Keep shared environments disabled pending a separate scanner and storage decision.
+Use the [local Inbox exercise](clinical-files.md#exercise-the-decision) to verify both upload directions, approval, rejection, withdrawal and denial for other members. Repeat with [dedicated identities in private Dev](clinical-files.md#private-dev). Preview stays disabled.
 
 ## Patient identity
 

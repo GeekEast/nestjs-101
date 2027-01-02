@@ -6,10 +6,10 @@ type Verdict = 'clean' | 'blocked';
 type Scanner = (bytes: Buffer) => Promise<Verdict>;
 
 // clamd INSTREAM. Trust only an explicit, terminated response on the local socket.
-export function scanFile(bytes: Buffer, port = 13310): Promise<Verdict> {
+function command(port: number, bytes?: Buffer): Promise<string> {
   return new Promise((resolve, reject) => {
     const client = createConnection({ host: '127.0.0.1', port });
-    const deadline = setTimeout(fail, 8000);
+    const deadline = setTimeout(fail, bytes ? 8000 : 2000);
     let reply = '';
     function close() {
       clearTimeout(deadline);
@@ -23,6 +23,10 @@ export function scanFile(bytes: Buffer, port = 13310): Promise<Verdict> {
       .once('error', fail)
       .once('end', fail)
       .once('connect', () => {
+        if (!bytes) {
+          client.write('zVERSION\0');
+          return;
+        }
         const size = Buffer.alloc(4);
         size.writeUInt32BE(bytes.length);
         client.write('zINSTREAM\0');
@@ -35,11 +39,31 @@ export function scanFile(bytes: Buffer, port = 13310): Promise<Verdict> {
       if (reply.length > 1024) return fail();
       if (!reply.includes('\0')) return;
       close();
-      if (reply === 'stream: OK\0') resolve('clean');
-      else if (/^stream: [^\0]+ FOUND\0$/.test(reply)) resolve('blocked');
-      else fail();
+      resolve(reply);
     });
   });
+}
+
+export async function scanFile(bytes: Buffer, port = 13310): Promise<Verdict> {
+  const reply = await command(port, bytes);
+  if (reply === 'stream: OK\0') return 'clean';
+  if (/^stream: [^\0]+ FOUND\0$/.test(reply)) return 'blocked';
+  throw new Error('Scanner unavailable');
+}
+
+// Check the definitions loaded in memory. A running updater alone cannot prove freshness.
+export function currentDefinitions(reply: string, now = Date.now()) {
+  const stamp =
+    /^ClamAV [^/\0]+\/\d+\/([A-Za-z]{3} [A-Za-z]{3} [ \d]\d \d\d:\d\d:\d\d \d{4})\0$/.exec(
+      reply,
+    )?.[1];
+  if (!stamp) return false;
+  const age = now - Date.parse(stamp + ' GMT');
+  return age >= 0 && age <= 7 * 86400000;
+}
+export async function scanWithCurrentDefinitions(bytes: Buffer): Promise<Verdict> {
+  if (!currentDefinitions(await command(13310))) throw new Error('Refresh scanner definitions');
+  return scanFile(bytes);
 }
 
 function inspect(bytes: Buffer, format: string): Promise<boolean> {

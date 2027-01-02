@@ -35,8 +35,45 @@ spec:
     spec:
       {{- $workflows := and (eq $role "api") $.Values.devWorkflows }}
       {{- $enforce := and (eq $role "api") (eq $.Values.devAuthorization "enforce") }}
-      {{- include "careflow.pod" (dict "workflows" $workflows "reader" $enforce "mediaTrust" (and (eq $role "api") $.Values.syncedSecrets)) | nindent 6 }}
+      {{- $files := and $enforce $workflows $.Values.devVisitFiles }}
+      {{- include "careflow.pod" (dict "files" $files "workflows" $workflows "reader" $enforce "mediaTrust" (and (eq $role "api") $.Values.syncedSecrets)) | nindent 6 }}
       serviceAccountName: careflow-{{ $role }}
+      {{- if $files }}
+      initContainers:
+        - name: clamav
+          restartPolicy: Always
+          image: clamav/clamav:stable@sha256:46eb6eaa5c37f92e472b9347090a5bb09f6d2ed57a0fce36af0843ddea98eddd
+          command: [/bin/sh, -ec]
+          args:
+            - |
+{{ $.Files.Get "clamav.sh" | indent 14 }}
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+            seccompProfile: {type: RuntimeDefault}
+          volumeMounts:
+            - {name: clamav-work, mountPath: /tmp}
+          resources:
+            requests: {cpu: 150m, memory: 1536Mi}
+            limits: {cpu: "1", memory: 2560Mi}
+          startupProbe:
+            exec: &scannerHealth
+              command:
+                - /bin/sh
+                - -ec
+                - 'kill -0 "$(cat /tmp/updater.pid)" && echo PING | nc -w 2 127.0.0.1 13310 | grep -qx PONG'
+            periodSeconds: 5
+            timeoutSeconds: 4
+            failureThreshold: 48
+          livenessProbe:
+            exec: *scannerHealth
+            periodSeconds: 30
+            timeoutSeconds: 4
+            failureThreshold: 3
+      {{- end }}
       containers:
         - name: {{ $role }}
           {{- include "careflow.container" (dict "Values" $.Values "workflows" $workflows "reader" $enforce) | nindent 10 }}
@@ -48,6 +85,9 @@ spec:
           env:
           {{- if $workflows }}
             - {name: CAREFLOW_NOTIFICATIONS, value: "dev"}
+          {{- end }}
+          {{- if $files }}
+            - {name: CAREFLOW_FILES, value: "dev"}
           {{- end }}
           {{- if $enforce }}
             - {name: CAREFLOW_AUTHORIZATION, value: "enforce"}

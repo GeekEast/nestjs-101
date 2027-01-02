@@ -68,7 +68,7 @@ P2.0 delivered the foundations. [P2.1](#p21-delivery) added item ownership and c
 | P2-01 | Unified action centre | Implemented | [#272](https://github.com/GeekEast/nestjs-101/pull/272) Show each role its next action in Inbox. Track conversation reads, notifications and reminders separately. |
 | P2-02 | Clinical safety net | Implemented | [#272](https://github.com/GeekEast/nestjs-101/pull/272) Track owners, deadlines, investigation results and referrals through review, patient response and clinician closure. |
 | P2-03 | Smart scheduling and waitlist | Implemented | [#325](https://github.com/GeekEast/nestjs-101/pull/325) [Cancellation offers](../decisions/0080-cancellation-offers.md) give one eligible patient a time-limited choice. A confirmed visit keeps existing bookings intact. |
-| P2-04 | PDF and image documents | In progress | [Local visit files](../runbooks/clinical-files.md) allow the original visit pair to exchange synthetic PDFs, PNGs and JPEGs after checks and clinician review. Shared deployment remains pending. |
+| P2-04 | PDF and image documents | In progress | [Visit files](../runbooks/clinical-files.md) allow the original visit pair to exchange synthetic PDFs, PNGs and JPEGs after checks and clinician review. Private Dev is the acceptance target. |
 | P2-05 | Pre-consultation brief | Proposed | Present sourced drafts alongside confirmed facts and require clinician review. |
 | P2-06 | Document intelligence | Proposed | Link extracted claims to the reviewed version of each document. |
 | P2-07 | Care plans | Proposed | Carry goals, accountable owners and follow-up dates across visits. |
@@ -117,14 +117,14 @@ See [ADR 0080](../decisions/0080-cancellation-offers.md) and the [acceptance jou
 #### P2.3 scope
 
 - **Product** [Visit files](../decisions/0081-clinical-files.md) live in the completed visit Inbox. Patient and treating clinician can submit. The clinician reviews and releases. Reception, managers and covering clinicians have no file access.
-- **Engineering** [Exercise the worker](../../test/clinical-files.e2e.ts) with real local scanning and restart. Recheck permissions, deadlines and competing decisions in PostgreSQL. Keep document drafting and shared infrastructure out of this stage.
-- **Design & UX** [Check both widths](../../apps/web/test/visit-files.spec.mjs) for upload, pending checks, review, sharing, rejection, withdrawal and the absence of staff controls. Private Preview and user acceptance remain pending.
+- **Engineering** [Exercise the worker](../../test/clinical-files.e2e.ts) with real local scanning and restart. Recheck permissions, deadlines and competing decisions in PostgreSQL. Run a [loopback scanner](../../infra/chart/clamav.sh) in private Dev. Keep document drafting separate.
+- **Design & UX** [Check both widths](../../apps/web/test/visit-files.spec.mjs) for upload, pending checks, review, sharing, rejection, withdrawal and the absence of staff controls. Skip shared Preview for this change. Verify both directions on private Dev before user acceptance.
 
 ### Proposed sequence
 
 Each stage below is a planning decision to revisit with the team. Its product rows above own delivery status. The engineering and design checks below describe what would make the outcome usable.
 
-- **P2.3 · P2-12 and P2-04.** Review the [local exercise](#p23-scope) before enabling a shared scanner. Decide storage, resource limits and deployment separately.
+- **P2.3 · P2-12 and P2-04.** Review the [synthetic file exercise](#p23-scope) on private Dev. Keep real documents out of the lab.
 - **P2.4 · P2-05 and P2-06.** Require E05 counterexamples, document versions and consent withdrawal tests before drafting from documents. Let clinicians return to the exact source, edit or reject each claim and distinguish drafts from confirmed facts.
 - **P2.5 · P2-07, P2-09 and P2-11.** Validate care plans, engagement and assistance with patients and clinicians. Check ownership and reminder preferences. Show the next action, who can see it and who must confirm it. No autonomous clinical publication.
 

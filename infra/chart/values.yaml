@@ -6,6 +6,8 @@ local: false
 syncedSecrets: false
 devTelemetry: false
 devSpeech: true
+# Active only alongside durable workflows and enforced authorization in private Dev.
+devVisitFiles: true
 apiReplicas: 2
 relayReplicas: 1
 workerReplicas: 1

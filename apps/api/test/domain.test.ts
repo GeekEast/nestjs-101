@@ -4,6 +4,18 @@ import type { Fact } from '@careflow/contracts';
 import { replay, requireComplete, transition } from '../src/appointments/domain';
 import { Breaker, CircuitOpen } from '../src/delivery/breaker';
 import { settings } from '../src/settings';
+import { currentDefinitions } from '../src/clinical-files/scanner';
+
+test('[DOC-001] Dev requires a well-formed, current scanner version before sending bytes', () => {
+  const loaded = 'ClamAV 1.5.5/28229/Sat Jan  2 06:24:49 2027\0';
+  const start = Date.parse('2027-01-02T06:24:49Z');
+  assert(currentDefinitions(loaded, start));
+  assert(currentDefinitions(loaded, start + 7 * 86400000));
+  assert(!currentDefinitions(loaded, start + 7 * 86400000 + 1));
+  assert(!currentDefinitions(loaded, start - 1));
+  assert(!currentDefinitions('stream: OK\0', start));
+  assert(!currentDefinitions(loaded.slice(0, -1), start));
+});
 
 const booked: Fact = {
   clinic: 'north',
@@ -143,6 +155,22 @@ test('private Stripe billing requires a restricted test credential and an HTTPS 
   };
   assert(settings('cloud', persistent).durable);
   assert(settings('cloud', persistent).notifications);
+  const files = {
+    ...persistent,
+    DATABASE_URL:
+      'postgres://careflow_api@db.ap-southeast-2.rds.amazonaws.com:5432/careflow?sslmode=verify-full&sslrootcert=/trust/global-bundle.pem',
+    CAREFLOW_FILES: 'dev',
+    CAREFLOW_AUTHORIZATION: 'enforce',
+    CAREFLOW_OIDC_ISSUER: 'https://training.au.auth0.com/',
+    CAREFLOW_OIDC_CLIENT_ID: 'id',
+    CAREFLOW_OIDC_CLIENT_SECRET: 'secret',
+    CAREFLOW_OIDC_ORIGIN: 'https://careflow-dev-web.example.ts.net',
+  };
+  assert(settings('cloud', files).clinicalFiles);
+  assert(!settings('cloud', { ...files, CAREFLOW_AUTHORIZATION: undefined }).clinicalFiles);
+  assert(!settings('cloud', { ...files, CAREFLOW_FILES: 'local' }).clinicalFiles);
+  assert(!settings('cloud', { ...env, CAREFLOW_FILES: 'dev' }).clinicalFiles);
+  assert.throws(() => settings('cloud', { ...files, PREVIEW_ROLE: 'api' }));
   assert.throws(() => settings('care', persistent));
   assert.throws(() => settings('cloud', { ...persistent, PREVIEW_ROLE: 'api' }));
   assert.throws(() => settings('cloud', { ...env, CAREFLOW_NOTIFICATIONS: 'dev' }));
