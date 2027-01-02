@@ -9,6 +9,10 @@ Use synthetic data and test both desktop and mobile. Start with the [local patie
 | Support | [Day book and arrivals](#support) | [Desk and manager permissions](private-previews.md#support-acceptance) |
 | All | [Navigation and returning sessions](#returning-to-a-portal) | Sign out and verify isolation |
 
+## Visit files
+
+Use the [local Inbox exercise](clinical-files.md#exercise-the-decision) to verify both upload directions, approval, rejection, withdrawal and denial for other members. Repeat with [dedicated identities in private Dev](clinical-files.md#private-dev). Preview stays disabled.
+
 ## Patient identity
 
 For first enrollment use a fresh identity. Local and Preview use passwords. On Dev, follow the [hosted signup exercise](hosted-login.md#patient-self-service) with a synthetic Google identity. Routine [Dev test accounts](dev-portals.md) already have memberships.

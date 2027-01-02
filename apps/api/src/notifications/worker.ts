@@ -4,6 +4,7 @@ import { Client, Connection } from '@temporalio/client';
 import { bundleWorkflowCode, NativeConnection, Worker } from '@temporalio/worker';
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { DataSource } from 'typeorm';
+import { processFiles, scanWithCurrentDefinitions } from '../clinical-files/scanner';
 import { activities } from './activities';
 import { forward } from './bridge';
 import {
@@ -11,6 +12,7 @@ import {
   changed,
   followUpRecalls,
   clinicalSafetyNet,
+  clinicalFileChecks,
   sandboxReconciliation,
   sandboxRefundReconciliation,
 } from './workflow';
@@ -100,13 +102,16 @@ export async function serve(
   stop: AbortSignal,
   queue = taskQueue,
   dev?: { billing: Billing | undefined },
+  files = false,
 ) {
   await Promise.all([
     poll(
       db,
       stop,
       queue,
-      dev ? { kind: 'dev', reconcile: dev.billing?.reconcile } : { kind: 'local' },
+      dev
+        ? { kind: 'dev', files, reconcile: dev.billing?.reconcile }
+        : { kind: 'local', files },
     ),
     dev?.billing &&
       poll(db, stop, queue, {
@@ -121,8 +126,8 @@ async function poll(
   stop: AbortSignal,
   queue: string,
   mode:
-    | { kind: 'local' }
-    | { kind: 'dev'; reconcile?: Billing['reconcile'] }
+    | { kind: 'local'; files: boolean }
+    | { kind: 'dev'; files: boolean; reconcile?: Billing['reconcile'] }
     | { kind: 'refunds'; reconcileRefunds: Billing['reconcileRefunds'] },
 ) {
   const dev = mode.kind !== 'local';
@@ -142,6 +147,16 @@ async function poll(
           ? { reconcileRefunds: mode.reconcileRefunds }
           : {
               ...activities(db, transport.sink),
+              checkFile: async () => {
+                // An earlier run can leave a scheduled sweep on this queue.
+                if (!mode.files) return false;
+                try {
+                  await processFiles(db, dev ? scanWithCurrentDefinitions : undefined);
+                  return true;
+                } catch {
+                  throw Error('File maintenance unavailable');
+                }
+              },
               ...(dev && mode.reconcile ? { reconcile: mode.reconcile } : {}),
             },
         maxCachedWorkflows: refunds ? 0 : 20,
@@ -166,6 +181,14 @@ async function poll(
           await client.withDeadline(Date.now() + 10000, () =>
             client.workflow.start(clinicalSafetyNet, {
               workflowId: 'careflow-clinical-safety-v1-' + queue,
+              taskQueue: queue,
+              workflowIdConflictPolicy: 'USE_EXISTING',
+            }),
+          );
+        if (!refunds && mode.files)
+          await client.withDeadline(Date.now() + 10000, () =>
+            client.workflow.start(clinicalFileChecks, {
+              workflowId: 'careflow-files-v1-' + queue,
               taskQueue: queue,
               workflowIdConflictPolicy: 'USE_EXISTING',
             }),

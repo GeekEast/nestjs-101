@@ -8,6 +8,8 @@ Run `pnpm lab:patient` to start PostgreSQL, migrate the local database and run t
 
 For video use [the two-browser lab](video.md) with `pnpm lab:video` and `pnpm dev:web`. Run `pnpm test:video` for synthetic devices. The [notification lab](notifications.md) uses Temporal and Mailpit to check reminder changes, worker restarts and synthetic mail delivery.
 
+The optional [visit file lab](clinical-files.md) adds local scanning and clinician review to completed visits.
+
 ## Local exercise
 
 Start the anonymous API with `pnpm lab` and run `pnpm dev:web` in a second terminal. This introductory lab has no session endpoints. Open the printed loopback URL. Search the live API directory for appointments. Select an endpoint to inspect it in Swagger. Use only synthetic inputs. Stop the API and reload the directory to exercise its unavailable state. Restart and retry.

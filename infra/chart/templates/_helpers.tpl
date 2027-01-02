@@ -34,6 +34,9 @@ terminationGracePeriodSeconds: 40
 nodeSelector:
   kubernetes.io/arch: amd64
 volumes:
+  {{- if .files }}
+  - {name: clamav-work, emptyDir: {sizeLimit: 768Mi}}
+  {{- end }}
   {{- if or .reader .writer }}
   - {name: graph, secret: {secretName: careflow-graph-{{ if .reader }}reader{{ else }}writer{{ end }}}}
   {{- end }}

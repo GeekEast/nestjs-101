@@ -361,6 +361,7 @@ test('[CNT-001] clinical threads, text reports and reception have disjoint acces
     .set(doctor.headers)
     .send({ action: 'review', revision: 1, body: 'Reviewed' })
     .expect(204);
+  await db.undoLastMigration(); // No visit file history.
   await db.undoLastMigration(); // No cancellation list history.
   await db.undoLastMigration(); // Derived message revision.
   await db.undoLastMigration(); // No safety-net records yet.
@@ -655,6 +656,7 @@ test('[CNT-003] accountable review, separate receipts and scoped cover through r
   ]);
   assert.equal(closed.tracking, 'closed');
   assert.equal(closed.cover_to, null);
+  await db.undoLastMigration(); // No visit file history.
   await db.undoLastMigration(); // No cancellation list history.
   await db.undoLastMigration(); // Derived message revision.
   await assert.rejects(db.undoLastMigration(), /Cannot remove safety history/);

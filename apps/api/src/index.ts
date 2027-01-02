@@ -31,6 +31,7 @@ export { VideoVisits } from './video/video';
 export { Scribe } from './video/scribe';
 export { NoteWriter } from './care/note-writer';
 export { SpeechLink } from './video/speech-link';
+export { processFiles, scanFile } from './clinical-files/scanner';
 export { reconcileRefunds } from './continuity/refunds';
 export { SandboxGateway, CheckoutService } from './care/checkout';
 export { settings, type Lab, type Settings } from './settings';
@@ -57,7 +58,8 @@ export async function runNotifications(
   db: import('typeorm').DataSource,
   stop: AbortSignal,
   queue: string,
+  files = false,
 ) {
   const { serve } = await import('./notifications/worker');
-  await serve(db, stop, queue);
+  await serve(db, stop, queue, undefined, files);
 }

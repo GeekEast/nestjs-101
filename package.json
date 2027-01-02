@@ -47,6 +47,7 @@
     "workflows:rehearse": "pnpm exec tsc -b apps/api && node scripts/platform/workflow-lab.mjs",
     "notifications:infra": "docker compose --profile notifications up -d --wait postgres temporal mailpit",
     "notifications:worker": "pnpm --filter @careflow/api notifications:worker",
+    "test:files": "tsc -b test && node --test test/dist/clinical-files.e2e.js",
     "test:notifications": "pnpm --filter @careflow/api test:notifications && pnpm --filter @careflow/integration test:notifications",
     "infra": "docker compose --profile labs up --build -d --wait",
     "build": "tsc -b && pnpm build:web",

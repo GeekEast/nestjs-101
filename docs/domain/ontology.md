@@ -7,6 +7,8 @@ erDiagram
   MEMBER ||--o{ WAITLIST_REQUEST : requests
   SERVICE_OPTION ||--o{ WAITLIST_REQUEST : specifies
   SLOT |o--o{ WAITLIST_REQUEST : offered
+  APPOINTMENT ||--o{ CLINICAL_FILE : anchors
+  MEMBER ||--o{ CLINICAL_FILE : submits
   APPOINTMENT ||--o{ CARE_ITEM : anchors
   CARE_ITEM ||--|{ CARE_ENTRY : retains
   MEMBER ||--o{ CARE_ENTRY : writes

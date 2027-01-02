@@ -8,6 +8,7 @@ Use these terms in discussions, DTOs and reviews. [The ontology](ontology.md) re
 | Waitlist hold | A released slot reserved across every mode for one patient's decision. The deadline ends the right to confirm. A short handoff window protects the next candidate while the worker runs. | `cancellation_hold`, [ADR 0080](../decisions/0080-cancellation-offers.md) |
 | Clinical cover | A temporary responsibility for one item accepted by another active clinician in its source clinic. | `care_responsibility` |
 | Action centre | The current role's open work. Reading a reminder leaves the conversation and patient receipt unchanged. | `care_signal`, `care_alerts`, `care_alert_seen` |
+| Visit file | A synthetic document tied to the original pair on a completed appointment. The clinician reviews a checked upload before sharing it. | `clinical_files`, [ADR 0081](../decisions/0081-clinical-files.md) |
 | Care item | A clinic conversation, assigned task, text report, investigation, referral or medicine renewal linked to a completed visit. | `care_items`, `care_entries`, `care_seen` |
 | Refund order | A manager-approved request to reconcile one full provider refund on a reviewed paid test invoice. | `refund_orders` |
 | Hosted enrollment | A verified new identity confirms a display name before choosing a service. A pending setup cannot access patient data. | `oidc_signup`, `oidc_members` |

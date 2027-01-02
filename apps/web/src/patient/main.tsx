@@ -1,6 +1,6 @@
 import '../style.css';
 import { createRoot } from 'react-dom/client';
-import { Inbox } from '../portal-core/inbox';
+import { ClinicalInbox as Inbox } from '../portal-core/visit-files';
 import { Directory } from './directory';
 import { PatientWorkspace } from './workspace';
 import { Notifications } from './notifications';

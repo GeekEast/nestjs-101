@@ -4,8 +4,14 @@ import { Lab } from '@careflow/api';
 import request from 'supertest';
 import { api, isolatedDatabase } from './support';
 
-export async function clinic(t: TestContext, lab: Lab, profile?: 'authorization-lab') {
+export async function clinic(
+  t: TestContext,
+  lab: Lab,
+  profile?: 'authorization-lab',
+  clinicalFiles = false,
+) {
   const context = await isolatedDatabase(t, lab, profile);
+  context.config.clinicalFiles = clinicalFiles;
   const app = await api(context.config);
   context.cleanups.push(() => app.close());
   const http = request(app.getHttpServer());

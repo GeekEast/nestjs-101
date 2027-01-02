@@ -252,6 +252,10 @@ CNT-003:
   rule: Temporary clinical cover requires current same-clinic acceptance for one item. Suspension or expiry ends that grant. A new reviewed result closes only after a receipt or required contact and a clinician outcome.
   source: apps/api/src/continuity/safety.ts
   anchor: "r.route !== 'offered' || r.cover_to !== a.id"
+DOC-001:
+  rule: Only the active patient and treating clinician from the completed source visit can exchange a file. Require a clean scan, format check and clinician review before patient download. Withdrawal and expiry end access even if a scan is still running.
+  source: apps/api/src/clinical-files/application.ts
+  anchor: "class DownloadHandler implements IQueryHandler<DownloadFile>"
 OPS-001:
   rule: Clinic managers change future fees only. One reserved test refund changes a paid invoice only after provider confirmation.
   source: apps/api/src/continuity/refunds.ts

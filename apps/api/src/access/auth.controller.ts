@@ -52,6 +52,7 @@ class LoginView extends IdentityView {
   @ApiProperty({ type: [String] }) claims!: string[];
 }
 class SessionView extends IdentityView {
+  @ApiPropertyOptional() clinicalFiles?: boolean;
   @ApiPropertyOptional() waitlist?: boolean;
   @ApiPropertyOptional({ enum: ['north', 'south'], isArray: true }) workplaces?: string[];
   @ApiPropertyOptional() notifications?: boolean;
@@ -104,6 +105,10 @@ export class AuthController {
     return {
       ...req.currentSession,
       ...(this.config.care && { waitlist: true }),
+      ...(this.config.clinicalFiles &&
+        ['patient', 'practitioner'].includes(req.currentSession.role) && {
+          clinicalFiles: true,
+        }),
       ...(workplaces && { workplaces }),
       ...(this.config.notifications &&
         req.currentSession.role === 'patient' && { notifications: true }),

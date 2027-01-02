@@ -1,7 +1,7 @@
 import '../style.css';
 import { CalendarDays, UsersRound, History, NotebookText } from 'lucide-react';
 import { WorkspaceHeader, WorkspaceLink } from '../workspace-header';
-import { Inbox } from '../portal-core/inbox';
+import { ClinicalInbox as Inbox } from '../portal-core/visit-files';
 import { Templates } from './templates';
 import { ClinicianSchedule } from './schedule';
 import { WaitingRoom } from '../room/room';

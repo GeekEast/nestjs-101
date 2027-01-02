@@ -79,6 +79,7 @@ test('[IAM-013] the permission outbox is opt-in and a failed graph write cannot 
     await tx.query("UPDATE members SET role='practitioner' WHERE id=$1", [doctor.id]);
   });
   assert.equal((await events()).length, before.length + 1);
+  await db.undoLastMigration(); // No visit file history.
   await db.undoLastMigration(); // No cancellation list history.
   await db.undoLastMigration(); // Derived message revision.
   await db.undoLastMigration(); // No clinical cover or safety reminders.
@@ -89,6 +90,7 @@ test('[IAM-013] the permission outbox is opt-in and a failed graph write cannot 
 
 test('[IAM-013] unused staff controls and the optional projection roll back independently', async (t) => {
   const { db } = await clinic(t, 'care', 'authorization-lab');
+  await db.undoLastMigration(); // No visit file history.
   await db.undoLastMigration(); // No cancellation list history.
   await db.undoLastMigration(); // Derived message revision.
   await db.undoLastMigration(); // No clinical cover or safety reminders.

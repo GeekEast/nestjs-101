@@ -9,6 +9,7 @@ import { createApiClient, type components } from '@careflow/api-client';
 import { Button, Alert, Skeleton } from '@careflow/ui';
 import { ArrowLeft, Plus, Inbox as Tray, RefreshCw } from 'lucide-react';
 import { Compose, Respond, labels, type Drafts, type Draft } from './care-forms';
+import type { ComponentType } from 'react';
 import { currentPortal, type Session } from './identity';
 import './inbox.css';
 import { ActionCentre, stage } from './action-centre';
@@ -17,7 +18,19 @@ type Item = components['schemas']['CareItem'];
 type Search = components['schemas']['CareSearch'];
 type Board = components['schemas']['CareBoard'];
 type Action = components['schemas']['CareChange']['action'];
-type Props = { member: Session; checking: boolean; recheck: () => void };
+export type FileProps = {
+  member: Session;
+  board: Board;
+  more: (cursor: string) => Promise<Board>;
+  back: () => void;
+  recheck: () => void;
+};
+type Props = {
+  VisitFiles?: ComponentType<FileProps>;
+  member: Session;
+  checking: boolean;
+  recheck: () => void;
+};
 const api = createApiClient(currentPortal);
 const support = currentPortal === 'support';
 const stamp = (s: string) =>
@@ -89,7 +102,7 @@ export function Inbox(props: Props) {
   const { clinic, role, id } = props.member;
   return <InboxView key={JSON.stringify([clinic, role, id])} {...props} />;
 }
-function InboxView({ member, checking, recheck }: Props) {
+function InboxView({ member, checking, recheck, VisitFiles }: Props) {
   const [selected, select] = useState(''),
     [kind, filter] = useState<Search['kind']>(),
     [status, show] = useState<Search['status']>(member.role === 'patient' ? 'all' : 'active');
@@ -97,6 +110,7 @@ function InboxView({ member, checking, recheck }: Props) {
     [problem, fail] = useState(''),
     [busy, lock] = useState(false),
     [medicine, pick] = useState<string>();
+  const [files, showFiles] = useState(false);
   const [centre, showCentre] = useState(false);
   const writing = useRef(false);
   const [drafts, setDrafts] = useState<Record<string, Drafts>>({});
@@ -313,6 +327,19 @@ function InboxView({ member, checking, recheck }: Props) {
         </Button>
       </Alert>
     );
+  if (files && VisitFiles && member.clinicalFiles && !support)
+    return (
+      <VisitFiles
+        member={member}
+        recheck={recheck}
+        board={data}
+        more={(visitAfter) => fetchBoard({ limit: 1, visitAfter }, AbortSignal.timeout(10000))}
+        back={() => {
+          showFiles(false);
+          requestAnimationFrame(() => document.getElementById('open-files')?.focus());
+        }}
+      />
+    );
   if (centre && !selected)
     return (
       <ActionCentre
@@ -338,6 +365,16 @@ function InboxView({ member, checking, recheck }: Props) {
           </p>
         </div>
         <div className="care-inline">
+          {!support && VisitFiles && member.clinicalFiles && (
+            <Button
+              id="open-files"
+              variant="secondary"
+              disabled={busy || newItem}
+              onClick={() => showFiles(true)}
+            >
+              Visit files
+            </Button>
+          )}
           <Button
             variant="secondary"
             disabled={busy}

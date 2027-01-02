@@ -73,3 +73,35 @@ export const ExpiredOffer: StoryObj = {
     </section>
   ),
 };
+
+export const FileChecks: StoryObj = {
+  render: () => (
+    <section>
+      <h2>Visit files</h2>
+      <p>PDF · 155 KB · Dr Lee</p>
+      <Badge tone="warning">Checking file</Badge>
+      <p>Downloads are locked until the file passes the safety checks.</p>
+      <Button variant="secondary">Withdraw</Button>
+    </section>
+  ),
+};
+export const FileReview: StoryObj = {
+  render: () => (
+    <section>
+      <Badge tone="warning">Awaiting review</Badge>
+      <h2>Alex Field</h2>
+      <p>Download and review the document before sharing it with the patient.</p>
+      <Button variant="secondary">Download</Button>
+      <Button disabled>Share with patient</Button>
+    </section>
+  ),
+};
+export const WithdrawnFile: StoryObj = {
+  render: () => (
+    <section>
+      <h2>Withdrawn</h2>
+      <p>The online copy was removed. Previous downloads cannot be recalled.</p>
+      <Button variant="secondary">Send a file</Button>
+    </section>
+  ),
+};

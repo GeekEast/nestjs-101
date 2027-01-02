@@ -155,6 +155,7 @@ test('[SCH-010] a released time is private, scoped and accepted once with the re
     1,
   );
   assert.equal((await db.query('SELECT event_id FROM outbox')).length, 3);
+  await db.undoLastMigration(); // No visit file history.
   await assert.rejects(db.undoLastMigration(), /Preserve cancellation list history/);
 });
 
