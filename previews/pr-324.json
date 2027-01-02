@@ -1,0 +1,26 @@
+{
+  "release": {
+    "number": 324,
+    "head": "441c2c66c743608198c92a57cf2e99c568f7ddd6",
+    "api": {
+      "revision": "441c2c66c743608198c92a57cf2e99c568f7ddd6",
+      "fingerprint": "46883fef59311525a31af8e8fe4b12e06a297ed70a66adc226ddc8b6cb9292d3",
+      "digest": "sha256:4527a1216efd1ff535d9c56ccdb76f95c980964ce92439e6163333a3a7541f2b"
+    },
+    "patient": {
+      "revision": "441c2c66c743608198c92a57cf2e99c568f7ddd6",
+      "fingerprint": "a51c8492760d7249f336fcd605602a4802f7729afd039ccf8e7254d246675fcb",
+      "digest": "sha256:b10b0e16c67e6ea88a0cdb0f4f89bf575675726e4b748c8ecc38201b310b6bd0"
+    },
+    "clinician": {
+      "revision": "441c2c66c743608198c92a57cf2e99c568f7ddd6",
+      "fingerprint": "9eaba6b852b3e5106721c7eb446848a25bb006833858d6e84eaf8f0a89f1541a",
+      "digest": "sha256:0c8390b2734731dd3884f23ee4ca50f2c374dfb593682b9882653f07fcba7fbb"
+    },
+    "support": {
+      "revision": "441c2c66c743608198c92a57cf2e99c568f7ddd6",
+      "fingerprint": "bef158dc24ecbd66d04425b3182b13149c079e9ee182c8a02f8a8a65df5b7d94",
+      "digest": "sha256:9603e3fd2c4f3544c2214ec7764e1e4062b6fe2bc4aceeb5b7b337a3c17cb070"
+    }
+  }
+}
