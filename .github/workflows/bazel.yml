@@ -216,7 +216,9 @@ jobs:
   # Never delay bazel-gate or change build selection. Only inspect GitHub metadata.
   performance:
     needs: [bazel, gate]
+    # main skips the PR-only impact job upstream of gate. Check direct results explicitly.
     if: >-
+      !cancelled() && needs.bazel.result == 'success' && needs.gate.result == 'success' &&
       github.run_attempt == 1 && github.repository == 'GeekEast/nestjs-101' &&
       (github.event_name == 'push' ||
        (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository))

@@ -72,6 +72,10 @@ Compare job time and phase time separately. Job time excludes queueing and inclu
 - The advisory line is P50 plus the largest of 10 seconds, 25% of P50 and three median absolute deviations. One slow build shows `watch`. A current build at or above the line plus either of its two predecessors at or above the same line produces a `regression` annotation. The next build below the line clears it. These are starting thresholds for investigation.
 - Follow the linked jobs to compare the affected phase and runner changes. Check dependency and toolchain diffs before changing cache keys. If a stage changes meaning, update its label and [fixtures](../../scripts/platform/build-performance.test.mjs) together and start a fresh comparison group. Missing evidence warrants fixing the collector. A timing warning never blocks a release.
 
+### Inbox performance
+
+Use the [local inbox lab](../labs/inbox-performance.md) when changing board SQL, pagination or browser rendering. Compare like-for-like page sizes, exact counts, query plans and both viewports on a quiet machine. Run the [CNT-001 suite](../../test/continuity.test.ts) separately for access and cursor correctness. The [measurement tests](../../scripts/platform/inbox-performance.test.mjs) run during `pnpm check`. Timing runs stay opt-in until a controlled regression and recovery establish a useful threshold.
+
 ### Checks selected in CI
 
 Require `verify`, `offline` and `bazel-gate`. The `offline` gate requires both parallel jobs, `terraform` and `cluster`, and checks the selected rehearsal result. The cluster job scans the same local images it loaded into kind. The `bazel-gate` check aggregates planning, the PR graph audit and selected Linux and Windows jobs. Single-record promotions have their own validated checks. Four expensive checks run only when the changed files can affect them: the browser tests, the kind rehearsal with its image checks, the Terraform mock plans and the Bazel jobs. Everything else runs on every PR. [ADR 0026](../decisions/0026-selective-checks.md) records why.

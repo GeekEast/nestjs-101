@@ -198,6 +198,20 @@ test('a missing or malformed step never supplies zero or lets a prior revision s
     await assert.rejects(snapshot(current, [], jobs));
 });
 
+test('the advisory tolerates skipped PR-only impact on main but requires both direct successes', () => {
+  const { gate, impact, performance } = parse(
+    readFileSync('.github/workflows/bazel.yml', 'utf8'),
+  ).jobs;
+  assert.equal(impact.if, "github.event_name == 'pull_request'");
+  assert.ok(gate.needs.includes('impact'));
+  assert.ok(
+    performance.if.startsWith(
+      "!cancelled() && needs.bazel.result == 'success' && needs.gate.result == 'success' &&",
+    ),
+  );
+  assert.ok(performance.if.includes("github.event_name == 'push'"));
+});
+
 test('the advisory has no vote in the gate, no writes, no saved PR code and bounded retention', () => {
   const workflow = parse(readFileSync('.github/workflows/bazel.yml', 'utf8'));
   const { performance, gate, bazel } = workflow.jobs;
