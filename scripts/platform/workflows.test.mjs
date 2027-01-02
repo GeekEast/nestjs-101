@@ -155,7 +155,21 @@ test(
     const ingress = select('Ingress');
     assert.equal(ingress.length, 2);
     const rules = select('NetworkPolicy')[0].spec.ingress;
-    assert.equal(rules.length, 3);
+    assert.equal(rules.length, 4);
+    assert.deepEqual(rules[1], {
+      from: [{ podSelector: { matchLabels: { app: 'careflow-files' } } }],
+      ports: [{ port: 7443, protocol: 'TCP' }],
+    });
+    const files = select('ExternalSecret').find(
+      (x) => x.metadata.name === 'careflow-files-credentials',
+    );
+    assert.deepEqual(files.spec.data, [
+      {
+        secretKey: 'DATABASE_URL',
+        remoteRef: { key: '/careflow/dev/temporal', property: 'FILES_DATABASE_URL' },
+      },
+    ]);
+    assert(!files.spec.dataFrom);
     assert.deepEqual(rules[0].from, [
       { podSelector: { matchLabels: { app: 'careflow-api' } } },
     ]);
@@ -264,7 +278,7 @@ test(
       const pods = chart(mode)
         .filter((d) => ['Deployment', 'Job'].includes(d.kind))
         .map((d) => d.spec.template.spec);
-      assert.equal(pods.length, mode === 'disabled' ? 4 : 5);
+      assert.equal(pods.length, mode === 'disabled' ? 4 : mode === 'enforce' ? 6 : 5);
       for (const pod of pods) {
         const c = pod.containers[0];
         const cert = pod.volumes.find((v) => v.name === 'graph')?.secret.secretName;
@@ -294,7 +308,7 @@ test(
 );
 
 test(
-  'only enforced private Dev API replicas get an isolated loopback scanner',
+  'only one separate Dev worker gets the scanner and its dedicated identity',
   { skip: !hasHelm },
   () => {
     const pods = (mode, enabled) =>
@@ -308,21 +322,32 @@ test(
         'syncedSecrets=true,devTelemetry=true,devWorkflows=true,devAuthorization=' +
           mode +
           (enabled ? '' : ',devVisitFiles=false'),
-      )
-        .filter((d) => ['Deployment', 'Job'].includes(d.kind))
-        .map((d) => d.spec.template.spec);
+      ).filter((d) => ['Deployment', 'Job'].includes(d.kind));
     for (const [mode, on] of [
       ['enforce', true],
       ['enforce', false],
       ['project', true],
       ['disabled', true],
     ]) {
-      for (const pod of pods(mode, on)) {
+      const rendered = pods(mode, on);
+      const api = rendered.find((d) => d.metadata.name === 'careflow-api');
+      assert.equal(
+        api.metadata.annotations?.['careflow.io/file-worker'],
+        mode === 'enforce' && on ? 'required' : undefined,
+      );
+      const workers = rendered.filter((d) => d.metadata.name === 'careflow-files');
+      assert.equal(workers.length, Number(mode === 'enforce' && on));
+      if (workers.length) {
+        assert.equal(workers[0].spec.replicas, 1);
+        assert.equal(workers[0].spec.strategy.type, 'Recreate');
+      }
+      for (const workload of rendered) {
+        const pod = workload.spec.template.spec;
         const c = pod.containers[0];
-        const enabled = mode === 'enforce' && on && c.name === 'api';
+        const enabled = mode === 'enforce' && on && c.name === 'files';
         assert.equal(
           c.env?.find((e) => e.name === 'CAREFLOW_FILES')?.value,
-          enabled ? 'dev' : undefined,
+          mode === 'enforce' && on && c.name === 'api' ? 'dev' : undefined,
         );
         const scanner = pod.initContainers?.find((i) => i.name === 'clamav');
         assert.equal(!!scanner, enabled);
@@ -330,7 +355,23 @@ test(
           pod.volumes.some((v) => v.name === 'clamav-work'),
           enabled,
         );
+        assert.equal(JSON.stringify(pod).includes('careflow-files-credentials'), enabled);
         if (!enabled) continue;
+        assert(!c.envFrom && !c.ports);
+        assert.deepEqual(c.args, ['dist/src/clinical-files/run.js']);
+        assert.deepEqual(c.env, [
+          {
+            name: 'DATABASE_URL',
+            valueFrom: {
+              secretKeyRef: { name: 'careflow-files-credentials', key: 'DATABASE_URL' },
+            },
+          },
+        ]);
+        assert.deepEqual(
+          c.volumeMounts.map((v) => v.name),
+          ['workflows', 'trust'],
+        );
+        assert(!JSON.stringify(pod).includes('careflow-api-synced'));
         assert.equal(pod.automountServiceAccountToken, false);
         assert.equal(scanner.restartPolicy, 'Always');
         assert.equal(scanner.image, parse(read('compose.yaml')).services.clamav.image);

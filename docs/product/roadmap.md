@@ -117,7 +117,7 @@ See [ADR 0080](../decisions/0080-cancellation-offers.md) and the [acceptance jou
 #### P2.3 scope
 
 - **Product** [Visit files](../decisions/0081-clinical-files.md) live in the completed visit Inbox. Patient and treating clinician can submit. The clinician reviews and releases. Reception, managers and covering clinicians have no file access.
-- **Engineering** [Exercise the worker](../../test/clinical-files.e2e.ts) with real local scanning and restart. Recheck permissions, deadlines and competing decisions in PostgreSQL. Run a [loopback scanner](../../infra/chart/clamav.sh) in private Dev. Keep document drafting separate.
+- **Engineering** [Exercise the worker](../../test/clinical-files.e2e.ts) with real local scanning and restart. Recheck permissions, deadlines and competing decisions in PostgreSQL. Keep one [loopback scanner](../../infra/chart/templates/files.yaml) with the dedicated file worker in private Dev. Check queue recovery, restricted database grants and HTTP availability during replacement. Keep document drafting separate.
 - **Design & UX** [Check both widths](../../apps/web/test/visit-files.spec.mjs) for upload, pending checks, review, sharing, rejection, withdrawal and the absence of staff controls. Skip shared Preview for this change. Verify both directions on private Dev before user acceptance.
 
 ### Proposed sequence

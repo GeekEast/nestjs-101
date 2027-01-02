@@ -28,6 +28,9 @@ spec:
     - from:
         - podSelector: {matchLabels: {app: careflow-api}}
       ports: [{port: 7443, protocol: TCP}, {port: 8443, protocol: TCP}]
+    - from:
+        - podSelector: {matchLabels: {app: careflow-files}}
+      ports: [{port: 7443, protocol: TCP}]
     {{- range $name, $port := dict "temporal" 8080 "mailpit" 8081 }}
     - from:
         - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: tailscale}}

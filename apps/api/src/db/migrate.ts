@@ -68,6 +68,12 @@ async function migrate() {
       GRANT SELECT(id) ON facts TO careflow_worker;
       GRANT INSERT ON activity_inbox TO careflow_worker;
     `);
+    if (process.env.CAREFLOW_GRANT_FILES === 'dev') {
+      if (profile !== 'dev') throw Error('Private Dev file worker required');
+      await db.query(
+        'GRANT EXECUTE ON FUNCTION public.claim_visit_file(), public.complete_visit_file(uuid, int, text) TO careflow_files',
+      );
+    }
     console.log(
       'Applied migrations:',
       applied.map((m) => m.name),

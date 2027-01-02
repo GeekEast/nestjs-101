@@ -1,4 +1,7 @@
-import { ClinicalFiles1780000000034 } from '../clinical-files/schema';
+import {
+  ClinicalFiles1780000000034,
+  FileMaintenance1780000000035,
+} from '../clinical-files/schema';
 import { LastEntry1780000000032 } from '../continuity/last-entry-schema';
 import { CancellationList1780000000033 } from '../waitlist/schema';
 import { ClinicalSafety1780000000031 } from '../continuity/safety-schema';
@@ -666,6 +669,7 @@ export function databaseOptions(
       LastEntry1780000000032,
       CancellationList1780000000033,
       ClinicalFiles1780000000034,
+      FileMaintenance1780000000035,
     ],
     poolSize: 5,
     connectTimeoutMS: 3000,

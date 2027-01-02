@@ -22,7 +22,7 @@ $env:CAREFLOW_FILES = 'local'
 pnpm lab:patient
 ```
 
-After migration, start one local worker in a second terminal. Stop older workers on this local queue first.
+After migration, start the local pollers in a second terminal. The lab command runs both queues in one process. Stop older workers on this local queue first.
 
 ```powershell
 $env:CAREFLOW_FILES = 'local'
@@ -55,8 +55,18 @@ Withdraw remaining test files. Confirm the online bytes are gone, then stop the 
 
 Use only [dedicated synthetic identities](dev-portals.md). This release goes straight from local verification to private Dev. Skip shared PR Preview. No change to its networking or scanner configuration is needed.
 
-1. Follow the [API release](dev-delivery.md) through migration 34 and the new API revision, then verify Patient and Clinician. Check `pnpm dev:release` and both API replicas. The chart enables files only with persistent workflows and enforced authorization. The API role receives bounded table grants. Relay, projection and SQS workers receive none.
-2. Check the `clamav` sidecar on each API pod. Use `kubectl -n careflow exec <pod> -c clamav -- sh -ec 'echo VERSION | nc -w 2 127.0.0.1 13310'` with a verified Dev context. Expect a signature date within seven days. Check updater and startup events after any restart. Each pod keeps its own temporary signature database. The updater fetches definitions at startup and checks six times daily. No patient content goes to the signature service.
-3. Repeat [both directions](#exercise-the-decision), rejection, withdrawal and access denial without stopping any shared process. Verify a malformed synthetic PDF never becomes downloadable. Confirm audit outcomes and removal using only identifiers created by this exercise. Keep all downloads private and remove local copies.
-4. If updates fail, inspect the scanner logs for mirror availability, signature age or memory pressure. An unavailable scanner leaves files quarantined until bounded rejection or expiry. Restore a healthy updater and submit a new sample. Never override a verdict. The file sweep runs independently of the billing and recall workflows.
-5. To retire the feature, withdraw samples and let expiry cleanup finish first. Disable `devVisitFiles` through the reviewed chart or restore the previous release pins, portals first. Retain the additive migration and audit rows. Monitor nodes as the rolling replicas drain.
+### Bootstrap once
+
+1. In the existing private Dev database, have the operator create the [dedicated login](../../infra/workflows/files.sql). Use verified TLS and supply a generated hex password privately on stdin. Check that the role is absent before creating it. Never print SQL containing credentials.
+2. Add only `FILES_DATABASE_URL` to the current JSON in `/careflow/dev/temporal`, preserving every other field. Use the careflow database on the private Sydney RDS endpoint, user `careflow_files`, port 5432, `sslmode=verify-full` and `sslrootcert=/trust/global-bundle.pem`. Check the current version before writing and compare the other fields in memory after writing. Do not include the connection string in Git, Helm or logs.
+3. The private workflow application reconciles the [single-property binding](../../infra/workflows/templates/identity.yaml) and permits only TCP 7443 to Temporal from the file pod. Confirm the new Secret is ready without printing its value. The pre-sync migration installs the two owner functions and grants execute to the login only for file-enabled Dev. The restricted role must have no direct application table privileges.
+
+4. Refresh the [release observer and collector](release-rehearsal.md) from the reviewed release image. Their existing namespace Roles need read access to the named file Deployment. Verify the rendered access diff and both rollouts. A required file worker must participate in admission and release history. Prior API pins without the deployment annotation remain compatible.
+
+### Verify and recover
+
+1. Follow [API delivery](dev-delivery.md) through migration 35. Verify `pnpm dev:release` includes both API replicas and one `careflow-files` replica on the same image digest. Confirm the old notification-queue sweep ends and the new `careflow-files-v1-careflow-dev-files` workflow advances. No other process should poll `careflow-dev-files`.
+2. Check the scanner with `kubectl -n careflow exec deploy/careflow-files -c clamav -- sh -ec 'echo VERSION | nc -w 2 127.0.0.1 13310'` in the verified Dev context. Expect definitions within seven days. Readiness requires current definitions and a recent successful sweep. The updater fetches definitions at startup and checks six times daily. No visit data goes to the signature service.
+3. Repeat both directions, rejection, withdrawal and denial using the [exercise](#exercise-the-decision). Inspect only the audit rows and removal flags for this exercise. Verify no scanner or signature volume remains in API pods. Compare node counts after placement settles. With the empty-only policy a node must be empty for ten minutes. Review unrelated pods and availability budgets before any separately authorized relocation.
+4. During an outage, confirm unscanned uploads stay unavailable. Restore worker SQL permissions, Temporal connectivity or signature updates as needed. Recreate can briefly pause processing. Never override a verdict. On recovery, pending claims can resume after 30 seconds. Check expiry cleanup and recorded attempts.
+5. To roll back, restore the previous reviewed API pin. Keep the additive functions, migration history, credential and workflow platform resources intact. Verify the old local scanners and shared-queue sweep resume. If pruning is disabled, retire the dedicated Deployment through the approved GitOps cleanup procedure and verify its queue no longer has pollers. Do not drop an active file table.

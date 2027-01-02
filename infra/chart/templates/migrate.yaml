@@ -17,7 +17,11 @@ spec:
           {{- include "careflow.container" . | nindent 10 }}
           args: ["dist/src/db/migrate.js"]
           {{- if ne .Values.devAuthorization "disabled" }}
-          env: [{name: CAREFLOW_PROJECT_PERMISSIONS, value: "dev"}]
+          env:
+            - {name: CAREFLOW_PROJECT_PERMISSIONS, value: "dev"}
+            {{- if and .Values.devVisitFiles .Values.devWorkflows (eq .Values.devAuthorization "enforce") }}
+            - {name: CAREFLOW_GRANT_FILES, value: "dev"}
+            {{- end }}
           {{- end }}
           envFrom:
             - secretRef:

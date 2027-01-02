@@ -77,6 +77,17 @@ function inspect(role, objects, migration, revision) {
   };
 }
 
+// The Deployment advertises this dependency only after moving the scanner off API pods.
+// Old API releases also set CAREFLOW_FILES, so the environment flag alone is ambiguous.
+export function requiresFileWorker(objects) {
+  return objects.some(
+    (o) =>
+      o.kind === 'Deployment' &&
+      o.metadata.name === 'careflow-api' &&
+      o.metadata.annotations?.['careflow.io/file-worker'] === 'required',
+  );
+}
+
 export function summarize(releases, objects, applications, expected) {
   const components = Object.entries(releases).map(([key, definition]) => {
     const { application, deployments, migration } = definition;
@@ -90,6 +101,12 @@ export function summarize(releases, objects, applications, expected) {
       objects.some((o) => o.kind === 'Deployment' && o.metadata.name === 'careflow-projection')
     )
       workloads.push(inspect('projection', objects, false));
+    if (
+      migration &&
+      (requiresFileWorker(objects) ||
+        objects.some((o) => o.kind === 'Deployment' && o.metadata.name === 'careflow-files'))
+    )
+      workloads.push(inspect('files', objects, false));
     if (migration) workloads.push(inspect(migration, objects, true));
     const target = expected?.release[key];
     const sync = s?.sync?.status ?? 'Unknown';

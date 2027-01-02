@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { requiresFileWorker } from './release-runtime.mjs';
 import { cluster } from './release-cluster.mjs';
 import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
@@ -80,6 +81,8 @@ export async function live(portal, freight, read = cluster) {
     ),
   ]);
   if (projection) objects.push(projection);
+  if (requiresFileWorker(objects))
+    objects.push(await read('/apis/apps/v1/namespaces/careflow/deployments/careflow-files'));
   const promotion = promotions.items.find(
     (p) =>
       p.spec.freight === freight && p.spec.stage === portal && p.status?.phase === 'Succeeded',

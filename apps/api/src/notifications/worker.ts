@@ -105,13 +105,12 @@ export async function serve(
   files = false,
 ) {
   await Promise.all([
+    files && !dev && serveFiles(db, stop, queue),
     poll(
       db,
       stop,
       queue,
-      dev
-        ? { kind: 'dev', files, reconcile: dev.billing?.reconcile }
-        : { kind: 'local', files },
+      dev ? { kind: 'dev', reconcile: dev.billing?.reconcile } : { kind: 'local' },
     ),
     dev?.billing &&
       poll(db, stop, queue, {
@@ -121,16 +120,28 @@ export async function serve(
   ]);
 }
 
+// A distinct queue and workflow ID avoid redirecting pending activities from older releases.
+export function serveFiles(
+  db: DataSource,
+  stop: AbortSignal,
+  queue: string,
+  dev?: { heartbeat(): void },
+) {
+  return poll(db, stop, queue + '-files', { kind: 'files', dev });
+}
+
 async function poll(
   db: DataSource,
   stop: AbortSignal,
   queue: string,
   mode:
-    | { kind: 'local'; files: boolean }
-    | { kind: 'dev'; files: boolean; reconcile?: Billing['reconcile'] }
+    | { kind: 'local' }
+    | { kind: 'files'; dev?: { heartbeat(): void } }
+    | { kind: 'dev'; reconcile?: Billing['reconcile'] }
     | { kind: 'refunds'; reconcileRefunds: Billing['reconcileRefunds'] },
 ) {
-  const dev = mode.kind !== 'local';
+  const files = mode.kind === 'files';
+  const dev = files ? !!mode.dev : mode.kind !== 'local';
   const refunds = mode.kind === 'refunds';
   while (!stop.aborted) {
     let native: NativeConnection | undefined;
@@ -143,24 +154,28 @@ async function poll(
         connection: native,
         taskQueue: refunds ? refundQueue(queue) : queue,
         workflowBundle: await workflows(),
-        activities: refunds
-          ? { reconcileRefunds: mode.reconcileRefunds }
-          : {
-              ...activities(db, transport.sink),
-              checkFile: async () => {
-                // An earlier run can leave a scheduled sweep on this queue.
-                if (!mode.files) return false;
+        activities: files
+          ? {
+              async checkFile() {
                 try {
                   await processFiles(db, dev ? scanWithCurrentDefinitions : undefined);
+                  mode.dev?.heartbeat();
                   return true;
                 } catch {
                   throw Error('File maintenance unavailable');
                 }
               },
-              ...(dev && mode.reconcile ? { reconcile: mode.reconcile } : {}),
-            },
-        maxCachedWorkflows: refunds ? 0 : 20,
-        maxConcurrentActivityTaskExecutions: refunds ? 1 : 3,
+            }
+          : refunds
+            ? { reconcileRefunds: mode.reconcileRefunds }
+            : {
+                ...activities(db, transport.sink),
+                // Retire a previous shared-queue sweep without scanning in an API pod.
+                checkFile: async () => false,
+                ...(mode.kind === 'dev' && mode.reconcile ? { reconcile: mode.reconcile } : {}),
+              },
+        maxCachedWorkflows: files || refunds ? 0 : 20,
+        maxConcurrentActivityTaskExecutions: files || refunds ? 1 : 3,
         maxConcurrentWorkflowTaskExecutions: 3,
       });
       const client = new Client({ connection });
@@ -169,7 +184,7 @@ async function poll(
           await client.withDeadline(Date.now() + 10000, () =>
             ensureRefundReconciliation(client, queue),
           );
-        else
+        else if (!files)
           await client.withDeadline(Date.now() + 10000, () =>
             client.workflow.start(followUpRecalls, {
               workflowId: 'careflow-follow-ups-v1-' + queue,
@@ -177,7 +192,7 @@ async function poll(
               workflowIdConflictPolicy: 'USE_EXISTING',
             }),
           );
-        if (!refunds)
+        if (!refunds && !files)
           await client.withDeadline(Date.now() + 10000, () =>
             client.workflow.start(clinicalSafetyNet, {
               workflowId: 'careflow-clinical-safety-v1-' + queue,
@@ -185,7 +200,7 @@ async function poll(
               workflowIdConflictPolicy: 'USE_EXISTING',
             }),
           );
-        if (!refunds && mode.files)
+        if (files)
           await client.withDeadline(Date.now() + 10000, () =>
             client.workflow.start(clinicalFileChecks, {
               workflowId: 'careflow-files-v1-' + queue,
@@ -204,7 +219,7 @@ async function poll(
           !stop.aborted &&
           worker.getState() === 'RUNNING'
         ) {
-          if (refunds) {
+          if (refunds || files) {
             await sleep(750);
             continue;
           }
@@ -223,9 +238,11 @@ async function poll(
       });
     } catch {
       console.warn(
-        refunds
-          ? 'Refund worker unavailable. Retrying.'
-          : 'Notification worker unavailable. Retrying.',
+        files
+          ? 'File worker unavailable. Retrying.'
+          : refunds
+            ? 'Refund worker unavailable. Retrying.'
+            : 'Notification worker unavailable. Retrying.',
       );
       await sleep(3000);
     } finally {

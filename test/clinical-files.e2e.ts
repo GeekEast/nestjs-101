@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
-import { runNotifications, scanFile } from '@careflow/api';
+import { runFileWorker, runNotifications, scanFile } from '@careflow/api';
 import { fileLab } from './file-lab';
 
 // Three-pixel browser canvas fixtures. No clinical documents or external upload service.
@@ -39,12 +39,19 @@ test(
     const queue = 'files-' + randomUUID();
     const start = () => {
       const stop = new AbortController();
-      const task = runNotifications(db, stop.signal, queue, true);
+      const task = runFileWorker(db, stop.signal, queue);
       return async () => {
         stop.abort();
         await task;
       };
     };
+    // Ordinary API pollers cannot consume file activities, even with a scanner nearby.
+    const ordinary = new AbortController();
+    const running = runNotifications(db, ordinary.signal, queue);
+    cleanups.push(async () => {
+      ordinary.abort();
+      await running;
+    });
     let close = start();
     cleanups.push(() => close());
     for (const j of jobs) {
@@ -58,6 +65,8 @@ test(
       await read(patient, j.id).expect(409);
       if (j === jobs[0]) {
         await close();
+        await delay(6200);
+        assert.equal((await stored(jobs[1].id)).state, 'quarantined');
         close = start();
       }
     }

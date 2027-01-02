@@ -92,7 +92,9 @@ test('[DOC-001] only the completed visit pair can share an immutable scanned fil
     ],
   );
   assert(!JSON.stringify(log).includes('example.pdf'));
+  await db.undoLastMigration(); // File maintenance functions.
   await assert.rejects(db.undoLastMigration(), /Keep document history/);
+  await db.runMigrations();
   const fromDoctor = randomUUID();
   await upload(doctor, fromDoctor).expect(204);
   assert(!(await list(patient)).some((x: { id: string }) => x.id === fromDoctor));
@@ -205,4 +207,47 @@ test('[DOC-001] files are disabled without explicit local enrollment', async (t)
   const c = await clinic(t, 'care');
   const p = await c.patient();
   await c.http.get('/clinical-files').set(p.headers).expect(404);
+});
+
+test('[DOC-001] the file role can only claim and finish a fenced attempt via the two routines', async (t) => {
+  const { db, patient, upload, stored } = await fileLab(t);
+  const id = randomUUID();
+  await upload(patient, id).expect(204);
+  const role = 'lab_files_' + randomUUID().replaceAll('-', '');
+  const runner = db.createQueryRunner();
+  await runner.connect();
+  await runner.startTransaction();
+  try {
+    await runner.query('CREATE ROLE ' + role + ' NOLOGIN');
+    const [before] = await runner.query(
+      "SELECT has_function_privilege($1,'claim_visit_file()','EXECUTE') as claim, has_function_privilege($1,'complete_visit_file(uuid,integer,text)','EXECUTE') as finish",
+      [role],
+    );
+    assert.deepEqual(before, { claim: false, finish: false });
+    await runner.query(
+      'GRANT EXECUTE ON FUNCTION public.claim_visit_file(), public.complete_visit_file(uuid, int, text) TO ' +
+        role,
+    );
+    await runner.query('SET LOCAL ROLE ' + role);
+    const [rights] = await runner.query(
+      "SELECT has_table_privilege('clinical_files','SELECT') as files,has_table_privilege('audit','INSERT') as audit,has_table_privilege('members','SELECT') as members",
+    );
+    assert.deepEqual(rights, { files: false, audit: false, members: false });
+    const [job] = await runner.query('SELECT id,attempts FROM public.claim_visit_file()');
+    assert.equal(job.id, id);
+    assert.deepEqual(await runner.query('SELECT id FROM public.claim_visit_file()'), []);
+    await runner.query("SELECT public.complete_visit_file($1,$2,'shared')", [id, job.attempts]);
+    await runner.query("SELECT public.complete_visit_file($1,$2,'clean')", [id, job.attempts]);
+    await runner.query("SELECT public.complete_visit_file($1,$2,'blocked')", [
+      id,
+      job.attempts,
+    ]);
+    await runner.query('RESET ROLE');
+    const [after] = await runner.query('SELECT state FROM clinical_files WHERE id=$1', [id]);
+    assert.equal(after.state, 'review');
+  } finally {
+    await runner.rollbackTransaction();
+    await runner.release();
+  }
+  assert.equal((await stored(id)).state, 'quarantined');
 });

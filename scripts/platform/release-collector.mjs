@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url';
 import { portals } from '../ci/components.mjs';
 import { cluster } from './release-cluster.mjs';
 import { discover, recordSample, reconcileTraces } from './release-history.mjs';
-import { inspectPortal, summarize } from './release-runtime.mjs';
+import { inspectPortal, requiresFileWorker, summarize } from './release-runtime.mjs';
 
 const releases = '/api/v1/namespaces/careflow-dev-release/configmaps/release-history';
 const argo = '/apis/argoproj.io/v1alpha1/namespaces/';
@@ -159,7 +159,7 @@ async function captureApi(read) {
   const [job, pods, migrations, projection, ...objects] = await Promise.all([
     read('/apis/batch/v1/namespaces/careflow/jobs/careflow-migrate'),
     read(
-      '/api/v1/namespaces/careflow/pods?labelSelector=app%20in%20(careflow-api,careflow-worker,careflow-relay,careflow-projection)',
+      '/api/v1/namespaces/careflow/pods?labelSelector=app%20in%20(careflow-api,careflow-worker,careflow-relay,careflow-projection,careflow-files)',
     ),
     read('/api/v1/namespaces/careflow/pods?labelSelector=job-name%3Dcareflow-migrate'),
     deployment('projection').catch((e) => {
@@ -168,6 +168,7 @@ async function captureApi(read) {
     ...backend.deployments.map(deployment),
   ]);
   if (projection) objects.push(projection);
+  if (requiresFileWorker(objects)) objects.push(await deployment('files'));
   return apiSample(app, job, [
     ...objects,
     ...[
