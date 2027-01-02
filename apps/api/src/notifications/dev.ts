@@ -23,20 +23,14 @@ export class DurableWorkflows implements OnApplicationBootstrap, OnModuleDestroy
     if (!this.config.durable) return;
     workflowMetrics(this.db);
     this.running = import('./worker').then(({ serve }) =>
-      serve(
-        this.db,
-        this.stop.signal,
-        'careflow-dev',
-        {
-          billing: this.config.stripe?.polling
-            ? {
-                reconcile: sanitized(() => this.checkout.reconcileDue()),
-                reconcileRefunds: sanitized(() => reconcileRefunds(this.db, this.gateway)),
-              }
-            : undefined,
-        },
-        this.config.clinicalFiles,
-      ),
+      serve(this.db, this.stop.signal, 'careflow-dev', {
+        billing: this.config.stripe?.polling
+          ? {
+              reconcile: sanitized(() => this.checkout.reconcileDue()),
+              reconcileRefunds: sanitized(() => reconcileRefunds(this.db, this.gateway)),
+            }
+          : undefined,
+      }),
     );
   }
   async onModuleDestroy() {

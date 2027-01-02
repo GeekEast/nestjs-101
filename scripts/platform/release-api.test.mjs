@@ -109,6 +109,25 @@ test('API health waits for the slowest enabled workload and refuses stale eviden
   );
 });
 
+test('file worker contributes to release parity and health when deployed', () => {
+  const [app, job, os] = objects();
+  const files = os
+    .filter((o) => o.metadata.name.startsWith('careflow-projection'))
+    .map((o) => {
+      const copy = structuredClone(o);
+      copy.metadata.name = copy.metadata.name.replace('projection', 'files');
+      return copy;
+    });
+  const sample = () => apiSample(app, job, [...os, ...files]);
+  files[0].status.conditions[0].lastUpdateTime = time(34);
+  assert.equal(sample().healthyAt, time(34));
+  files[1].status.containerStatuses[0].ready = false;
+  assert.equal(sample(), undefined);
+  files[1].status.containerStatuses[0].ready = true;
+  files[1].status.containerStatuses[0].imageID = 'sha256:' + '7'.repeat(64);
+  assert.equal(sample(), undefined);
+});
+
 const run = {
   id: 11,
   head_sha: revision,

@@ -141,6 +141,8 @@ Documentation and platform changes should describe their own verification and ro
 
 [Visit files](../decisions/0081-clinical-files.md) have a narrower audience than tasks. Check the original completed visit pair and current clinic membership on each request. Quarantine until both content checks succeed. Fence late verdicts and authorize each download against current state and database time. Commit audit and removal together. Keep file bytes and names out of messages, telemetry, workflow history and draft generation. Use [synthetic fixtures](../runbooks/clinical-files.md) only.
 
+Place memory-intensive asynchronous processors on a dedicated Temporal queue when HTTP scaling would duplicate expensive resources. Reuse the release image and deploy a separate process with a scoped database identity. For visit files, keep one private scanner beside the file worker. Never expose the scanner over a Service. Check the active queue, scanner freshness, access denial, stalled claims and workload placement before claiming a capacity saving.
+
 Follow [ADR 0073](../decisions/0073-clinical-safety-net.md). Derive current rights on the server before projecting a list, count, detail or action. Lock and recheck the item and membership on writes. Use item revisions for competing decisions, membership revisions for grants and database time for expiry. Keep manager routing separate from clinical content. Test suspension, reactivation, late replies and absence of a fallback.
 
 Treat reading, acknowledging a review, documenting a discussion and closing a follow-up as separate facts. Timers can raise reminders. Only an authorized clinician can record an outcome. Keep workflow inputs, audit reasons, URLs and logs free of clinical text.

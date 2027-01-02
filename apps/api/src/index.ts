@@ -54,6 +54,15 @@ export async function createApi(
   return app;
 }
 
+export async function runFileWorker(
+  db: import('typeorm').DataSource,
+  stop: AbortSignal,
+  queue: string,
+) {
+  const { serveFiles } = await import('./notifications/worker');
+  await serveFiles(db, stop, queue);
+}
+
 export async function runNotifications(
   db: import('typeorm').DataSource,
   stop: AbortSignal,

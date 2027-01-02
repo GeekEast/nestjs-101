@@ -61,8 +61,11 @@ export function currentDefinitions(reply: string, now = Date.now()) {
   const age = now - Date.parse(stamp + ' GMT');
   return age >= 0 && age <= 7 * 86400000;
 }
+export async function scannerReady() {
+  return currentDefinitions(await command(13310));
+}
 export async function scanWithCurrentDefinitions(bytes: Buffer): Promise<Verdict> {
-  if (!currentDefinitions(await command(13310))) throw new Error('Refresh scanner definitions');
+  if (!(await scannerReady())) throw new Error('Refresh scanner definitions');
   return scanFile(bytes);
 }
 
@@ -91,29 +94,11 @@ function inspect(bytes: Buffer, format: string): Promise<boolean> {
   });
 }
 
-// An explicit system principal distinguishes background decisions from user actions.
-const system = '00000000-0000-0000-0000-000000000000';
+// No connection or row lock survives the round trip to clamd.
 export async function processFiles(db: DataSource, scan: Scanner = scanFile) {
-  await db.query(
-    `WITH due AS (
- SELECT id FROM clinical_files WHERE content IS NOT NULL AND expires<=now()
- ORDER BY expires LIMIT 50 FOR UPDATE SKIP LOCKED
- ), removed AS (
- UPDATE clinical_files SET state='expired',content=NULL,revision=revision+1 FROM due
- WHERE clinical_files.id=due.id RETURNING clinic,clinical_files.id
- ) INSERT INTO audit(clinic,actor_id,action,target) SELECT clinic,$1,'file.expired',id FROM removed`,
-    [system],
-  );
-  // Never hold a row lock or a connection during network I/O. The attempt fences late verdicts.
   const [job] = await db.query<
     { id: string; content: Buffer; attempts: number; format: string }[]
-  >(`WITH next AS (
- SELECT id FROM clinical_files WHERE state='quarantined' AND retry_at<=now() AND expires>now()
- ORDER BY retry_at LIMIT 1 FOR UPDATE SKIP LOCKED
- ), claimed AS (
- UPDATE clinical_files SET attempts=attempts+1,retry_at=clock_timestamp()+interval '30 seconds'
- FROM next WHERE clinical_files.id=next.id RETURNING clinical_files.id,content,attempts,format
- ) SELECT * FROM claimed`);
+  >('SELECT * FROM public.claim_visit_file()');
   if (!job) return;
   let verdict: Verdict | 'offline' | 'invalid';
   try {
@@ -122,25 +107,9 @@ export async function processFiles(db: DataSource, scan: Scanner = scanFile) {
   } catch {
     verdict = 'offline';
   }
-  const retry = verdict === 'offline' && job.attempts < 3;
-  const clean = verdict === 'clean';
-  await db.query(
-    `WITH decided AS (
- UPDATE clinical_files SET state=CASE WHEN $3 THEN 'review' WHEN $4 THEN 'quarantined' ELSE 'rejected' END,
- revision=revision+CASE WHEN $4 THEN 0 ELSE 1 END,
- expires=CASE WHEN $3 THEN clock_timestamp()+interval '24 hours' ELSE expires END,
- content=CASE WHEN $3 OR $4 THEN content ELSE NULL END
- WHERE id=$1 AND attempts=$2 AND state='quarantined' AND expires>clock_timestamp()
- RETURNING clinic,id
- ) INSERT INTO audit(clinic,actor_id,action,target,reason) SELECT clinic,$5,$6,id,$7 FROM decided`,
-    [
-      job.id,
-      job.attempts,
-      clean,
-      retry,
-      system,
-      clean ? 'file.clean' : retry ? 'file.retry' : 'file.rejected',
-      clean ? null : verdict,
-    ],
-  );
+  await db.query('SELECT public.complete_visit_file($1,$2,$3)', [
+    job.id,
+    job.attempts,
+    verdict,
+  ]);
 }

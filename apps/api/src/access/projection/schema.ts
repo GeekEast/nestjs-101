@@ -65,7 +65,10 @@ export function assertLabDatabase(url: string) {
     throw new Error('A disposable local authorization database is required');
 }
 
-export function assertDevDatabase(url: string, role: 'api' | 'projection' | 'migrate') {
+export function assertDevDatabase(
+  url: string,
+  role: 'api' | 'projection' | 'migrate' | 'files',
+) {
   const db = new URL(url);
   if (
     db.protocol !== 'postgres:' ||

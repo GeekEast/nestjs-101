@@ -109,7 +109,7 @@ export async function clinicalSafetyNet(): Promise<void> {
   await continueAsNew<typeof clinicalSafetyNet>();
 }
 
-// Only the local files lab starts this sweep. No bytes, names or IDs in Temporal.
+// A separate file queue owns this sweep. No bytes, names or IDs in Temporal.
 export async function clinicalFileChecks(): Promise<void> {
   const { checkFile } = proxyActivities<{ checkFile(): Promise<boolean> }>({
     startToCloseTimeout: '16s',
