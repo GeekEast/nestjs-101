@@ -105,7 +105,11 @@ export async function openPortal({ app, cleanups, config }) {
   });
   cleanups.push(() => gateway.close());
   const baseURL = 'http://127.0.0.1:' + gateway.httpServer.address().port;
-  const browser = await chromium.launch({ chromiumSandbox: true });
+  // Hosted Ubuntu permits the system Chrome profile to create a browser sandbox.
+  const browser = await chromium.launch({
+    chromiumSandbox: true,
+    channel: process.env.INBOX_BROWSER === 'chrome' ? 'chrome' : undefined,
+  });
   cleanups.push(() => browser.close());
   return {
     version: browser.version(),

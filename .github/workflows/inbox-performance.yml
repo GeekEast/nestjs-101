@@ -43,11 +43,13 @@ jobs:
           package-manager-cache: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - run: pnpm install --frozen-lockfile
-      - run: pnpm exec playwright install --with-deps --only-shell chromium
+      - run: google-chrome --version
       - run: pnpm exec tsc -b test apps/web
       - run: pnpm --filter @careflow/web build:clinician
       - run: docker compose up -d --wait postgres
       - name: Measure the local inbox and rehearse SQL recovery
+        env:
+          INBOX_BROWSER: chrome
         run: |
           pnpm exec node scripts/inbox-performance.mjs --drill
           cp .local/bench/inbox-*.json "$RUNNER_TEMP/inbox-performance.json"

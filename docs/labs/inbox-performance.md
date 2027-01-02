@@ -56,7 +56,7 @@ The browser's response-end to frame p95 ranged from 34.3 to 35.6 ms at 1,000 and
 
 ## Optimization and recovery
 
-Run `pnpm exec node scripts/inbox-performance.mjs --drill` after the build steps above. Use the same checkout and runner for comparisons. The [workflow](../../.github/workflows/inbox-performance.yml) does this in a fresh runner with Compose, a built clinician portal and a disposable database. It needs no cluster access. Inspect **Inbox performance** on the run or download the `inbox-performance` JSON artifact within 30 days. On a PR, the checkout revision is GitHub's test merge commit.
+Run `pnpm exec node scripts/inbox-performance.mjs --drill` after the build steps above. Use the same checkout and runner for comparisons. The [workflow](../../.github/workflows/inbox-performance.yml) does this in a fresh runner with Compose, a built clinician portal and a disposable database. The Ubuntu runner uses its sandboxed system Chrome. Set `INBOX_BROWSER=chrome` to use that channel locally. Compare browser versions in the report before comparing timings. It needs no cluster access. Inspect **Inbox performance** on the run or download the `inbox-performance` JSON artifact within 30 days. On a PR, the checkout revision is GitHub's test merge commit.
 
 ### B. Query work
 
