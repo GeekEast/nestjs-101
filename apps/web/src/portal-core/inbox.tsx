@@ -299,7 +299,7 @@ function InboxView({ member, checking, recheck }: Props) {
       : 'My inbox';
   if (checking || (!data && !board.isError))
     return (
-      <section className="care-inbox" aria-label="Care inbox">
+      <section className="care-inbox" aria-label="Care inbox" data-loading="">
         <h1 className="cf-title">{title}</h1>
         <Skeleton variant="rows" label={checking ? 'Checking access' : 'Loading inbox'} />
       </section>

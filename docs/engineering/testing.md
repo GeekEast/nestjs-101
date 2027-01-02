@@ -74,7 +74,7 @@ Compare job time and phase time separately. Job time excludes queueing and inclu
 
 ### Inbox performance
 
-Use the [local inbox lab](../labs/inbox-performance.md) when changing board SQL, pagination or browser rendering. Compare like-for-like page sizes, exact counts, query plans and both viewports on a quiet machine. Run the [CNT-001 suite](../../test/continuity.test.ts) separately for access and cursor correctness. The [measurement tests](../../scripts/platform/inbox-performance.test.mjs) run during `pnpm check`. Timing runs stay opt-in until a controlled regression and recovery establish a useful threshold.
+Use the [local inbox lab](../labs/inbox-performance.md) when changing board SQL, pagination or browser rendering. Compare like-for-like page sizes, exact counts, query plans and both viewports on a quiet machine. Run the [CNT-001 suite](../../test/continuity.test.ts) separately for access and cursor correctness. The [measurement tests](../../scripts/platform/inbox-performance.test.mjs) run during `pnpm check`. The [Inbox performance workflow](../../.github/workflows/inbox-performance.yml) runs in isolation on relevant PRs, main pushes and manual dispatch. Inspect its job summary and 30-day JSON artifact. [Reproduce warnings and the recovery drill](../labs/inbox-performance.md#optimization-and-recovery) before changing the advisory budgets. Missing evidence or incorrect pages fail the lab. Timing warnings do not vote in the release gates.
 
 ### Checks selected in CI
 

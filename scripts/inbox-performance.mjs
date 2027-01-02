@@ -1,9 +1,10 @@
 // Run explicitly after building test and the clinician portal. See docs/labs/inbox-performance.md.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { appendFile, mkdir, writeFile } from 'node:fs/promises';
 import { performance } from 'node:perf_hooks';
 import { percentiles } from './ci/timings.mjs';
+import { assess, render } from './ci/inbox-report.mjs';
 
 const warmup = 4;
 const samples = 40;
@@ -47,9 +48,9 @@ export function planShape(node) {
   };
 }
 
-export function checkBoard(board, total, expected) {
+export function checkBoard(board, total, expected, unread = total) {
   assert.equal(board.total, total);
-  assert.equal(board.unread, total);
+  assert.equal(board.unread, unread);
   assert.equal(board.overdue, 0);
   assert.equal(board.items.length, search.limit);
   assert.deepEqual(
@@ -75,7 +76,7 @@ async function seed(db, visit, first, total) {
   return rows.map((r) => r.title);
 }
 
-async function probePage(c, headers, total, titles, after) {
+async function probePage(c, headers, total, titles, after, unread = total) {
   const url = (await c.app.getUrl()) + '/continuity/board/search';
   const body = JSON.stringify({ ...search, after });
   async function request() {
@@ -84,13 +85,14 @@ async function probePage(c, headers, total, titles, after) {
       method: 'POST',
       headers,
       body,
+      signal: globalThis.AbortSignal.timeout(10000),
       redirect: 'error',
     });
     const bytes = Buffer.from(await response.arrayBuffer());
     const ms = performance.now() - start;
     assert.equal(response.status, 200);
     const board = JSON.parse(bytes.toString());
-    checkBoard(board, total, titles);
+    checkBoard(board, total, titles, unread);
     assert(board.next, 'Expected another page');
     return { ms, bytes: bytes.length, next: board.next };
   }
@@ -111,27 +113,106 @@ async function probePage(c, headers, total, titles, after) {
   }
   assert.equal(statements.length, 1, 'Expected the board SELECT from BoardHandler');
   const [{ sql, args }] = statements;
-  const { postgresMs } = await measure(async () => {
-    const start = performance.now();
-    const [board] = await c.db.query(sql, args);
-    const postgresMs = performance.now() - start;
-    // SQL fetches a lookahead row. Only the HTTP response trims it.
-    assert.equal(board.items.length, search.limit + 1);
-    checkBoard({ ...board, items: board.items.slice(0, search.limit) }, total, titles);
-    return { postgresMs };
-  });
+  const timeSql = async (statement) =>
+    measure(async () => {
+      const start = performance.now();
+      const [board] = await c.db.query(statement, args);
+      const postgresMs = performance.now() - start;
+      // SQL fetches a lookahead row. Only the HTTP response trims it.
+      assert.equal(board.items.length, search.limit + 1);
+      checkBoard(
+        { ...board, items: board.items.slice(0, search.limit) },
+        total,
+        titles,
+        unread,
+      );
+      return { postgresMs };
+    });
+  const { postgresMs } = await timeSql(sql);
   const [row] = await c.db.query(
     'EXPLAIN (ANALYZE, BUFFERS, TIMING OFF, FORMAT JSON) ' + sql,
     args,
   );
   const plan = planShape(row['QUERY PLAN'][0].Plan);
-  const { apiMs } = await measure(async () => {
+  async function checked() {
     const result = await request();
     assert.equal(result.bytes, initial.bytes);
     assert.equal(result.next, initial.next);
-    return { apiMs: result.ms };
-  });
-  return { after: initial.next, stats: { postgresMs, apiMs, bodyBytes: initial.bytes, plan } };
+    return result.ms;
+  }
+  const { apiMs } = await measure(async () => ({ apiMs: await checked() }));
+  // Rehearse on the isolated replay only. The application always executes its original query.
+  async function drill() {
+    const slow = await timeSql('SELECT b.* FROM (' + sql + ') b CROSS JOIN pg_sleep(0.15)');
+    const recovered = await timeSql(sql);
+    return [postgresMs, slow.postgresMs, recovered.postgresMs];
+  }
+  return {
+    checked,
+    drill,
+    after: initial.next,
+    stats: { postgresMs, apiMs, bodyBytes: initial.bytes, plan },
+  };
+}
+
+// Closed-loop readers alternate cursor and initial pages with the same session.
+// Include all response validation before issuing each reader's next request.
+export async function loadPages(readers, pages) {
+  async function batch(count) {
+    const jobs = Array.from({ length: readers }, async (_, worker) => {
+      const times = [];
+      for (let i = 0; i < count; i++) {
+        const ms = await pages[(worker + i) % pages.length]();
+        assert(Number.isFinite(ms) && ms >= 0);
+        times.push(ms);
+      }
+      return times;
+    });
+    const finished = await Promise.allSettled(jobs);
+    const error = finished.find((job) => job.status === 'rejected');
+    if (error) throw error.reason;
+    return finished.flatMap((job) => job.value);
+  }
+  await batch(warmup);
+  const start = performance.now();
+  const times = await batch(samples);
+  return {
+    readers,
+    apiMs: percentiles(times),
+    requestsPerSecond: (times.length * 1000) / (performance.now() - start),
+  };
+}
+
+// Exercise mixed receipts and a routing-only revision independently of the EF-07A comparison.
+async function threaded(c, visit, startConsultation) {
+  const doctor = await c.staff('doctor');
+  const visits = [visit.id];
+  for (let i = 1; i < 10; i++) {
+    const next = await startConsultation(
+      c,
+      doctor,
+      await c.patient(),
+      '2099-01-02T0' + i + ':00:00Z',
+    );
+    await next.complete();
+    visits.push(next.id);
+  }
+  await c.db.query(
+    `WITH numbered AS (SELECT id,row_number() OVER (ORDER BY id) AS n FROM care_items)
+    UPDATE care_items i SET visit=($1::uuid[])[1+n%10],revision=4
+    FROM numbered WHERE numbered.id=i.id`,
+    [visits],
+  );
+  await c.db.query(`INSERT INTO care_entries(clinic,item,author,revision,action,body)
+    SELECT i.clinic,i.id,a."patientId",rev,CASE WHEN rev=1 THEN 'open' ELSE 'reply' END,'Synthetic'
+    FROM care_items i JOIN appointments a ON a.clinic=i.clinic AND a.id=i.visit
+    CROSS JOIN generate_series(1,3) AS rev`);
+  await c.db.query(
+    `INSERT INTO care_seen(clinic,item,reader,revision)
+    SELECT clinic,id,$1,(ARRAY[1,3,4])[1+row_number() OVER (ORDER BY id)%3] FROM care_items`,
+    [doctor.id],
+  );
+  await c.db.query('ANALYZE');
 }
 
 async function run() {
@@ -178,6 +259,10 @@ async function run() {
       first = total + 1;
       const one = await probePage(c, headers, total, titles.slice(0, 25));
       const two = await probePage(c, headers, total, titles.slice(25), one.after);
+      const load = [];
+      for (const readers of [1, 4, 8]) {
+        load.push(await loadPages(readers, [one.checked, two.checked]));
+      }
       const browser = [];
       for (const viewport of [
         { width: 1440, height: 900 },
@@ -187,8 +272,15 @@ async function run() {
           await portal.exercise({ viewport, total, titles, search, after: one.after, measure }),
         );
       }
-      report.workloads.push({ total, first: one.stats, next: two.stats, browser });
+      report.workloads.push({ total, first: one.stats, next: two.stats, load, browser });
       console.log('Verified both pages at', total, 'items');
+      if (total === 10000) {
+        if (process.argv.includes('--drill')) report.drill = await one.drill();
+        await threaded(c, visit, startConsultation);
+        report.threaded = (
+          await probePage(c, headers, total, titles.slice(0, 25), undefined, 3333)
+        ).stats;
+      }
     }
     return report;
   } finally {
@@ -198,25 +290,15 @@ async function run() {
 
 if (import.meta.main) {
   const report = await run();
+  report.assessment = assess(report);
   await mkdir('.local/bench', { recursive: true });
   const file = '.local/bench/inbox-' + report.started.replaceAll(':', '-') + '.json';
   await writeFile(file, JSON.stringify(report, null, 2) + '\n');
-  for (const run of report.workloads) {
-    console.log(run.total, 'items, p95 milliseconds');
-    console.table(
-      ['first', 'next'].map((page) => ({
-        page,
-        sql: run[page].postgresMs.p95.toFixed(1),
-        api: run[page].apiMs.p95.toFixed(1),
-        bytes: run[page].bodyBytes,
-        ...Object.fromEntries(
-          run.browser.map((b) => [
-            b.viewport.width + 'px',
-            (page === 'first' ? b.previousMs : b.nextMs).p95.toFixed(1),
-          ]),
-        ),
-      })),
-    );
+  const summary = render(report);
+  console.log(summary);
+  if (process.env.GITHUB_STEP_SUMMARY) {
+    await appendFile(process.env.GITHUB_STEP_SUMMARY, summary);
+    for (const warning of report.assessment.warnings) console.log('::warning::' + warning);
   }
   console.log('Saved', file);
 }

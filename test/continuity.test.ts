@@ -570,9 +570,21 @@ test('[CNT-003] accountable review, separate receipts and scoped cover through r
   assert(!JSON.stringify(list).includes('Example'));
   assert(!list.items[0].patient);
   const offer = { to: peer.id, hours: 24 };
+  const inbox = async (actor: typeof doctor) => {
+    const { body } = await http
+      .post(root + '/board/search')
+      .set(actor.headers)
+      .send({ status: 'unread', selected: item.id })
+      .expect(200);
+    return [body.total, body.unread, body.focused?.unread];
+  };
+  assert.deepEqual(await inbox(doctor), [0, 0, false]);
   await route(desk, 1, 'offer', offer).expect(403);
   await route(mgr, 1, 'offer', { ...offer, to: owner.id }).expect(404);
   await route(mgr, 1, 'offer', offer).expect(204);
+  // Routing advances the item revision without publishing a new message.
+  assert.deepEqual(await inbox(doctor), [0, 0, false]);
+  assert.deepEqual(await inbox(peer), [0, 0, undefined]);
   await http.get(url).set(peer.headers).expect(404);
   const invitation = (await board(peer.headers)).items[0];
   assert(!invitation.title);
@@ -584,6 +596,8 @@ test('[CNT-003] accountable review, separate receipts and scoped cover through r
   ]);
   assert.deepEqual(both.map((r) => r.status).sort(), [204, 409]);
   await http.get(url).set(peer.headers).expect(200);
+  assert.deepEqual(await inbox(peer), [1, 1, true]);
+  assert.deepEqual(await inbox(doctor), [0, 0, undefined]);
   await update(doctor.headers, 3, 'result', 'Wrong clinician').expect(404);
   await update(peer.headers, 3, 'result', 'Sensitive evidence').expect(204);
   const entries = async () => (await http.get(url).set(owner.headers).expect(200)).body;
@@ -596,6 +610,8 @@ test('[CNT-003] accountable review, separate receipts and scoped cover through r
   await update(owner.headers, 5, 'discuss', 'Please call me.').expect(204);
   await update(peer.headers, 6, 'close', 'Missing contact').expect(409);
   await route(mgr, 6, 'revoke').expect(204);
+  assert.deepEqual(await inbox(peer), [0, 0, undefined]);
+  assert.deepEqual(await inbox(doctor), [1, 1, true]);
   await http.get(url).set(peer.headers).expect(404);
   await update(doctor.headers, 7, 'contact', 'Discussed with patient').expect(204);
   await update(doctor.headers, 8, 'close', 'Completed discussion').expect(204);
