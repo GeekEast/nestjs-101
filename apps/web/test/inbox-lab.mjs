@@ -131,6 +131,8 @@ export async function openPortal({ app, cleanups, config }) {
           await page.locator('.care-list > button > strong').allTextContents(),
           first,
         );
+        // The first click finalizes LCP. A populated DOM can precede the first paint.
+        await page.waitForFunction(() => Number.isFinite(window.inboxVitals.LCP));
         const times = await measure(async () => {
           const next = await turn(page, 'Next', second, { ...search, after });
           const previous = await turn(page, 'Previous', first, search);
